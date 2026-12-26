@@ -16,12 +16,18 @@ export interface FilterValueSuggestion {
   icon?: IconName;
 }
 
-const FOLDER_PROPERTIES = new Set(["file.folder"]);
-const FOLDER_OPERATORS = new Set(["inFolder", "!inFolder"]);
-const TAG_PROPERTIES = new Set(["file.tags", "tags"]);
-const TAG_OPERATORS = new Set(["hasTag", "!hasTag"]);
-const PROPERTY_OPERATORS = new Set(["hasProperty", "!hasProperty"]);
-const FILE_PROPERTIES = new Set([
+const FOLDER_PROPERTIES: readonly string[] = Object.freeze(["file.folder"]);
+const FOLDER_OPERATORS: readonly string[] = Object.freeze([
+  "inFolder",
+  "!inFolder",
+]);
+const TAG_PROPERTIES: readonly string[] = Object.freeze(["file.tags", "tags"]);
+const TAG_OPERATORS: readonly string[] = Object.freeze(["hasTag", "!hasTag"]);
+const PROPERTY_OPERATORS: readonly string[] = Object.freeze([
+  "hasProperty",
+  "!hasProperty",
+]);
+const FILE_PROPERTIES: readonly string[] = Object.freeze([
   "file.file",
   "file.name",
   "file.basename",
@@ -31,7 +37,10 @@ const FILE_PROPERTIES = new Set([
   "file.backlinks",
   "file.embeds",
 ]);
-const FILE_OPERATORS = new Set(["linksTo", "!linksTo"]);
+const FILE_OPERATORS: readonly string[] = Object.freeze([
+  "linksTo",
+  "!linksTo",
+]);
 
 function pushUnique(
   seen: Set<string>,
@@ -165,18 +174,18 @@ export async function getFilterValueSuggestions(params: {
   const needle = query.trim().toLowerCase();
 
   let candidates: FilterValueSuggestion[];
-  if (FOLDER_PROPERTIES.has(property) || FOLDER_OPERATORS.has(operator)) {
+  if (FOLDER_PROPERTIES.includes(property) || FOLDER_OPERATORS.includes(operator)) {
     candidates = collectFolders(result, vaultFolders);
-  } else if (TAG_PROPERTIES.has(property) || TAG_OPERATORS.has(operator)) {
+  } else if (TAG_PROPERTIES.includes(property) || TAG_OPERATORS.includes(operator)) {
     candidates = await collectTags(result, query);
-  } else if (PROPERTY_OPERATORS.has(operator)) {
+  } else if (PROPERTY_OPERATORS.includes(operator)) {
     candidates = collectAvailableProperties(result).map((id) => ({
       value: id,
       label: formatPropertyLabel(id, result),
     }));
   } else if (
-    FILE_PROPERTIES.has(property) ||
-    FILE_OPERATORS.has(operator) ||
+    FILE_PROPERTIES.includes(property) ||
+    FILE_OPERATORS.includes(operator) ||
     propertyKind(result, property) === "link"
   ) {
     candidates = await collectFiles(result, property, query);

@@ -46,8 +46,8 @@ export function activateTagsRuntime(options?: {
   };
 }
 
-export const tagsRuntimeDescriptor: TagsRuntimeDescriptor = {
+export const tagsRuntimeDescriptor: TagsRuntimeDescriptor = Object.freeze({
   id: "tags",
   name: "tags",
   activate: activateTagsRuntime,
-};
+});

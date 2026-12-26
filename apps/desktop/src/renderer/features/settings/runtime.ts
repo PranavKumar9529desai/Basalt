@@ -114,8 +114,8 @@ export function activateSettingsRuntime(
   };
 }
 
-export const settingsRuntimeDescriptor: SettingsRuntimeDescriptor = {
+export const settingsRuntimeDescriptor: SettingsRuntimeDescriptor = Object.freeze({
   id: "settings",
   name: "settings",
   activate: activateSettingsRuntime,
-};
+});

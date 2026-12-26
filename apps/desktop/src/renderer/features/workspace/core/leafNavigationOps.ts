@@ -2,7 +2,6 @@ import { label, movedPath, type PathMove } from "@workspace/utils";
 import type { LeafHistory } from "./LeafHistory";
 import {
   historyEntryFromState,
-  nextDocEpoch,
   stateFromHistoryEntry,
   type LeafHistoryEntry,
 } from "./LeafNavigation";
@@ -12,6 +11,7 @@ export interface LeafNavigationHost {
   readonly history: LeafHistory;
   viewType: string;
   state: Record<string, unknown>;
+  nextDocEpoch(): number;
   applyNavigationState(
     viewType: string,
     state: Record<string, unknown>,
@@ -32,7 +32,7 @@ export function navigateLeaf(
   target: { viewType: string; state: Record<string, unknown> },
 ): void {
   const state = cleanState(cloneStateRecord(target.state));
-  state.docEpoch = nextDocEpoch();
+  state.docEpoch = host.nextDocEpoch();
   host.history.push(historyEntryFromState(target.viewType, state));
   host.applyNavigationState(target.viewType, state, true);
 }
@@ -67,7 +67,7 @@ export function navigateLeafHistory(
   const entry: LeafHistoryEntry | undefined = host.history.goTo(index);
   if (!entry) return false;
   const state = stateFromHistoryEntry(entry);
-  state.docEpoch = nextDocEpoch();
+  state.docEpoch = host.nextDocEpoch();
   host.applyNavigationState(entry.viewType, state, true);
   return true;
 }

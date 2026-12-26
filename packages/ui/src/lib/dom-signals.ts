@@ -14,7 +14,7 @@ export type SignalSource<T> = ReadonlySignal<T> | (() => T);
 export type BindTextValue = string | number | boolean | null | undefined;
 export type BindAttrValue = string | number | boolean | null | undefined;
 
-const STRING_BOOLEAN_ATTRIBUTES = new Set([
+const STRING_BOOLEAN_ATTRIBUTES: readonly string[] = Object.freeze([
   "spellcheck",
   "autocorrect",
   "autocapitalize",
@@ -56,7 +56,7 @@ function applyAttribute(
     if (
       name.startsWith("aria-") ||
       name.startsWith("data-") ||
-      STRING_BOOLEAN_ATTRIBUTES.has(name)
+      STRING_BOOLEAN_ATTRIBUTES.includes(name)
     ) {
       const next = String(value);
       if (element.getAttribute(name) !== next) element.setAttribute(name, next);

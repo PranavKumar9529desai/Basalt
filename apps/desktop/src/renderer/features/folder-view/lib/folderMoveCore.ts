@@ -3,7 +3,7 @@ import { basename, joinPath, normalizePath } from "@workspace/utils";
 import type { FolderPathRow } from "../types";
 import { canMovePathIntoFolder } from "./gridDragCore";
 
-const VAULT_ROOT_ROW: FolderPathRow = { path: "", is_folder: true };
+const VAULT_ROOT_ROW: FolderPathRow = Object.freeze({ path: "", is_folder: true });
 
 /** Strip no-op moves where a source is already a direct child of `targetFolderPath`. */
 export function filterMovablePaths(

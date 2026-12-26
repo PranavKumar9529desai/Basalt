@@ -24,12 +24,14 @@ export {
   type RibbonItemRegistration,
   type WorkspaceRibbonItem,
 } from "./core/WorkspaceRibbon";
-export const Workspace = Object.assign(WorkspaceClass, {
-  PersistenceController: WorkspacePersistenceController,
-  createDefaultWorkspaceSnapshot,
-  hydrateWorkspaceSnapshot,
-  saveWorkspaceSnapshot,
-});
+export const Workspace = Object.freeze(
+  Object.assign(WorkspaceClass, {
+    PersistenceController: WorkspacePersistenceController,
+    createDefaultWorkspaceSnapshot,
+    hydrateWorkspaceSnapshot,
+    saveWorkspaceSnapshot,
+  }),
+);
 export type Workspace = WorkspaceClass;
 export type {
   GetLeafOptions,

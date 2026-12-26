@@ -12,7 +12,7 @@ import { TEMPLATES_SPECS } from "./templates";
  * (ADR-030 §2 / spec §8). Custom-component sections (hotkeys, plugin
  * managers) are not present here; they render via their component.
  */
-export const CORE_SPECS: Record<string, SettingItemSpec[]> = {
+export const CORE_SPECS: Record<string, readonly SettingItemSpec[]> = Object.freeze({
   general: GENERAL_SPECS,
   appearance: APPEARANCE_SPECS,
   editor: EDITOR_SPECS,
@@ -21,7 +21,7 @@ export const CORE_SPECS: Record<string, SettingItemSpec[]> = {
   dailies: DAILIES_SPECS,
   tasks: TASKS_SPECS,
   "periodic-notes": PERIODIC_NOTES_SPECS,
-};
+});
 
 export { GENERAL_SPECS } from "./general";
 

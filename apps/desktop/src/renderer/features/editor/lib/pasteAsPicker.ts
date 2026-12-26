@@ -50,15 +50,127 @@ export interface PasteChooserOption {
   isDefault: boolean;
 }
 
-let current: PendingPasteAs | null = null;
-let outcome: PasteOutcome | null = null;
-const dismissed = new Set<PasteWarningId>();
-/** Monotonic paste id: late results from a previous paste must not surface. */
-let pasteToken = 0;
-const changeEmitter = new Emitter<void>();
+export interface PasteAsPickerStore {
+  show(request: AmbiguousPasteRequest, resolve: AmbiguousPasteResolver): void;
+  getPending(): PendingPasteAs | null;
+  dismiss(): void;
+  choose(choice: PasteRichChoice): void;
+  subscribe(listener: () => void): () => void;
+  begin(sourceUrl: string | null): number;
+  recordOutcome(
+    token: number,
+    patch: Partial<Omit<PasteOutcome, "sourceUrl">>,
+  ): void;
+  isCurrent(token: number): boolean;
+  getOutcome(): PasteOutcome | null;
+  visibleWarnings(): PasteWarning[];
+  dismissWarning(id: PasteWarningId): void;
+  reset(): void;
+  dispose(): void;
+}
 
-function publish() {
-  changeEmitter.fire();
+/** Owns one pending Paste-As request, provenance outcome, and warning set. */
+export function createPasteAsPickerStore(): PasteAsPickerStore {
+  let current: PendingPasteAs | null = null;
+  let outcome: PasteOutcome | null = null;
+  const dismissed = new Set<PasteWarningId>();
+  let pasteToken = 0;
+  const changeEmitter = new Emitter<void>();
+  let disposed = false;
+
+  const publish = () => {
+    if (!disposed) changeEmitter.fire();
+  };
+
+  const store: PasteAsPickerStore = {
+    show(request, resolve) {
+      if (disposed) return;
+      current = { request, resolve };
+      publish();
+    },
+    getPending() {
+      return disposed ? null : current;
+    },
+    dismiss() {
+      if (disposed || !current) return;
+      const { resolve } = current;
+      current = null;
+      publish();
+      resolve(null);
+    },
+    choose(choice) {
+      if (disposed || !current) return;
+      const { resolve } = current;
+      current = null;
+      publish();
+      resolve(choice);
+    },
+    subscribe(listener) {
+      if (disposed) return () => {};
+      const sub = changeEmitter.event(listener);
+      return () => sub.dispose();
+    },
+    begin(sourceUrl) {
+      pasteToken += 1;
+      if (disposed) return pasteToken;
+      outcome = {
+        sourceUrl,
+        lane: null,
+        failedMedia: 0,
+        widgetUnsupported: false,
+      };
+      dismissed.clear();
+      publish();
+      return pasteToken;
+    },
+    recordOutcome(token, patch) {
+      if (disposed || token !== pasteToken || !outcome) return;
+      outcome = { ...outcome, ...patch };
+      publish();
+    },
+    isCurrent(token) {
+      return !disposed && token === pasteToken;
+    },
+    getOutcome() {
+      return disposed ? null : outcome;
+    },
+    visibleWarnings() {
+      if (disposed) return [];
+      return pasteWarnings(outcome).filter((warning) => !dismissed.has(warning.id));
+    },
+    dismissWarning(id) {
+      if (disposed || dismissed.has(id)) return;
+      dismissed.add(id);
+      publish();
+    },
+    reset() {
+      const pending = current;
+      current = null;
+      outcome = null;
+      dismissed.clear();
+      pasteToken += 1;
+      publish();
+      pending?.resolve(null);
+    },
+    dispose() {
+      if (disposed) return;
+      const pending = current;
+      disposed = true;
+      current = null;
+      outcome = null;
+      dismissed.clear();
+      changeEmitter.dispose();
+      pending?.resolve(null);
+    },
+  };
+  return store;
+}
+
+let activePasteStore: PasteAsPickerStore | null = createPasteAsPickerStore();
+
+/** Install the active vault runtime's paste-chooser store; null clears it. */
+export function installPasteAsPickerStore(store: PasteAsPickerStore | null): void {
+  activePasteStore = store;
 }
 
 /** Record the pending ambiguous paste. `resolve(null)` keeps the default;
@@ -67,44 +179,27 @@ export function showPasteAsPicker(
   request: AmbiguousPasteRequest,
   resolve: AmbiguousPasteResolver,
 ) {
-  current = { request, resolve };
-  publish();
+  activePasteStore?.show(request, resolve);
 }
 
 /** Nothing pending — safe no-op. */
 export function getPendingPasteAs(): PendingPasteAs | null {
-  return current;
+  return activePasteStore?.getPending() ?? null;
 }
 
 /** Close without picking — the inserted default text stays. */
 export function dismissPasteAsPicker() {
-  if (!current) return;
-  const { resolve } = current;
-  current = null;
-  publish();
-  resolve(null);
+  activePasteStore?.dismiss();
 }
 
 /** Pick a flavor: swap the inserted text to that alternative. */
 export function choosePasteAs(choice: PasteRichChoice) {
-  if (!current) return;
-  const { resolve } = current;
-  current = null;
-  publish();
-  resolve(choice);
+  activePasteStore?.choose(choice);
 }
 
 export function subscribePasteAsPicker(listener: () => void): () => void {
-  const sub = changeEmitter.event(listener);
-  return () => sub.dispose();
+  return activePasteStore?.subscribe(listener) ?? (() => {});
 }
-
-// // ── Provenance.
-//
-// The source URL is clipboard metadata any app can write, so it is advisory:
-// it never selects a lane, never widens an allow-list, and is rendered as
-// text. Exact registrable host only — a lookalike such as
-// `claude.ai.evil.com` is just another web page.
 
 const VENDOR_BY_HOST: Readonly<Record<string, string>> = {
   "claude.ai": "Claude",
@@ -142,12 +237,12 @@ export function pasteProvenanceLabel(
 // // ── Chooser.
 
 /** How the rich flavour is named once the lane is known. */
-const RICH_LABEL: Record<PasteLane, string> = {
+const RICH_LABEL: Readonly<Record<PasteLane, string>> = Object.freeze({
   markdown: "Markdown (cleaned)",
   inlineHtml: "Inline HTML",
   svgAsset: "SVG image",
   widgetAsset: "Keep interactive",
-};
+});
 
 /**
  * The options this paste can actually honour. The request supplies the
@@ -175,21 +270,9 @@ export function pasteChooserOptions(
   return options;
 }
 
-// // ── Outcome + warnings.
 
-/** Start a paste: forget the previous provenance and warnings, and return the
- *  token every later result of THIS paste must carry. */
 export function beginPaste(sourceUrl: string | null): number {
-  pasteToken += 1;
-  outcome = {
-    sourceUrl,
-    lane: null,
-    failedMedia: 0,
-    widgetUnsupported: false,
-  };
-  dismissed.clear();
-  publish();
-  return pasteToken;
+  return activePasteStore?.begin(sourceUrl) ?? 0;
 }
 
 /** Merge what the paste turned into. A stale token is a previous paste's
@@ -198,22 +281,19 @@ export function recordPasteOutcome(
   token: number,
   patch: Partial<Omit<PasteOutcome, "sourceUrl">>,
 ): void {
-  if (token !== pasteToken || !outcome) return;
-  outcome = { ...outcome, ...patch };
-  publish();
+  activePasteStore?.recordOutcome(token, patch);
 }
 
 /// True while `token` still belongs to the newest paste. Detached work (image
 /// materialization) checks this before touching the document.
 export function isPasteCurrent(token: number): boolean {
-  return token === pasteToken;
+  return activePasteStore?.isCurrent(token) ?? false;
 }
 
 export function getPasteOutcome(): PasteOutcome | null {
-  return outcome;
+  return activePasteStore?.getOutcome() ?? null;
 }
 
-/** One line per failure kind — N failed images are never N lines. */
 export function pasteWarnings(result: PasteOutcome | null): PasteWarning[] {
   if (!result) return [];
   const warnings: PasteWarning[] = [];
@@ -235,11 +315,9 @@ export function pasteWarnings(result: PasteOutcome | null): PasteWarning[] {
 
 /** Warnings the user has not dismissed for the current paste. */
 export function visiblePasteWarnings(): PasteWarning[] {
-  return pasteWarnings(outcome).filter((warning) => !dismissed.has(warning.id));
+  return activePasteStore?.visibleWarnings() ?? [];
 }
 
 export function dismissPasteWarning(id: PasteWarningId): void {
-  if (dismissed.has(id)) return;
-  dismissed.add(id);
-  publish();
+  activePasteStore?.dismissWarning(id);
 }

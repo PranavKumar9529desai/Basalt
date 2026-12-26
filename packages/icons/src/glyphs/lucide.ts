@@ -4,7 +4,7 @@
  */
 import type { CommandGlyphElement } from "./paths";
 
-export const LUCIDE_ONLY_GLYPHS = {
+export const LUCIDE_ONLY_GLYPHS = Object.freeze({
   info: [
     ["circle", { cx: "12", cy: "12", r: "10" }],
     ["path", { d: "M12 16v-4" }],
@@ -104,4 +104,4 @@ export const LUCIDE_ONLY_GLYPHS = {
     ["rect", { x: "4", y: "4", width: "16", height: "11", rx: "1.5" }],
     ["path", { d: "M4 19.5h16" }],
   ],
-} as const satisfies Record<string, readonly CommandGlyphElement[]>;
+} as const satisfies Record<string, readonly CommandGlyphElement[]>);

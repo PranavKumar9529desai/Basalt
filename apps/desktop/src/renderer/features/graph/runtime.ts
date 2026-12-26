@@ -93,8 +93,8 @@ export function activateGraphRuntime(
   };
 }
 
-export const graphRuntimeDescriptor: GraphRuntimeDescriptor = {
+export const graphRuntimeDescriptor: GraphRuntimeDescriptor = Object.freeze({
   id: "graph",
   name: "graph",
   activate: activateGraphRuntime,
-};
+});

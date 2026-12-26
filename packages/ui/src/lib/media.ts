@@ -30,7 +30,7 @@ export type { AssetKind, AssetSurface };
  * Extensions the asset leaf claims, dot-prefixed — the in-app formats no
  * other leaf owns (leaf-owned extensions are claimed by their own leaves).
  */
-export const ASSET_VIEW_EXTENSIONS: string[] = [...IN_APP_ASSET_EXTENSIONS];
+export const ASSET_VIEW_EXTENSIONS: readonly string[] = Object.freeze([...IN_APP_ASSET_EXTENSIONS]);
 
 /** Classify an extension (any case, no dot) into a format kind. */
 export function classifyMediaExtension(ext: string): AssetKind {

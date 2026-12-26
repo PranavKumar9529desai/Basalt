@@ -17,12 +17,12 @@ import { mountPropertyCell, type PropertyCellHandle } from "./propertyCell";
 
 export type NativeTableRowHeight = "short" | "medium" | "tall" | "extratall";
 
-export const ROW_HEIGHT_PX: Record<NativeTableRowHeight, number> = {
+export const ROW_HEIGHT_PX: Record<NativeTableRowHeight, number> = Object.freeze({
   short: 28,
   medium: 44,
   tall: 68,
   extratall: 96,
-};
+});
 
 export const GROUP_HEADER_HEIGHT = 30;
 

@@ -33,3 +33,8 @@ export function getPluginRegistrySnapshot(): PluginRegistrySnapshot {
 export function getPluginViewSnapshot(): PluginViewSnapshot {
   return state.getPluginViewSnapshot();
 }
+
+/** Clear the active vault plugin-host binding and its listeners (vault close/switch). */
+export function resetPluginClientState(): void {
+  state.reset();
+}

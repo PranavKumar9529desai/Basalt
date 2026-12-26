@@ -3,19 +3,24 @@
  * `taskRowService.ts`; the active runtime injects its query port through the
  * shell-owned task context.
  */
-import { TaskRowService, type TaskRowQueriesPort } from "./taskRowService";
+import { TaskRowService } from "./taskRowService";
 import { getTaskContext } from "./taskContext";
+import { getTasksFeatureState } from "./tasksFeatureState";
 import type { TaskModalStore } from "../store";
 
-const service = new TaskRowService((): TaskRowQueriesPort => {
-  const queries = getTaskContext().getQueries?.();
-  if (!queries) throw new Error("Task queries are not configured.");
-  return queries;
-});
+function rowService(): TaskRowService {
+  const state = getTasksFeatureState();
+  if (state) return state.getRowService();
+  return new TaskRowService(() => {
+    const queries = getTaskContext().getQueries?.();
+    if (!queries) throw new Error("Task queries are not configured.");
+    return queries;
+  });
+}
 
 /** Read a single task line's parsed components (for the edit modal). */
 export function getTaskLine(path: string, line: number) {
-  return service.getTaskLine(path, line);
+  return rowService().getTaskLine(path, line);
 }
 
 /** Toggle a task's checkbox at (path, line) — 1-indexed line number. */
@@ -25,7 +30,7 @@ export function toggleTaskRow(
   statusSequence?: string[],
   expectedLine?: string,
 ): Promise<string | null> {
-  return service.toggleTaskRow(path, line, statusSequence, expectedLine);
+  return rowService().toggleTaskRow(path, line, statusSequence, expectedLine);
 }
 
 /** Open the create/edit modal targeting the task at (path, line). */

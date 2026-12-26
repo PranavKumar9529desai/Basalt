@@ -82,8 +82,8 @@ export function activateKanbanRuntime(
   };
 }
 
-export const kanbanRuntimeDescriptor: KanbanRuntimeDescriptor = {
+export const kanbanRuntimeDescriptor: KanbanRuntimeDescriptor = Object.freeze({
   id: "kanban",
   name: "kanban",
   activate: activateKanbanRuntime,
-};
+});

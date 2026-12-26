@@ -29,7 +29,7 @@ export interface BacklinksPanelSnapshot {
   readonly unlinkedExpanded: boolean;
 }
 
-const EMPTY_BACKLINKS: BacklinkEntry[] = [];
+const EMPTY_BACKLINKS: BacklinkEntry[] = Object.freeze([]) as unknown as BacklinkEntry[];
 const INITIAL_SNAPSHOT: BacklinksPanelSnapshot = Object.freeze({
   backlinks: EMPTY_BACKLINKS,
   loading: false,

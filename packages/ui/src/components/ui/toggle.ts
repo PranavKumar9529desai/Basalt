@@ -14,7 +14,7 @@ export type ToggleGroupProps<T extends string = string> = Record<string, unknown
 
 const TOGGLE_BASE_CLASS =
   "inline-flex shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-[5px] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] sat-type-body font-normal text-[var(--sat-text-secondary)] outline-hidden select-none transition-all hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)] focus-visible:ring-[length:var(--sat-focus-width)] focus-visible:ring-[var(--sat-control-focus-ring)] data-[pressed]:border-[var(--sat-accent-primary)] data-[pressed]:bg-[var(--sat-accent-primary)] data-[pressed]:text-[var(--sat-text-inverse)] data-[disabled]:opacity-50";
-const TOGGLE_SIZE_CLASS: Record<ToggleSize, string> = {
+const TOGGLE_SIZE_CLASS: Record<ToggleSize, string> = Object.freeze({
   default: "h-[30px] gap-1.5 px-3",
   sm: "h-7 gap-1 rounded-[min(var(--radius-md),12px)] px-2.5 sat-type-body",
   lg: "h-9 gap-1.5 px-2.5",
@@ -22,7 +22,7 @@ const TOGGLE_SIZE_CLASS: Record<ToggleSize, string> = {
   icon: "size-8",
   "icon-sm": "size-7 rounded-[min(var(--radius-md),12px)]",
   "icon-xs": "size-6 rounded-[min(var(--radius-md),10px)]",
-};
+});
 
 export function toggleClassName(size: ToggleSize = "default", className?: string): string {
   return cn(TOGGLE_BASE_CLASS, TOGGLE_SIZE_CLASS[size], className);

@@ -1,6 +1,6 @@
 import { benchTrace } from "@workspace/benchmarks/openTrace";
 import type { SurfaceSpec } from "@workspace/benchmarks/spec";
-import { setPreviewObserver, type PreviewTraceEvent } from "@workspace/ui/components/preview";
+import { subscribePreviewEvents, type PreviewTraceEvent } from "@workspace/ui/components/preview";
 import { getAppRuntime } from "../actions/appRuntimeRef";
 import { leafPath } from "../actions/workspaceLeaves";
 import {
@@ -78,7 +78,7 @@ export const documentPreviewBenchSpec: SurfaceSpec<
   mount: async (_h, fixture) => {
     let settled = 0;
     let firstSettledMarked = false;
-    const disposeObserver = setPreviewObserver((event: PreviewTraceEvent) => {
+    const disposeObserver = subscribePreviewEvents((event: PreviewTraceEvent) => {
       if (event.stage === "settled") {
         settled += 1;
         if (!firstSettledMarked) {

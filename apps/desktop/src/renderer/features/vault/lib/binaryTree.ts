@@ -12,21 +12,21 @@ const EMPTY_U32 = new Uint32Array(0);
 const EMPTY_U8 = new Uint8Array(0);
 const EMPTY_STRINGS: readonly string[] = Object.freeze([]);
 
-const LEAF_KIND_BY_TAG: Record<number, DocumentKind | undefined> = {
+const LEAF_KIND_BY_TAG: Record<number, DocumentKind | undefined> = Object.freeze({
   1: "markdown",
   2: "drawing",
   3: "canvas",
   4: "kanban",
   5: "calendar",
-};
+});
 
-const LEAF_TAG_BY_KIND: Record<DocumentKind, number> = {
+const LEAF_TAG_BY_KIND: Record<DocumentKind, number> = Object.freeze({
   markdown: 1,
   drawing: 2,
   canvas: 3,
   kanban: 4,
   calendar: 5,
-};
+});
 
 /** One shared UTF-8 decoder; invalid bytes reject the whole payload. */
 const UTF8_DECODER = new TextDecoder("utf-8", { fatal: true });

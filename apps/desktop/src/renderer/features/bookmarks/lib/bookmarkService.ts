@@ -6,7 +6,7 @@ import {
 import type { BookmarkGroupItem, BookmarkInput, BookmarkItem } from "../types";
 
 /** Stable empty snapshot for vault-mismatch reads (`useSyncExternalStore` identity). */
-const EMPTY_BOOKMARKS: BookmarkItem[] = [];
+const EMPTY_BOOKMARKS: BookmarkItem[] = Object.freeze([]) as unknown as BookmarkItem[];
 
 export interface BookmarkServiceOptions {
   getVaultPath?: () => string | null;

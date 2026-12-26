@@ -27,6 +27,17 @@ export {
 } from "./store";
 
 export { createNoteIOCache, type NoteIOCache } from "./lib/noteIOCache";
+export { EditorPaneStatus } from "./lib/controller/paneStatus";
+export {
+  createPasteAsPickerStore,
+  installPasteAsPickerStore,
+  type PasteAsPickerStore,
+} from "./lib/pasteAsPicker";
+export {
+  createComposerOverlayStore,
+  installComposerOverlayStore,
+  type ComposerOverlayStore,
+} from "./lib/composerOverlay";
 export type { EditorRuntimeController } from "./lib/editorRuntime";
 
 export interface EditorRuntimeActivation {
@@ -54,8 +65,8 @@ export function activateEditorRuntime(): EditorRuntimeActivation {
   };
 }
 
-export const editorRuntimeDescriptor: EditorRuntimeDescriptor = {
+export const editorRuntimeDescriptor: EditorRuntimeDescriptor = Object.freeze({
   id: "editor",
   name: "editor",
   activate: activateEditorRuntime,
-};
+});

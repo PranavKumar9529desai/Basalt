@@ -7,21 +7,18 @@
  * critical path. Nothing here touches CM.
  */
 
-import type { TaskRowQueriesPort } from "./taskRowService";
+import {
+  DEFAULT_TASK_CONTEXT,
+  getTasksFeatureState,
+  type TaskContext,
+} from "./tasksFeatureState";
 
-export interface TaskContext {
-  getActivePath: () => string | null;
-  getQueries?: () => TaskRowQueriesPort;
-}
-
-const DEFAULT_TASK_CONTEXT: TaskContext = { getActivePath: () => null };
-
-let taskContext: TaskContext = DEFAULT_TASK_CONTEXT;
+export type { TaskContext } from "./tasksFeatureState";
 
 export function setTaskContext(next: TaskContext): void {
-  taskContext = next;
+  getTasksFeatureState()?.setContext(next);
 }
 
 export function getTaskContext(): TaskContext {
-  return taskContext;
+  return getTasksFeatureState()?.getContext() ?? DEFAULT_TASK_CONTEXT;
 }

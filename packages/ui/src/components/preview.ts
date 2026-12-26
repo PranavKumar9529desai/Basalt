@@ -440,23 +440,30 @@ export interface PreviewTraceEvent {
 
 export type PreviewObserver = (event: PreviewTraceEvent) => void;
 
-let activePreviewObserver: PreviewObserver | null = null;
+/** DOM event name for preview trace events; bench sessions subscribe/unsubscribe. */
+export const PREVIEW_TRACE_EVENT = "basalt:preview-trace";
 
-export function setPreviewObserver(
-  observer: PreviewObserver | null,
-): () => void {
-  activePreviewObserver = observer;
-  return () => {
-    if (activePreviewObserver === observer) {
-      activePreviewObserver = null;
-    }
+/** Subscribe a bench session observer to preview trace events. */
+export function subscribePreviewEvents(observer: PreviewObserver): () => void {
+  if (typeof window === "undefined" || typeof CustomEvent === "undefined") {
+    return () => {};
+  }
+  const handler = (raw: Event): void => {
+    const event = (raw as CustomEvent<PreviewTraceEvent>).detail;
+    if (event) observer(event);
   };
+  window.addEventListener(PREVIEW_TRACE_EVENT, handler);
+  return () => window.removeEventListener(PREVIEW_TRACE_EVENT, handler);
 }
 
+/** Emit a preview trace event to the current bench-session subscriber (if any). */
 export function emitPreviewEvent(event: PreviewTraceEvent): void {
-  if (activePreviewObserver !== null) {
-    activePreviewObserver(event);
+  if (typeof window === "undefined" || typeof CustomEvent === "undefined") {
+    return;
   }
+  window.dispatchEvent(
+    new CustomEvent<PreviewTraceEvent>(PREVIEW_TRACE_EVENT, { detail: event }),
+  );
 }
 
 /** Candidate shape shared by note/asset pickers (type-only contract). */

@@ -41,15 +41,37 @@ export interface EditorWasmRuntimeLike {
   };
 }
 
+interface ParseFailureSlot {
+  failed: boolean;
+}
+const PARSE_FAILURE = Symbol("basalt.frontmatterParseFailed");
+
 let boundRuntime: EditorWasmRuntimeLike | null = null;
-let lastParseFailed = false;
+
+function parseFailure(runtime: EditorWasmRuntimeLike | null): boolean {
+  if (!runtime) return false;
+  return Boolean(
+    (runtime as unknown as Record<symbol, ParseFailureSlot | undefined>)[
+      PARSE_FAILURE
+    ]?.failed,
+  );
+}
+
+function setParseFailure(
+  runtime: EditorWasmRuntimeLike | null,
+  failed: boolean,
+): void {
+  if (!runtime) return;
+  const slot = runtime as unknown as Record<symbol, ParseFailureSlot | undefined>;
+  slot[PARSE_FAILURE] = { failed };
+}
 
 /** Bind the active host-owned `WasmRuntimeService` for synchronous editor reads. */
 export function bindEditorWasmRuntime(
   runtime: EditorWasmRuntimeLike | null,
 ): void {
   boundRuntime = runtime;
-  lastParseFailed = false;
+  setParseFailure(runtime, false);
 }
 
 /** Current bound host WASM runtime, if any. */
@@ -75,9 +97,9 @@ export async function initFrontmatterWasm(): Promise<void> {
   if (!boundRuntime) return;
   try {
     await boundRuntime.ensureLoaded();
-    lastParseFailed = false;
+    setParseFailure(boundRuntime, false);
   } catch (err) {
-    lastParseFailed = true;
+    setParseFailure(boundRuntime, true);
     console.error("[frontmatter-wasm] init failed:", err);
   }
 }
@@ -93,8 +115,8 @@ export function parseFrontmatterSync(text: string): FrontmatterModel | null {
   const encoded = new TextEncoder().encode(text);
   const ptr = ex.fm_alloc(encoded.length);
   if (ptr === 0) {
-    if (!lastParseFailed) {
-      lastParseFailed = true;
+    if (!parseFailure(boundRuntime)) {
+      setParseFailure(boundRuntime, true);
       console.error("[frontmatter-wasm] fm_alloc refused oversized input");
     }
     return null;
@@ -105,13 +127,13 @@ export function parseFrontmatterSync(text: string): FrontmatterModel | null {
     const len = ex.fm_parse(ptr, encoded.length);
     if (typeof len !== "number" || len === 0) return null;
     if (len < 0) {
-      if (!lastParseFailed) {
-        lastParseFailed = true;
+      if (!parseFailure(boundRuntime)) {
+        setParseFailure(boundRuntime, true);
         console.error(`[frontmatter-wasm] fm_parse error code ${len}`);
       }
       return null;
     }
-    lastParseFailed = false;
+    setParseFailure(boundRuntime, false);
     // Re-fetch buffer after the call: wasm may have grown memory.
     const out = new Uint8Array(ex.memory.buffer, ex.fm_ptr(), len);
     const model = JSON.parse(new TextDecoder().decode(out)) as FrontmatterModel;
@@ -120,8 +142,8 @@ export function parseFrontmatterSync(text: string): FrontmatterModel | null {
       : model;
   } catch (err) {
     boundRuntime?.reset();
-    if (!lastParseFailed) {
-      lastParseFailed = true;
+    if (!parseFailure(boundRuntime)) {
+      setParseFailure(boundRuntime, true);
       console.error("[frontmatter-wasm] parse failed:", err);
     }
     return null;

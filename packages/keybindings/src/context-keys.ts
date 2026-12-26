@@ -12,8 +12,10 @@ export type ContextKey = (typeof ContextKey)[keyof typeof ContextKey];
 
 export type ContextUpdate = Partial<Record<ContextKey, ContextValue>>;
 
-const registered = new Set<string>(Object.values(ContextKey));
+const CONTEXT_KEYS: readonly string[] = Object.freeze(
+  Object.values(ContextKey) as string[],
+);
 
 export function isContextKey(key: string): key is ContextKey {
-  return registered.has(key);
+  return CONTEXT_KEYS.includes(key);
 }

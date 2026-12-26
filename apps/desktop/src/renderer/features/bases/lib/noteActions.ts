@@ -1,6 +1,10 @@
 import { leafModeForEvent, type LeafMode } from "@workspace/utils";
 import { expectSuccess } from "@workspace/platform";
 import { basesServices, requireBasesEndpoints } from "./basesHost";
+import {
+  getBasesFeatureState,
+  type PendingBasesClick,
+} from "./basesFeatureState";
 import { lineFromRowId } from "./rowIdentity";
 import type { BaseRow } from "../types";
 
@@ -8,21 +12,22 @@ export interface BasesNoteScope {
   tabId: string;
 }
 
-interface PendingBasesClick extends BasesNoteScope {
+interface PendingBasesClickState extends BasesNoteScope {
   mode: LeafMode | undefined;
 }
-
-let pendingClick: PendingBasesClick | null = null;
 
 /** Record the active Bases tab and modifier keys during click capture so leaf bodies
  *  that omit the click event still preserve Cmd/Ctrl + click. */
 export function captureBasesClick(tabId: string, event: MouseEvent): void {
-  pendingClick = {
+  const state = getBasesFeatureState();
+  if (!state) return;
+  const captured: PendingBasesClickState = {
     tabId,
     mode: leafModeForEvent(event) ?? undefined,
   };
+  state.pendingClick = captured as PendingBasesClick;
   queueMicrotask(() => {
-    pendingClick = null;
+    if (state.pendingClick === captured) state.pendingClick = null;
   });
 }
 
@@ -41,9 +46,14 @@ function resolveClickMode(eventOrMode?: NoteClickInput): LeafMode | undefined {
 }
 
 function resolveMode(eventOrMode?: NoteClickInput): LeafMode {
-  const captured = pendingClick;
-  pendingClick = null;
-  return resolveClickMode(eventOrMode) ?? captured?.mode ?? "current";
+  const state = getBasesFeatureState();
+  const captured = state?.pendingClick ?? null;
+  if (state) state.pendingClick = null;
+  return (
+    resolveClickMode(eventOrMode) ??
+    (captured as PendingBasesClickState | null)?.mode ??
+    "current"
+  );
 }
 
 /** Open a note through the installed view services (the app's single open path). */

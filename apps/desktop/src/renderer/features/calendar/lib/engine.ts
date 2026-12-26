@@ -13,20 +13,20 @@ const DONE_STATUS = "COMPLETED";
 const CONFIRMED_STATUS = "CONFIRMED";
 
 /** Event chip palette mapped to theme tokens. */
-export const EVENT_COLORS: { id: string; label: string; token: string }[] = [
+export const EVENT_COLORS: readonly { id: string; label: string; token: string }[] = Object.freeze([
   { id: "accent", label: "Accent", token: "var(--sat-accent-primary)" },
   { id: "teal", label: "Teal", token: "var(--sat-state-success)" },
   { id: "rose", label: "Rose", token: "var(--sat-state-danger)" },
   { id: "amber", label: "Amber", token: "var(--sat-state-warning)" },
   { id: "violet", label: "Violet", token: "var(--sat-state-info)" },
-];
+]);
 
-export const PRIORITY_OPTIONS: { value: number | undefined; label: string }[] = [
+export const PRIORITY_OPTIONS: readonly { value: number | undefined; label: string }[] = Object.freeze([
   { value: undefined, label: "None" },
   { value: 1, label: "High" },
   { value: 5, label: "Medium" },
   { value: 9, label: "Low" },
-];
+]);
 
 export interface EventDraft {
   title: string;
@@ -40,7 +40,7 @@ export interface EventDraft {
   linked_note: string;
 }
 
-export const EMPTY_DRAFT: EventDraft = {
+export const EMPTY_DRAFT: EventDraft = Object.freeze({
   title: "",
   date: "",
   endDate: "",
@@ -50,7 +50,7 @@ export const EMPTY_DRAFT: EventDraft = {
   priority: undefined,
   location: "",
   linked_note: "",
-};
+});
 
 const pad2 = (n: number): string => String(n).padStart(2, "0");
 

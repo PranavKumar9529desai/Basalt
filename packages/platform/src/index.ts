@@ -25,12 +25,12 @@ import type { EndpointTables } from "./generated/host-commands";
 import type { Suggestion } from "./generated/types/Suggestion";
 import type { ClipboardPayload } from "./hostEndpoints";
 import { expectSuccess, TransportCallError } from "./directTransport";
-import { setIpcTimingListener, type PlatformIpcTiming } from "./ipcTiming";
+import type { PlatformIpcTiming } from "./ipcTiming";
 export { toLinkSuggestion, toLinkSuggestions } from "./linkSuggestions";
 export type { LinkSuggestionView } from "./linkSuggestions";
 
 export type { PlatformBridge, UnlistenFn };
-export { setIpcTimingListener, type PlatformIpcTiming };
+export type { PlatformIpcTiming };
 
 /** Wire type of one `suggest` row (generated from the Rust struct). */
 export type { Suggestion };
@@ -62,8 +62,6 @@ export type { AssetInfo } from "./generated/types/AssetInfo";
 export type { MetadataBundleResult } from "./generated/types/MetadataBundleResult";
 export type { CreateNoteResult } from "./generated/types/CreateNoteResult";
 export type { SuccessResult } from "./generated/types/SuccessResult";
-
-const bridge = getPlatformBridge();
 
 export function getPlatform(): PlatformBridge {
   return getPlatformBridge();
@@ -206,7 +204,7 @@ export function listen<T = unknown>(
   event: string,
   handler: (payload: T) => void,
 ): Promise<UnlistenFn> {
-  return bridge.listen<T>(event, handler);
+  return getPlatformBridge().listen<T>(event, handler);
 }
 
 /**
@@ -231,7 +229,7 @@ export async function openUrl(
   endpoints: EndpointTables,
   url: string,
 ): Promise<void> {
-  if (bridge.runtime === "electron") {
+  if (getPlatformBridge().runtime === "electron") {
     expectSuccess(await endpoints.hostCommands.host_open_url({ url }));
     return;
   }
@@ -242,7 +240,7 @@ export async function openPath(
   endpoints: EndpointTables,
   path: string,
 ): Promise<void> {
-  if (bridge.runtime === "electron") {
+  if (getPlatformBridge().runtime === "electron") {
     expectSuccess(await endpoints.hostCommands.host_open_path({ path }));
     return;
   }
@@ -269,7 +267,7 @@ export async function mintWidget(
   endpoints: EndpointTables,
   relativePath: string,
 ): Promise<string | null> {
-  if (bridge.runtime !== "electron") return null;
+  if (getPlatformBridge().runtime !== "electron") return null;
   return expectSuccess(
     await endpoints.hostCommands.host_widget_mint({ path: relativePath }),
   );
@@ -297,7 +295,7 @@ export interface ClipboardImage {
   mime: string;
 }
 
-const IMAGE_MIME_EXTENSIONS: Record<string, string> = {
+const IMAGE_MIME_EXTENSIONS: Readonly<Record<string, string>> = Object.freeze({
   "image/png": "png",
   "image/jpeg": "jpg",
   "image/gif": "gif",
@@ -307,7 +305,7 @@ const IMAGE_MIME_EXTENSIONS: Record<string, string> = {
   "image/avif": "avif",
   "image/x-icon": "ico",
   "image/svg+xml": "svg",
-};
+});
 
 /** Map an image MIME type to a file extension, defaulting to `"png"`. */
 export function imageExtensionForMime(mime: string): string {
@@ -336,7 +334,7 @@ export function createClipboard(endpoints: EndpointTables) {
      * empty clipboard.
      */
     async readPayload(): Promise<ClipboardPayload> {
-      if (bridge.runtime === "electron") {
+      if (getPlatformBridge().runtime === "electron") {
         return expectSuccess(await hostCommands.host_clipboard_read_payload());
       }
       const payload: ClipboardPayload = {
@@ -364,7 +362,7 @@ export function createClipboard(endpoints: EndpointTables) {
     },
 
     async readText(): Promise<string> {
-      if (bridge.runtime === "electron") {
+      if (getPlatformBridge().runtime === "electron") {
         return expectSuccess(await hostCommands.host_clipboard_read_text());
       }
       try {
@@ -375,7 +373,7 @@ export function createClipboard(endpoints: EndpointTables) {
     },
 
     async writeText(text: string): Promise<void> {
-      if (bridge.runtime === "electron") {
+      if (getPlatformBridge().runtime === "electron") {
         expectSuccess(await hostCommands.host_clipboard_write_text({ text }));
         return;
       }
@@ -387,7 +385,7 @@ export function createClipboard(endpoints: EndpointTables) {
     },
 
     async writeHtml(html: string, fallbackText: string): Promise<void> {
-      if (bridge.runtime === "electron") {
+      if (getPlatformBridge().runtime === "electron") {
         expectSuccess(
           await hostCommands.host_clipboard_write_html({
             html,
@@ -411,7 +409,7 @@ export function createClipboard(endpoints: EndpointTables) {
     },
 
     async readImage(): Promise<ClipboardImage | null> {
-      if (bridge.runtime === "electron") {
+      if (getPlatformBridge().runtime === "electron") {
         const raw = expectSuccess(
           await hostCommands.host_clipboard_read_image(),
         );
@@ -444,7 +442,7 @@ export function createClipboard(endpoints: EndpointTables) {
 
     async writeImage(data: Uint8Array | ArrayBuffer): Promise<void> {
       const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
-      if (bridge.runtime === "electron") {
+      if (getPlatformBridge().runtime === "electron") {
         expectSuccess(
           await hostCommands.host_clipboard_write_image({
             data: toBase64(bytes),
@@ -520,19 +518,19 @@ export function createSpellcheck(endpoints: EndpointTables) {
       return window.basalt?.getWordSuggestions?.(word) ?? [];
     },
     async addWord(word: string): Promise<boolean> {
-      if (bridge.runtime !== "electron" || !word.trim()) return false;
+      if (getPlatformBridge().runtime !== "electron" || !word.trim()) return false;
       return expectSuccess(
         await hostCommands.host_spellcheck_add_word({ word }),
       );
     },
     async getLanguages(): Promise<SpellcheckLanguagesInfo> {
-      if (bridge.runtime !== "electron") {
+      if (getPlatformBridge().runtime !== "electron") {
         return { available: [], active: [], platform: "web" };
       }
       return expectSuccess(await hostCommands.host_spellcheck_get_languages());
     },
     async setLanguages(languages: string[]): Promise<string[]> {
-      if (bridge.runtime !== "electron") return [];
+      if (getPlatformBridge().runtime !== "electron") return [];
       return expectSuccess(
         await hostCommands.host_spellcheck_set_languages({ languages }),
       );
@@ -540,14 +538,14 @@ export function createSpellcheck(endpoints: EndpointTables) {
   };
 }
 
-export const appZoom = {
+export const appZoom = Object.freeze({
   setFactor(factor: number): void {
     window.basalt?.setZoomFactor?.(factor);
   },
   getFactor(): number {
     return window.basalt?.getZoomFactor?.() ?? 1;
   },
-};
+});
 
 export type { PluginCommandInfo } from "./generated/types/PluginCommandInfo";
 export type { PluginInfo } from "./generated/types/PluginInfo";

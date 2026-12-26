@@ -27,16 +27,16 @@ import {
 import type { SettingSectionDef, SettingsGroup } from "../types";
 import { mountSettingsSearch } from "./layout/nativeSearch";
 
-const GROUP_LABELS: Record<SettingsGroup, string> = {
+const GROUP_LABELS: Record<SettingsGroup, string> = Object.freeze({
   options: "Options",
   "core-plugins": "Core plugins",
   "community-plugins": "Community plugins",
-};
+});
 
-const GROUP_EMPTY: Partial<Record<SettingsGroup, string>> = {
+const GROUP_EMPTY: Partial<Record<SettingsGroup, string>> = Object.freeze({
   "core-plugins": "No core plugin settings yet",
   "community-plugins": "No community plugins installed",
-};
+});
 
 const GROUPS: readonly SettingsGroup[] = [
   "options",

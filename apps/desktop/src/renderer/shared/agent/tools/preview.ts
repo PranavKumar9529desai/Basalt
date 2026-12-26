@@ -238,7 +238,7 @@ export interface EditorSelectPayload {
 
 /** Keys this probe dispatches. Every one is a command key: it moves the caret,
  *  changes the selection, or runs a bound edit — none inserts text. */
-const MOVE_KEYS: Record<string, true> = {
+const MOVE_KEYS: Record<string, true> = Object.freeze({
   ArrowLeft: true,
   ArrowRight: true,
   ArrowUp: true,
@@ -255,7 +255,7 @@ const MOVE_KEYS: Record<string, true> = {
   "=": true,
   "-": true,
   "0": true,
-};
+});
 
 function caretSnapshot(view: EditorView): Promise<CaretSnapshot> {
   const { promise, resolve } = Promise.withResolvers<CaretSnapshot>();

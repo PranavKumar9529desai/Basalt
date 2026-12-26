@@ -13,11 +13,11 @@ export type GraphSessionCallResult<T> =
   | { readonly ok: true; readonly stale: false; readonly value: T }
   | { readonly ok: false; readonly stale: true };
 
-const noopTransport: GraphSessionTransport = {
+const noopTransport: GraphSessionTransport = Object.freeze({
   open: async () => new Uint8Array(0),
   step: async () => new Uint8Array(0),
   close: async () => false,
-};
+});
 
 /**
  * Vault-scoped owner for native graph session IDs, stale-response fencing,

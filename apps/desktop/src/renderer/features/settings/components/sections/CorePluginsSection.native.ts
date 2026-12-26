@@ -41,7 +41,7 @@ export interface CorePluginMeta {
 }
 
 /** First-party core plugin roster shown by the manager (spec §5.6). */
-export const CORE_PLUGINS: CorePluginMeta[] = [
+export const CORE_PLUGINS: readonly CorePluginMeta[] = Object.freeze([
   {
     id: "backlinks",
     name: "Backlinks",
@@ -102,7 +102,7 @@ export const CORE_PLUGINS: CorePluginMeta[] = [
     description: "Native task management.",
     icon: "checkbox",
   },
-];
+]);
 
 interface PluginRow {
   readonly plugin: CorePluginMeta;

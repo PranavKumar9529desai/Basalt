@@ -51,13 +51,13 @@ export interface ResolvedPopupPlacement {
   collisionPadding: number;
 }
 
-export const POPUP_PLACEMENT_DEFAULTS: ResolvedPopupPlacement = {
+export const POPUP_PLACEMENT_DEFAULTS: ResolvedPopupPlacement = Object.freeze({
   side: "bottom",
   align: "center",
   sideOffset: 4,
   alignOffset: 0,
   collisionPadding: 12,
-};
+});
 
 export function resolvePopupPlacement(
   props: PopupPlacementProps,

@@ -12,7 +12,7 @@ function mulberry32(seed: number): () => number {
   };
 }
 
-const WORDS = [
+const WORDS = Object.freeze([
   "performance",
   "latency",
   "search",
@@ -29,7 +29,7 @@ const WORDS = [
   "criterion",
   "snippet",
   "match",
-];
+]);
 
 function sentence(rand: () => number): string {
   const n = 8 + Math.floor(rand() * 10);
@@ -104,11 +104,11 @@ export interface TierSpec {
   bytes: number;
 }
 
-export const DEFAULT_TIERS: TierSpec[] = [
+export const DEFAULT_TIERS: readonly TierSpec[] = Object.freeze([
   { name: "4KB", files: 20, matchesPerFile: 16, bytes: 4 * 1024 },
   { name: "40KB", files: 20, matchesPerFile: 16, bytes: 40 * 1024 },
   { name: "100KB", files: 20, matchesPerFile: 16, bytes: 100 * 1024 },
-];
+]);
 
 const BASE_SEED = 0x9e3779b9;
 

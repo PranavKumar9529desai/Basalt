@@ -1,32 +1,27 @@
-import type { ViewServices } from "@workspace/app-api";
 import type { EndpointTables } from "@workspace/platform";
+import type { ViewServices } from "@workspace/app-api";
+import {
+  getBasesFeatureState,
+  type BasesHostPort,
+} from "./basesFeatureState";
 
-/**
- * Host-injected runtime capabilities for the bases feature. The app-shell
- * binds the active vault's endpoint table and view services when a runtime
- * activates and clears the binding on disposal.
- */
-export interface BasesHostPort {
-  readonly endpoints: () => EndpointTables;
-  readonly services?: ViewServices;
-}
-
-let activeHost: BasesHostPort | null = null;
+export type { BasesHostPort } from "./basesFeatureState";
 
 export function configureBasesHost(port: BasesHostPort | null): void {
-  activeHost = port;
+  const state = getBasesFeatureState();
+  if (state) state.host = port;
 }
 
 export function basesHost(): BasesHostPort | null {
-  return activeHost;
+  return getBasesFeatureState()?.host ?? null;
 }
 
 export function requireBasesEndpoints(): EndpointTables {
-  const endpoints = activeHost?.endpoints();
+  const endpoints = basesHost()?.endpoints();
   if (!endpoints) throw new Error("Bases host endpoints are not configured.");
   return endpoints;
 }
 
 export function basesServices(): ViewServices | undefined {
-  return activeHost?.services;
+  return basesHost()?.services;
 }

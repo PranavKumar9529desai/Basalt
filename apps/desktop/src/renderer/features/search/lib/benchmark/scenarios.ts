@@ -1,5 +1,5 @@
 export const QUERY = "performance latency";
-export const TYPE_PREFIXES = [
+export const TYPE_PREFIXES = Object.freeze([
   "p",
   "pe",
   "per",
@@ -9,4 +9,4 @@ export const TYPE_PREFIXES = [
   "perform",
   "performa",
   "performance",
-];
+]);

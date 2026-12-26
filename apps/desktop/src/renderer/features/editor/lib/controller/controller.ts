@@ -90,11 +90,6 @@ import {
   publishStatusStats,
   queueDocStats,
 } from "./paneStatus";
-// Install the plugin-extension runtime as soon as the (lazy) editor chunk
-// evaluates — shared/useLeafServices reads it synchronously and is the only
-// consumer (constructor + compartment reconfigure).
-installPluginRuntime({ parsePluginExtension, buildPluginExtensions });
-
 /**
  * Single owner of the EditorView and the per-tab caching layer.
  *
@@ -125,8 +120,6 @@ interface EditHistoryMemento {
   folds: unknown;
   scroll?: number;
 }
-
-let anonymousControllerSeq = 0;
 
 export class EditorController {
   /** Empty-doc state for Host's one-time mount. */
@@ -270,6 +263,10 @@ export class EditorController {
    *  registry (ADR-090). The registry — not the tabs store — is the authority
    *  for unsaved changes; `markTabDirty` only mirrors them onto tab chrome. */
   constructor(options: EditorControllerOptions) {
+    // The lazy editor chunk owns the plugin-extension runtime binding; install
+    // it before any leaf-service consumer (constructor + compartment reconfigure)
+    // reads it synchronously.
+    installPluginRuntime({ parsePluginExtension, buildPluginExtensions });
     this.leafId = options.leafId;
     this.io = options.io;
     this.services = options.services;
@@ -289,7 +286,12 @@ export class EditorController {
         isDirty: (path) => this.documentLeases.isDirty(path),
         onConflictChange: (conflict) => this.onConflictChange?.(conflict),
       },
-      options.leafId ?? `editor:${++anonymousControllerSeq}`,
+      options.leafId ??
+        `editor:${
+          typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+            ? crypto.randomUUID()
+            : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
+        }`,
     );
     // One external-change subscription for every leased document in this
     // pane (the authority ref-counts across panes and leaves).

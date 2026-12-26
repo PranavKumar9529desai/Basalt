@@ -92,7 +92,7 @@ function copyTableAsCsvAtCursor(): void {
   }
 }
 
-const tableCommands = [
+const tableCommands = Object.freeze([
   {
     id: "table:insert-row-above",
     name: "Insert Row Above",
@@ -165,7 +165,7 @@ const tableCommands = [
     category: "Table",
     callback: copyTableAsCsvAtCursor,
   },
-];
+]);
 
 export function tableCommandDeclarations(): CommandDeclaration[] {
   return tableCommands.map((cmd, index) =>

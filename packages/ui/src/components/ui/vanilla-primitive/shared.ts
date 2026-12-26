@@ -43,15 +43,16 @@ export interface ControlState<Options> {
   current: Options;
 }
 
-let nextControlId = 0;
-
 export function controlId(prefix: string, explicit?: string): string {
   if (explicit) return explicit;
-  nextControlId += 1;
-  return `ui-sdk-vanilla-${prefix}-${nextControlId}`;
+  const suffix =
+    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID()
+      : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+  return `ui-sdk-vanilla-${prefix}-${suffix}`;
 }
 
-const STRING_BOOLEAN_ATTRIBUTES = new Set([
+const STRING_BOOLEAN_ATTRIBUTES: readonly string[] = Object.freeze([
   "spellcheck",
   "autocorrect",
   "autocapitalize",
@@ -196,7 +197,7 @@ function normalizeAttributeValue(
     if (
       name.startsWith("aria-") ||
       name.startsWith("data-") ||
-      STRING_BOOLEAN_ATTRIBUTES.has(name)
+      STRING_BOOLEAN_ATTRIBUTES.includes(name)
     ) {
       return String(value);
     }

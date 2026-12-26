@@ -4,7 +4,7 @@ import type { SettingItemSpec } from "../../types";
  * Templates core-plugin specs (ADR-030 §1 (Settings Tab Registry) / spec §5). Declarative — the
  * plugin gets a fully-styled settings tab with zero React UI code.
  */
-export const TEMPLATES_SPECS: SettingItemSpec[] = [
+export const TEMPLATES_SPECS: readonly SettingItemSpec[] = Object.freeze([
   {
     key: "templateFolder",
     name: "Template folder",
@@ -14,4 +14,4 @@ export const TEMPLATES_SPECS: SettingItemSpec[] = [
     placeholder: "Templates",
     keywords: ["template", "folder", "insert"],
   },
-];
+]);

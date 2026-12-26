@@ -15,7 +15,9 @@ export const FIXTURE_DPR = 2;
 export const FIXTURE_BACKGROUND = "#1e1e1e";
 export const FIXTURE_LABEL_COLOR = "#d7d7d7";
 /** Obsidian `--graph-line` on a dark theme, normalized for the shader. */
-export const FIXTURE_EDGE_RGB: [number, number, number] = [0.36, 0.36, 0.36];
+export const FIXTURE_EDGE_RGB: [number, number, number] = Object.freeze([
+  0.36, 0.36, 0.36,
+]) as [number, number, number];
 
 export type ParityNodeKind =
   | "note"
@@ -78,13 +80,13 @@ export const PARITY_EDGES: readonly ParityEdge[] = [
   { source: 1, target: 12 },
 ];
 
-const COLOR_BY_KIND: Record<ParityNodeKind, string> = {
+const COLOR_BY_KIND: Record<ParityNodeKind, string> = Object.freeze({
   note: "#a8a8a8",
   tag: "#3fb950",
   attachment: "#d6b656",
   unresolved: "#666666",
   folder: "#8a8a8a",
-};
+});
 
 function hexToRgb(hex: string): [number, number, number] {
   const value = Number.parseInt(hex.slice(1), 16);

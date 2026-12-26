@@ -3,6 +3,7 @@ import { TASK_SIGNIFIER_SCHEMA } from "@workspace/editor/task-signifier-schema";
 import { formatCell, listItemsFromCell } from "./formatCell";
 import { pathFromRowId, rowKey } from "./rowIdentity";
 import { requireBasesEndpoints } from "./basesHost";
+import { getBasesFeatureState } from "./basesFeatureState";
 
 export interface ValueOptionsRow {
   path: string;
@@ -88,8 +89,6 @@ export function mergeTagOptions(
   return out.slice(0, cap);
 }
 
-let vaultTagLookupWarned = false;
-
 /** Vault tag autocomplete for a settled prefix; failures yield no suggestions. */
 export async function fetchVaultTagValues(prefix: string): Promise<string[]> {
   try {
@@ -98,8 +97,9 @@ export async function fetchVaultTagValues(prefix: string): Promise<string[]> {
       .then(expectSuccess);
     return Array.isArray(tags) ? tags.map((tag) => String(tag)) : [];
   } catch (err) {
-    if (!vaultTagLookupWarned) {
-      vaultTagLookupWarned = true;
+    const state = getBasesFeatureState();
+    if (state && !state.vaultTagLookupWarned) {
+      state.vaultTagLookupWarned = true;
       console.warn("Vault tag lookup failed; tag suggestions unavailable.", err);
     }
     return [];

@@ -1,4 +1,4 @@
-import { getLiveEndpoints } from "../session/liveEndpoints";
+import { getLiveEndpoints, getLiveTransport } from "../session/liveEndpoints";
 /**
  * benchServices — the real `BenchServices` implementation for the desktop
  * app: fixture creation/teardown via vault IPC, tab open/close via the
@@ -8,7 +8,7 @@ import { getLiveEndpoints } from "../session/liveEndpoints";
  * (packages/benchmarks) stays pure and is unit-tested against fakes of
  * this interface.
  */
-import { expectSuccess, setIpcTimingListener } from "@workspace/platform";
+import { expectSuccess } from "@workspace/platform";
 import { extensionOf, isCanvasPath, isMarkdownPath } from "@workspace/utils/pure";
 import {
   benchTrace,
@@ -267,12 +267,13 @@ export function ensureBenchTraceConfigured(): void {
       expectSuccess(
         await getLiveEndpoints().hostCommands.get_process_metrics(),
       ) as ProcessMetricSample[],
-    setIpcTimingListener,
+    setIpcTimingListener: (listener) =>
+      getLiveTransport().setIpcTimingListener(listener),
   });
 }
 
 const SURFACE_TRACE_META: Record<string, { fileName: string; title: string }> =
-  {
+  Object.freeze({
     "note-open": {
       fileName: "note-open-trace.md",
       title: "Note Open — End-to-End Trace",
@@ -297,7 +298,7 @@ const SURFACE_TRACE_META: Record<string, { fileName: string; title: string }> =
       fileName: "folder-base-trace.md",
       title: "Virtual Folder View — End-to-End Trace",
     },
-  };
+  });
 
 /** Flush any surface-specific companion trace report after a benchmark run. */
 export async function flushSurfaceTrace(surfaceId: string): Promise<void> {

@@ -10,13 +10,8 @@ import { createContributionHost } from "../shared/services/contributionHostInsta
 import { createWasmRuntimeService, type WasmRuntimeService } from "../shared/session/wasmService";
 import { DisposableStore } from "@workspace/utils/pure";
 import type { VaultResetRegistry, VaultRuntime } from "@workspace/app-api";
-import {
-  EditorControllerRegistry,
-  installEditorControllerRegistry,
-} from "../features/editor";
 import { installAppearanceEffects, registerSettingsSections } from "../features/settings";
 import type { BootResult, FileSortOrder } from "../features/vault";
-import { bindPluginHostClient } from "../features/plugins";
 import { configureBasesHost } from "../features/bases";
 import { setTaskContext } from "../features/tasks";
 import { getActiveNote } from "../shared/hooks/useActiveNote";
@@ -78,6 +73,10 @@ import {
 } from "./vaultSessionWiring";
 export { pruneRestoredLeavesFromTree } from "./vaultSessionWiring";
 import { createViewServices } from "./viewServices";
+import {
+  bindRuntimePluginState,
+  installRuntimeFeatureState,
+} from "./featureRuntimeState";
 
 export interface AppRuntime extends AppRuntimeLike, VaultRuntime {
   readonly app: App;
@@ -150,12 +149,8 @@ export function createAppRuntime(
   const disposables = new DisposableStore();
   const resets = createVaultResetRegistry();
   disposables.add(() => resets.clear());
-  const editorControllers = new EditorControllerRegistry();
-  installEditorControllerRegistry(editorControllers);
-  disposables.add(() => {
-    installEditorControllerRegistry(null);
-    editorControllers.clear();
-  });
+  const { editorControllers, reset: resetFeatureState } =
+    installRuntimeFeatureState(disposables);
 
   const host = getActiveBasaltHost();
   const ownsHostPresentation = host?.services?.presentation === undefined;
@@ -175,7 +170,7 @@ export function createAppRuntime(
   if (ownsHostPresentation) {
     disposables.add(() => hostPresentation.dispose());
   }
-  disposables.add(bindPluginHostClient(app.plugins));
+  bindRuntimePluginState(app, disposables);
 
   let workspaceRef: Workspace | null = null;
   let workspaceCommands!: WorkspaceCommandsPresentation;
@@ -353,8 +348,6 @@ export function createAppRuntime(
     app.presentation.templates.configurePorts(null);
     app.presentation.onboarding.configureQueries(null);
     app.presentation.vaultTree.refresh.configureEndpoints(null);
-    configureBasesHost(null);
-    setTaskContext({ getActivePath: () => null });
   });
 
   const publishCommunityRoster = () => {
@@ -442,6 +435,7 @@ export function createAppRuntime(
       pluginUi.reset();
       app.presentation.reset();
       workspaceCommands.clearRecents();
+      resetFeatureState();
     }),
   );
 

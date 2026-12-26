@@ -78,8 +78,8 @@ export function activateCalendarRuntime(
   };
 }
 
-export const calendarRuntimeDescriptor: CalendarRuntimeDescriptor = {
+export const calendarRuntimeDescriptor: CalendarRuntimeDescriptor = Object.freeze({
   id: "calendar",
   name: "calendar",
   activate: activateCalendarRuntime,
-};
+});

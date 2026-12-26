@@ -52,10 +52,10 @@ export interface FrameLimits {
   readonly maxBinaryBytes: number;
 }
 
-export const DEFAULT_FRAME_LIMITS: FrameLimits = {
+export const DEFAULT_FRAME_LIMITS: FrameLimits = Object.freeze({
   maxJsonBytes: DIRECT_FRAME_MAX_JSON_BYTES,
   maxBinaryBytes: DIRECT_FRAME_MAX_BINARY_BYTES,
-};
+});
 
 export interface FrameIdentity {
   readonly requestId: number;
@@ -87,11 +87,11 @@ export class DirectFrameError extends Error {
   }
 }
 
-const ZERO_IDENTITY: FrameIdentity = {
+const ZERO_IDENTITY: FrameIdentity = Object.freeze({
   requestId: 0,
   coreInstanceId: 0,
   vaultEpoch: 0,
-};
+});
 
 function toBytes(input: ArrayBuffer | ArrayBufferView): Uint8Array {
   return input instanceof ArrayBuffer
@@ -401,7 +401,7 @@ export interface DirectCoreSurface {
   ): ArrayBuffer | ArrayBufferView | null | undefined;
 }
 
-const HANDSHAKE_COMMANDS: ReadonlySet<string> = new Set([
+const HANDSHAKE_COMMANDS: readonly string[] = Object.freeze([
   "boot",
   "set_vault",
   "open_vault",
@@ -521,7 +521,7 @@ export async function answerDirectRequest(
     frame.coreInstanceId === coreInstanceId &&
     frame.vaultEpoch === vaultEpoch;
   if (
-    !HANDSHAKE_COMMANDS.has(command) &&
+    !HANDSHAKE_COMMANDS.includes(command) &&
     !requestZero &&
     !currentMatches
   ) {

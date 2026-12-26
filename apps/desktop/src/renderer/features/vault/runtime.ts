@@ -93,8 +93,8 @@ export function activateVaultRuntime(
   };
 }
 
-export const vaultRuntimeDescriptor: VaultRuntimeDescriptor = {
+export const vaultRuntimeDescriptor: VaultRuntimeDescriptor = Object.freeze({
   id: "vault",
   name: "vault",
   activate: activateVaultRuntime,
-};
+});

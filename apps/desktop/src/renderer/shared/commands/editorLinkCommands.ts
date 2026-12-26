@@ -61,7 +61,7 @@ function followLinkUnderCursor(mode: LeafMode = "current"): boolean {
   return false;
 }
 
-const linkCommands: EditorCommandDef[] = [
+const linkCommands: readonly EditorCommandDef[] = Object.freeze([
   {
     id: "editor:link",
     defaultKeybinding: "CmdOrCtrl+L",
@@ -141,7 +141,7 @@ const linkCommands: EditorCommandDef[] = [
       when: (ctx: ContextMenuState) => Boolean(ctx.link),
     },
   },
-];
+]);
 
 export function editorLinkCommandDeclarations(): CommandDeclaration[] {
   return editorCommandDeclarations(linkCommands);

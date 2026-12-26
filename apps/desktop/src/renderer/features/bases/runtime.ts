@@ -19,6 +19,11 @@ export type {
   BasesRuntimeController,
   BasesRuntimeOptions,
 } from "./lib/basesRuntime";
+export {
+  createBasesFeatureState,
+  installBasesFeatureState,
+  type BasesFeatureState,
+} from "./lib/basesFeatureState";
 
 export interface BasesRuntimeActivation {
   readonly id: "bases";
@@ -76,8 +81,8 @@ export function activateBasesRuntime(
   };
 }
 
-export const basesRuntimeDescriptor: BasesRuntimeDescriptor = {
+export const basesRuntimeDescriptor: BasesRuntimeDescriptor = Object.freeze({
   id: "bases",
   name: "bases",
   activate: activateBasesRuntime,
-};
+});

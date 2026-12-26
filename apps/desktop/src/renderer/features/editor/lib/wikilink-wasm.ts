@@ -21,21 +21,25 @@ import {
   type EditorWasmRuntimeLike,
 } from "./frontmatter-wasm";
 
-let cachedExports: unknown = null;
-let cachedRecognizer: CanonicalSubpathRecognizer | null = null;
+interface RecognizerSlot {
+  exports: unknown;
+  recognizer: CanonicalSubpathRecognizer | null;
+}
+const RECOGNIZER_CACHE = Symbol("basalt.wikilinkRecognizerCache");
 
 function recognizer(): CanonicalSubpathRecognizer | null {
   const exports = editorWasmExports();
-  if (!exports) {
-    cachedExports = null;
-    cachedRecognizer = null;
-    return null;
+  if (!exports) return null;
+  const host = getEditorWasmRuntime();
+  if (!host) return createSubpathRecognizer(exports);
+  const slot = host as unknown as Record<symbol, RecognizerSlot | undefined>;
+  const cached = slot[RECOGNIZER_CACHE];
+  if (cached && cached.exports === exports && cached.recognizer) {
+    return cached.recognizer;
   }
-  if (exports !== cachedExports) {
-    cachedExports = exports;
-    cachedRecognizer = createSubpathRecognizer(exports);
-  }
-  return cachedRecognizer;
+  const recognizer = createSubpathRecognizer(exports);
+  slot[RECOGNIZER_CACHE] = { exports, recognizer };
+  return recognizer;
 }
 
 /** Resolve `#Heading`, `#Parent#Child`, `#^block` or `#[^note]`. */

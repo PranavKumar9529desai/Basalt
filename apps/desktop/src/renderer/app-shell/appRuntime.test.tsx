@@ -8,6 +8,11 @@ import { createFakeTransport, type FakeTransport } from "../shared/app/testing";
 import { getAppRuntime } from "../shared/actions/appRuntimeRef";
 import { resolveActiveController } from "../shared/actions/activeEditor";
 import { getEditorControllerRegistry } from "../features/editor";
+import { basesHost } from "../features/bases";
+import {
+  getPluginHostClient,
+  pluginEventBus,
+} from "../features/plugins";
 import { createAppRuntime, type AppRuntime } from "./appRuntime";
 import type { BootResult } from "../features/vault";
 
@@ -867,5 +872,40 @@ describe("createAppRuntime", () => {
     ]);
     await disposedPlugins.loadPlugins();
     expect(communityPluginsSignal.get()).toBeNull();
+  });
+
+  it("clears bases/plugin bindings and plugin event handlers across vault switch/close", () => {
+    const transport = fakeTransport();
+    runtime = createAppRuntime({
+      vaultPath: "/vault-one",
+      directTransport: transport,
+      listen: transport.listen,
+    });
+    const firstApp = runtime.app;
+    expect(basesHost()).not.toBeNull();
+    expect(getPluginHostClient()).toBe(firstApp.plugins);
+
+    const listener = vi.fn();
+    pluginEventBus.on("change", listener);
+    pluginEventBus.emit("change", 1);
+    expect(listener).toHaveBeenCalledTimes(1);
+
+    runtime = createAppRuntime({
+      vaultPath: "/vault-two",
+      directTransport: transport,
+      listen: transport.listen,
+    });
+    expect(pluginEventBus.listenerCount("change")).toBe(0);
+    listener.mockClear();
+    pluginEventBus.emit("change", 2);
+    expect(listener).not.toHaveBeenCalled();
+    expect(basesHost()).not.toBeNull();
+    expect(getPluginHostClient()).toBe(runtime.app.plugins);
+    expect(getPluginHostClient()).not.toBe(firstApp.plugins);
+
+    runtime.dispose();
+    runtime = null;
+    expect(basesHost()).toBeNull();
+    expect(getPluginHostClient()).toBeNull();
   });
 });

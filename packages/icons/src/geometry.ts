@@ -20,8 +20,8 @@ export interface IconGeometry {
   readonly frame: IconFrame;
 }
 
-export const DEFAULT_ICON_FRAME: IconFrame = {
+export const DEFAULT_ICON_FRAME: IconFrame = Object.freeze({
   viewBox: "0 0 24 24",
   fill: "none",
   stroke: "currentColor",
-};
+});

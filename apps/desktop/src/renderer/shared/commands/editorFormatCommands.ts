@@ -71,7 +71,7 @@ const headingCommands: EditorCommandDef[] = ([1, 2, 3, 4, 5, 6] as const).map(
   }),
 );
 
-const formatCommands: EditorCommandDef[] = [
+const formatCommands: readonly EditorCommandDef[] = Object.freeze([
   {
     id: "editor:bold",
     defaultKeybinding: "CmdOrCtrl+B",
@@ -145,9 +145,9 @@ const formatCommands: EditorCommandDef[] = [
     },
     callback: onActiveView(clearFormatting),
   },
-];
+]);
 
-const paragraphCommands: EditorCommandDef[] = [
+const paragraphCommands: readonly EditorCommandDef[] = Object.freeze([
   {
     id: "editor:bullet-list",
     name: "Bullet list",
@@ -184,7 +184,7 @@ const paragraphCommands: EditorCommandDef[] = [
     contextMenu: paragraphRow(11, (ctx) => ctx.blockType.kind === "quote", true),
     callback: onActiveView(toggleQuote),
   },
-];
+]);
 
 export function editorFormatCommandDeclarations(): CommandDeclaration[] {
   return editorCommandDeclarations([...formatCommands, ...paragraphCommands]);

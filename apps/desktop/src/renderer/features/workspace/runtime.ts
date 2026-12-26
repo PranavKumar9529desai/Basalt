@@ -73,8 +73,8 @@ export function activateWorkspaceRuntime(
   };
 }
 
-export const workspaceRuntimeDescriptor: WorkspaceRuntimeDescriptor = {
+export const workspaceRuntimeDescriptor: WorkspaceRuntimeDescriptor = Object.freeze({
   id: "workspace",
   name: "workspace",
   activate: activateWorkspaceRuntime,
-};
+});

@@ -12,21 +12,13 @@
  * another's registration.
  */
 
-interface CanvasFileDropPayload {
-  x: number;
-  y: number;
-  /** Absolute path of the dropped note/asset. */
-  filePath: string;
-}
+import {
+  getCanvasFeatureState,
+  type CanvasFileDropPayload,
+  type CanvasFileDropHandler,
+} from "./canvasFeatureState";
 
-type CanvasFileDropHandler = (payload: CanvasFileDropPayload) => void;
-
-interface Registration {
-  dom: HTMLElement;
-  handler: CanvasFileDropHandler;
-}
-
-const registrations = new Map<string, Registration>();
+export type { CanvasFileDropPayload, CanvasFileDropHandler };
 
 /** Register a canvas pane as a file-drop target. Returns the unregister fn. */
 export function registerCanvasFileDrop(
@@ -34,9 +26,13 @@ export function registerCanvasFileDrop(
   dom: HTMLElement,
   handler: CanvasFileDropHandler,
 ): () => void {
+  const registrations = getCanvasFeatureState()?.dropRegistrations;
+  if (!registrations) return () => {};
   registrations.set(leafId, { dom, handler });
   return () => {
-    registrations.delete(leafId);
+    if (registrations.get(leafId)?.handler === handler) {
+      registrations.delete(leafId);
+    }
   };
 }
 
@@ -47,6 +43,8 @@ export function canvasFileDropAt(
   y: number,
   filePath: string,
 ): boolean {
+  const registrations = getCanvasFeatureState()?.dropRegistrations;
+  if (!registrations) return false;
   for (const { dom, handler } of registrations.values()) {
     const r = dom.getBoundingClientRect();
     if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) {

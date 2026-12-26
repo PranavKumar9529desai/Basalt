@@ -17,7 +17,7 @@ export interface MonthGrid {
   label: string;
 }
 
-export const WEEKDAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+export const WEEKDAY_LABELS = Object.freeze(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]);
 
 function pad(value: number): string {
   return value < 10 ? `0${value}` : String(value);

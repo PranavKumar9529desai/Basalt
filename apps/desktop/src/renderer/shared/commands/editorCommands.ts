@@ -151,7 +151,7 @@ export function renameActiveNote(): void {
   if (tab) getVaultPresentation().renameSignal.getState().request(tab.id);
 }
 
-const editorCommands: EditorCommandDef[] = [
+const editorCommands: readonly EditorCommandDef[] = Object.freeze([
   {
     id: "editor:search-selection",
     allowPreview: true,
@@ -439,7 +439,7 @@ const editorCommands: EditorCommandDef[] = [
       if (view) openComposerSession(view, TASK_INSERT_FLOW_ID);
     },
   },
-];
+]);
 
 export function editorCommandDeclarationsAll(): CommandDeclaration[] {
   return [

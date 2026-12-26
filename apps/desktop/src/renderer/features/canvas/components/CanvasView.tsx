@@ -37,11 +37,9 @@ import { useCanvasKeyboard } from "../hooks/useCanvasKeyboard";
 import { useCanvasModals } from "../hooks/useCanvasModals";
 import { withCanvasRoutingObstacles } from "../lib/bezier";
 
-const edgeTypes = {
+const edgeTypes = Object.freeze({
   bezier: CanvasEdge,
-};
-
-const nodeTypes = assembleNodeTypes();
+});
 
 export interface CanvasViewProps {
   readonly tab: ViewTabInfo;
@@ -72,6 +70,7 @@ function CanvasFlow({
     reactFlowInstance,
     viewContext,
   });
+  const nodeTypes = useMemo(() => assembleNodeTypes(), []);
   useCanvasKeyboard({ scene, containerRef: scene.containerRef });
   const routedEdges = useMemo(
     () => withCanvasRoutingObstacles(scene.nodes, scene.edges),

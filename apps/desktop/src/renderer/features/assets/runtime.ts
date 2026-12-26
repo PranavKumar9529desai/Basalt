@@ -60,8 +60,8 @@ export function activateAssetsRuntime(
   };
 }
 
-export const assetsRuntimeDescriptor: AssetsRuntimeDescriptor = {
+export const assetsRuntimeDescriptor: AssetsRuntimeDescriptor = Object.freeze({
   id: "assets",
   name: "assets",
   activate: activateAssetsRuntime,
-};
+});

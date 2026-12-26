@@ -2,10 +2,22 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   activateEditorRuntime,
+  createComposerOverlayStore,
+  createPasteAsPickerStore,
   editorRuntimeDescriptor,
+  installComposerOverlayStore,
+  installPasteAsPickerStore,
   type EditorRuntimeActivation,
   type EditorRuntimeController,
 } from "./runtime";
+import {
+  getPendingPasteAs,
+  showPasteAsPicker,
+} from "./lib/pasteAsPicker";
+import {
+  getComposerStep,
+  showComposerStep,
+} from "./lib/composerOverlay";
 import type { EditorController } from "./lib/controller";
 
 function fakeController(
@@ -119,6 +131,91 @@ describe("editor runtime activation", () => {
     runtime.controller.register("pane-a", fakeController([]));
     expect(notifications).toEqual([0, 1, 2]);
     runtime.dispose();
+  });
+
+  it("clears and resolves pending paste/composer state on store dispose/reset", () => {
+    const paste = createPasteAsPickerStore();
+    const composer = createComposerOverlayStore();
+    installPasteAsPickerStore(paste);
+    installComposerOverlayStore(composer);
+    const resolvePaste = vi.fn();
+    const resolveComposer = vi.fn();
+    showPasteAsPicker(
+      {
+        options: [{ id: "plain-text", label: "Plain text" }],
+        defaultId: "plain-text",
+        anchor: { x: 0, y: 0 },
+      } as never,
+      resolvePaste,
+    );
+    showComposerStep(
+      {
+        sessionId: 1,
+        flowId: "flow",
+        policy: "eager",
+        step: {
+          id: "priority",
+          title: "Priority",
+          surface: "list",
+          options: [{ id: "low", label: "Low", insert: "x" }],
+        },
+        anchor: { from: 0, to: 0, assoc: -1 },
+        index: 0,
+        draft: [],
+        observeRect: () => () => {},
+      } as never,
+      resolveComposer,
+    );
+    expect(getPendingPasteAs()).not.toBeNull();
+    expect(getComposerStep()).not.toBeNull();
+
+    paste.dispose();
+    composer.dispose();
+    expect(resolvePaste).toHaveBeenCalledWith(null);
+    expect(resolveComposer).toHaveBeenCalledWith(null);
+    expect(getPendingPasteAs()).toBeNull();
+    expect(getComposerStep()).toBeNull();
+
+    const nextPaste = createPasteAsPickerStore();
+    const nextComposer = createComposerOverlayStore();
+    installPasteAsPickerStore(nextPaste);
+    installComposerOverlayStore(nextComposer);
+    const resolveResetPaste = vi.fn();
+    const resolveResetComposer = vi.fn();
+    showPasteAsPicker(
+      {
+        options: [{ id: "plain-text", label: "Plain text" }],
+        defaultId: "plain-text",
+        anchor: { x: 0, y: 0 },
+      } as never,
+      resolveResetPaste,
+    );
+    showComposerStep(
+      {
+        sessionId: 2,
+        flowId: "flow",
+        policy: "eager",
+        step: {
+          id: "priority",
+          title: "Priority",
+          surface: "list",
+          options: [{ id: "low", label: "Low", insert: "x" }],
+        },
+        anchor: { from: 0, to: 0, assoc: -1 },
+        index: 0,
+        draft: [],
+        observeRect: () => () => {},
+      } as never,
+      resolveResetComposer,
+    );
+    nextPaste.reset();
+    nextComposer.reset();
+    expect(resolveResetPaste).toHaveBeenCalledWith(null);
+    expect(resolveResetComposer).toHaveBeenCalledWith(null);
+    expect(getPendingPasteAs()).toBeNull();
+    expect(getComposerStep()).toBeNull();
+    installPasteAsPickerStore(null);
+    installComposerOverlayStore(null);
   });
 
   it("dispose clears state, unsubscribes listeners, and fences later calls", async () => {

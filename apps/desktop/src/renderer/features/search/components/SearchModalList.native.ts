@@ -31,13 +31,13 @@ export interface SearchListOptions {
   onKeyDown: (event: KeyboardEvent) => void;
 }
 
-const EMPTY_STATE: SearchListState = {
+const EMPTY_STATE: SearchListState = Object.freeze({
   rows: [],
   selectedIndex: 0,
   selectedRowIndex: -1,
   query: "",
   emptyText: "Search your vault",
-};
+});
 
 function appendHighlightedSnippet(
   host: HTMLElement,

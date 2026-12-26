@@ -2,9 +2,12 @@ import { describe, expect, it } from "vitest";
 import type { SceneSnapshot } from "./lib/scene";
 import {
   activateDrawingRuntime,
+  createDrawingFeatureState,
   drawingRuntimeDescriptor,
+  installDrawingFeatureState,
   type DrawingRuntimeController,
 } from "./runtime";
+import { getDrawingFeatureState } from "./lib/drawingFeatureState";
 
 function snapshot(elements: SceneSnapshot["elements"] = []): SceneSnapshot {
   return {
@@ -28,6 +31,40 @@ describe("drawing runtime activation", () => {
     expect(runtime.controller.mapColorForDarkCanvas("transparent")).toBeNull();
     expect(runtime.controller.darkModePreInvert("#0d0e12")).toMatch(/^#[0-9a-f]{6}$/);
     runtime.dispose();
+  });
+
+  it("resets/disposes drawing interaction state and isolates the installed owner", () => {
+    const oldState = createDrawingFeatureState();
+    oldState.activeDrawing = { id: "old" } as never;
+    oldState.librariesSeeded = true;
+    oldState.activeSvgExports = 2;
+    oldState.svgExportWaiters.push(() => {});
+    oldState.colorMapper.mapColor("#ff0000");
+    oldState.mappingState.setActive(true);
+    installDrawingFeatureState(oldState);
+    expect(getDrawingFeatureState()).toBe(oldState);
+
+    oldState.reset();
+    expect(oldState.activeDrawing).toBeNull();
+    expect(oldState.librariesSeeded).toBe(false);
+    expect(oldState.activeSvgExports).toBe(0);
+    expect(oldState.svgExportWaiters).toEqual([]);
+    expect(oldState.mappingState.decision(true, false)).toBe(false);
+
+    oldState.activeDrawing = { id: "disposed" } as never;
+    oldState.dispose();
+    expect(oldState.activeDrawing).toBeNull();
+
+    installDrawingFeatureState(null);
+    expect(getDrawingFeatureState()).toBeNull();
+    const nextState = createDrawingFeatureState();
+    installDrawingFeatureState(nextState);
+    expect(getDrawingFeatureState()).toBe(nextState);
+    expect(nextState.activeDrawing).toBeNull();
+    expect(nextState.librariesSeeded).toBe(false);
+    installDrawingFeatureState(null);
+    expect(getDrawingFeatureState()).toBeNull();
+    installDrawingFeatureState(createDrawingFeatureState());
   });
 
   it("tracks scene dirty edits and ignores camera-only changes", () => {

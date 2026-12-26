@@ -35,8 +35,8 @@ export interface OutgoingPanelSnapshot {
   readonly targetPath: string | null;
 }
 
-const EMPTY_LINKS: OutgoingLinkEntry[] = [];
-const EMPTY_MATCHES: OutgoingUnlinkedMatch[] = [];
+const EMPTY_LINKS: OutgoingLinkEntry[] = Object.freeze([]) as unknown as OutgoingLinkEntry[];
+const EMPTY_MATCHES: OutgoingUnlinkedMatch[] = Object.freeze([]) as unknown as OutgoingUnlinkedMatch[];
 const INITIAL_SNAPSHOT: OutgoingPanelSnapshot = Object.freeze({
   links: EMPTY_LINKS,
   loading: false,

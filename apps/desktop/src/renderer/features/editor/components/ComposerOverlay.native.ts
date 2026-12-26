@@ -36,9 +36,9 @@ export interface ComposerOverlayHandle {
   destroy(): void;
 }
 
-const SWATCH_COLORS: Record<string, string> = Object.fromEntries(
+const SWATCH_COLORS: Record<string, string> = Object.freeze(Object.fromEntries(
   HIGHLIGHT_COLORS.map((color) => [color.id, color.swatch]),
-);
+));
 
 const WEEKDAYS = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"] as const;
 const MONTH_NAMES = [
@@ -59,7 +59,7 @@ const MONTH_NAMES = [
 const POPOVER_BASE_CLASS =
   "gap-0 overflow-hidden rounded-[var(--sat-radius-md)] border p-0 ring-0 border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] text-[var(--sat-text-primary)] shadow-[var(--sat-shadow-md)]";
 
-const OPTION_ICON_NAMES = new Set([
+const OPTION_ICON_NAMES: readonly string[] = Object.freeze([
   "chevrons-up",
   "chevron-up",
   "minus",
@@ -273,7 +273,7 @@ export function mountComposerOverlay(): ComposerOverlayHandle {
           ? "inset 0 0 0 1px var(--sat-layout-border)"
           : "none";
       row.appendChild(dot);
-    } else if (option.icon && OPTION_ICON_NAMES.has(option.icon)) {
+    } else if (option.icon && OPTION_ICON_NAMES.includes(option.icon)) {
       const icon = createIconSvg(option.icon, {
         size: 13,
         className: "shrink-0 opacity-70",

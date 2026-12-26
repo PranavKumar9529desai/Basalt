@@ -19,18 +19,18 @@ export type RegisteredViewDescriptor = ViewDescriptor & {
   createView?: ViewFactory;
 };
 
-const PRIORITY_RANK: Record<ViewPriority, number> = {
+const PRIORITY_RANK: Record<ViewPriority, number> = Object.freeze({
   option: 0,
   builtin: 1,
   default: 2,
-};
+});
 
 /**
  * Tool views outside navigation: focusing one leaves the active note
  * target alone. Every other registered type (notes, canvas, graph, bases,
  * …) navigates by default; an explicit `navigation` decides.
  */
-const NON_NAVIGATION_TYPES: ReadonlySet<string> = new Set([
+const NON_NAVIGATION_TYPES: readonly string[] = Object.freeze([
   "file-explorer",
   "backlinks",
   "outgoing-links",
@@ -47,7 +47,7 @@ const NON_NAVIGATION_TYPES: ReadonlySet<string> = new Set([
 ]);
 
 export function defaultNavigationFor(type: string): boolean {
-  return !NON_NAVIGATION_TYPES.has(type);
+  return !NON_NAVIGATION_TYPES.includes(type);
 }
 
 function resolve(input: RegisteredViewInput): RegisteredViewDescriptor {

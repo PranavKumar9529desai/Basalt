@@ -1,4 +1,8 @@
-import { createEndpointTables, type EndpointTables } from "@workspace/platform";
+import {
+  createEndpointTables,
+  type DirectTransport,
+  type EndpointTables,
+} from "@workspace/platform";
 import { getAppRuntime } from "../actions/appRuntimeRef";
 import { getOrCreateBootTransport } from "./bootTransport";
 import { getActiveBasaltHost } from "./hostRef";
@@ -14,4 +18,13 @@ export function getLiveEndpoints(): EndpointTables {
   const host = getActiveBasaltHost();
   if (host?.endpoints) return host.endpoints;
   return createEndpointTables(getOrCreateBootTransport());
+}
+
+/** Resolve the live transport (active vault runtime, host, then boot fallback). */
+export function getLiveTransport(): DirectTransport {
+  const runtime = getAppRuntime();
+  if (runtime?.app.directTransport) return runtime.app.directTransport;
+  const host = getActiveBasaltHost();
+  if (host?.directTransport) return host.directTransport;
+  return getOrCreateBootTransport();
 }

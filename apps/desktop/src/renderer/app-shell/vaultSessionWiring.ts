@@ -47,8 +47,8 @@ export function pruneRestoredLeavesFromTree(
   pruneLeavesMissingFromTree(workspace, validPaths);
 }
 
-const DEFAULT_LEFT_DOCK_VIEWS = ["file-explorer", "search", "bookmarks"];
-const DEFAULT_RIGHT_DOCK_VIEWS = ["backlinks", "outgoing-links", "tags"];
+const DEFAULT_LEFT_DOCK_VIEWS = Object.freeze(["file-explorer", "search", "bookmarks"]);
+const DEFAULT_RIGHT_DOCK_VIEWS = Object.freeze(["backlinks", "outgoing-links", "tags"]);
 
 function defaultDockTabs(
   side: "left" | "right",

@@ -33,17 +33,14 @@ export interface WorkspaceParentLike {
 
 export type WorkspaceItemKind = "split" | "root" | "sidedock" | "tabs" | "leaf";
 
-let idCounter = 0;
-
 export function createWorkspaceId(prefix = "ws"): string {
-  idCounter += 1;
   const random =
     typeof crypto !== "undefined" && "randomUUID" in crypto
       ? crypto.randomUUID().slice(0, 8)
       : Math.floor(Math.random() * 0xffffff)
           .toString(36)
           .padStart(6, "0");
-  return `${prefix}-${idCounter}-${random}`;
+  return `${prefix}-${random}`;
 }
 
 export function createDomElement<K extends keyof HTMLElementTagNameMap>(
@@ -64,22 +61,6 @@ export function cloneStateRecord(
     return JSON.parse(JSON.stringify(state)) as Record<string, unknown>;
   } catch {
     return { ...state };
-  }
-}
-
-let pruneSuppressionDepth = 0;
-
-/**
- * Keep a structural swap (unwrap, reparent, hydration) from pruning nodes
- * halfway through the mutation. Callers prune the source explicitly once the
- * new attachment exists, so pruning still lands in the same synchronous turn.
- */
-export function withSuppressedPruning<T>(fn: () => T): T {
-  pruneSuppressionDepth += 1;
-  try {
-    return fn();
-  } finally {
-    pruneSuppressionDepth -= 1;
   }
 }
 
@@ -134,6 +115,8 @@ export abstract class WorkspaceItem {
   /** Set by the owning `Workspace` on each top-level split. */
   layoutChangeListener: ((kind: WorkspaceLayoutChangeKind) => void) | null = null;
   abstract readonly kind: WorkspaceItemKind;
+  pruneSuppressionDepth = 0;
+  private docEpochSeq = 0;
 
   protected constructor(id: string, containerEl: HTMLElement) {
     this.id = id;
@@ -155,6 +138,29 @@ export abstract class WorkspaceItem {
   getRoot(): WorkspaceItem {
     if (!this.parent) return this;
     return (this.parent as unknown as WorkspaceItem).getRoot();
+  }
+
+  /**
+   * Keep a structural swap (unwrap, reparent, hydration) from pruning nodes
+   * halfway through the mutation. Callers prune the source explicitly once the
+   * new attachment exists, so pruning still lands in the same synchronous turn.
+   * Depth lives on the tree root (the workspace owner).
+   */
+  withSuppressedPruning<T>(fn: () => T): T {
+    const root = this.getRoot();
+    root.pruneSuppressionDepth += 1;
+    try {
+      return fn();
+    } finally {
+      root.pruneSuppressionDepth -= 1;
+    }
+  }
+
+  /** Monotonic document-navigation epoch owned by the workspace tree root. */
+  nextDocEpoch(): number {
+    const root = this.getRoot();
+    root.docEpochSeq += 1;
+    return root.docEpochSeq;
   }
 
   getContainer(): HTMLElement {
@@ -233,7 +239,7 @@ export abstract class WorkspaceParent
       this.moveChild(child, index);
       return;
     }
-    if (previous) withSuppressedPruning(() => previous.removeChild(child));
+    if (previous) (previous as unknown as WorkspaceItem).getRoot().withSuppressedPruning(() => previous.removeChild(child));
     child.parent = this;
     const at =
       index === undefined || index >= this.children.length
@@ -279,7 +285,9 @@ export abstract class WorkspaceParent
       const existing = this.children.indexOf(newChild);
       if (existing !== -1) this.children.splice(existing, 1);
     } else if (previous) {
-      withSuppressedPruning(() => previous.removeChild(newChild));
+      (previous as unknown as WorkspaceItem)
+        .getRoot()
+        .withSuppressedPruning(() => previous.removeChild(newChild));
     }
     const index = this.children.indexOf(oldChild);
     if (index === -1) return;
@@ -451,7 +459,7 @@ export abstract class WorkspaceParent
   }
 
   private pruneIfDegenerate(): void {
-    if (this.prunedFromTree || pruneSuppressionDepth > 0) return;
+    if (this.prunedFromTree || this.getRoot().pruneSuppressionDepth > 0) return;
     if (this.children.length === 0) {
       this.onEmptied();
       return;

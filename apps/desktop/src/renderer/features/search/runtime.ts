@@ -49,8 +49,8 @@ export function activateSearchRuntime(
   };
 }
 
-export const searchRuntimeDescriptor: SearchRuntimeDescriptor = {
+export const searchRuntimeDescriptor: SearchRuntimeDescriptor = Object.freeze({
   id: "search",
   name: "search",
   activate: activateSearchRuntime,
-};
+});

@@ -5,7 +5,7 @@ import type { SettingItemSpec } from "../../types";
  * Configures folder, filename format, and template for weekly, monthly,
  * quarterly, and yearly notes.
  */
-export const PERIODIC_NOTES_SPECS: SettingItemSpec[] = [
+export const PERIODIC_NOTES_SPECS: readonly SettingItemSpec[] = Object.freeze([
   // ── Weekly notes ──────────────────────────────────────────────────────────
   {
     heading: "Weekly notes",
@@ -150,4 +150,4 @@ export const PERIODIC_NOTES_SPECS: SettingItemSpec[] = [
     placeholder: "Empty — start with a blank note",
     keywords: ["yearly", "template", "periodic"],
   },
-];
+]);

@@ -12,7 +12,10 @@
  * failures arrive as Rust `ErrorCode`s (generated in `./generated/error-codes`);
  * transport-local failures use the disjoint local codes below.
  */
-import { emitIpcTiming, hasIpcTimingListener } from "./ipcTiming";
+import {
+  createIpcTimingHook,
+  type IpcTimingListener,
+} from "./ipcTiming";
 import type { ErrorCode } from "./generated/types/ErrorCode";
 import { ERROR_CODES } from "./generated/error-codes";
 import {
@@ -177,6 +180,8 @@ export interface DirectTransport {
    * when the event stream overflows its pre-attach buffer (`event-overflow`).
    */
   onReset(handler: (reason: string) => void): () => void;
+  /** Install/clear this transport's opt-in IPC timing listener. */
+  setIpcTimingListener(listener: IpcTimingListener | null): void;
   readonly pendingCount: number;
   readonly droppedFrames: number;
 }
@@ -191,14 +196,14 @@ export interface DirectTransportDeps {
   readonly queueUntilPort?: boolean;
 }
 
-const hostNames: ReadonlySet<string> = new Set<string>(hostCommandEndpoints);
-const queryNames: ReadonlySet<string> = new Set<string>(queryEndpoints);
-const bulkNames: ReadonlySet<string> = new Set<string>(bulkEndpoints);
-const binaryBodyNames: ReadonlySet<string> = new Set<string>(
-  binaryBodyEndpoints,
-);
+const hostNames: readonly string[] = Object.freeze([...hostCommandEndpoints]);
+const queryNames: readonly string[] = Object.freeze([...queryEndpoints]);
+const bulkNames: readonly string[] = Object.freeze([...bulkEndpoints]);
+const binaryBodyNames: readonly string[] = Object.freeze([
+  ...binaryBodyEndpoints,
+]);
 
-const HANDSHAKE_COMMANDS: ReadonlySet<string> = new Set([
+const HANDSHAKE_COMMANDS: readonly string[] = Object.freeze([
   "boot",
   "set_vault",
   "open_vault",
@@ -207,12 +212,12 @@ const HANDSHAKE_COMMANDS: ReadonlySet<string> = new Set([
 ]);
 
 /** Byte-input commands generated from the Rust manifest. */
-export const BYTE_COMMANDS: ReadonlySet<string> = new Set<string>(
-  byteEndpoints,
-);
+export const BYTE_COMMANDS: readonly string[] = Object.freeze([
+  ...byteEndpoints,
+]);
 
 /** Every code a wire error frame may legitimately carry (generated + local). */
-const KNOWN_TRANSPORT_CODES: ReadonlySet<string> = new Set<string>([
+const KNOWN_TRANSPORT_CODES: readonly string[] = Object.freeze([
   ...ERROR_CODES,
   ...TRANSPORT_LOCAL_CODES,
 ]);
@@ -232,7 +237,7 @@ function normalizeWireError(
   if (typeof rawCode !== "string" || !rawCode) {
     return { code: "internal", message };
   }
-  if (KNOWN_TRANSPORT_CODES.has(rawCode)) {
+  if (KNOWN_TRANSPORT_CODES.includes(rawCode as string)) {
     return { code: rawCode as TransportErrorCode, message };
   }
   return { code: "internal", message: `${message} (unknown code: ${rawCode})` };
@@ -270,15 +275,16 @@ export function createDirectTransport(
   }>();
   const eventListeners = new Map<string, Set<(payload: unknown) => void>>();
   const resetListeners = new Set<(reason: string) => void>();
+  const ipcTiming = createIpcTimingHook();
 
   function timed<T>(
     command: string,
     work: Promise<TransportOutcome<T>>,
   ): Promise<TransportOutcome<T>> {
-    if (!hasIpcTimingListener()) return work;
+    if (!ipcTiming.hasListener()) return work;
     const dispatchMs = performance.now();
     return work.then((outcome) => {
-      emitIpcTiming(command, dispatchMs);
+      ipcTiming.emit(command, dispatchMs);
       return outcome;
     });
   }
@@ -292,8 +298,8 @@ export function createDirectTransport(
           args,
           undefined,
           options,
-          bulkNames.has(command),
-          binaryBodyNames.has(command),
+          bulkNames.includes(command),
+          binaryBodyNames.includes(command),
         ),
       ),
     sendBinary: (command, args, options) =>
@@ -332,6 +338,7 @@ export function createDirectTransport(
         resetListeners.delete(handler);
       };
     },
+    setIpcTimingListener: (listener) => ipcTiming.setListener(listener),
     get pendingCount() {
       return pending.size + hostPending.size + portWaiters.size;
     },
@@ -462,7 +469,7 @@ export function createDirectTransport(
     }
     if (mayAdopt && frameCoreInstanceId !== 0) {
       const bootstrap = entry.coreInstanceId === 0 && entry.vaultEpoch === 0;
-      if (bootstrap || HANDSHAKE_COMMANDS.has(entry.endpoint)) {
+      if (bootstrap || HANDSHAKE_COMMANDS.includes(entry.endpoint)) {
         coreInstanceId = frameCoreInstanceId;
         vaultEpoch = frameVaultEpoch;
         return false;
@@ -509,7 +516,7 @@ export function createDirectTransport(
       vaultEpoch = frameEpoch;
       for (const pendingEntry of pending.values()) {
         if (
-          HANDSHAKE_COMMANDS.has(pendingEntry.endpoint) &&
+          HANDSHAKE_COMMANDS.includes(pendingEntry.endpoint) &&
           pendingEntry.coreInstanceId === coreInstanceId &&
           pendingEntry.vaultEpoch < frameEpoch
         ) {
@@ -749,7 +756,7 @@ export function createDirectTransport(
     const deadline = timeoutMs > 0 ? Date.now() + timeoutMs : null;
     const remainingMs = (): number =>
       deadline === null ? timeoutMs : Math.max(0, deadline - Date.now());
-    if (hostNames.has(command)) {
+    if (hostNames.includes(command)) {
       if (!deps.host) {
         return failure(
           "transport_unavailable",
@@ -767,13 +774,13 @@ export function createDirectTransport(
     const byteCommand = bytes !== undefined;
     if (
       !byteCommand &&
-      !queryNames.has(command) &&
-      !bulkNames.has(command) &&
-      !binaryBodyNames.has(command)
+      !queryNames.includes(command) &&
+      !bulkNames.includes(command) &&
+      !binaryBodyNames.includes(command)
     ) {
       return failure("unknown_command", command, `unknown command: ${command}`);
     }
-    if (byteCommand && !BYTE_COMMANDS.has(command)) {
+    if (byteCommand && !BYTE_COMMANDS.includes(command)) {
       return failure("unknown_command", command, `unknown command: ${command}`);
     }
     if (!port && deps.queueUntilPort) {

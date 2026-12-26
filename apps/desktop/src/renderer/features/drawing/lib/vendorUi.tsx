@@ -31,7 +31,7 @@ export type VendorPreviewAlign = PreviewAlign;
 export type VendorPreviewVariant = PreviewVariant;
 export type VendorPreviewSize = PreviewSize;
 
-const SVG_ATTR_NAMES: Record<string, string> = {
+const SVG_ATTR_NAMES: Record<string, string> = Object.freeze({
   "text-anchor": "textAnchor",
   "font-size": "fontSize",
   "font-weight": "fontWeight",
@@ -41,7 +41,7 @@ const SVG_ATTR_NAMES: Record<string, string> = {
   "stroke-width": "strokeWidth",
   "stroke-linecap": "strokeLinecap",
   "stroke-linejoin": "strokeLinejoin",
-};
+});
 
 function svgAttrs(attrs: Readonly<Record<string, string>>): Record<string, string> {
   const mapped: Record<string, string> = {};
@@ -61,41 +61,33 @@ export interface VendorIconProps {
   "aria-hidden"?: boolean | "true" | "false";
 }
 
-const iconCache = new Map<string, (props: VendorIconProps) => ReactNode>();
-
 export function resolveVendorIcon(name: string | undefined): ((props: VendorIconProps) => ReactNode) | undefined {
   const target = resolveIconTarget(name);
   if (!target) return undefined;
-  const key = target.name;
-  let component = iconCache.get(key);
-  if (!component) {
-    component = function VendorResolvedIcon(props: VendorIconProps): ReactNode {
-      const { size = 16, stroke = 1.75, className, fill, ...rest } = props;
-      const hasStroke = target.frame.stroke !== null;
-      return createElement(
-        "svg",
-        {
-          ...rest,
-          "aria-hidden": rest["aria-hidden"] ?? true,
-          xmlns: "http://www.w3.org/2000/svg",
-          width: size,
-          height: size,
-          viewBox: target.frame.viewBox,
-          fill: fill ?? target.frame.fill,
-          stroke: hasStroke ? (target.frame.stroke ?? undefined) : undefined,
-          strokeWidth: hasStroke ? stroke : undefined,
-          strokeLinecap: hasStroke ? "round" : undefined,
-          strokeLinejoin: hasStroke ? "round" : undefined,
-          className,
-        },
-        target.parts.map(([tag, attrs, text], index) =>
-          createElement(tag, { key: index, ...svgAttrs(attrs) }, text),
-        ),
-      );
-    };
-    iconCache.set(key, component);
-  }
-  return component;
+  return function VendorResolvedIcon(props: VendorIconProps): ReactNode {
+    const { size = 16, stroke = 1.75, className, fill, ...rest } = props;
+    const hasStroke = target.frame.stroke !== null;
+    return createElement(
+      "svg",
+      {
+        ...rest,
+        "aria-hidden": rest["aria-hidden"] ?? true,
+        xmlns: "http://www.w3.org/2000/svg",
+        width: size,
+        height: size,
+        viewBox: target.frame.viewBox,
+        fill: fill ?? target.frame.fill,
+        stroke: hasStroke ? (target.frame.stroke ?? undefined) : undefined,
+        strokeWidth: hasStroke ? stroke : undefined,
+        strokeLinecap: hasStroke ? "round" : undefined,
+        strokeLinejoin: hasStroke ? "round" : undefined,
+        className,
+      },
+      target.parts.map(([tag, attrs, text], index) =>
+        createElement(tag, { key: index, ...svgAttrs(attrs) }, text),
+      ),
+    );
+  };
 }
 
 export function VendorIcon(props: VendorIconProps) {

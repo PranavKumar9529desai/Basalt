@@ -29,7 +29,7 @@ import { mountFolderEntryMenu } from "./folderEntryMenu";
 import { mountFolderListBody } from "./folderListBody";
 import { mountFolderToolbar } from "./folderToolbar";
 
-const DEFAULT_SORT: FolderViewSort = { field: "name", direction: "asc" };
+const DEFAULT_SORT: FolderViewSort = Object.freeze({ field: "name", direction: "asc" });
 
 export interface FolderViewTabLike {
   readonly id: string;

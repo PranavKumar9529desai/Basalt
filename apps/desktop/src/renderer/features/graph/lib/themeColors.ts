@@ -62,7 +62,7 @@ export interface ThemeColors {
   hoverRing: Rgb;
 }
 
-export const FALLBACK_COLORS: ThemeColors = {
+export const FALLBACK_COLORS: ThemeColors = Object.freeze<ThemeColors>({
   note: [0.54, 0.56, 0.62],
   attachment: [0.96, 0.62, 0.04],
   unresolved: [0.39, 0.41, 0.46],
@@ -83,7 +83,7 @@ export const FALLBACK_COLORS: ThemeColors = {
   light: false,
   hoverFill: [1, 0.42, 0],
   hoverRing: [0.58, 0.83, 1],
-};
+});
 
 /** sRGB relative luminance (WCAG), from a 0..1 triple. */
 function luminance(rgb: Rgb): number {

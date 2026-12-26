@@ -32,7 +32,7 @@ function joinSelectedLines(view: EditorView): boolean {
   return true;
 }
 
-const foldAndLineCommands: EditorCommandDef[] = [
+const foldAndLineCommands: readonly EditorCommandDef[] = Object.freeze([
   {
     id: "editor:toggle-fold",
     name: "Toggle fold",
@@ -80,7 +80,7 @@ const foldAndLineCommands: EditorCommandDef[] = [
     },
     callback: onActiveView(joinSelectedLines),
   },
-];
+]);
 
 export function editorFoldLineCommandDeclarations(): CommandDeclaration[] {
   return editorCommandDeclarations(foldAndLineCommands);

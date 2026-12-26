@@ -180,11 +180,11 @@ export interface ZoomIndicatorSource {
   reset(): void;
 }
 
-const NOOP_ZOOM_SOURCE: ZoomIndicatorSource = {
+const NOOP_ZOOM_SOURCE: ZoomIndicatorSource = Object.freeze({
   getZoomIndicator: () => ({ label: null, visible: false }),
   subscribe: () => () => {},
   reset: () => {},
-};
+});
 
 export function mountZoomIndicatorHud(options: {
   readonly container: HTMLElement;

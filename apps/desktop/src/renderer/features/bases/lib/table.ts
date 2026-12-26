@@ -6,7 +6,7 @@ import { createBasesTableCore } from "./tableCore";
 export { createBasesTableCore } from "./tableCore";
 export type { BasesTableCore, FilterOperatorOption } from "./tableCore";
 
-const core = createBasesTableCore();
+const core = Object.freeze(createBasesTableCore());
 
 export const BASE_LAYOUT_DEFINITIONS = core.BASE_LAYOUT_DEFINITIONS;
 export const getLayoutDefinition = core.getLayoutDefinition;

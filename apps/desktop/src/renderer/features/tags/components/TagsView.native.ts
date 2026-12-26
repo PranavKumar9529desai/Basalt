@@ -39,14 +39,14 @@ interface BrowseState {
   readonly tag: string | null;
   readonly notes: string[];
 }
-const INITIAL_MUTATIONS: TagMutationsState = {
+const INITIAL_MUTATIONS: TagMutationsState = Object.freeze({
   renamingTag: null,
   renameValue: "",
   clashModal: null,
   deletingTag: null,
   renamePlan: null,
   canUndo: false,
-};
+});
 export function mountTagsView(
   containerEl: HTMLElement,
   initialProps: TagsViewProps,

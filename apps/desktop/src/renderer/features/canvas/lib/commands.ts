@@ -3,6 +3,7 @@ import {
   type CommandDeclaration,
 } from "@workspace/commands";
 import type { CanvasScene } from "./scene";
+import { getCanvasFeatureState } from "./canvasFeatureState";
 
 export interface CanvasCommandHandle {
   groupSelection: () => void;
@@ -13,41 +14,51 @@ export interface CanvasCommandHandle {
   openAssetPicker: () => void;
 }
 
-let active: CanvasCommandHandle | null = null;
+function activeCanvas(): CanvasCommandHandle | null {
+  return (getCanvasFeatureState()?.activeCanvas as CanvasCommandHandle | null) ?? null;
+}
 
 export function setActiveCanvas(h: CanvasCommandHandle | null): void {
-  active = h;
+  const state = getCanvasFeatureState();
+  if (state) state.activeCanvas = h;
 }
 
 export function clearActiveCanvas(h: CanvasCommandHandle): void {
-  if (active === h) active = null;
+  const state = getCanvasFeatureState();
+  if (state && state.activeCanvas === h) state.activeCanvas = null;
 }
 
 export function getActiveCanvas(): CanvasCommandHandle | null {
-  return active;
+  return activeCanvas();
 }
 
 export function canvasCommandDeclarations(): CommandDeclaration[] {
   return [
     commandDeclaration("canvas:group-selection", {
-      available: () => active !== null && active.selectionCount() >= 2,
+      available: () => {
+        const active = activeCanvas();
+        return active !== null && active.selectionCount() >= 2;
+      },
       action: () => {
-        active?.groupSelection();
+        activeCanvas()?.groupSelection();
       },
     }),
     commandDeclaration("canvas:delete-selection", {
-      available: () => active !== null && active.selectionCount() > 0,
+      available: () => {
+        const active = activeCanvas();
+        return active !== null && active.selectionCount() > 0;
+      },
       action: () => {
-        active?.deleteSelection();
+        activeCanvas()?.deleteSelection();
       },
     }),
     commandDeclaration("canvas:open-note-picker", {
-      available: () => active !== null,
-      action: () => active?.openNotePicker(),
+      available: () => activeCanvas() !== null,
+      action: () => activeCanvas()?.openNotePicker(),
     }),
     commandDeclaration("canvas:open-asset-picker", {
-      available: () => active !== null,
-      action: () => active?.openAssetPicker(),
+      available: () => activeCanvas() !== null,
+      action: () => activeCanvas()?.openAssetPicker(),
     }),
   ];
 }

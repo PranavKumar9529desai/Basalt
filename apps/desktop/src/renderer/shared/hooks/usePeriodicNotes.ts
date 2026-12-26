@@ -118,13 +118,13 @@ interface DetectedPeriodicNote {
   config: PeriodicConfig;
 }
 
-const PERIOD_PRIORITIES: Periodicity[] = [
+const PERIOD_PRIORITIES: readonly Periodicity[] = Object.freeze([
   "daily",
   "weekly",
   "quarterly",
   "monthly",
   "yearly",
-];
+]);
 
 /**
  * Detects whether a note path corresponds to a periodic note, and resolves

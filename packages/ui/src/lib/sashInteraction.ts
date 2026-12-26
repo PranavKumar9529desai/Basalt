@@ -73,10 +73,10 @@ export const SASH_TOUCH_SLOP_PX = 8;
 export const SASH_DOUBLE_TAP_MS = 300;
 export const SASH_HAPTIC_MS = 10;
 
-const browserFrames: SashFrameScheduler = {
-  request: (callback) => requestAnimationFrame(callback),
-  cancel: (handle) => cancelAnimationFrame(handle),
-};
+const browserFrames: SashFrameScheduler = Object.freeze({
+  request: (callback: () => void) => requestAnimationFrame(callback),
+  cancel: (handle: number) => cancelAnimationFrame(handle),
+});
 
 const browserHaptics = (durationMs: number) => {
   if (typeof navigator !== "undefined") navigator.vibrate?.(durationMs);

@@ -7,7 +7,7 @@
  * square brackets, Moment-style (`YYYY[Q]`).
  */
 
-const MONTHS_FULL = [
+const MONTHS_FULL = Object.freeze([
   "January",
   "February",
   "March",
@@ -20,8 +20,8 @@ const MONTHS_FULL = [
   "October",
   "November",
   "December",
-];
-const MONTHS_SHORT = [
+]);
+const MONTHS_SHORT = Object.freeze([
   "Jan",
   "Feb",
   "Mar",
@@ -34,8 +34,8 @@ const MONTHS_SHORT = [
   "Oct",
   "Nov",
   "Dec",
-];
-const DAYS_FULL = [
+]);
+const DAYS_FULL = Object.freeze([
   "Sunday",
   "Monday",
   "Tuesday",
@@ -43,8 +43,8 @@ const DAYS_FULL = [
   "Thursday",
   "Friday",
   "Saturday",
-];
-const DAYS_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+]);
+const DAYS_SHORT = Object.freeze(["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]);
 
 const pad = (n: number, width = 2) => String(n).padStart(width, "0");
 

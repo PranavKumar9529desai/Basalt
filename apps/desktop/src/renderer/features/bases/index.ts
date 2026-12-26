@@ -4,7 +4,7 @@ export type {
   NativeBasesViewOptions,
   NativeBasesViewHandle,
 } from "./components/native/basesView";
-export { basesCommandDeclarations, setBaseOpener } from "./lib/commands";
+export { basesCommandDeclarations } from "./lib/commands";
 export {
   configureBasesHost,
   basesHost,

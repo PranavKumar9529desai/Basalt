@@ -28,10 +28,10 @@ const SEGMENTED_CONTROL_ITEM_CLASS =
 const SEGMENTED_CONTROL_ITEM_SIZE_CLASS: Record<
   SegmentedControlSize,
   string
-> = {
+> = Object.freeze({
   sm: "h-6 px-2 sat-type-compact",
   default: "h-[30px] px-3 sat-type-body",
-};
+});
 const SEGMENTED_CONTROL_INDICATOR_CLASS =
   "pointer-events-none absolute top-(--segmented-control-indicator-top) left-(--segmented-control-indicator-left) h-(--segmented-control-indicator-height) w-(--segmented-control-indicator-width) rounded-[var(--sat-radius-sm)] bg-[var(--sat-surface-4)] opacity-0 shadow-sm transition-[top,left,width,height,opacity] duration-200 data-[visible]:opacity-100 motion-reduce:transition-none";
 

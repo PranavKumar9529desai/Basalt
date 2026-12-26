@@ -17,9 +17,9 @@ export interface DockSearchViewState {
   searchOptions: SearchOptions;
 }
 
-const EMPTY_MATCHES: FileMatch[] = [];
-const EMPTY_OPTIONS: SearchOptions = {};
-export const INITIAL_DOCK_SEARCH_STATE: DockSearchViewState = {
+const EMPTY_MATCHES: FileMatch[] = Object.freeze([]) as unknown as FileMatch[];
+const EMPTY_OPTIONS: SearchOptions = Object.freeze({});
+export const INITIAL_DOCK_SEARCH_STATE: DockSearchViewState = Object.freeze({
   dockSearchQuery: "",
   dockSearchResults: EMPTY_MATCHES,
   dockSearchTotalHits: 0,
@@ -29,7 +29,7 @@ export const INITIAL_DOCK_SEARCH_STATE: DockSearchViewState = {
   dockCollapseAll: false,
   dockShowMoreContext: false,
   searchOptions: EMPTY_OPTIONS,
-};
+});
 
 export function readDockSearchState(
   search: SearchController | undefined,

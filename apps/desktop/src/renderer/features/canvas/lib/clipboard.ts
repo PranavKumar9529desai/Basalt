@@ -31,15 +31,14 @@ export interface CanvasClipboardSnapshot {
   doc: CanvasDocument;
 }
 
-// Feature-local typed store.
-const typed = new Map<string, unknown>();
+import { getCanvasFeatureState } from "./canvasFeatureState";
 
 function writeCanvasTyped(key: string, value: unknown): void {
-  typed.set(key, value);
+  getCanvasFeatureState()?.clipboardTyped.set(key, value);
 }
 
 function readCanvasTyped<T = unknown>(key: string): T | null {
-  return (typed.get(key) as T | undefined) ?? null;
+  return (getCanvasFeatureState()?.clipboardTyped.get(key) as T | undefined) ?? null;
 }
 
 // Snapshot (copy).
@@ -148,13 +147,13 @@ async function webReadUriList(): Promise<string[]> {
  *  `@workspace/platform`, because `navigator.clipboard.read*` is
  *  permission-gated and Chromium pops an "allow clipboard" bubble inside the
  *  app window. */
-const nativePasteOsReader: PasteOsReader = {
+const nativePasteOsReader: PasteOsReader = Object.freeze({
   readText: async () => "",
   async readImage() {
     return null;
   },
   readUriList: webReadUriList,
-};
+});
 
 /**
  * Read everything the OS clipboard can offer for a canvas paste. A paste

@@ -30,11 +30,11 @@ export interface UseDrawingStateOptions {
   viewContext?: DrawingViewContextValue | null;
 }
 
-const EMPTY_SCENE: SceneSnapshot = {
+const EMPTY_SCENE: SceneSnapshot = Object.freeze({
   elements: [],
   appState: {},
   files: {},
-};
+});
 
 const SAVE_DEBOUNCE_MS = 400;
 

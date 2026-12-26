@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import type { BaseResult, ExtendedBaseConfigPatch } from "./types";
-import { activateBasesRuntime, basesRuntimeDescriptor } from "./runtime";
+import {
+  activateBasesRuntime,
+  basesRuntimeDescriptor,
+  createBasesFeatureState,
+  installBasesFeatureState,
+} from "./runtime";
+import { getBasesFeatureState } from "./lib/basesFeatureState";
 
 function resultFixture(): BaseResult {
   return {
@@ -118,5 +124,36 @@ describe("bases runtime activation", () => {
     runtime.dispose();
     await expect(runtime.patch("a.base", { limit: 5 })).resolves.toBeUndefined();
     expect(patchBase).toHaveBeenCalledTimes(1);
+  });
+
+  it("resets/disposes owned host, click, and warning state across runtime install", () => {
+    const oldState = createBasesFeatureState();
+    oldState.host = { endpoints: () => ({}) as never };
+    oldState.pendingClick = { tabId: "tab-1", mode: undefined };
+    oldState.vaultTagLookupWarned = true;
+    installBasesFeatureState(oldState);
+    expect(getBasesFeatureState()).toBe(oldState);
+
+    oldState.reset();
+    expect(oldState.host).not.toBeNull();
+    expect(oldState.pendingClick).toBeNull();
+    expect(oldState.vaultTagLookupWarned).toBe(false);
+
+    oldState.pendingClick = { tabId: "tab-2", mode: undefined };
+    oldState.vaultTagLookupWarned = true;
+    oldState.dispose();
+    expect(oldState.host).toBeNull();
+    expect(oldState.pendingClick).toBeNull();
+    expect(oldState.vaultTagLookupWarned).toBe(false);
+
+    installBasesFeatureState(null);
+    expect(getBasesFeatureState()).toBeNull();
+    const nextState = createBasesFeatureState();
+    installBasesFeatureState(nextState);
+    expect(getBasesFeatureState()).toBe(nextState);
+    expect(nextState.host).toBeNull();
+    expect(nextState.pendingClick).toBeNull();
+    installBasesFeatureState(null);
+    installBasesFeatureState(createBasesFeatureState());
   });
 });

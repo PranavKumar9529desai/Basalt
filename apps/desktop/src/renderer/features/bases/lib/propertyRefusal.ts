@@ -9,7 +9,7 @@ export type PropertyApplyRefusalCode =
   | "no-due-date"
   | PropertyMutationSkipCode;
 
-const REFUSAL_REASONS: Record<PropertyApplyRefusalCode, string> = {
+const REFUSAL_REASONS: Record<PropertyApplyRefusalCode, string> = Object.freeze({
   "read-only-property": "read-only property",
   readOnlyProperty: "read-only property",
   "folder-row": "folder row",
@@ -22,7 +22,7 @@ const REFUSAL_REASONS: Record<PropertyApplyRefusalCode, string> = {
   invalidFrontmatter: "invalid frontmatter",
   emptyProperty: "empty property",
   notMarkdown: "not a markdown note",
-};
+});
 
 export function propertyRefusalReason(code: PropertyApplyRefusalCode): string {
   return REFUSAL_REASONS[code];

@@ -4,7 +4,7 @@
  */
 import type { CommandGlyphName } from "./paths";
 
-export const COMMAND_ICON_GLYPHS = {
+export const COMMAND_ICON_GLYPHS = Object.freeze({
   "command": "command",
   "save": "save",
   "edit": "pen-line",
@@ -116,6 +116,6 @@ export const COMMAND_ICON_GLYPHS = {
   "follow-link": "follow-link",
   "link-new-tab": "link-new-tab",
   "link-new-split": "link-new-split",
-} as const satisfies Record<string, CommandGlyphName>;
+} as const satisfies Record<string, CommandGlyphName>);
 
 export type GlyphCommandIconName = keyof typeof COMMAND_ICON_GLYPHS;

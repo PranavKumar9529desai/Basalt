@@ -1,4 +1,4 @@
-/** Opt-in IPC timing hook for benchmark telemetry; null by default. */
+/** Opt-in IPC timing hook for benchmark telemetry. Per-transport owner state; null by default. */
 
 export interface PlatformIpcTiming {
   cmd: string;
@@ -8,20 +8,28 @@ export interface PlatformIpcTiming {
 
 export type IpcTimingListener = (timing: PlatformIpcTiming) => void;
 
-let ipcTimingListener: IpcTimingListener | null = null;
-
-export function setIpcTimingListener(listener: IpcTimingListener | null): void {
-  ipcTimingListener = listener;
+export interface IpcTimingHook {
+  setListener(listener: IpcTimingListener | null): void;
+  hasListener(): boolean;
+  emit(cmd: string, dispatchMs: number): void;
 }
 
-export function hasIpcTimingListener(): boolean {
-  return ipcTimingListener !== null;
-}
-
-export function emitIpcTiming(cmd: string, dispatchMs: number): void {
-  ipcTimingListener?.({
-    cmd,
-    dispatchMs,
-    roundTripMs: performance.now() - dispatchMs,
-  });
+/** One timing hook owned by a single DirectTransport instance. */
+export function createIpcTimingHook(): IpcTimingHook {
+  let listener: IpcTimingListener | null = null;
+  return {
+    setListener(next: IpcTimingListener | null): void {
+      listener = next;
+    },
+    hasListener(): boolean {
+      return listener !== null;
+    },
+    emit(cmd: string, dispatchMs: number): void {
+      listener?.({
+        cmd,
+        dispatchMs,
+        roundTripMs: performance.now() - dispatchMs,
+      });
+    },
+  };
 }

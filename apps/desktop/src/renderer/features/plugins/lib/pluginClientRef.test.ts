@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   bindPluginHostClient,
+  getPluginHostClient,
   getPluginViewSnapshot,
+  resetPluginClientState,
+  subscribePluginHostClient,
   type PluginHostClientLike,
 } from "./pluginClientRef";
 import { emptyPluginRegistry } from "./registry";
@@ -46,7 +49,7 @@ function fakeClient(): PluginHostClientLike & {
 
 describe("getPluginViewSnapshot", () => {
   afterEach(() => {
-    bindPluginHostClient(null)();
+    resetPluginClientState();
   });
 
   it("is stable when nothing changed and changes on loading/error transitions", () => {
@@ -75,5 +78,20 @@ describe("getPluginViewSnapshot", () => {
     const first = getPluginViewSnapshot();
     expect(first.plugins).toEqual([]);
     expect(getPluginViewSnapshot()).toBe(first);
+  });
+
+  it("clears the active client binding and subscribers on reset", () => {
+    const client = fakeClient();
+    bindPluginHostClient(client);
+    const listener = vi.fn();
+    subscribePluginHostClient(listener);
+    client.emit();
+    expect(listener).toHaveBeenCalledTimes(1);
+
+    resetPluginClientState();
+    expect(getPluginHostClient()).toBeNull();
+    expect(getPluginViewSnapshot().plugins).toEqual([]);
+    client.emit();
+    expect(listener).toHaveBeenCalledTimes(1);
   });
 });

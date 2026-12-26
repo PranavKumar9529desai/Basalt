@@ -2,7 +2,7 @@ import type { Workspace } from "./Workspace";
 import type { WorkspaceLeaf } from "./WorkspaceLeaf";
 import { collectLeaves, firstTabsIn } from "./workspaceLayout";
 
-const EMPTY_TAB_STATE = { path: "view://empty", title: "New tab" };
+const EMPTY_TAB_STATE = Object.freeze({ path: "view://empty", title: "New tab" });
 
 /** Durable state for the placeholder "New tab" leaf. */
 export function emptyLeafState(

@@ -23,6 +23,7 @@ import {
   pluginRuntime,
   type ExtensionSpec,
 } from "../features/editor";
+import { EditorPaneStatus } from "../features/editor/runtime";
 import { pluginEventBus } from "../features/plugins";
 async function loadSearchApi() {
   return await import("../features/search/lib/searchApi");
@@ -150,9 +151,9 @@ export function createViewServices(
   const findLinkTarget = (name: string, sourcePath?: string) =>
     tree.store.getState().treeIndex.findLinkTarget(name, sourcePath);
   const settingsData = hostPresentation.settingsData;
-
   const subscriptions = new DisposableStore();
   subscriptions.add(() => assetUrlCache.clear());
+  const paneStatus = new EditorPaneStatus(); subscriptions.add(() => paneStatus.dispose());
   let bundleDisposed = false;
   subscriptions.add(
     installSubpathResolver(
@@ -168,7 +169,6 @@ export function createViewServices(
     }
     return subscriptions.add(off);
   };
-
   // Subscribe `cb` to any ingress topics, payload ignored; the combined
   // unsubscribe rides the bundle DisposableStore above.
   const onAnyTopic = (topics: readonly AppEventTopic[], cb: () => void) => {
@@ -181,9 +181,9 @@ export function createViewServices(
 
   const leafById = (tabId: string): WorkspaceLeaf | null =>
     workspace.getLeafById(tabId);
-
   const services: EditorViewServices = {
     noteIoCache: app.presentation.noteIoCache,
+    paneStatus,
     editorStatus: app.presentation.editorStatus,
     tableCursor: app.presentation.tableCursor,
     renameSignal: app.presentation.renameSignal,

@@ -7,12 +7,12 @@ export interface GuidelinesState {
   horizontalLines?: number[];
 }
 
-export const EMPTY_GUIDELINES: GuidelinesState = {
+export const EMPTY_GUIDELINES: GuidelinesState = Object.freeze({
   vertical: null,
   horizontal: null,
-  verticalLines: [],
-  horizontalLines: [],
-};
+  verticalLines: Object.freeze([]) as unknown as number[],
+  horizontalLines: Object.freeze([]) as unknown as number[],
+});
 export interface AlignmentResult {
   x: number;
   y: number;

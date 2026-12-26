@@ -26,22 +26,6 @@ export interface OnboardingQueriesPort {
   }): Promise<unknown>;
 }
 
-let currentQueries: OnboardingQueriesPort | null = null;
-
-/** Bind the host-owned onboarding queries for the active vault runtime. */
-export function configureOnboardingQueries(
-  queries: OnboardingQueriesPort | null,
-): void {
-  currentQueries = queries;
-}
-
-export function defaultOnboardingQueries(): OnboardingQueriesPort {
-  if (!currentQueries) {
-    throw new Error("Onboarding queries are not configured.");
-  }
-  return currentQueries;
-}
-
 /**
  * Pure onboarding import workflow: request/apply/dismiss with epoch fencing
  * and an injected state port. React/zustand stay in the UI adapter; runtime
@@ -53,7 +37,9 @@ export class OnboardingController {
 
   constructor(
     private readonly state: OnboardingStatePort,
-    private readonly queries: () => OnboardingQueriesPort = defaultOnboardingQueries,
+    private readonly queries: () => OnboardingQueriesPort = () => {
+      throw new Error("Onboarding queries are not configured.");
+    },
   ) {}
 
   getSnapshot(): OnboardingSnapshot {

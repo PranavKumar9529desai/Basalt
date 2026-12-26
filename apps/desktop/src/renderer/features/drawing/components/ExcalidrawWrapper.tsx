@@ -99,7 +99,7 @@ export interface ExcalidrawWrapperProps {
   onApiReady?: (api: ExcalidrawImperativeAPI) => void;
 }
 
-const UI_OPTIONS: ExcalidrawProps["UIOptions"] = {
+const UI_OPTIONS: ExcalidrawProps["UIOptions"] = Object.freeze({
   canvasActions: {
     loadScene: false,
     saveToActiveFile: false,
@@ -110,7 +110,7 @@ const UI_OPTIONS: ExcalidrawProps["UIOptions"] = {
     changeViewBackgroundColor: false,
   },
   welcomeScreen: false,
-};
+});
 
 export const ExcalidrawWrapper = memo(function ExcalidrawWrapper({
   initialData,

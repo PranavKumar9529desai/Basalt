@@ -14,9 +14,11 @@ export type { ViewTabInfo };
 
 import type { EditorStatusStore, LightboxStore, RenameSignalStore, TableCursorStore } from "./store";
 import type { NoteIOCache } from "./lib/noteIOCache";
+import type { EditorPaneStatus } from "./lib/controller/paneStatus";
 
 export interface EditorViewServices extends ViewServices {
   noteIoCache?: NoteIOCache;
+  paneStatus?: EditorPaneStatus;
   editorStatus?: EditorStatusStore;
   tableCursor?: TableCursorStore;
   renameSignal?: RenameSignalStore;

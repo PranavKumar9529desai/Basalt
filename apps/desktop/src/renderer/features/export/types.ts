@@ -19,7 +19,7 @@ export interface ContentFeatures {
   hasCodeBlocks: boolean;
 }
 
-export const DEFAULT_EXPORT_OPTIONS: ExportOptions = {
+export const DEFAULT_EXPORT_OPTIONS: ExportOptions = Object.freeze({
   pageSize: "A4",
   orientation: "portrait",
   includeTheme: true,
@@ -28,4 +28,4 @@ export const DEFAULT_EXPORT_OPTIONS: ExportOptions = {
   includeImages: true,
   includeTables: true,
   includeCodeBlocks: true,
-};
+});

@@ -2146,6 +2146,43 @@ describe("basalt/no-module-mutable-singleton", () => {
     listeners.VariableDeclaration?.(decl);
     return reported;
   };
+  const runExpression = (filename, expression) => {
+    const reported = [];
+    const context = {
+      filename,
+      report: (diagnostic) => reported.push(diagnostic),
+    };
+    const listeners = rule.create(context);
+    listeners.ExpressionStatement?.({
+      type: "ExpressionStatement",
+      expression,
+      parent: { type: "Program" },
+    });
+    return reported;
+  };
+  const runStaticField = (filename, value, options = {}) => {
+    const reported = [];
+    const context = {
+      filename,
+      report: (diagnostic) => reported.push(diagnostic),
+    };
+    const listeners = rule.create(context);
+    listeners.PropertyDefinition?.({
+      type: "PropertyDefinition",
+      static: options.isStatic ?? true,
+      readonly: options.readonly ?? false,
+      key: { type: "Identifier", name: "state" },
+      value,
+      parent: {
+        type: "ClassBody",
+        parent: {
+          type: "ClassDeclaration",
+          parent: { type: "Program" },
+        },
+      },
+    });
+    return reported;
+  };
   const declaration = (kind, name, init, typeName) => ({
     type: "VariableDeclaration",
     kind,
@@ -2169,16 +2206,50 @@ describe("basalt/no-module-mutable-singleton", () => {
       },
     ],
   });
+  const call = (name, args = []) => ({
+    type: "CallExpression",
+    callee: ident(name),
+    arguments: args,
+  });
+  const objectCall = (name, args = []) => ({
+    type: "CallExpression",
+    callee: {
+      type: "MemberExpression",
+      object: ident("Object"),
+      property: ident(name),
+    },
+    arguments: args,
+  });
+  const freeze = (inner) => objectCall("freeze", [inner]);
+  const newExpr = (name, args = []) => ({
+    type: "NewExpression",
+    callee: ident(name),
+    arguments: args,
+  });
+  const objectExpr = () => ({
+    type: "ObjectExpression",
+    properties: [
+      {
+        type: "Property",
+        key: ident("value"),
+        value: literal(1),
+      },
+    ],
+  });
+  const arrayExpr = () => ({
+    type: "ArrayExpression",
+    elements: [literal(1)],
+  });
 
   it("reports top-level let/var and mutable container/emitter/store singletons", () => {
     expect(run(SHARED, declaration("let", "cache", null))).toHaveLength(1);
     expect(run(SHARED, declaration("var", "cache", null))).toHaveLength(1);
     for (const [name, init] of [
-      ["map", { type: "NewExpression", callee: ident("Map") }],
-      ["set", { type: "NewExpression", callee: ident("Set") }],
-      ["weak", { type: "NewExpression", callee: ident("WeakMap") }],
-      ["emitter", { type: "NewExpression", callee: ident("Emitter") }],
-      ["gestures", { type: "NewExpression", callee: ident("GestureService") }],
+      ["map", newExpr("Map")],
+      ["set", newExpr("Set")],
+      ["weak", newExpr("WeakMap")],
+      ["emitter", newExpr("Emitter")],
+      ["gestures", newExpr("GestureService")],
     ]) {
       const reported = run(SHARED, declaration("const", name, init));
       expect(reported, name).toHaveLength(1);
@@ -2191,38 +2262,82 @@ describe("basalt/no-module-mutable-singleton", () => {
     ]) {
       const reported = run(
         SHARED,
-        declaration("const", "store", {
-          type: "CallExpression",
-          callee: ident(factory),
-        }),
+        declaration("const", "store", call(factory)),
       );
       expect(reported, factory).toHaveLength(1);
     }
   });
 
-  it("checks feature runtime entries, pure app-api and utils packages", () => {
-    const runtimeEntry =
-      "/home/user/Basalt/apps/desktop/src/renderer/features/notes/runtime.ts";
-    expect(run(runtimeEntry, declaration("let", "x", null))).toHaveLength(1);
-    expect(
-      run(
-        "/home/user/Basalt/packages/app-api/src/views.ts",
-        declaration("let", "x", null),
-      ),
-    ).toHaveLength(1);
-    expect(
-      run(
-        "/home/user/Basalt/packages/utils/src/paths.ts",
-        declaration("let", "x", null),
-      ),
-    ).toHaveLength(1);
+  it("reports mutable object/array initializers and state-creating factory calls", () => {
+    expect(run(SHARED, declaration("const", "CONFIG", objectExpr()))).toHaveLength(1);
+    expect(run(SHARED, declaration("const", "ROWS", arrayExpr()))).toHaveLength(1);
+    for (const factory of [
+      "buildStore",
+      "installRuntime",
+      "configureHost",
+      "registerTargets",
+      "openSession",
+      "startSampler",
+      "assembleNodeTypes",
+      "ensureOwner",
+      "bindRuntime",
+      "getView",
+      "computed",
+      "Object.assign",
+    ]) {
+      const init = factory.startsWith("Object.")
+        ? objectCall(factory.slice("Object.".length), [objectExpr()])
+        : call(factory);
+      const reported = run(SHARED, declaration("const", "state", init));
+      expect(reported, factory).toHaveLength(1);
+    }
+    for (const factory of ["Object.fromEntries", "Object.create"]) {
+      const reported = run(
+        SHARED,
+        declaration(
+          "const",
+          "table",
+          objectCall(factory.slice("Object.".length), [arrayExpr()]),
+        ),
+      );
+      expect(reported, factory).toHaveLength(1);
+    }
   });
 
-  it("allows immutable constants, readonly lookup collections, and local state", () => {
+  it("accepts frozen/as-const/Readonly literal constants but rejects mutable containers even when Readonly/frozen", () => {
+    expect(
+      run(SHARED, declaration("const", "LIMIT", literal(10))),
+    ).toHaveLength(0);
     expect(
       run(
         SHARED,
-        declaration("const", "LIMIT", literal(10)),
+        declaration("const", "FROZEN_OBJECT", freeze(objectExpr())),
+      ),
+    ).toHaveLength(0);
+    expect(
+      run(SHARED, declaration("const", "FROZEN_ARRAY", freeze(arrayExpr()))),
+    ).toHaveLength(0);
+    expect(
+      run(
+        SHARED,
+        declaration("const", "FROZEN_TABLE", freeze(objectCall("fromEntries", [arrayExpr()]))),
+      ),
+    ).toHaveLength(0);
+    const constAssertion = {
+      type: "TSAsExpression",
+      expression: objectExpr(),
+      typeAnnotation: { type: "TSTypeReference", typeName: ident("const") },
+    };
+    expect(
+      run(SHARED, declaration("const", "AS_CONST", constAssertion)),
+    ).toHaveLength(0);
+    expect(
+      run(SHARED, declaration("const", "READONLY_OBJECT", objectExpr(), "Readonly")),
+    ).toHaveLength(0);
+    expect(
+      run(
+        SHARED,
+        declaration("const", "ARRAY_READONLY", arrayExpr(), "ReadonlyArray"),
       ),
     ).toHaveLength(0);
     expect(
@@ -2230,26 +2345,94 @@ describe("basalt/no-module-mutable-singleton", () => {
         SHARED,
         declaration(
           "const",
-          "NAMES",
-          { type: "NewExpression", callee: ident("Set") },
+          "READONLY_SET",
+          newExpr("Set"),
           "ReadonlySet",
         ),
       ),
-    ).toHaveLength(0);
-    const nested = declaration("let", "local", null);
-    nested.parent = { type: "FunctionDeclaration" };
-    expect(run(SHARED, nested)).toHaveLength(0);
+    ).toHaveLength(1);
+    expect(
+      run(
+        SHARED,
+        declaration("const", "FROZEN_SET", freeze(newExpr("Set"))),
+      ),
+    ).toHaveLength(1);
   });
 
-  it("exempts bootstrap files, tests, out-of-scope feature internals, and documented refs", () => {
+  it("reports class static mutable fields and top-level mutation/call/loop statements", () => {
+    expect(runStaticField(SHARED, objectExpr())).toHaveLength(1);
+    expect(runStaticField(SHARED, null)).toHaveLength(1);
+    expect(runStaticField(SHARED, objectExpr(), { readonly: true })).toHaveLength(1);
+    expect(runStaticField(SHARED, newExpr("Set"), { readonly: true })).toHaveLength(1);
+    expect(runStaticField(SHARED, literal(1), { readonly: true })).toHaveLength(0);
+    expect(runStaticField(SHARED, freeze(objectExpr()), { readonly: true })).toHaveLength(0);
+    expect(
+      runStaticField(SHARED, literal(1), { isStatic: false }),
+    ).toHaveLength(0);
+
+    expect(
+      runExpression(SHARED, {
+        type: "AssignmentExpression",
+        left: {
+          type: "MemberExpression",
+          object: ident("state"),
+          property: ident("count"),
+        },
+        right: literal(1),
+      }),
+    ).toHaveLength(1);
+    expect(
+      runExpression(SHARED, {
+        type: "UpdateExpression",
+        argument: ident("count"),
+      }),
+    ).toHaveLength(1);
+    expect(runExpression(SHARED, call("installPluginRuntime"))).toHaveLength(1);
+
+    const reported = [];
+    const listeners = rule.create({
+      filename: SHARED,
+      report: (diagnostic) => reported.push(diagnostic),
+    });
+    listeners.ForStatement?.({ type: "ForStatement", parent: { type: "Program" } });
+    expect(reported).toHaveLength(1);
+  });
+
+  it("checks every first-party package and all non-test feature source", () => {
+    for (const filename of [
+      "/home/user/Basalt/packages/platform/src/ipcTiming.ts",
+      "/home/user/Basalt/packages/commands/src/pinned.ts",
+      "/home/user/Basalt/packages/keybindings/src/context-keys.ts",
+      "/home/user/Basalt/packages/icons/src/target.ts",
+      "/home/user/Basalt/packages/ui/src/lib/media.ts",
+      "/home/user/Basalt/packages/app-api/src/views.ts",
+      "/home/user/Basalt/packages/utils/src/paths.ts",
+      "/home/user/Basalt/apps/desktop/src/renderer/features/notes/runtime.ts",
+      "/home/user/Basalt/apps/desktop/src/renderer/features/notes/lib/cache.ts",
+    ]) {
+      expect(
+        run(filename, declaration("let", "x", null)),
+        filename,
+      ).toHaveLength(1);
+    }
+    expect(
+      run(
+        "/home/user/Basalt/apps/desktop/src/renderer/features/notes/lib/cache.test.ts",
+        declaration("let", "x", null),
+      ),
+    ).toHaveLength(0);
+  });
+
+  it("exempts bootstrap files, tests, generated files, and documented owner refs", () => {
     const files = [
       "/home/user/Basalt/apps/desktop/src/renderer/main.ts",
       "/home/user/Basalt/apps/desktop/src/renderer/earlyIpc.ts",
       "/home/user/Basalt/apps/desktop/src/renderer/shared/session/cache.test.ts",
-      "/home/user/Basalt/apps/desktop/src/renderer/features/notes/lib/cache.ts",
       "/home/user/Basalt/apps/desktop/src/renderer/shared/actions/appRuntimeRef.ts",
       "/home/user/Basalt/apps/desktop/src/renderer/shared/session/hostRef.ts",
       "/home/user/Basalt/packages/utils/src/signal.ts",
+      "/home/user/Basalt/packages/platform/src/generated/settings-schema.generated.ts",
+      "/home/user/Basalt/apps/desktop/src/renderer/shared/app/generated/contracts.ts",
     ];
     for (const filename of files) {
       expect(run(filename, declaration("let", "state", null)), filename).toHaveLength(0);

@@ -33,13 +33,13 @@ const TOGGLE_CLASS =
 const MENU_CLASS =
   "z-50 min-w-44 max-h-[min(var(--available-height),calc(100vh-1.5rem))] overflow-x-hidden overflow-y-auto overscroll-contain rounded-[10px] border border-[var(--sat-layout-border)] bg-[var(--sat-editor-popover-bg)] p-1 shadow-[var(--sat-shadow-lg)] outline-hidden select-none";
 
-const SORT_FIELDS: Array<{ field: FolderViewSortField; label: string }> = [
+const SORT_FIELDS: readonly { field: FolderViewSortField; label: string }[] = Object.freeze([
   { field: "name", label: "Name" },
   { field: "modified", label: "Modified" },
   { field: "created", label: "Created" },
   { field: "kind", label: "Kind" },
   { field: "manual", label: "Manual" },
-];
+]);
 
 export interface FolderToolbarSelectionOptions {
   readonly getSelectedPaths: () => readonly string[];

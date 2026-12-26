@@ -56,8 +56,8 @@ export function activateTemplatesRuntime(
   };
 }
 
-export const templatesRuntimeDescriptor: TemplatesRuntimeDescriptor = {
+export const templatesRuntimeDescriptor: TemplatesRuntimeDescriptor = Object.freeze({
   id: "templates",
   name: "templates",
   activate: activateTemplatesRuntime,
-};
+});

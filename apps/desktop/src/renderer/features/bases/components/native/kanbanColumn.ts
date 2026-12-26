@@ -18,7 +18,7 @@ import { DisposableStore } from "@workspace/utils/pure";
 import type { BaseCellValue, BaseRow } from "../../types";
 
 const ROW_HEIGHT = 46;
-const INITIAL_RECT = { width: 300, height: 600 };
+const INITIAL_RECT = Object.freeze({ width: 300, height: 600 });
 
 export interface NativeKanbanColumnInput {
   rows: readonly (BaseRow | undefined)[];

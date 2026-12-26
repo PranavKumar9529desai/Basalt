@@ -7,7 +7,7 @@ import {
 
 export type RecentFileType = "md" | "canvas" | "image" | "other";
 
-const IMAGE_EXTENSIONS: Record<string, true> = {
+const IMAGE_EXTENSIONS: Record<string, true> = Object.freeze({
   png: true,
   jpg: true,
   jpeg: true,
@@ -16,7 +16,7 @@ const IMAGE_EXTENSIONS: Record<string, true> = {
   webp: true,
   avif: true,
   bmp: true,
-};
+});
 
 export interface RecentQuotas {
   md: number;
@@ -25,12 +25,12 @@ export interface RecentQuotas {
   other: number;
 }
 
-export const DEFAULT_RECENT_QUOTAS: RecentQuotas = {
+export const DEFAULT_RECENT_QUOTAS: RecentQuotas = Object.freeze({
   md: 25,
   canvas: 10,
   image: 10,
   other: 10,
-};
+});
 
 export function classifyRecentPath(path: string): RecentFileType {
   if (isCanvasPath(path) || isDrawingPath(path)) return "canvas";

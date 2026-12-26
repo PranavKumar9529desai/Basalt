@@ -92,7 +92,7 @@ type ToolImpl = (args: Record<string, unknown>) => unknown | Promise<unknown>;
  * store, command or IPC endpoint — tools hold no business logic, so a tool can
  * never disagree with the app it inspects.
  */
-const IMPLEMENTATIONS: Record<string, ToolImpl> = {
+const IMPLEMENTATIONS: Record<string, ToolImpl> = Object.freeze({
   app_state: () => appState(),
   workspace_chrome: () => workspaceChrome(),
   tab_reflow_probe: (args) =>
@@ -308,7 +308,7 @@ const IMPLEMENTATIONS: Record<string, ToolImpl> = {
     }
     return uiAct({ steps: args.steps as UiStep[], confirm: boolArg(args, "confirm") });
   },
-};
+});
 
 /** `Object.hasOwn` needs an ES2022 lib; the tsconfig targets older, so spell it out. */
 const hasOwn = (target: object, key: string): boolean =>

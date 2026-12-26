@@ -68,7 +68,7 @@ export function resolveDockActivePath(
 }
 
 /** Endpoint-table reads behind the native link panels. */
-export const dockPanelQueries = {
+export const dockPanelQueries = Object.freeze({
   getBacklinks: (app: LinkPanelAppLike, path: string) =>
     app.endpoints.queries
       .get_metadata_bundle({ path })
@@ -86,7 +86,7 @@ export const dockPanelQueries = {
     app.endpoints.queries
       .get_outgoing_unlinked_mentions({ path })
       .then(expectSuccess) as Promise<OutgoingUnlinkedMatch[]>,
-};
+});
 
 /**
  * Imperative equivalent of `useLinkPanelCore` + `useUnlinkedMentionScan`:

@@ -5,23 +5,23 @@ import type { BaseCellValue, BaseColumn, BaseResult, BaseRow } from "../types";
 
 export type BaseSort = BaseResult["view_state"]["sort"][number];
 
-const DEFAULT_TITLE_COLUMN: BaseColumn = {
+const DEFAULT_TITLE_COLUMN: BaseColumn = Object.freeze({
   id: "file.name",
   name: "Title",
   kind: "text", editable: false,
-};
+});
 
-const DEFAULT_MODIFIED_COLUMN: BaseColumn = {
+const DEFAULT_MODIFIED_COLUMN: BaseColumn = Object.freeze({
   id: "file.mtime",
   name: "Date modified",
   kind: "date", editable: false,
-};
+});
 
-const DEFAULT_CREATED_COLUMN: BaseColumn = {
+const DEFAULT_CREATED_COLUMN: BaseColumn = Object.freeze({
   id: "file.ctime",
   name: "Date created",
   kind: "date", editable: false,
-};
+});
 
 function normalizeColumnLabel(column: BaseColumn): BaseColumn {
   if (column.id === "file.name" && (column.name === "File name" || column.name === "file.name")) {

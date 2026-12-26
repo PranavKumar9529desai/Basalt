@@ -1,4 +1,4 @@
-import { WorkspaceItem, WorkspaceParent, withSuppressedPruning } from "./WorkspaceItem";
+import { WorkspaceItem, WorkspaceParent } from "./WorkspaceItem";
 import { LeafHistory } from "./LeafHistory";
 import { WorkspaceLeaf } from "./WorkspaceLeaf";
 import { restoreScrollOffsets, snapshotScrollOffsets, withScrollPreservation } from "./scrollPreservation";
@@ -398,7 +398,7 @@ export function splitLeafAtImpl(
   const sourceTabs = tabsOfLeaf(leaf);
   const scrollSnapshot = snapshotScrollOffsets(leaf.containerEl);
   ws.withSuppressedLayoutChange(() => {
-    withSuppressedPruning(() => {
+    ws.rootSplit.withSuppressedPruning(() => {
       if (sourceTabs) sourceTabs.removeChild(leaf, { notify: false });
       else leaf.detach();
       pane.insertChild(leaf);

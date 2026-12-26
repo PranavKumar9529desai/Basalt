@@ -3,7 +3,7 @@ import type { SettingItemSpec } from "../../types";
 /**
  * Files & links options specs (ADR-030 §1 (Settings Tab Registry).D / spec §5.4).
  */
-export const FILES_LINKS_SPECS: SettingItemSpec[] = [
+export const FILES_LINKS_SPECS: readonly SettingItemSpec[] = Object.freeze([
   {
     key: "defaultNoteLocation",
     name: "Default location for new notes",
@@ -225,4 +225,4 @@ export const FILES_LINKS_SPECS: SettingItemSpec[] = [
     hidden: true,
     keywords: ["attachment", "exclude", "extension", "rename"],
   },
-];
+]);

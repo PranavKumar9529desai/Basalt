@@ -24,7 +24,7 @@ const DOCUMENT_OUTLINE: readonly CustomSvgPart[] = [
 ];
 
 /** Custom glyphs that are not part of the shared geometric tables. */
-export const STATIC_CUSTOM_ICONS = {
+export const STATIC_CUSTOM_ICONS = Object.freeze({
   "close-tab": [
     ["rect", { x: "3", y: "4", width: "18", height: "16", rx: "2" }],
     ["path", { d: "M9 4v4" }],
@@ -87,7 +87,7 @@ export const STATIC_CUSTOM_ICONS = {
       },
     ],
   ],
-} as const satisfies Record<string, readonly CustomSvgPart[]>;
+} as const satisfies Record<string, readonly CustomSvgPart[]>);
 
 /** Frame overrides for custom icons that are not 24x24 outline glyphs. */
 export const CUSTOM_ICON_FRAMES: Readonly<Record<string, Partial<IconFrame>>> = {

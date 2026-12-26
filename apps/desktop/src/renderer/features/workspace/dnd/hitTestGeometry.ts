@@ -32,7 +32,7 @@ export interface SplitZoneRects {
   complementRect: DropRect;
 }
 
-const ZERO_RECT: DropRect = { x: 0, y: 0, width: 0, height: 0 };
+const ZERO_RECT: DropRect = Object.freeze({ x: 0, y: 0, width: 0, height: 0 });
 
 export function num(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value)

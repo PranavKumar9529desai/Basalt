@@ -471,17 +471,21 @@ export class Canvas2dLabelPainter implements LabelPainter {
   }
 }
 
-const defaultPainters = new WeakMap<CanvasRenderingContext2D, Canvas2dLabelPainter>();
+const OVERLAY_LABEL_PAINTER = Symbol("basalt.graphOverlayLabelPainter");
 
 /** Draw collision-free overlay labels onto the transparent 2D canvas. */
 export function drawOverlayLabels(
   ctx: CanvasRenderingContext2D,
   opts: OverlayLabelsOptions,
 ): boolean {
-  let painter = defaultPainters.get(ctx);
+  const slot = ctx as unknown as Record<
+    symbol,
+    Canvas2dLabelPainter | undefined
+  >;
+  let painter = slot[OVERLAY_LABEL_PAINTER];
   if (!painter) {
     painter = new Canvas2dLabelPainter(ctx);
-    defaultPainters.set(ctx, painter);
+    slot[OVERLAY_LABEL_PAINTER] = painter;
   }
   return painter.paint(opts);
 }

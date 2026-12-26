@@ -52,7 +52,6 @@ const FEATURES: FeatureScope[] = [
       "createBasesView",
       "mountBasesView",
       "requireBasesEndpoints",
-      "setBaseOpener",
     ],
   },
   {
@@ -156,6 +155,7 @@ const FEATURES: FeatureScope[] = [
       "mountPluginViewHost",
       "parsePluginPayload",
       "pluginEventBus",
+      "resetPluginClientState",
       "runPluginCommand",
       "subscribePluginHostClient",
     ],

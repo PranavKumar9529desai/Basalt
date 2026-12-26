@@ -3,7 +3,7 @@ import {
   type CommandDeclaration,
 } from "@workspace/commands";
 import { expectSuccess, type EndpointTables } from "@workspace/platform";
-import { requireBasesEndpoints } from "./basesHost";
+import { basesServices, requireBasesEndpoints } from "./basesHost";
 import type {
   BaseCellValue,
   BaseResult,
@@ -11,17 +11,9 @@ import type {
   SaveBaseResult,
 } from "../types";
 
-let openCreated: ((path: string) => Promise<unknown>) | null = null;
-
-/** The shell supplies the opener, keeping the feature independent of `shared/`. */
-export function setBaseOpener(
-  opener: (path: string) => Promise<unknown>,
-): void {
-  openCreated = opener;
-}
-
+/** Open a created base through the active vault's view services. */
 export function openBasePath(path: string): Promise<unknown> | undefined {
-  return openCreated?.(path);
+  return basesServices()?.openNote(path);
 }
 
 export interface RunBaseWindowArgs {
@@ -136,7 +128,7 @@ export function basesCommandDeclarations(): CommandDeclaration[] {
         const created = await requireBasesEndpoints().queries
           .create_base({ parent: null })
           .then(expectSuccess);
-        await openCreated?.(created.path);
+        await openBasePath(created.path);
       },
     }),
   ];

@@ -14,7 +14,7 @@ export interface CameraKeys {
   fast: boolean;
 }
 
-const KEY_FIELDS: Record<string, keyof CameraKeys | undefined> = {
+const KEY_FIELDS: Record<string, keyof CameraKeys | undefined> = Object.freeze({
   ArrowUp: "up",
   ArrowDown: "down",
   ArrowLeft: "left",
@@ -22,7 +22,7 @@ const KEY_FIELDS: Record<string, keyof CameraKeys | undefined> = {
   "+": "zoomIn",
   "=": "zoomIn",
   "-": "zoomOut",
-};
+});
 
 export function createCameraKeys(): CameraKeys {
   return {

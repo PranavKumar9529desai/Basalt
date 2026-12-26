@@ -2,7 +2,13 @@ import type { TaskLineResult } from "@workspace/platform";
 import { describe, expect, it, vi } from "vitest";
 
 import type { TaskRowQueriesPort } from "./lib/taskRowService";
-import { activateTasksRuntime, tasksRuntimeDescriptor } from "./runtime";
+import {
+  activateTasksRuntime,
+  createTasksFeatureState,
+  installTasksFeatureState,
+  tasksRuntimeDescriptor,
+} from "./runtime";
+import { getTasksFeatureState } from "./lib/tasksFeatureState";
 
 const lineResult: TaskLineResult = {
   raw: "- [ ] Buy milk",
@@ -85,5 +91,27 @@ describe("tasks runtime activation", () => {
     runtime.dispose();
     await expect(runtime.toggleTaskRow("a.md", 1)).resolves.toBeNull();
     await expect(runtime.getTaskLine("a.md", 1)).rejects.toThrow("disposed");
+  });
+
+  it("resets/disposes owned task context and row service across runtime install", async () => {
+    const oldState = createTasksFeatureState();
+    oldState.setContext({ getActivePath: () => "/old.md" });
+    expect(oldState.getContext().getActivePath()).toBe("/old.md");
+    installTasksFeatureState(oldState);
+    expect(getTasksFeatureState()).toBe(oldState);
+
+    oldState.reset();
+    expect(oldState.getContext().getActivePath()).toBe("/old.md");
+    oldState.dispose();
+    expect(oldState.getContext().getActivePath()).toBeNull();
+
+    installTasksFeatureState(null);
+    expect(getTasksFeatureState()).toBeNull();
+    const nextState = createTasksFeatureState();
+    installTasksFeatureState(nextState);
+    expect(getTasksFeatureState()).toBe(nextState);
+    expect(nextState.getContext().getActivePath()).toBeNull();
+    installTasksFeatureState(null);
+    installTasksFeatureState(createTasksFeatureState());
   });
 });

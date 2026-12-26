@@ -274,7 +274,6 @@ export class BasesRuntimeController {
     this.result = null;
     this.view = undefined;
     this.filter = this.core.parseFilterValue(null);
-    this.core.resetNodeIds();
   }
 
   dispose(): void {

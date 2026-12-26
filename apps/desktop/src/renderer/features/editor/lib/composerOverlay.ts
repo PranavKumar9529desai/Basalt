@@ -20,19 +20,202 @@ export interface PendingComposerStep {
   date: string;
 }
 
-let current: PendingComposerStep | null = null;
-let stopRect: (() => void) | null = null;
-let changeEmitter: Emitter<void> | null = null;
-
-// Constructed on first use, not at module evaluation: the Emitter binding comes
-// from a shared chunk that can still be initializing when this module is
-// imported through a cycle, and `new` on an uninitialized binding throws.
-function emitter(): Emitter<void> {
-  return (changeEmitter ??= new Emitter<void>());
+export interface ComposerOverlayStore {
+  show(request: ComposerStepRequest, resolve: ComposerResolve): void;
+  getStep(): PendingComposerStep | null;
+  close(sessionId: number): void;
+  dismiss(): void;
+  choose(value: string): void;
+  move(delta: number): void;
+  hover(index: number): void;
+  commit(): void;
+  setMonth(month: Date): void;
+  subscribe(listener: () => void): () => void;
+  reset(): void;
+  dispose(): void;
 }
 
-function publish(): void {
-  emitter().fire();
+/** Owns one composer overlay step slot and its anchor-rect probe. */
+export function createComposerOverlayStore(): ComposerOverlayStore {
+  let current: PendingComposerStep | null = null;
+  let stopRect: (() => void) | null = null;
+  let changeEmitter: Emitter<void> | null = null;
+  let disposed = false;
+
+  // Constructed on first use, not at module evaluation: the Emitter binding
+  // comes from a shared chunk that can still be initializing when this module
+  // is imported through a cycle, and `new` on an uninitialized binding throws.
+  const emitter = (): Emitter<void> => (changeEmitter ??= new Emitter<void>());
+  const publish = (): void => {
+    if (!disposed) emitter().fire();
+  };
+  const clear = (): void => {
+    stopRect?.();
+    stopRect = null;
+    current = null;
+  };
+
+  const show = (
+    request: ComposerStepRequest,
+    resolve: ComposerResolve,
+  ): void => {
+    if (disposed) return;
+    const previous = current;
+    const sameStep =
+      previous !== null &&
+      previous.request.sessionId === request.sessionId &&
+      previous.request.step.id === request.step.id;
+    const sessionId = request.sessionId;
+    if (sameStep) {
+      stopRect?.();
+      stopRect = null;
+      current = { ...previous, request, resolve };
+    } else {
+      clear();
+      const defaultHighlight =
+        request.step.surface === "grid" && request.step.value
+          ? Math.max(
+              0,
+              request.step.options.findIndex(
+                (option) => option.id === request.step.value,
+              ),
+            )
+          : 0;
+      current = {
+        request,
+        resolve,
+        rect: null,
+        highlight: defaultHighlight,
+        date: request.step.value ?? todayIso(),
+      };
+    }
+    stopRect = request.observeRect((rect) => {
+      if (disposed || !current || current.request.sessionId !== sessionId) return;
+      current = { ...current, rect };
+      publish();
+    });
+    publish();
+  };
+
+  const choose = (value: string): void => {
+    if (disposed || !current) return;
+    const { resolve } = current;
+    clear();
+    publish();
+    resolve(value);
+  };
+
+  const store: ComposerOverlayStore = {
+    show,
+    getStep: () => (disposed ? null : current),
+    close(sessionId) {
+      if (disposed || !current || current.request.sessionId !== sessionId) return;
+      clear();
+      publish();
+    },
+    dismiss() {
+      if (disposed || !current) return;
+      const { resolve } = current;
+      clear();
+      publish();
+      resolve(null);
+    },
+    choose,
+    move(delta) {
+      if (disposed || !current) return;
+      if (current.request.step.surface === "calendar") {
+        current = { ...current, date: shiftIsoDate(current.date, delta) };
+        publish();
+        return;
+      }
+      const count = current.request.step.options.length;
+      if (count === 0) return;
+      if (current.request.step.surface === "grid") {
+        const columns = Math.max(1, current.request.step.gridColumns ?? 8);
+        const index = Math.min(count - 1, Math.max(0, current.highlight + delta));
+        const column = index % columns;
+        const currentColumn = current.highlight % columns;
+        const next =
+          Math.abs(delta) === columns && column !== currentColumn
+            ? current.highlight
+            : index;
+        current = { ...current, highlight: next };
+        publish();
+        return;
+      }
+      current = {
+        ...current,
+        highlight: (current.highlight + delta + count) % count,
+      };
+      publish();
+    },
+    hover(index) {
+      if (disposed || !current || current.request.step.surface !== "grid") return;
+      if (index < 0 || index >= current.request.step.options.length) return;
+      current = { ...current, highlight: index };
+      publish();
+    },
+    commit() {
+      if (disposed || !current) return;
+      if (current.request.step.surface === "calendar") {
+        choose(current.date);
+        return;
+      }
+      const option = current.request.step.options[current.highlight];
+      if (option) choose(option.id);
+    },
+    setMonth(month) {
+      if (disposed || !current || current.request.step.surface !== "calendar") return;
+      const day = Number(current.date.slice(8, 10));
+      const lastDay = new Date(
+        month.getFullYear(),
+        month.getMonth() + 1,
+        0,
+      ).getDate();
+      current = {
+        ...current,
+        date: formatIsoDate(
+          new Date(
+            month.getFullYear(),
+            month.getMonth(),
+            Math.min(day, lastDay),
+          ),
+        ),
+      };
+      publish();
+    },
+    subscribe(listener) {
+      if (disposed) return () => {};
+      const sub = emitter().event(listener);
+      return () => sub.dispose();
+    },
+    reset() {
+      const pending = current;
+      clear();
+      publish();
+      pending?.resolve(null);
+    },
+    dispose() {
+      if (disposed) return;
+      const pending = current;
+      disposed = true;
+      clear();
+      changeEmitter?.dispose();
+      changeEmitter = null;
+      pending?.resolve(null);
+    },
+  };
+  return store;
+}
+
+let activeComposerStore: ComposerOverlayStore | null =
+  createComposerOverlayStore();
+
+/** Install the active vault runtime's composer overlay store; null clears it. */
+export function installComposerOverlayStore(
+  store: ComposerOverlayStore | null,
+): void {
+  activeComposerStore = store;
 }
 
 function pad2(value: number): string {
@@ -64,157 +247,56 @@ function todayIso(): string {
   return formatIsoDate(new Date());
 }
 
-function clear(): void {
-  stopRect?.();
-  stopRect = null;
-  current = null;
-}
-
 /** Record the step the editor wants rendered, replacing any previous one. */
 export function showComposerStep(
   request: ComposerStepRequest,
   resolve: ComposerResolve,
 ): void {
-  const previous = current;
-  const sameStep =
-    previous !== null &&
-    previous.request.sessionId === request.sessionId &&
-    previous.request.step.id === request.step.id;
-  const sessionId = request.sessionId;
-  if (sameStep) {
-    // Update in place: clearing the slot would unmount the overlay for a frame
-    // and look like the palette closed and reopened.
-    stopRect?.();
-    stopRect = null;
-    current = { ...previous, request, resolve };
-  } else {
-    clear();
-    const defaultHighlight =
-      request.step.surface === "grid" && request.step.value
-        ? Math.max(
-            0,
-            request.step.options.findIndex((option) => option.id === request.step.value),
-          )
-        : 0;
-    current = {
-      request,
-      resolve,
-      rect: null,
-      highlight: defaultHighlight,
-      date: request.step.value ?? todayIso(),
-    };
-  }
-  stopRect = request.observeRect((rect) => {
-    if (!current || current.request.sessionId !== sessionId) return;
-    current = { ...current, rect };
-    publish();
-  });
-  publish();
+  activeComposerStore?.show(request, resolve);
 }
 
 export function getComposerStep(): PendingComposerStep | null {
-  return current;
+  return activeComposerStore?.getStep() ?? null;
 }
 
 /** The editor ended the session; drop it only if it is still the same one. */
 export function closeComposerStep(sessionId: number): void {
-  if (!current || current.request.sessionId !== sessionId) return;
-  clear();
-  publish();
+  activeComposerStore?.close(sessionId);
 }
 
 /** Cancel the step. Eager flows keep the picks already written; staged flows
  *  discard the draft. */
 export function dismissComposerStep(): void {
-  if (!current) return;
-  const { resolve } = current;
-  clear();
-  publish();
-  resolve(null);
+  activeComposerStore?.dismiss();
 }
 
 /** Accept an option id (or an ISO date for the calendar step). */
 export function chooseComposerStep(value: string): void {
-  if (!current) return;
-  const { resolve } = current;
-  // Clear before resolving: the resolve dispatches synchronously and may
-  // publish the next step through the same store.
-  clear();
-  publish();
-  resolve(value);
+  activeComposerStore?.choose(value);
 }
 
 /** Move the grid highlight, or the calendar day (±1 day / ±7 days). Grid
  *  steps move without wrapping: out-of-bounds targets clamp to the edge. */
 export function moveComposerStep(delta: number): void {
-  if (!current) return;
-  if (current.request.step.surface === "calendar") {
-    current = { ...current, date: shiftIsoDate(current.date, delta) };
-    publish();
-    return;
-  }
-  const count = current.request.step.options.length;
-  if (count === 0) return;
-  if (current.request.step.surface === "grid") {
-    const columns = Math.max(1, current.request.step.gridColumns ?? 8);
-    const index = Math.min(count - 1, Math.max(0, current.highlight + delta));
-    const column = index % columns;
-    const currentColumn = current.highlight % columns;
-    // A vertical move that would leave the row range keeps the column.
-    const next =
-      Math.abs(delta) === columns && column !== currentColumn
-        ? current.highlight
-        : index;
-    current = { ...current, highlight: next };
-    publish();
-    return;
-  }
-  current = {
-    ...current,
-    highlight: (current.highlight + delta + count) % count,
-  };
-  publish();
+  activeComposerStore?.move(delta);
 }
 
 /** Hover a grid cell: move the highlight without committing. */
 export function hoverComposerStep(index: number): void {
-  if (!current || current.request.step.surface !== "grid") return;
-  if (index < 0 || index >= current.request.step.options.length) return;
-  current = { ...current, highlight: index };
-  publish();
+  activeComposerStore?.hover(index);
 }
 
 /** Commit whatever is highlighted — the Enter key and the modeless default. */
 export function commitComposerStep(): void {
-  if (!current) return;
-  if (current.request.step.surface === "calendar") {
-    chooseComposerStep(current.date);
-    return;
-  }
-  const option = current.request.step.options[current.highlight];
-  if (option) chooseComposerStep(option.id);
+  activeComposerStore?.commit();
 }
 
 /** Follow the calendar's month navigation with the highlight, so Enter never
  *  commits a day the user cannot see. */
 export function setComposerMonth(month: Date): void {
-  if (!current || current.request.step.surface !== "calendar") return;
-  const day = Number(current.date.slice(8, 10));
-  const lastDay = new Date(
-    month.getFullYear(),
-    month.getMonth() + 1,
-    0,
-  ).getDate();
-  current = {
-    ...current,
-    date: formatIsoDate(
-      new Date(month.getFullYear(), month.getMonth(), Math.min(day, lastDay)),
-    ),
-  };
-  publish();
+  activeComposerStore?.setMonth(month);
 }
 
 export function subscribeComposerStep(listener: () => void): () => void {
-  const sub = emitter().event(listener);
-  return () => sub.dispose();
+  return activeComposerStore?.subscribe(listener) ?? (() => {});
 }

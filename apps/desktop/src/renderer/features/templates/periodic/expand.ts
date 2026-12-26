@@ -6,7 +6,7 @@ import {
 import { getRelativeDayOfWeek } from "./step";
 import type { PeriodicContext } from "./types";
 
-const DAY_INDICES: Record<string, number> = {
+const DAY_INDICES: Record<string, number> = Object.freeze({
   sunday: 0,
   monday: 1,
   tuesday: 2,
@@ -14,7 +14,7 @@ const DAY_INDICES: Record<string, number> = {
   thursday: 4,
   friday: 5,
   saturday: 6,
-};
+});
 
 /**
  * Matches Obsidian and Periodic Notes variables:

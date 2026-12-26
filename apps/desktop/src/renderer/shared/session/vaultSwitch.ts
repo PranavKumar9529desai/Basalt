@@ -17,7 +17,7 @@ import {
 
 export type { VaultSwitchState } from "./vaultSwitchState";
 
-const DEFAULT_VAULT_SWITCH_STATE: VaultSwitchState = {
+const DEFAULT_VAULT_SWITCH_STATE: VaultSwitchState = Object.freeze({
   isSwitching: false,
   targetVaultPath: null,
   statusMessage: "",
@@ -27,7 +27,7 @@ const DEFAULT_VAULT_SWITCH_STATE: VaultSwitchState = {
   setError: () => {},
   dismissError: () => {},
   finishSwitch: () => {},
-};
+});
 
 /**
  * Host-owned vault-switch state facade. The active `BasaltHost` owns the
@@ -35,7 +35,7 @@ const DEFAULT_VAULT_SWITCH_STATE: VaultSwitchState = {
  * store-shaped API used by the host integration tests without introducing
  * module-level mutable state.
  */
-export const useVaultSwitchStore = {
+export const useVaultSwitchStore = Object.freeze({
   getState(): VaultSwitchState {
     return (
       getOptionalHostPresentation()?.vaultSwitch.getState() ??
@@ -63,7 +63,7 @@ export const useVaultSwitchStore = {
     }
     return store.subscribe(listener);
   },
-};
+});
 
 /**
  * Mirror `BasaltHost`'s authoritative switch signal into the host-owned

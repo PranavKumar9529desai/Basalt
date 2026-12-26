@@ -3,7 +3,7 @@ import type { SettingItemSpec } from "../../types";
 /**
  * Editor options specs (ADR-030 §1 (Settings Tab Registry).C / spec §5.3).
  */
-export const EDITOR_SPECS: SettingItemSpec[] = [
+export const EDITOR_SPECS: readonly SettingItemSpec[] = Object.freeze([
   {
     key: "defaultViewMode",
     name: "Default view mode for new tabs",
@@ -148,4 +148,4 @@ export const EDITOR_SPECS: SettingItemSpec[] = [
     type: "toggle",
     keywords: ["lint", "frontmatter", "yaml", "sort", "save"],
   },
-];
+]);

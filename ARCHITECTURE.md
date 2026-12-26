@@ -104,7 +104,9 @@ vendor islands only). Stage 4 deleted `LegacyViewBridge`, `reactEscapeRoot.tsx`,
 `@workspace/views`, `@fullcalendar/react`, and all first-party React/Zustand so
 `main.ts` -> `BasaltHost` and all first-party views run 100% pure imperative
 TypeScript. No module-level mutable state lives outside a host
-or vault owner. Internal vault wiring retains the names `AppRuntime` /
+or vault owner (`basalt/no-module-mutable-singleton` G2 covers host/shared/
+app-shell, all non-test feature source, and first-party `packages/*`; only
+narrow documented owner refs/dev-bench instrumentation are allowlisted). Internal vault wiring retains the names `AppRuntime` /
 `getRegisteredAppRuntime` (`app-shell/appRuntime.ts`) and `ViewServicesBundle` /
 `createViewServices` (`app-shell/viewServices.ts`, with `PickerServices` passed
 explicitly to native views); they are per-vault wiring behind `BasaltHost`, not

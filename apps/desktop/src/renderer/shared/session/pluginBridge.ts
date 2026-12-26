@@ -44,7 +44,7 @@ type DynamicContributions = Parameters<typeof planPluginReconcile>[2];
 type ContributionDock = PluginContributions["docks"][number];
 type ContributionLeaf = PluginContributions["leaves"][number];
 
-const EMPTY_PLUGINS: PluginInfo[] = [];
+const EMPTY_PLUGINS: PluginInfo[] = Object.freeze([]) as unknown as PluginInfo[];
 
 export interface PluginBridgeUiHost {
   showNotice(payload: PluginNoticePayload & { pluginId?: string }): string | void;

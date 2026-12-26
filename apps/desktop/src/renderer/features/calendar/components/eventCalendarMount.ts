@@ -21,9 +21,9 @@ import { mountEventCalendarHeader, VIEW_TABS, type CalendarViewId } from "./even
 import { mountEventFormDialog, type EventDialogTarget } from "./eventFormDialog";
 import "./EventCalendarView.css";
 
-const VIEW_BY_KEY: Record<string, CalendarViewId> = {
+const VIEW_BY_KEY: Record<string, CalendarViewId> = Object.freeze({
   m: "dayGridMonth", w: "timeGridWeek", d: "timeGridDay", a: "listWeek",
-};
+});
 
 export interface CalendarLeafViewState {
   readonly view: CalendarViewId;

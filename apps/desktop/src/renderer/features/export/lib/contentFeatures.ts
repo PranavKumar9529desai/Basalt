@@ -8,12 +8,12 @@ import { hasLeadingFrontmatter } from "@workspace/editor/pure";
 
 import type { ContentFeatures } from "../types";
 
-export const EMPTY_CONTENT_FEATURES: ContentFeatures = {
+export const EMPTY_CONTENT_FEATURES: ContentFeatures = Object.freeze({
   hasFrontmatter: false,
   hasImages: false,
   hasTables: false,
   hasCodeBlocks: false,
-};
+});
 
 /** Detect the features the export dialog gates its options on. */
 export function detectFeatures(content: string): ContentFeatures {

@@ -35,12 +35,12 @@ export interface SearchPreviewOptions {
   resolveAsset?: (path: string) => string | null | undefined;
 }
 
-const BADGE_ICON_NAMES: Record<string, string> = {
+const BADGE_ICON_NAMES: Record<string, string> = Object.freeze({
   pdf: "file-text",
   image: "photo",
   asset: "paperclip",
   file: "file-text",
-};
+});
 
 function badgeIconName(kind: string, views?: ViewRegistryLike): string {
   if (kind === "canvas" || kind === "base") {

@@ -1,8 +1,22 @@
 import { EditorView } from "@codemirror/view";
 import { invalidateBlockWidgetsForPaths } from "@workspace/editor";
 
-const pendingBufferPaths = new WeakMap<EditorView, Set<string>>();
-const pendingBufferFrames = new WeakSet<EditorView>();
+interface BufferInvalidationSlot {
+  paths: Set<string>;
+  framePending: boolean;
+}
+const BUFFER_INVALIDATION = Symbol("basalt.editorBufferInvalidation");
+
+function invalidationState(view: EditorView): BufferInvalidationSlot {
+  const slot = view as unknown as Record<
+    symbol,
+    BufferInvalidationSlot | undefined
+  >;
+  return (slot[BUFFER_INVALIDATION] ??= {
+    paths: new Set<string>(),
+    framePending: false,
+  });
+}
 
 /**
  * Run `callback` on the next frame, with a timer fallback: an occluded or
@@ -37,19 +51,15 @@ export function scheduleBufferInvalidation(
   path: string,
 ): void {
   if (!view) return;
-  let paths = pendingBufferPaths.get(view);
-  if (!paths) {
-    paths = new Set();
-    pendingBufferPaths.set(view, paths);
-  }
-  paths.add(path);
-  if (pendingBufferFrames.has(view)) return;
-  pendingBufferFrames.add(view);
+  const state = invalidationState(view);
+  state.paths.add(path);
+  if (state.framePending) return;
+  state.framePending = true;
   scheduleFrame(() => {
-    pendingBufferFrames.delete(view);
-    const pending = pendingBufferPaths.get(view);
-    pendingBufferPaths.delete(view);
-    if (!pending || pending.size === 0) return;
+    state.framePending = false;
+    const pending = state.paths;
+    state.paths = new Set<string>();
+    if (pending.size === 0) return;
     flushBufferInvalidations(view, pending);
   });
 }

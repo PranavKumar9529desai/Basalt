@@ -27,14 +27,14 @@ type ListenFn = <T>(
 ) => Promise<() => void>;
 
 /** Commands the real transport would route; anything else is unknown. */
-const knownCommands: ReadonlySet<string> = new Set<string>([
+const knownCommands: readonly string[] = Object.freeze([
   ...queryEndpoints,
   ...bulkEndpoints,
   ...hostCommandEndpoints,
   ...BYTE_COMMANDS,
 ]);
 
-const bulkNames: ReadonlySet<string> = new Set<string>(bulkEndpoints);
+const bulkNames: readonly string[] = Object.freeze([...bulkEndpoints]);
 
 /**
  * In-memory `DirectTransport` for tests. Records calls, answers from
@@ -117,7 +117,7 @@ export function createFakeTransport(): FakeTransport {
         failure(endpoint, "aborted", "request aborted"),
       );
     }
-    if (kind === "binary" && !bulkNames.has(endpoint)) {
+    if (kind === "binary" && !bulkNames.includes(endpoint)) {
       return Promise.resolve(
         failure(
           endpoint,
@@ -126,12 +126,12 @@ export function createFakeTransport(): FakeTransport {
         ),
       );
     }
-    if (kind === "bytes" && !BYTE_COMMANDS.has(endpoint)) {
+    if (kind === "bytes" && !BYTE_COMMANDS.includes(endpoint)) {
       return Promise.resolve(
         failure(endpoint, "unknown_command", `unknown command: ${endpoint}`),
       );
     }
-    if (!knownCommands.has(endpoint)) {
+    if (!knownCommands.includes(endpoint)) {
       return Promise.resolve(
         failure(endpoint, "unknown_command", `unknown command: ${endpoint}`),
       );
@@ -304,6 +304,7 @@ export function createFakeTransport(): FakeTransport {
         resetListeners.delete(handler);
       };
     },
+    setIpcTimingListener: () => {},
     get pendingCount() {
       return inFlight;
     },

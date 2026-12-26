@@ -11,7 +11,7 @@ export type CommandGlyphElement = readonly [
   Readonly<Record<string, string>>,
 ];
 
-export const COMMAND_GLYPHS = {
+export const COMMAND_GLYPHS = Object.freeze({
   "command": [
     ["path", {"d":"M15 6v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3"}],
   ],
@@ -589,6 +589,6 @@ export const COMMAND_GLYPHS = {
     ["path", {"d":"M16 10v4"}],
     ["path", {"d":"M14 12h4"}],
   ],
-} as const satisfies Record<string, readonly CommandGlyphElement[]>;
+} as const satisfies Record<string, readonly CommandGlyphElement[]>);
 
 export type CommandGlyphName = keyof typeof COMMAND_GLYPHS;

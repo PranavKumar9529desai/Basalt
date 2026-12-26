@@ -2,30 +2,28 @@
  * Dark-mode canvas colors without the fullscreen CSS filter.
  *
  * The pure math and per-instance gating live in `darkCanvasColorMath.ts`;
- * this module owns the renderer's singleton cache/gating state and installs
- * the setter interception once on import. Exports mirror the historical
- * module surface so drawing UI and tests stay unchanged.
+ * the active vault runtime's drawing state owns the mapper/gating instance,
+ * and the setter interception installs lazily on first dark-mapping update.
  */
-import {
-  createDarkCanvasColorMapper,
-  createDarkCanvasMappingState,
-} from "./darkCanvasColorMath";
+import { getDrawingFeatureState } from "./drawingFeatureState";
 
 export { applyDarkFilter, parseCssColor } from "./darkCanvasColorMath";
 
-const colorMapper = createDarkCanvasColorMapper();
-const mappingState = createDarkCanvasMappingState();
-
 export function mapColorForDarkCanvas(value: unknown): string | null {
-  return colorMapper.mapColor(value);
+  return getDrawingFeatureState()?.colorMapper.mapColor(value) ?? null;
 }
 
 export function setDarkCanvasMapping(active: boolean): void {
-  mappingState.setActive(active);
+  const state = getDrawingFeatureState();
+  if (!state) return;
+  installDarkCanvasColors();
+  state.mappingState.setActive(active);
 }
 
 export function withDarkCanvasMappingSuspended<T>(run: () => T): T {
-  return mappingState.withSuspended(run);
+  const state = getDrawingFeatureState();
+  if (!state) return run();
+  return state.mappingState.withSuspended(run);
 }
 
 /**
@@ -37,7 +35,7 @@ export function mappingDecision(
   detached: boolean,
   containerDark: boolean,
 ): boolean {
-  return mappingState.decision(detached, containerDark);
+  return getDrawingFeatureState()?.mappingState.decision(detached, containerDark) ?? false;
 }
 
 interface ContextScope {
@@ -45,17 +43,17 @@ interface ContextScope {
   container: Element | null;
 }
 
-const scopeCache = new WeakMap<CanvasRenderingContext2D, ContextScope>();
-/** One install per prototype; tests install into a fake one. */
-const installedPrototypes = new WeakSet<object>();
+const CONTEXT_SCOPE = Symbol("basalt.darkCanvasContextScope");
+const PROTOTYPE_INSTALLED = Symbol("basalt.darkCanvasPrototypeInstalled");
 
 function scopeFor(ctx: CanvasRenderingContext2D): ContextScope | null {
-  let scope = scopeCache.get(ctx);
+  const slot = ctx as unknown as Record<symbol, ContextScope | undefined>;
+  let scope = slot[CONTEXT_SCOPE];
   if (!scope) {
     const canvas = ctx.canvas as HTMLCanvasElement | null;
     if (!canvas || typeof canvas.closest !== "function") return null;
     scope = { container: canvas.closest(".excalidraw") };
-    scopeCache.set(ctx, scope);
+    slot[CONTEXT_SCOPE] = scope;
   }
   return scope;
 }
@@ -101,9 +99,10 @@ const globalContextConstructor: ContextConstructor | undefined =
 export function installDarkCanvasColors(
   ctor: ContextConstructor | undefined = globalContextConstructor,
 ): void {
-  if (!ctor || installedPrototypes.has(ctor.prototype)) return;
-  installedPrototypes.add(ctor.prototype);
-  const proto = ctor.prototype;
+  if (!ctor) return;
+  const proto = ctor.prototype as unknown as Record<symbol, boolean | undefined>;
+  if (proto[PROTOTYPE_INSTALLED]) return;
+  proto[PROTOTYPE_INSTALLED] = true;
 
   for (const prop of ["strokeStyle", "fillStyle"] as const) {
     const accessor = accessorFor(proto, prop);
@@ -141,5 +140,3 @@ export function installDarkCanvasColors(
     });
   }
 }
-
-installDarkCanvasColors();

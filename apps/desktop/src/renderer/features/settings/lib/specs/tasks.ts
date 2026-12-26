@@ -3,7 +3,7 @@ import type { SettingItemSpec } from "../../types";
 /**
  * Tasks core-plugin specs (ADR-040 / ADR-030 §1 (Settings Tab Registry)).
  */
-export const TASKS_SPECS: SettingItemSpec[] = [
+export const TASKS_SPECS: readonly SettingItemSpec[] = Object.freeze([
   {
     key: "tasksGlobalFilter",
     name: "Global filter",
@@ -83,4 +83,4 @@ export const TASKS_SPECS: SettingItemSpec[] = [
     type: "toggle",
     keywords: ["tasks", "recurrence", "scheduled"],
   },
-];
+]);

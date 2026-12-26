@@ -6,17 +6,18 @@
  * stays a plain latch.
  */
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
-
-let api: ExcalidrawImperativeAPI | null = null;
+import { getDrawingFeatureState } from "./drawingFeatureState";
 
 export function setActiveDrawing(a: ExcalidrawImperativeAPI | null): void {
-  api = a;
+  const state = getDrawingFeatureState();
+  if (state) state.activeDrawing = a;
 }
 
 export function clearActiveDrawing(a: ExcalidrawImperativeAPI): void {
-  if (api === a) api = null;
+  const state = getDrawingFeatureState();
+  if (state && state.activeDrawing === a) state.activeDrawing = null;
 }
 
 export function getActiveDrawing(): ExcalidrawImperativeAPI | null {
-  return api;
+  return getDrawingFeatureState()?.activeDrawing ?? null;
 }

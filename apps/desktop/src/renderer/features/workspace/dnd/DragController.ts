@@ -21,12 +21,12 @@ export const DEFAULT_DRAG_THRESHOLD = 5;
 export const TOUCH_LONG_PRESS_MS = 250;
 
 /** Structural/class/style mutations under the workspace container. */
-const LAYOUT_MUTATION_OPTIONS: MutationObserverInit = {
+const LAYOUT_MUTATION_OPTIONS: MutationObserverInit = Object.freeze({
   subtree: true,
   childList: true,
   attributes: true,
   attributeFilter: ["class", "style"],
-};
+});
 
 interface PendingDrag {
   leaf: WorkspaceLeaf;

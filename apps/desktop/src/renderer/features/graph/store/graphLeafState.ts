@@ -73,7 +73,7 @@ export interface GraphLeafStateController {
   toViewState(): GraphControlsData & { type: "graph" };
 }
 
-export const DEFAULT_GRAPH_CONTROLS: GraphControlsData = {
+export const DEFAULT_GRAPH_CONTROLS: GraphControlsData = Object.freeze({
   query: "",
   local: false,
   showOrphans: true,
@@ -99,7 +99,7 @@ export const DEFAULT_GRAPH_CONTROLS: GraphControlsData = {
   nodeSizeMult: 1,
   lineSizeMult: 1,
   textFadeMult: 0,
-};
+});
 
 export function sanitizeGraphControls(
   initial?: Partial<GraphControlsData>,

@@ -11,6 +11,11 @@ import {
 } from "./lib/drawingRuntime";
 import type { SceneSnapshot } from "./lib/scene";
 
+export {
+  createDrawingFeatureState,
+  installDrawingFeatureState,
+  type DrawingFeatureState,
+} from "./lib/drawingFeatureState";
 export type {
   DrawingRuntimeController,
   DrawingRuntimeOptions,
@@ -50,8 +55,8 @@ export function activateDrawingRuntime(
   };
 }
 
-export const drawingRuntimeDescriptor: DrawingRuntimeDescriptor = {
+export const drawingRuntimeDescriptor: DrawingRuntimeDescriptor = Object.freeze({
   id: "drawing",
   name: "drawing",
   activate: activateDrawingRuntime,
-};
+});

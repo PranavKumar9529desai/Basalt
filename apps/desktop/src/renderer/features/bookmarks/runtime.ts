@@ -95,10 +95,10 @@ export function activateBookmarksRuntime(
   };
 }
 
-export const bookmarksRuntimeDescriptor: BookmarksRuntimeDescriptor = {
+export const bookmarksRuntimeDescriptor: BookmarksRuntimeDescriptor = Object.freeze({
   id: "bookmarks",
   name: "bookmarks",
   activate: activateBookmarksRuntime,
-};
+});
 
 export type { BookmarksCollapsedState };

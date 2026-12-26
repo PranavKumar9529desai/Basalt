@@ -160,8 +160,8 @@ export function activateFolderViewRuntime(
   };
 }
 
-export const folderViewRuntimeDescriptor: FolderViewRuntimeDescriptor = {
+export const folderViewRuntimeDescriptor: FolderViewRuntimeDescriptor = Object.freeze({
   id: "folder-view",
   name: "folder-view",
   activate: activateFolderViewRuntime,
-};
+});

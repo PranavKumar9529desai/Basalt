@@ -5,7 +5,7 @@ import {
 import { getAppRuntime } from "../actions/appRuntimeRef";
 import { openDockView } from "../actions/workspaceLeaves";
 
-const DOCK_VIEWS = [
+const DOCK_VIEWS = Object.freeze([
   { type: "file-explorer", side: "left" },
   { type: "search", side: "left" },
   { type: "bookmarks", side: "left" },
@@ -19,7 +19,7 @@ const DOCK_VIEWS = [
   type: string;
   commandSuffix?: string;
   side: "left" | "right";
-}>;
+}>);
 
 export function dockCommandDeclarations(): CommandDeclaration[] {
   const declarations: CommandDeclaration[] = [

@@ -5,11 +5,11 @@ import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import type { ExportOptions } from "../types";
 
-const PAGE_SIZES: Record<string, { width: string; height: string }> = {
+const PAGE_SIZES: Record<string, { width: string; height: string }> = Object.freeze({
   A4: { width: "210mm", height: "297mm" },
   Letter: { width: "8.5in", height: "11in" },
   Legal: { width: "8.5in", height: "14in" },
-};
+});
 
 export function buildPrintStyles(options: ExportOptions): string {
   const page = PAGE_SIZES[options.pageSize] ?? PAGE_SIZES.A4;

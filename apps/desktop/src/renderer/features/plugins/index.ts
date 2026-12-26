@@ -3,7 +3,16 @@ import { pluginEventBus as pluginEventBusCore } from "./lib/pluginEventBus";
 import * as pluginRegistry from "./lib/registry";
 import * as pluginReconcile from "./lib/reconcile";
 
-export const pluginEventBus = Object.assign(pluginEventBusCore, {
+export const pluginEventBus = Object.freeze({
+  on: (eventName: string, handler: (payload: unknown) => void) =>
+    pluginEventBusCore.on(eventName, handler),
+  emitLocal: (eventName: string, payload: unknown) =>
+    pluginEventBusCore.emitLocal(eventName, payload),
+  emit: (eventName: string, payload: unknown) =>
+    pluginEventBusCore.emit(eventName, payload),
+  listenerCount: (eventName: string) =>
+    pluginEventBusCore.listenerCount(eventName),
+  clear: () => pluginEventBusCore.clear(),
   registry: pluginRegistry,
   reconcile: pluginReconcile,
 });
@@ -15,6 +24,7 @@ export {
   getPluginHostClient,
   getPluginRegistrySnapshot,
   subscribePluginHostClient,
+  resetPluginClientState,
   type PluginHostClientLike,
 } from "./lib/pluginClientRef";
 export { mountPluginModalDialog } from "./components/PluginModalDialog.native";

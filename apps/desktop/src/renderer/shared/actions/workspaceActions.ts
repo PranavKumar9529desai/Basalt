@@ -239,13 +239,13 @@ const UNTITLED_ENDPOINTS: Record<
   | "create_untitled_drawing"
   | "create_untitled_kanban"
   | "create_untitled_calendar"
-> = {
+> = Object.freeze({
   note: "create_untitled_note",
   canvas: "create_untitled_canvas",
   drawing: "create_untitled_drawing",
   kanban: "create_untitled_kanban",
   calendar: "create_untitled_calendar",
-};
+});
 
 function resolveSelectedParentFolder(): string | undefined {
   const presentation = getVaultPresentation();

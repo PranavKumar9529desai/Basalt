@@ -2,8 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   activateCanvasRuntime,
   canvasRuntimeDescriptor,
+  createCanvasFeatureState,
+  installCanvasFeatureState,
   type CanvasRuntimeController,
 } from "./runtime";
+import { getCanvasFeatureState } from "./lib/canvasFeatureState";
 
 type CanvasNode = Parameters<CanvasRuntimeController["computeGuidelines"]>[0];
 type CanvasChange = Parameters<CanvasRuntimeController["applySnap"]>[0][number];
@@ -72,6 +75,44 @@ describe("canvas runtime activation", () => {
       horizontalLines: [],
     });
     runtime.dispose();
+  });
+
+  it("resets/disposes interaction state and isolates the installed runtime owner", () => {
+    const oldState = createCanvasFeatureState();
+    oldState.dropRegistrations.set("leaf-1", {
+      dom: {} as HTMLElement,
+      handler: () => {},
+    });
+    oldState.clipboardTyped.set("canvas:nodes", {});
+    oldState.extraNodeKinds.push({});
+    oldState.activeCanvas = {};
+    oldState.nodeTypesCache = {};
+    installCanvasFeatureState(oldState);
+    expect(getCanvasFeatureState()).toBe(oldState);
+
+    oldState.reset();
+    expect(oldState.dropRegistrations.size).toBe(0);
+    expect(oldState.clipboardTyped.size).toBe(0);
+    expect(oldState.extraNodeKinds).toEqual([]);
+    expect(oldState.activeCanvas).toBeNull();
+    expect(oldState.nodeTypesCache).toBeNull();
+
+    oldState.dropRegistrations.set("leaf-2", {
+      dom: {} as HTMLElement,
+      handler: () => {},
+    });
+    oldState.dispose();
+    expect(oldState.dropRegistrations.size).toBe(0);
+
+    installCanvasFeatureState(null);
+    expect(getCanvasFeatureState()).toBeNull();
+    const nextState = createCanvasFeatureState();
+    installCanvasFeatureState(nextState);
+    expect(getCanvasFeatureState()).toBe(nextState);
+    expect(nextState.dropRegistrations.size).toBe(0);
+    installCanvasFeatureState(null);
+    expect(getCanvasFeatureState()).toBeNull();
+    installCanvasFeatureState(createCanvasFeatureState());
   });
 
   it("computes routes, bezier paths, sizes, and save predicates", () => {

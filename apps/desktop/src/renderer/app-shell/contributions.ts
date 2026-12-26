@@ -3,9 +3,7 @@ import type { CommandService } from "@workspace/commands/pure";
 import { expectSuccess, type EndpointTables } from "@workspace/platform";
 import type { KeybindingService } from "@workspace/keybindings/pure";
 import { registerBenchmarkEntries } from "../shared";
-import { openNote } from "../shared/actions/workspaceActions";
 import type { ContributionHost } from "../shared/services/ContributionHost";
-import { setBaseOpener } from "../features/bases";
 import { contributeCommands } from "../shared/commands/firstPartyDeclarations";
 
 export interface HostContributionServices {
@@ -38,6 +36,5 @@ export function runBootContributions(
     },
   });
   contributeCommands(services.contributions);
-  setBaseOpener((path) => openNote(path));
   registerBenchmarkEntries();
 }

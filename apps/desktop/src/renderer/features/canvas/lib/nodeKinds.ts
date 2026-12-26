@@ -62,18 +62,30 @@ export interface CanvasNodeKind<
   ) => Promise<XNode[]>;
 }
 
-const kinds: CanvasNodeKind[] = [];
+import { getCanvasFeatureState } from "./canvasFeatureState";
 
-/** Built once and invalidated on registration; returns a stable object so
- *  ReactFlow prop identity never churns per render. */
-let nodeTypesCache: NodeTypes | null = null;
+function defineCanvasKind<
+  DNode extends CanvasNode = CanvasNode,
+  XNode extends CanvasXYNode = CanvasXYNode,
+>(kind: CanvasNodeKind<DNode, XNode>): CanvasNodeKind {
+  return kind as unknown as CanvasNodeKind;
+}
+
+function allNodeKinds(): readonly CanvasNodeKind[] {
+  const state = getCanvasFeatureState();
+  if (!state || state.extraNodeKinds.length === 0) return BUILTIN_NODE_KINDS;
+  return [
+    ...BUILTIN_NODE_KINDS,
+    ...(state.extraNodeKinds as CanvasNodeKind[]),
+  ];
+}
 
 export function registerCanvasNodeKind<
-  DNode extends CanvasNode,
-  XNode extends CanvasXYNode,
+  DNode extends CanvasNode = CanvasNode,
+  XNode extends CanvasXYNode = CanvasXYNode,
 >(kind: CanvasNodeKind<DNode, XNode>): void {
   if (
-    kinds.some(
+    allNodeKinds().some(
       (k) =>
         k.documentType === kind.documentType || k.nodeType === kind.nodeType,
     )
@@ -82,17 +94,18 @@ export function registerCanvasNodeKind<
       `duplicate canvas node kind: ${kind.documentType}/${kind.nodeType}`,
     );
   }
-  // The registry erases per-kind generics on purpose; lookups re-narrow.
-  kinds.push(kind as unknown as CanvasNodeKind);
-  nodeTypesCache = null;
+  const state = getCanvasFeatureState();
+  if (!state) throw new TypeError("Canvas node-kind registry unavailable.");
+  state.extraNodeKinds.push(kind);
+  state.nodeTypesCache = null;
 }
 
 export function kindByDocumentType(type: string): CanvasNodeKind | undefined {
-  return kinds.find((k) => k.documentType === type);
+  return allNodeKinds().find((k) => k.documentType === type);
 }
 
 export function kindByNodeType(type: string): CanvasNodeKind | undefined {
-  return kinds.find((k) => k.nodeType === type);
+  return allNodeKinds().find((k) => k.nodeType === type);
 }
 
 /** First kind whose intake claim accepts the content — registration order IS
@@ -100,20 +113,20 @@ export function kindByNodeType(type: string): CanvasNodeKind | undefined {
 export function kindForContent(
   content: ExternalContent,
 ): CanvasNodeKind | undefined {
-  return kinds.find((k) => k.accepts?.(content));
+  return allNodeKinds().find((k) => k.accepts?.(content));
 }
 
-/** `<ReactFlow nodeTypes>` map: every registered kind + the ghost card.
- *  Memoized — registrations are a module-load-time affair in practice, but
- *  `registerCanvasNodeKind` invalidates the cache if one lands later. */
+/** `<ReactFlow nodeTypes>` map: every registered kind + the ghost card. */
 export function assembleNodeTypes(): NodeTypes {
-  if (nodeTypesCache) return nodeTypesCache;
+  const state = getCanvasFeatureState();
+  const cached = state?.nodeTypesCache as NodeTypes | null | undefined;
+  if (cached) return cached;
   const map: NodeTypes = {
     canvasGhost: GhostCardNode,
     canvasUnknown: UnknownCardNode,
   };
-  for (const k of kinds) map[k.nodeType] = k.component;
-  nodeTypesCache = map;
+  for (const k of allNodeKinds()) map[k.nodeType] = k.component;
+  if (state) state.nodeTypesCache = map;
   return map;
 }
 
@@ -219,199 +232,202 @@ function makeFileNode(
 }
 
 // built-in kinds (registration order = intake priority).
-registerCanvasNodeKind<Extract<CanvasNode, { type: "text" }>, CanvasXYNode>({
-  documentType: "text",
-  nodeType: "canvasText",
-  component: TextCardNode,
-  toXYFlow: (node) => ({
-    id: node.id,
-    type: "canvasText",
-    position: { x: node.x, y: node.y },
-    width: node.width,
-    height: node.height,
-    initialWidth: node.width,
-    initialHeight: node.height,
-    style: { width: node.width, height: node.height, zIndex: 1 },
-    data: { text: node.text, color: node.color },
-  }),
-  toDocument: (node) => {
-    const { width, height } = resolveNodeDimensions(node, TEXT_SIZE);
-    return {
+const BUILTIN_NODE_KINDS: readonly CanvasNodeKind[] = Object.freeze([
+  defineCanvasKind<Extract<CanvasNode, { type: "text" }>, CanvasXYNode>({
+    documentType: "text",
+    nodeType: "canvasText",
+    component: TextCardNode,
+    toXYFlow: (node) => ({
       id: node.id,
-      x: Math.round(node.position.x),
-      y: Math.round(node.position.y),
-      width,
-      height,
-      type: "text",
-      text: (node.data.text as string) || "",
-      color: node.data.color as string | undefined,
-    };
-  },
-  create: (at, opts) => makeTextNode(at, (opts?.text as string) ?? "New Note"),
-  // Text claim excludes URLs — the link kind (registered after) owns them.
-  accepts: (content) =>
-    content.kind === "text" && !/^https?:\/\//i.test(content.text),
-  createFromPayload: async (content, ctx) => {
-    if (content.kind !== "text") return [];
-    return [makeTextNode(centeredAt(ctx, TEXT_SIZE), content.text)];
-  },
-});
-
-registerCanvasNodeKind<Extract<CanvasNode, { type: "file" }>, CanvasXYNode>({
-  documentType: "file",
-  nodeType: "canvasFile",
-  component: FileNode,
-  toXYFlow: (node) => ({
-    id: node.id,
-    type: "canvasFile",
-    position: { x: node.x, y: node.y },
-    width: node.width,
-    height: node.height,
-    initialWidth: node.width,
-    initialHeight: node.height,
-    style: { width: node.width, height: node.height, zIndex: 1 },
-    data: { file: node.file, subpath: node.subpath, color: node.color },
-  }),
-  toDocument: (node) => {
-    const { width, height } = resolveNodeDimensions(node, FILE_SIZE.file);
-    return {
-      id: node.id,
-      x: Math.round(node.position.x),
-      y: Math.round(node.position.y),
-      width,
-      height,
-      type: "file",
-      file: (node.data.file as string) || "",
-      subpath: node.data.subpath as string | undefined,
-      color: node.data.color as string | undefined,
-    };
-  },
-  create: (at, opts) =>
-    makeFileNode(
-      at,
-      (opts?.file as string) ?? "",
-      opts?.fileType as "image" | "audio" | "file" | undefined,
-    ),
-  accepts: (content) =>
-    content.kind === "image" ||
-    content.kind === "uri" ||
-    content.kind === "path",
-  createFromPayload: async (content, ctx) => {
-    if (content.kind === "image") {
-      const path = await saveImage(
-        content.name,
-        content.bytes,
-        ctx.tab.path,
-        ctx.endpoints,
-      );
-      if (!path) return [];
-      return [makeFileNode(centeredAt(ctx, FILE_SIZE.image), path, "image")];
-    }
-    if (content.kind === "uri") {
-      const results = await Promise.allSettled(
-        content.uris.map((uri) => copyUri(uri, ctx.tab.path, ctx.endpoints)),
-      );
-      const nodes: CanvasXYNode[] = [];
-      for (const result of results) {
-        const res = result.status === "fulfilled" ? result.value : null;
-        if (res?.path) {
-          const fileType = classifyFileType(res.path);
-          nodes.push(
-            makeFileNode(
-              centeredAt(ctx, FILE_SIZE[fileType]),
-              res.path,
-              fileType,
-            ),
-          );
-        }
-      }
-      return nodes;
-    }
-    if (content.kind === "path") {
-      return [makeFileNode(centeredAt(ctx, FILE_SIZE.file), content.path)];
-    }
-    return [];
-  },
-});
-
-registerCanvasNodeKind<Extract<CanvasNode, { type: "link" }>, CanvasXYNode>({
-  documentType: "link",
-  nodeType: "canvasLink",
-  component: LinkNode,
-  toXYFlow: (node) => ({
-    id: node.id,
-    type: "canvasLink",
-    position: { x: node.x, y: node.y },
-    width: node.width,
-    height: node.height,
-    initialWidth: node.width,
-    initialHeight: node.height,
-    style: { width: node.width, height: node.height, zIndex: 1 },
-    data: { url: node.url, color: node.color },
-  }),
-  toDocument: (node) => {
-    const { width, height } = resolveNodeDimensions(node, LINK_SIZE);
-    return {
-      id: node.id,
-      x: Math.round(node.position.x),
-      y: Math.round(node.position.y),
-      width,
-      height,
-      type: "link",
-      url: (node.data.url as string) || "",
-      color: node.data.color as string | undefined,
-    };
-  },
-  create: (at, opts) => makeLinkNode(at, (opts?.url as string) ?? "https://"),
-  accepts: (content) =>
-    content.kind === "text" && /^https?:\/\//i.test(content.text),
-  createFromPayload: async (content, ctx) => {
-    if (content.kind !== "text") return [];
-    return [makeLinkNode(centeredAt(ctx, LINK_SIZE), content.text)];
-  },
-});
-
-registerCanvasNodeKind<Extract<CanvasNode, { type: "group" }>, CanvasXYNode>({
-  documentType: "group",
-  nodeType: "canvasGroup",
-  component: GroupNode,
-  toXYFlow: (node) => ({
-    id: node.id,
-    type: "canvasGroup",
-    position: { x: node.x, y: node.y },
-    width: node.width,
-    height: node.height,
-    initialWidth: node.width,
-    initialHeight: node.height,
-    style: { width: node.width, height: node.height, zIndex: -1 },
-    data: {
-      label: node.label,
-      background: node.background,
-      backgroundStyle: node.backgroundStyle,
-      color: node.color,
+      type: "canvasText",
+      position: { x: node.x, y: node.y },
+      width: node.width,
+      height: node.height,
+      initialWidth: node.width,
+      initialHeight: node.height,
+      style: { width: node.width, height: node.height, zIndex: 1 },
+      data: { text: node.text, color: node.color },
+    }),
+    toDocument: (node) => {
+      const { width, height } = resolveNodeDimensions(node, TEXT_SIZE);
+      return {
+        id: node.id,
+        x: Math.round(node.position.x),
+        y: Math.round(node.position.y),
+        width,
+        height,
+        type: "text",
+        text: (node.data.text as string) || "",
+        color: node.data.color as string | undefined,
+      };
+    },
+    create: (at, opts) => makeTextNode(at, (opts?.text as string) ?? "New Note"),
+    // Text claim excludes URLs — the link kind (registered after) owns them.
+    accepts: (content) =>
+      content.kind === "text" && !/^https?:\/\//i.test(content.text),
+    createFromPayload: async (content, ctx) => {
+      if (content.kind !== "text") return [];
+      return [makeTextNode(centeredAt(ctx, TEXT_SIZE), content.text)];
     },
   }),
-  toDocument: (node) => {
-    const { width, height } = resolveNodeDimensions(node, GROUP_SIZE);
-    return {
+
+  defineCanvasKind<Extract<CanvasNode, { type: "file" }>, CanvasXYNode>({
+    documentType: "file",
+    nodeType: "canvasFile",
+    component: FileNode,
+    toXYFlow: (node) => ({
       id: node.id,
-      x: Math.round(node.position.x),
-      y: Math.round(node.position.y),
-      width,
-      height,
-      type: "group",
-      label: node.data.label as string | undefined,
-      background: node.data.background as string | undefined,
-      backgroundStyle: node.data.backgroundStyle as
-        | "cover"
-        | "ratio"
-        | "repeat"
-        | undefined,
-      color: node.data.color as string | undefined,
-    };
-  },
-  create: (at, opts) => makeGroupNode(at, (opts?.label as string) ?? "Group"),
-});
+      type: "canvasFile",
+      position: { x: node.x, y: node.y },
+      width: node.width,
+      height: node.height,
+      initialWidth: node.width,
+      initialHeight: node.height,
+      style: { width: node.width, height: node.height, zIndex: 1 },
+      data: { file: node.file, subpath: node.subpath, color: node.color },
+    }),
+    toDocument: (node) => {
+      const { width, height } = resolveNodeDimensions(node, FILE_SIZE.file);
+      return {
+        id: node.id,
+        x: Math.round(node.position.x),
+        y: Math.round(node.position.y),
+        width,
+        height,
+        type: "file",
+        file: (node.data.file as string) || "",
+        subpath: node.data.subpath as string | undefined,
+        color: node.data.color as string | undefined,
+      };
+    },
+    create: (at, opts) =>
+      makeFileNode(
+        at,
+        (opts?.file as string) ?? "",
+        opts?.fileType as "image" | "audio" | "file" | undefined,
+      ),
+    accepts: (content) =>
+      content.kind === "image" ||
+      content.kind === "uri" ||
+      content.kind === "path",
+    createFromPayload: async (content, ctx) => {
+      if (content.kind === "image") {
+        const path = await saveImage(
+          content.name,
+          content.bytes,
+          ctx.tab.path,
+          ctx.endpoints,
+        );
+        if (!path) return [];
+        return [makeFileNode(centeredAt(ctx, FILE_SIZE.image), path, "image")];
+      }
+      if (content.kind === "uri") {
+        const results = await Promise.allSettled(
+          content.uris.map((uri) => copyUri(uri, ctx.tab.path, ctx.endpoints)),
+        );
+        const nodes: CanvasXYNode[] = [];
+        for (const result of results) {
+          const res = result.status === "fulfilled" ? result.value : null;
+          if (res?.path) {
+            const fileType = classifyFileType(res.path);
+            nodes.push(
+              makeFileNode(
+                centeredAt(ctx, FILE_SIZE[fileType]),
+                res.path,
+                fileType,
+              ),
+            );
+          }
+        }
+        return nodes;
+      }
+      if (content.kind === "path") {
+        return [makeFileNode(centeredAt(ctx, FILE_SIZE.file), content.path)];
+      }
+      return [];
+    },
+  }),
+
+  defineCanvasKind<Extract<CanvasNode, { type: "link" }>, CanvasXYNode>({
+    documentType: "link",
+    nodeType: "canvasLink",
+    component: LinkNode,
+    toXYFlow: (node) => ({
+      id: node.id,
+      type: "canvasLink",
+      position: { x: node.x, y: node.y },
+      width: node.width,
+      height: node.height,
+      initialWidth: node.width,
+      initialHeight: node.height,
+      style: { width: node.width, height: node.height, zIndex: 1 },
+      data: { url: node.url, color: node.color },
+    }),
+    toDocument: (node) => {
+      const { width, height } = resolveNodeDimensions(node, LINK_SIZE);
+      return {
+        id: node.id,
+        x: Math.round(node.position.x),
+        y: Math.round(node.position.y),
+        width,
+        height,
+        type: "link",
+        url: (node.data.url as string) || "",
+        color: node.data.color as string | undefined,
+      };
+    },
+    create: (at, opts) => makeLinkNode(at, (opts?.url as string) ?? "https://"),
+    accepts: (content) =>
+      content.kind === "text" && /^https?:\/\//i.test(content.text),
+    createFromPayload: async (content, ctx) => {
+      if (content.kind !== "text") return [];
+      return [makeLinkNode(centeredAt(ctx, LINK_SIZE), content.text)];
+    },
+  }),
+
+  defineCanvasKind<Extract<CanvasNode, { type: "group" }>, CanvasXYNode>({
+    documentType: "group",
+    nodeType: "canvasGroup",
+    component: GroupNode,
+    toXYFlow: (node) => ({
+      id: node.id,
+      type: "canvasGroup",
+      position: { x: node.x, y: node.y },
+      width: node.width,
+      height: node.height,
+      initialWidth: node.width,
+      initialHeight: node.height,
+      style: { width: node.width, height: node.height, zIndex: -1 },
+      data: {
+        label: node.label,
+        background: node.background,
+        backgroundStyle: node.backgroundStyle,
+        color: node.color,
+      },
+    }),
+    toDocument: (node) => {
+      const { width, height } = resolveNodeDimensions(node, GROUP_SIZE);
+      return {
+        id: node.id,
+        x: Math.round(node.position.x),
+        y: Math.round(node.position.y),
+        width,
+        height,
+        type: "group",
+        label: node.data.label as string | undefined,
+        background: node.data.background as string | undefined,
+        backgroundStyle: node.data.backgroundStyle as
+          | "cover"
+          | "ratio"
+          | "repeat"
+          | undefined,
+        color: node.data.color as string | undefined,
+      };
+    },
+    create: (at, opts) => makeGroupNode(at, (opts?.label as string) ?? "Group"),
+  }),
+
+]);
 
 // helpers.
 /** Top-left position that centers a node of `size` on the intake point. */

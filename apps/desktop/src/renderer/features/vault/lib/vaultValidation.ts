@@ -8,7 +8,7 @@ function hasForbiddenChars(str: string): boolean {
   return false;
 }
 
-const WINDOWS_RESERVED_NAMES: Record<string, true> = {
+const WINDOWS_RESERVED_NAMES: Record<string, true> = Object.freeze({
   CON: true,
   PRN: true,
   AUX: true,
@@ -31,7 +31,7 @@ const WINDOWS_RESERVED_NAMES: Record<string, true> = {
   LPT7: true,
   LPT8: true,
   LPT9: true,
-};
+});
 
 export function validateVaultName(name: string): string | null {
   if (name.length === 0) return null;

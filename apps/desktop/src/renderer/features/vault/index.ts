@@ -4,9 +4,11 @@ import {
   createLinkKeyRules,
 } from "./lib/treeIndex";
 
-export const VaultTreeIndex = Object.assign(VaultTreeIndexClass, {
-  createLinkKeyRules,
-});
+export const VaultTreeIndex = Object.freeze(
+  Object.assign(VaultTreeIndexClass, {
+    createLinkKeyRules,
+  }),
+);
 export type VaultTreeIndex = VaultTreeIndexClass;
 export { findVaultNode } from "./lib/findNode";
 export { decodeBinaryTree } from "./lib/binaryTree";

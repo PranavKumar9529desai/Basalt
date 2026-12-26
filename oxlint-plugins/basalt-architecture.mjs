@@ -2641,18 +2641,29 @@ const noReactInRuntimeLayers = {
 /**
  * Rule: no-module-mutable-singleton (G2)
  *
- * No module-level mutable state outside a host or vault owner. Scans the
- * host/shared/app-shell runtime layers, boot-safe feature `runtime.ts` entries,
- * and pure contract/utility packages. Banned top-level shapes:
+ * No module-level mutable state outside a host or vault owner. Covers the
+ * host/shared/app-shell runtime layers, ALL non-test feature source, and the
+ * first-party packages (`app-api`, `utils`, `platform`, `commands`,
+ * `keybindings`, `icons`, `ui`). Banned top-level shapes:
  *   - `let` / `var` declarations
  *   - mutable `Map`/`Set`/`WeakMap`/`WeakSet`, emitters, or store/signal/
- *     controller/service/manager/cache singletons created at module scope
- *   - top-level factory calls (`createSignalStore`, `signal`, ...)
+ *     controller/service/manager/cache/registry singletons (even typed
+ *     `Readonly*`; a `new Map()/new Set()` is still mutable)
+ *   - mutable object/array initializers not frozen (`Object.freeze`) or
+ *     declared `as const` / `Readonly*`
+ *   - class static mutable fields
+ *   - top-level mutation statements (assignments, updates, top-level loops or
+ *     side-effect calls evaluated at module load)
+ *   - state-creating factory calls beyond only `create*`/`make*` prefixes
+ *     (`build*`, `install*`, `configure*`, `register*`, `open*`, `start*`,
+ *     `get*`, `assemble*`, `signal()`, `computed()`, ...)
  *
- * `main.ts`/`earlyIpc.ts` are the single boot bootstrap and are exempt. Only
- * documented single-owner refs (the active runtime/host refs, the canonical
- * signal scheduler) and dev/bench-only instrumentation modules are allowlisted
- * with explicit reasons — never whole store families.
+ * `main.ts`/`earlyIpc.ts` are the single boot bootstrap and are exempt.
+ * Generated contract files and the jsdom test harness setup are not
+ * hand-owned state. Only documented single-owner refs (the active runtime/
+ * host refs, the canonical signal scheduler), and dev/bench-only
+ * instrumentation modules are allowlisted with explicit reasons — never
+ * whole store families.
  */
 const G2_ALLOWED_MODULE_STATE = new Map([
   [
@@ -2688,6 +2699,14 @@ const G2_ALLOWED_MODULE_STATE = new Map([
     "dev/bench-only bench pane and trace latches",
   ],
   [
+    "apps/desktop/src/renderer/shared/benchmarks/editorBench.ts",
+    "dev/bench-only editor benchmark fixture latch",
+  ],
+  [
+    "apps/desktop/src/renderer/shared/benchmarks/previewBench.ts",
+    "dev/bench-only preview benchmark fixture latch",
+  ],
+  [
     "apps/desktop/src/renderer/shared/commands/devBenchmarks.ts",
     "dev/bench-only command watchdog and re-entrancy latches",
   ],
@@ -2712,8 +2731,193 @@ const G2_ALLOWED_MODULE_STATE = new Map([
     "dev/bench-only probe surface open/restore state",
   ],
   [
+    "apps/desktop/src/renderer/shared/agent/tools/layoutAudit.ts",
+    "dev/bench-only layout audit clipping diagnostics",
+  ],
+  [
     "apps/desktop/src/renderer/shared/agent/tools/vaultFixture.ts",
     "dev/bench-only agent fixture seed tracker",
+  ],
+  [
+    "apps/desktop/src/renderer/features/bases/lib/benchHook.ts",
+    "dev/bench-only bases ready-waiter hook",
+  ],
+  [
+    "apps/desktop/src/renderer/features/bases/lib/benchmark.ts",
+    "dev/bench-only bases benchmark run state",
+  ],
+  [
+    "apps/desktop/src/renderer/features/bases/lib/benchmarkFixtures.ts",
+    "dev/bench-only bases benchmark fixture counters",
+  ],
+  [
+    "apps/desktop/src/renderer/features/canvas/lib/benchHook.ts",
+    "dev/bench-only canvas ready-waiter hook",
+  ],
+  [
+    "apps/desktop/src/renderer/features/canvas/lib/benchmark.ts",
+    "dev/bench-only canvas benchmark run state",
+  ],
+  [
+    "apps/desktop/src/renderer/features/drawing/lib/benchHook.ts",
+    "dev/bench-only drawing ready-waiter hook",
+  ],
+  [
+    "apps/desktop/src/renderer/features/drawing/lib/benchmark.ts",
+    "dev/bench-only drawing benchmark run state",
+  ],
+  [
+    "apps/desktop/src/renderer/features/search/lib/benchmark/spec.ts",
+    "dev/bench-only search benchmark fixture latch",
+  ],
+  [
+    "apps/desktop/src/renderer/features/graph/lib/benchState.ts",
+    "dev/bench-only graph frame/error bench latch",
+  ],
+  [
+    "apps/desktop/src/renderer/features/graph/lib/benchmark.ts",
+    "dev/bench-only graph benchmark endpoints/rep state",
+  ],
+  [
+    "apps/desktop/src/renderer/features/graph/parity/harness.ts",
+    "dev-only graph parity harness page bootstrap",
+  ],
+  [
+    "packages/ui/src/test/setup.ts",
+    "test-only jsdom DOM API stubs",
+  ],
+  [
+    "apps/desktop/src/renderer/features/editor/lib/controller/wordStats.worker.ts",
+    "dedicated Web Worker entrypoint owning its worker-global message handler",
+  ],
+]);
+
+/** Narrow symbol-level allowances for single-owner refs inside otherwise
+ * checked files. Key: file rel path → Map(symbol name → reason). */
+const G2_ALLOWED_SYMBOLS = new Map([
+  [
+    "apps/desktop/src/renderer/features/editor/lib/pasteAsPicker.ts",
+    new Map([
+      [
+        "activePasteStore",
+        "single-owner active vault editor paste-chooser store ref; installed/cleared by appRuntime disposal with reset on vault reset",
+      ],
+    ]),
+  ],
+  [
+    "apps/desktop/src/renderer/features/editor/lib/composerOverlay.ts",
+    new Map([
+      [
+        "activeComposerStore",
+        "single-owner active vault composer overlay store ref; installed/cleared by appRuntime disposal with reset on vault reset",
+      ],
+    ]),
+  ],
+
+
+  [
+    "apps/desktop/src/renderer/features/canvas/lib/canvasFeatureState.ts",
+    new Map([
+      [
+        "activeCanvasState",
+        "single-owner active vault canvas interaction state ref; installed/cleared by appRuntime disposal with reset on vault reset",
+      ],
+    ]),
+  ],
+
+  [
+    "apps/desktop/src/renderer/features/drawing/lib/drawingFeatureState.ts",
+    new Map([
+      [
+        "activeDrawingState",
+        "single-owner active vault drawing interaction state ref; installed/cleared by appRuntime disposal with reset on vault reset",
+      ],
+    ]),
+  ],
+  [
+    "apps/desktop/src/renderer/features/editor/lib/frontmatter-wasm.ts",
+    new Map([
+      [
+        "boundRuntime",
+        "single-owner host WasmRuntimeService binding for the lazy editor chunk; bound by hostServices and cleared with bindEditorWasmRuntime(null)",
+      ],
+    ]),
+  ],
+  [
+    "apps/desktop/src/renderer/features/editor/lib/registry.ts",
+    new Map([
+      [
+        "activeRegistry",
+        "single-owner active vault editor-controller registry ref; installed/cleared by appRuntime disposal",
+      ],
+      [
+        "testRegistryOverride",
+        "test-only editor-controller registry override installed/cleared by shared test harness",
+      ],
+    ]),
+  ],
+  [
+    "apps/desktop/src/renderer/features/editor/lib/pluginRuntime.ts",
+    new Map([
+      [
+        "runtime",
+        "single-owner lazy editor chunk plugin-extension builder binding (static pure builder functions installed once when the editor chunk evaluates)",
+      ],
+    ]),
+  ],
+  [
+    "packages/commands/src/pinned.ts",
+    new Map([
+      [
+        "activeAdapter",
+        "documented active vault pinned-command storage adapter ref; installed/released by runtime-owned workspace pins controller",
+      ],
+    ]),
+  ],
+  [
+    "packages/commands/src/recents.ts",
+    new Map([
+      [
+        "activeAdapter",
+        "documented active vault recent-command storage adapter ref; installed/released by runtime-owned workspace recents controller",
+      ],
+    ]),
+  ],
+  [
+    "apps/desktop/src/renderer/features/tasks/lib/tasksFeatureState.ts",
+    new Map([
+      [
+        "activeTasksState",
+        "single-owner active vault task context/row-service state ref; installed/cleared by appRuntime disposal with reset on vault reset",
+      ],
+    ]),
+  ],
+  [
+    "apps/desktop/src/renderer/features/bases/lib/basesFeatureState.ts",
+    new Map([
+      [
+        "activeBasesState",
+        "single-owner active vault bases host/click/warning state ref; installed/cleared by appRuntime disposal with reset on vault reset",
+      ],
+    ]),
+  ],
+  [
+    "apps/desktop/src/renderer/features/plugins/lib/pluginClientRef.ts",
+    new Map([
+      [
+        "state",
+        "single active vault plugin-host client binding state; bind/unbind and reset on vault runtime disposal",
+      ],
+    ]),
+  ],
+  [
+    "apps/desktop/src/renderer/features/plugins/lib/pluginEventBus.ts",
+    new Map([
+      [
+        "pluginEventBus",
+        "single renderer-global plugin event broker; handlers cleared on vault runtime disposal",
+      ],
+    ]),
   ],
 ]);
 
@@ -2733,12 +2937,20 @@ function isG2ScopedFile(file) {
   ) {
     return false;
   }
+  if (rel.includes("/generated/") || /\.generated\.[cm]?[jt]sx?$/.test(rel)) {
+    return false;
+  }
   return (
     rel.startsWith("apps/desktop/src/renderer/app-shell/") ||
     rel.startsWith("apps/desktop/src/renderer/shared/") ||
-    /^apps\/desktop\/src\/renderer\/features\/[^/]+\/runtime\.ts$/.test(rel) ||
+    rel.startsWith("apps/desktop/src/renderer/features/") ||
     rel.startsWith("packages/app-api/src/") ||
-    rel.startsWith("packages/utils/src/")
+    rel.startsWith("packages/utils/src/") ||
+    rel.startsWith("packages/platform/src/") ||
+    rel.startsWith("packages/commands/src/") ||
+    rel.startsWith("packages/keybindings/src/") ||
+    rel.startsWith("packages/icons/src/") ||
+    rel.startsWith("packages/ui/src/")
   );
 }
 
@@ -2752,9 +2964,31 @@ function isTopLevelDeclaration(node) {
   );
 }
 
+function isTopLevelStatement(node) {
+  const parent = node.parent;
+  if (!parent) return true;
+  if (parent.type === "Program") return true;
+  return (
+    parent.type === "ExportNamedDeclaration" &&
+    (parent.parent === undefined || parent.parent?.type === "Program")
+  );
+}
+
 function isReadonlyTypeAnnotation(id) {
   const annotation = id?.typeAnnotation?.typeAnnotation ?? id?.typeAnnotation;
   if (!annotation) return false;
+  if (
+    annotation.type === "TSTypeOperator" &&
+    annotation.operator === "readonly"
+  ) {
+    return true;
+  }
+  if (
+    annotation.type === "TSTypeReference" &&
+    annotation.typeName?.name === "ReadonlyArray"
+  ) {
+    return true;
+  }
   let name;
   if (annotation.type === "TSTypeReference") {
     name = annotation.typeName?.name ?? annotation.typeName?.right?.name;
@@ -2765,6 +2999,56 @@ function isReadonlyTypeAnnotation(id) {
     typeof name === "string" &&
     /^(?:ReadonlySet|ReadonlyMap|ReadonlyArray|Readonly)$/.test(name)
   );
+}
+
+function g2Unwrap(node) {
+  let current = node;
+  while (
+    current &&
+    (current.type === "TSAsExpression" ||
+      current.type === "TSSatisfiesExpression" ||
+      current.type === "TSNonNullExpression" ||
+      current.type === "ParenthesizedExpression" ||
+      current.type === "TypeAssertionExpression")
+  ) {
+    current = current.expression;
+  }
+  return current;
+}
+
+function isConstAssertion(node) {
+  if (!node) return false;
+  if (node.type !== "TSAsExpression") return false;
+  const annotation = node.typeAnnotation;
+  if (!annotation) return false;
+  if (annotation.type === "TSTypeReference") {
+    return annotation.typeName?.name === "const";
+  }
+  return annotation.kind === "const" || annotation.type === "TSConstKeyword";
+}
+
+function g2CalleeName(callee) {
+  if (!callee) return undefined;
+  if (callee.type === "Identifier") return callee.name;
+  if (callee.type === "MemberExpression" || callee.type === "OptionalMemberExpression") {
+    return callee.property?.name;
+  }
+  return undefined;
+}
+
+function isObjectFreezeCall(node) {
+  const call = g2Unwrap(node);
+  if (!call || call.type !== "CallExpression") return false;
+  const callee = call.callee;
+  if (
+    callee?.type === "MemberExpression" &&
+    callee.object?.type === "Identifier" &&
+    callee.object.name === "Object" &&
+    callee.property?.name === "freeze"
+  ) {
+    return true;
+  }
+  return false;
 }
 
 const G2_MUTABLE_CONTAINERS = new Set([
@@ -2790,18 +3074,78 @@ const G2_STATELESS_CONSTRUCTORS = new Set([
   "TextEncoder",
   "URL",
   "URLSearchParams",
+  "Uint8Array",
+  "Uint16Array",
+  "Uint32Array",
+  "Int32Array",
+  "Float32Array",
+  "Float64Array",
 ]);
 const G2_SINGLETON_CONSTRUCTOR =
-  /(?:Store|Signal|Emitter|Bus|Registry|Cache|Controller|Manager|Service|Ref|Probe|Sampler)$/;
-const G2_FACTORY_CALL = /^(?:(?:create|make)[A-Z]|signal$|computed$)/;
+  /(?:Store|Signal|Emitter|EventBus|Bus|Core|Registry|Cache|Controller|Manager|Service|Ref|Probe|Sampler|Client|Session|History|State|Queue|Tracker|Mapper|Adapter)$/;
+const G2_STATEFUL_CALL =
+  /^(?:(?:create|make|build|install|configure|register|open|start|begin|init|setup|attach|acquire|load|seed|assemble|ensure|get|bind)[A-Z]|signal$|computed$)/;
+const G2_STATELESS_CALLS = new Set([
+  "memo",
+  "lazy",
+  "forwardRef",
+  "createContext",
+  "Symbol",
+  "deepEqual",
+]);
 
-function g2CalleeName(callee) {
-  if (!callee) return undefined;
-  if (callee.type === "Identifier") return callee.name;
-  if (callee.type === "MemberExpression" || callee.type === "OptionalMemberExpression") {
-    return callee.property?.name;
+function g2NewExpressionViolation(init) {
+  if (!init || init.type !== "NewExpression") return null;
+  const name = g2CalleeName(init.callee);
+  if (typeof name !== "string") return null;
+  if (G2_STATELESS_CONSTRUCTORS.has(name)) return null;
+  if (G2_MUTABLE_CONTAINERS.has(name) || G2_SINGLETON_CONSTRUCTOR.test(name)) {
+    return `singleton instance "new ${name}()"`;
   }
-  return undefined;
+  return null;
+}
+
+function g2InitializerViolation(init, id) {
+  if (!init) return null;
+  if (isConstAssertion(init)) return null;
+  const outer = init;
+  const node = g2Unwrap(init);
+  if (!node) return null;
+
+  if (node.type === "ObjectExpression" || node.type === "ArrayExpression") {
+    if (isObjectFreezeCall(outer)) return null;
+    if (isReadonlyTypeAnnotation(id)) return null;
+    const shape = node.type === "ObjectExpression" ? "object" : "array";
+    return `mutable ${shape} initializer`;
+  }
+
+  if (node.type === "NewExpression") {
+    return g2NewExpressionViolation(node);
+  }
+
+  if (node.type === "CallExpression") {
+    if (isObjectFreezeCall(outer)) {
+      const frozenInner = g2Unwrap(node.arguments?.[0]);
+      if (frozenInner?.type === "NewExpression") {
+        return g2NewExpressionViolation(frozenInner);
+      }
+      return null;
+    }
+    const name = g2CalleeName(node.callee);
+    if (typeof name !== "string") return null;
+    if (G2_STATELESS_CALLS.has(name)) return null;
+    const isObjectFactory =
+      node.callee?.type === "MemberExpression" &&
+      node.callee.object?.type === "Identifier" &&
+      node.callee.object.name === "Object" &&
+      (name === "assign" || name === "fromEntries" || name === "create");
+    if (isObjectFactory || G2_STATEFUL_CALL.test(name)) {
+      const label =
+        isObjectFactory ? `Object.${name}()` : `factory singleton "${name}()"`;
+      return label;
+    }
+  }
+  return null;
 }
 
 const noModuleMutableSingleton = {
@@ -2812,6 +3156,7 @@ const noModuleMutableSingleton = {
     if (isTestFile(file)) return {};
     const rel = g2Relative(file);
     if (G2_ALLOWED_MODULE_STATE.has(rel)) return {};
+    const allowedSymbols = G2_ALLOWED_SYMBOLS.get(rel);
 
     const report = (node, what) => {
       context.report({
@@ -2829,31 +3174,72 @@ const noModuleMutableSingleton = {
       VariableDeclaration(node) {
         if (!isTopLevelDeclaration(node)) return;
         for (const decl of node.declarations) {
+          const name = decl.id?.name ?? "<binding>";
           if (node.kind === "let" || node.kind === "var") {
-            report(decl, `${node.kind} "${decl.id?.name ?? "<binding>"}"`);
+            if (allowedSymbols?.has(name)) continue;
+            report(decl, `${node.kind} "${name}"`);
             continue;
           }
           if (node.kind !== "const") continue;
-          if (isReadonlyTypeAnnotation(decl.id)) continue;
-          const init = decl.init;
-          if (!init) continue;
-          if (init.type === "NewExpression") {
-            const name = g2CalleeName(init.callee);
-            if (
-              typeof name === "string" &&
-              !G2_STATELESS_CONSTRUCTORS.has(name) &&
-              (G2_MUTABLE_CONTAINERS.has(name) ||
-                G2_SINGLETON_CONSTRUCTOR.test(name))
-            ) {
-              report(decl, `singleton instance "new ${name}()"`);
-            }
-          } else if (init.type === "CallExpression") {
-            const name = g2CalleeName(init.callee);
-            if (typeof name === "string" && G2_FACTORY_CALL.test(name)) {
-              report(decl, `factory singleton "${name}()"`);
-            }
-          }
+          const reason = g2InitializerViolation(decl.init, decl.id);
+          if (reason && !allowedSymbols?.has(name)) report(decl, reason);
         }
+      },
+      PropertyDefinition(node) {
+        const classBody = node.parent;
+        if (
+          !classBody ||
+          classBody.type !== "ClassBody" ||
+          !isTopLevelStatement(classBody.parent ?? {})
+        ) {
+          return;
+        }
+        const modifiers = node.accessibility ?? [];
+        const isStatic =
+          node.static === true ||
+          (Array.isArray(node.modifiers) &&
+            node.modifiers.some((m) => m.kind === "static" || m.value === "static")) ||
+          (typeof modifiers === "string" && modifiers.includes("static"));
+        if (!isStatic) return;
+        const isReadonly =
+          node.readonly === true ||
+          (Array.isArray(node.modifiers) &&
+            node.modifiers.some(
+              (m) => m.kind === "readonly" || m.value === "readonly",
+            ));
+        const name = node.key?.name ?? node.key?.value ?? "<field>";
+        if (isReadonly && !g2InitializerViolation(node.value, null)) return;
+        report(node, `mutable class static field "${name}"`);
+      },
+      ExpressionStatement(node) {
+        if (!isTopLevelStatement(node)) return;
+        const expr = node.expression;
+        if (!expr) return;
+        if (
+          expr.type === "AssignmentExpression" ||
+          expr.type === "UpdateExpression"
+        ) {
+          report(node, "mutation statement");
+          return;
+        }
+        if (expr.type === "CallExpression") {
+          report(node, "side-effect call evaluated at module load");
+        }
+      },
+      ForStatement(node) {
+        if (isTopLevelStatement(node)) report(node, "module-load loop");
+      },
+      ForOfStatement(node) {
+        if (isTopLevelStatement(node)) report(node, "module-load loop");
+      },
+      ForInStatement(node) {
+        if (isTopLevelStatement(node)) report(node, "module-load loop");
+      },
+      WhileStatement(node) {
+        if (isTopLevelStatement(node)) report(node, "module-load loop");
+      },
+      DoWhileStatement(node) {
+        if (isTopLevelStatement(node)) report(node, "module-load loop");
       },
     };
   },

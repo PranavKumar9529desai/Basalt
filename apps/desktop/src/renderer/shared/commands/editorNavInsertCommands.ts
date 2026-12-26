@@ -88,7 +88,7 @@ function toggleEditorSetting(key: "readableLineLength" | "spellcheck"): void {
   resolveActiveController()?.syncEditorSettings?.();
 }
 
-const commands: EditorCommandDef[] = [
+const commands: readonly EditorCommandDef[] = Object.freeze([
   {
     id: "editor:jump-to-heading",
     name: "Jump to heading",
@@ -129,7 +129,7 @@ const commands: EditorCommandDef[] = [
     allowPreview: true,
     callback: () => toggleEditorSetting("spellcheck"),
   },
-];
+]);
 
 export function editorNavInsertCommandDeclarations(): CommandDeclaration[] {
   return editorCommandDeclarations(commands);

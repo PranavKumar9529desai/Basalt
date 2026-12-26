@@ -24,6 +24,11 @@ export {
   TaskRowService,
   type TaskRowQueriesPort,
 } from "./lib/taskRowService";
+export {
+  createTasksFeatureState,
+  installTasksFeatureState,
+  type TasksFeatureState,
+} from "./lib/tasksFeatureState";
 
 export interface TasksRuntimeOptions {
   queries?: () => TaskRowQueriesPort;
@@ -68,8 +73,8 @@ export function activateTasksRuntime(
   };
 }
 
-export const tasksRuntimeDescriptor: TasksRuntimeDescriptor = {
+export const tasksRuntimeDescriptor: TasksRuntimeDescriptor = Object.freeze({
   id: "tasks",
   name: "tasks",
   activate: activateTasksRuntime,
-};
+});

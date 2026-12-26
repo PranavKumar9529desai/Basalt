@@ -12,13 +12,12 @@ import type {
   LibraryItems,
 } from "@excalidraw/excalidraw/types";
 import { isDrawingBenchActive } from "./benchHook";
+import { getDrawingFeatureState } from "./drawingFeatureState";
 import flowchart from "./libraries/flowchart.json";
 import network from "./libraries/network.json";
 import systemDesign from "./libraries/system-design.json";
 import umlEr from "./libraries/uml-er.json";
 import wireframe from "./libraries/wireframe.json";
-
-let librariesSeeded = false;
 
 /** Runtime shape check for a v2 library item (has an elements array). */
 function isV2Item(item: unknown): item is LibraryItems[number] {
@@ -83,8 +82,9 @@ export function loadDefaultLibraries(): LibraryItems {
 export async function seedDefaultLibraries(
   api: Pick<ExcalidrawImperativeAPI, "updateLibrary">,
 ): Promise<void> {
-  if (librariesSeeded) return;
-  librariesSeeded = true;
+  const state = getDrawingFeatureState();
+  if (state?.librariesSeeded) return;
+  if (state) state.librariesSeeded = true;
   try {
     const libraryItems = loadDefaultLibraries();
     if (libraryItems.length > 0) {
@@ -104,7 +104,7 @@ export async function seedDefaultLibraries(
 export function scheduleDefaultLibrarySeed(
   api: Pick<ExcalidrawImperativeAPI, "updateLibrary">,
 ): void {
-  if (librariesSeeded || isDrawingBenchActive()) return;
+  if (getDrawingFeatureState()?.librariesSeeded || isDrawingBenchActive()) return;
   const runner = () => {
     if (isDrawingBenchActive()) return;
     void seedDefaultLibraries(api);

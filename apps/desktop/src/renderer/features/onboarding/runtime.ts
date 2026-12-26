@@ -62,8 +62,8 @@ export function activateOnboardingRuntime(): OnboardingRuntimeActivation {
   };
 }
 
-export const onboardingRuntimeDescriptor: OnboardingRuntimeDescriptor = {
+export const onboardingRuntimeDescriptor: OnboardingRuntimeDescriptor = Object.freeze({
   id: "onboarding",
   name: "onboarding",
   activate: activateOnboardingRuntime,
-};
+});

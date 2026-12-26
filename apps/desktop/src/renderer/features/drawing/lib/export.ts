@@ -6,6 +6,7 @@ import type {
 import type { ExcalidrawElementStub, ExcalidrawAppStateStub } from "../types";
 import { CANVAS_BG, darkModePreInvert, getSurfaceColor } from "./scene";
 import { withDarkCanvasMappingSuspended } from "./darkCanvasColors";
+import { getDrawingFeatureState } from "./drawingFeatureState";
 import type { TransclusionLoaderDeps } from "../transclusion/loader";
 import { materializeTransclusionElementsForExport } from "../transclusion/loader";
 
@@ -133,21 +134,23 @@ export async function exportSceneToBlob(
 }
 
 const MAX_CONCURRENT_SVG_EXPORTS = 2;
-let activeSvgExports = 0;
-const svgExportWaiters: Array<() => void> = [];
 
 function acquireSvgExportSlot(): Promise<void> {
-  if (activeSvgExports < MAX_CONCURRENT_SVG_EXPORTS) {
-    activeSvgExports += 1;
+  const state = getDrawingFeatureState();
+  if (!state) return Promise.resolve();
+  if (state.activeSvgExports < MAX_CONCURRENT_SVG_EXPORTS) {
+    state.activeSvgExports += 1;
     return Promise.resolve();
   }
   return new Promise((resolve) => {
-    svgExportWaiters.push(resolve);
+    state.svgExportWaiters.push(resolve);
   });
 }
 
 function releaseSvgExportSlot(): void {
-  const next = svgExportWaiters.shift();
+  const state = getDrawingFeatureState();
+  if (!state) return;
+  const next = state.svgExportWaiters.shift();
   if (next) {
     // Yield a frame/task when draining queued exports so already-settled cards paint.
     if (typeof requestAnimationFrame === "function") {
@@ -157,7 +160,7 @@ function releaseSvgExportSlot(): void {
     }
     return;
   }
-  activeSvgExports = Math.max(0, activeSvgExports - 1);
+  state.activeSvgExports = Math.max(0, state.activeSvgExports - 1);
 }
 
 export interface DrawingPreviewDeps {

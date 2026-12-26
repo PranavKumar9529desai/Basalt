@@ -26,14 +26,6 @@ export interface LeafHistorySnapshot<T = LeafHistoryEntry> {
 /** Back/forward entries retained per leaf; only this window is persisted. */
 export const LEAF_HISTORY_LIMIT = 20;
 
-let docEpochSeq = 0;
-
-/** Monotonic document-navigation epoch so EditorController distinguishes navigation from rename. */
-export function nextDocEpoch(): number {
-  docEpochSeq += 1;
-  return docEpochSeq;
-}
-
 export function cloneLeafHistoryEntry(
   entry: LeafHistoryEntry,
 ): LeafHistoryEntry {

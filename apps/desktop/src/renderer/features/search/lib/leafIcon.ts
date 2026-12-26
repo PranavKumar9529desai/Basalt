@@ -2,7 +2,7 @@ import type { ViewServices } from "@workspace/app-api";
 import { resolveIconName, type IconName } from "@workspace/icons";
 import { extensionOf } from "@workspace/utils";
 
-const DOCUMENT_ICON_BY_EXTENSION: Record<string, string> = {
+const DOCUMENT_ICON_BY_EXTENSION: Record<string, string> = Object.freeze({
   pdf: "file-pdf",
   doc: "file-word",
   docx: "file-word",
@@ -11,7 +11,7 @@ const DOCUMENT_ICON_BY_EXTENSION: Record<string, string> = {
   odp: "presentation",
   xlsx: "file-spreadsheet",
   ods: "file-spreadsheet",
-};
+});
 
 const FILE_TEXT_ICON: IconName = "file-text";
 

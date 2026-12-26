@@ -1,7 +1,7 @@
 const OBSIDIAN_CANVAS_COLORS: Record<
   string,
   { label: string; var: string; fallback: string }
-> = {
+> = Object.freeze({
   "1": {
     label: "Red",
     var: "var(--sat-accent-red, #ef4444)",
@@ -32,7 +32,7 @@ const OBSIDIAN_CANVAS_COLORS: Record<
     var: "var(--sat-accent-purple, #a855f7)",
     fallback: "#a855f7",
   },
-};
+});
 
 export function resolveCanvasColor(
   color?: string,

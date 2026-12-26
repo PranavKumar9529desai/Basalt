@@ -12,6 +12,11 @@ import {
 import type { GuidelinesState } from "./lib/guidelines";
 
 export type { CanvasRuntimeController, CanvasRuntimeOptions } from "./lib/canvasRuntime";
+export {
+  createCanvasFeatureState,
+  installCanvasFeatureState,
+  type CanvasFeatureState,
+} from "./lib/canvasFeatureState";
 
 export interface CanvasRuntimeActivation {
   readonly id: "canvas";
@@ -46,8 +51,8 @@ export function activateCanvasRuntime(
   };
 }
 
-export const canvasRuntimeDescriptor: CanvasRuntimeDescriptor = {
+export const canvasRuntimeDescriptor: CanvasRuntimeDescriptor = Object.freeze({
   id: "canvas",
   name: "canvas",
   activate: activateCanvasRuntime,
-};
+});

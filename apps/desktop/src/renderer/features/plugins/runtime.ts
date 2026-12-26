@@ -72,8 +72,8 @@ export function activatePluginsRuntime(
   };
 }
 
-export const pluginsRuntimeDescriptor: PluginsRuntimeDescriptor = {
+export const pluginsRuntimeDescriptor: PluginsRuntimeDescriptor = Object.freeze({
   id: "plugins",
   name: "plugins",
   activate: activatePluginsRuntime,
-};
+});

@@ -18,13 +18,21 @@ export interface MarkdownTabViewState {
   sourceMode?: boolean;
 }
 
-const scrollRestoreTokens = new WeakMap<EditorView, number>();
-const lastKnownScrollTop = new WeakMap<EditorView, number>();
+interface ScrollStateSlot {
+  token: number;
+  lastTop: number | undefined;
+}
+const SCROLL_STATE = Symbol("basalt.editorScrollState");
+
+function scrollState(view: EditorView): ScrollStateSlot {
+  const slot = view as unknown as Record<symbol, ScrollStateSlot | undefined>;
+  return (slot[SCROLL_STATE] ??= { token: 0, lastTop: undefined });
+}
 
 function nextScrollToken(view: EditorView): number {
-  const next = (scrollRestoreTokens.get(view) ?? 0) + 1;
-  scrollRestoreTokens.set(view, next);
-  return next;
+  const state = scrollState(view);
+  state.token += 1;
+  return state.token;
 }
 
 export interface ValidatedMarkdownViewState {
@@ -60,7 +68,7 @@ export class EditorViewStateAdapter {
     const scrollTop = view.scrollDOM
       ? Math.max(0, view.scrollDOM.scrollTop)
       : 0;
-    lastKnownScrollTop.set(view, scrollTop);
+    scrollState(view).lastTop = scrollTop;
 
     let anchorLine = 1;
     let anchorOffset = 0;
@@ -196,9 +204,9 @@ export class EditorViewStateAdapter {
   static restoreScrollTop(view: EditorView, top: number): void {
     if (!view.scrollDOM) return;
     nextScrollToken(view);
-    if (lastKnownScrollTop.get(view) === top) return;
+    if (scrollState(view).lastTop === top) return;
     view.scrollDOM.scrollTop = top;
-    lastKnownScrollTop.set(view, top);
+    scrollState(view).lastTop = top;
   }
 
   /**
@@ -213,9 +221,10 @@ export class EditorViewStateAdapter {
     if (!view.scrollDOM) return;
 
     const token = nextScrollToken(view);
-    if (lastKnownScrollTop.get(view) !== scroll.top) {
+    const slot = scrollState(view);
+    if (slot.lastTop !== scroll.top) {
       view.scrollDOM.scrollTop = scroll.top;
-      lastKnownScrollTop.set(view, scroll.top);
+      slot.lastTop = scroll.top;
     }
 
     if (
@@ -228,7 +237,7 @@ export class EditorViewStateAdapter {
 
     requestAnimationFrame(() => {
       if (
-        scrollRestoreTokens.get(view) !== token ||
+        scrollState(view).token !== token ||
         !view.scrollDOM ||
         view.state.doc.lines === 0
       ) {

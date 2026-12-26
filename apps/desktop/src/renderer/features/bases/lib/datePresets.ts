@@ -1,4 +1,4 @@
-const TASK_DATE_FIELDS: ReadonlySet<string> = new Set([
+const TASK_DATE_FIELDS: readonly string[] = Object.freeze([
   "due",
   "scheduled",
   "start",
@@ -14,7 +14,7 @@ export const DATE_PRESETS: readonly { label: string; days: number | null }[] = [
 ];
 
 export function isTaskDateField(field: string): boolean {
-  return TASK_DATE_FIELDS.has(field);
+  return TASK_DATE_FIELDS.includes(field);
 }
 
 export function presetDateValue(

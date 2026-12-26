@@ -18,10 +18,8 @@ export interface FilterOperatorOption {
 }
 
 /**
- * Pure bases table/filter engine factory. The UI barrel's `table.ts` creates
- * one shared instance to preserve its historical module-level node id
- * sequence; the boot-safe runtime creates its own instance so reset leaves the
- * UI sequence undisturbed.
+ * Pure bases table/filter engine factory. Node/filter ids are minted from
+ * crypto randomness so every instance is stateless.
  */
 export function createBasesTableCore() {
   const LIMIT_OPTION = { key: "limit", label: "Limit", kind: "number", min: 0, max: 10000, step: 10, placeholder: "No limit" } as const;
@@ -123,14 +121,14 @@ export function createBasesTableCore() {
     return `${property} ${operator} ${literal}`;
   }
 
-  let nextNodeId = 0;
   function uid(prefix: string): string {
-    nextNodeId += 1;
-    return `${prefix}-${nextNodeId}`;
-  }
-
-  function resetNodeIds(): void {
-    nextNodeId = 0;
+    const suffix =
+      typeof crypto !== "undefined" && "randomUUID" in crypto
+        ? crypto.randomUUID().slice(0, 8)
+        : Math.floor(Math.random() * 0xffffff)
+            .toString(36)
+            .padStart(6, "0");
+    return `${prefix}-${suffix}`;
   }
 
   const FILE_METHOD_RE = /^(!?)file\.(hasTag|hasProperty|inFolder|linksTo)\("((?:\\.|[^"\\])*)"\)$/;
@@ -413,7 +411,6 @@ export function createBasesTableCore() {
     appendFilterNode,
     setFilterGroupConjunction,
     hasInvalidFilterExpression,
-    resetNodeIds,
   };
 }
 

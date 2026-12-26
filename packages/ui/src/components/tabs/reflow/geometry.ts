@@ -46,7 +46,7 @@ export interface ComputeReflowOptions {
 
 const EPSILON = 0.5;
 
-export const EMPTY_REFLOW: ReflowPlan = { moves: [], exits: [], entries: [] };
+export const EMPTY_REFLOW: ReflowPlan = Object.freeze({ moves: [], exits: [], entries: [] });
 
 /**
  * Diff two measured rect maps into the moves, exits and entries of one beat.

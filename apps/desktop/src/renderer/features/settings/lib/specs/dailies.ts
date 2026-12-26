@@ -3,7 +3,7 @@ import type { SettingItemSpec } from "../../types";
 /**
  * Daily notes core-plugin specs (ADR-030 §1 (Settings Tab Registry) / spec §5).
  */
-export const DAILIES_SPECS: SettingItemSpec[] = [
+export const DAILIES_SPECS: readonly SettingItemSpec[] = Object.freeze([
   {
     key: "dailyNotesFolder",
     name: "Daily notes folder",
@@ -52,4 +52,4 @@ export const DAILIES_SPECS: SettingItemSpec[] = [
     type: "toggle",
     keywords: ["calendar", "week", "numbers"],
   },
-];
+]);

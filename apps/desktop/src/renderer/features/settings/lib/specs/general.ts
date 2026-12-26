@@ -1,6 +1,6 @@
 import type { SettingItemSpec } from "../../types";
 
-export const GENERAL_SPECS: SettingItemSpec[] = [
+export const GENERAL_SPECS: readonly SettingItemSpec[] = Object.freeze([
   {
     key: "autoUpdates",
     name: "Automatic updates",
@@ -31,4 +31,4 @@ export const GENERAL_SPECS: SettingItemSpec[] = [
     hidden: true,
     keywords: ["plugin", "core", "enable", "disable"],
   },
-];
+]);

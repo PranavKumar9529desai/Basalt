@@ -50,7 +50,7 @@ export interface SettingItemSpec {
   actionLabel?: string;
   onAction?: () => void;
   /** Options list for dropdown type. */
-  options?: SettingOption[];
+  options?: readonly SettingOption[];
   /** Min, max, step for slider / number types. */
   min?: number;
   max?: number;
@@ -112,7 +112,7 @@ export interface SettingSectionDef {
    * Declarative item specifications. If `mount` is omitted, SettingsContent
    * renders these items automatically using standard SettingItem rows.
    */
-  specs?: SettingItemSpec[];
+  specs?: readonly SettingItemSpec[];
 }
 
 export interface SnippetItem {

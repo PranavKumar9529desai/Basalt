@@ -18,13 +18,13 @@ const themeOptions: SettingOption[] = themes.map((t) => ({
   value: t.id,
 }));
 
-const ACCENT_PRESETS: SettingOption[] = [
+const ACCENT_PRESETS: readonly SettingOption[] = Object.freeze([
   { label: "Purple", value: "#7c3aed" },
   { label: "Blue", value: "#2563eb" },
   { label: "Emerald", value: "#059669" },
   { label: "Amber", value: "#d97706" },
   { label: "Rose", value: "#e11d48" },
-];
+]);
 
 export interface AppearanceSpecsHost {
   getTheme(): string | undefined;
@@ -208,4 +208,4 @@ export function createAppearanceSpecs(
 }
 
 /** Static specs for search indexing and tests (drawer open is host-wired). */
-export const APPEARANCE_SPECS: SettingItemSpec[] = createAppearanceSpecs();
+export const APPEARANCE_SPECS: readonly SettingItemSpec[] = Object.freeze(createAppearanceSpecs());
