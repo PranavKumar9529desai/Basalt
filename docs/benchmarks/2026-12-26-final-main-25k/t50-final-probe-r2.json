@@ -1,0 +1,67 @@
+{
+  "label": "t50-final-probe-r2",
+  "timestamp": "2026-12-26T03:50:34.564Z",
+  "vault": "/tmp/basalt-bench-vault-25k",
+  "binary": "/home/pranav/.t3/worktrees/Basalt/t3-4eb99c96-8404f1e1fa62cf4e/apps/desktop/dist-packages/linux-unpacked/desktop",
+  "result": {
+    "treeBytes": 1950145,
+    "transport": "v5-binary-body",
+    "reactChunksLoaded": [],
+    "loadedScriptCount": 0,
+    "treeIpc": {
+      "n": 30,
+      "meanMs": 6.097,
+      "p50Ms": 5.2,
+      "p95Ms": 9.9,
+      "maxMs": 17.4
+    },
+    "binaryBodySmall": {
+      "n": 25,
+      "meanMs": 0.16,
+      "p50Ms": 0.1,
+      "p95Ms": 0.4,
+      "maxMs": 0.8
+    },
+    "binaryBodyLarge": {
+      "n": 25,
+      "meanMs": 8.968,
+      "p50Ms": 9,
+      "p95Ms": 9.5,
+      "maxMs": 9.7
+    },
+    "largeBodyBytes": 1590013,
+    "largeTextOk": true,
+    "rustSpans": {
+      "get_vault_tree:cached-binary": {
+        "n": 30,
+        "payloadBytes": 1950145,
+        "rustTotalMs": 0.002,
+        "parseMs": 0,
+        "serializeMs": 0,
+        "diskIoMs": 0,
+        "lockWaitMs": 0
+      }
+    },
+    "treeRefresh": {
+      "n": 20,
+      "meanMs": 45.18,
+      "p50Ms": 42,
+      "p95Ms": 55.4,
+      "maxMs": 79.3
+    },
+    "heap": {
+      "before": {
+        "usedBytes": 30587008,
+        "totalBytes": 49023704
+      },
+      "after": {
+        "usedBytes": 33243500,
+        "totalBytes": 97897620
+      },
+      "afterOneMoreRefresh": {
+        "usedBytes": 33255020,
+        "totalBytes": 97111188
+      }
+    }
+  }
+}

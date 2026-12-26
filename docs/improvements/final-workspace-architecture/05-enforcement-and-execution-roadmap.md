@@ -159,9 +159,19 @@ memory, IPC timing, heap attribution).
    (`check-ui-contract.mjs`), package-dependency ban
    (`check-package-dependencies.mjs`), absent-module checks (20 deleted legacy
    paths), docs/ADRs updated with current truth. Verify full lint with zero
-   runtime-layer suppressions, clean entry preload, packaged 25k TTI/typing/
-   tab/tree/IPC/heap evidence archived
-   ([`docs/benchmarks/2026-12-26-stage4-final-25k/`](../../benchmarks/2026-12-26-stage4-final-25k/README.md)),
+   runtime-layer suppressions, clean entry preload, packaged 25k
+   TTI/typing/tab/tree/IPC/heap evidence archived on frozen final main
+   (`2de6c5926`) in
+   [`docs/benchmarks/2026-12-26-final-main-25k/`](../../benchmarks/2026-12-26-final-main-25k/README.md)
+   [measured]: packaged 25k evidence records a **trade** — smaller
+   `open_note_bundle` small/large latencies, lower `refreshVaultTree()` mean/p50
+   and retained heap vs pre-remediation Stage 4, alongside worsened
+   `editor-typing` dispatch p95 on 7/9 rows, mixed TTI webview
+   (652.80–1031.00 ms; r1 hidden-workspace frame1 wait), slightly larger
+   post-refresh heap delta (+2.529–2.533 vs +2.438–2.447 MiB), and fresh
+   post-fix `note-open`/`warm-switch` evidence (no prior paired baseline; no
+   improvement claim); pre-remediation Stage 4 snapshot remains archived at
+   [`docs/benchmarks/2026-12-26-stage4-final-25k/`](../../benchmarks/2026-12-26-stage4-final-25k/README.md),
    agent surfaces working with documented vendor limits.
 
 ## 4. Acceptance Invariants
