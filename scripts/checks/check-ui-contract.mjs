@@ -11,8 +11,8 @@
  *    reappear.
  * 2. `InputClearButton` has exactly one job and a small set of consumers.
  *    Every import of it (or its vanilla builder) must live in an allowlisted
- *    module (`search-input`, `PromptHeader`, `input`), so a new search field
- *    cannot clone the clear affordance instead of using `SearchInput`.
+ *    module (`PromptHeader`), so a new search field cannot clone the clear
+ *    affordance instead of using `SearchInput`.
  * 3. Stage 4 final contract: first-party source imports no React/React DOM/
  *    scheduler/@ui-sdk/react (only the vendor islands and single host escape
  *    root are exempt), no first-party .tsx/.jsx or JSX outside those vertices,

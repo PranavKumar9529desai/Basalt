@@ -51,7 +51,18 @@ export function validateCommandDeclarations(
   input: CommandValidationInput,
 ): CommandDiagnostic[] {
   const diagnostics: CommandDiagnostic[] = [];
-  const manifestIds = new Set(input.manifest.map((entry) => entry.id));
+  const manifestIds = new Set<string>();
+  for (const entry of input.manifest) {
+    if (manifestIds.has(entry.id)) {
+      diagnostics.push({
+        code: "duplicate-command-id",
+        id: entry.id,
+        message: `Manifest command "${entry.id}" appears more than once.`,
+      });
+      continue;
+    }
+    manifestIds.add(entry.id);
+  }
   const declared = new Set<string>();
 
   for (const declaration of input.declarations) {

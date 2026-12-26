@@ -1,19 +1,22 @@
 /**
- * `check:ui-docs` — keeps the adapter index and the adapter docs honest in
+ * `check:ui-docs` — keeps the legacy adapter index and adapter docs honest in
  * both directions (spec §7.5), mirroring `scripts/agent/check-docs.ts`.
  *
- * Non-internal adapter module: every non-test `packages/ui/src/components/ui/*.tsx`.
- * The package export map exposes all of them (`"./components/*":
- * "./src/components/*.tsx"`), so there is no private adapter file to exempt.
- * `.ts` modules in the folder (`agent.ts`, `popup-placement.ts`) are shared
- * helpers, not adapter components; the package README documents them.
+ * Adapter module: every non-test `packages/ui/src/components/ui/*.tsx` that
+ * does not start with the compatibility-stub marker. Stage 4 deleted the
+ * first-party React adapters; live controls are the `.ts` vanilla-primitive
+ * mounts under `vanilla-primitive/`, and `packages/ui/package.json` exposes
+ * explicit subpaths rather than a wildcard adapter export map. `.ts` modules
+ * in the folder (`agent.ts`, `popup-placement.ts`) are shared helpers, not
+ * adapter components.
  *
  * Contracts:
- *   1. every non-internal adapter has `docs/ui/adapters/<name>.md`;
- *   2. every non-internal adapter has a row in `docs/ui/adapters/README.md`;
+ *   1. every adapter has `docs/ui/adapters/<name>.md`;
+ *   2. every adapter has a row in `docs/ui/adapters/README.md`;
  *   3. every identifier in a README Exports cell is exported by its source;
  *   4. every adapter path cited in a doc or the README exists;
- *   5. stale per-adapter docs and README rows fail even with zero adapters.
+ *   5. stale per-adapter docs and README rows fail even with zero adapters
+ *      (the Stage 4 zero-adapter state relies on this).
  *
  * `--root` redirects every path, so fixture trees can prove each failure.
  *
@@ -45,7 +48,10 @@ export function readmeRows(markdown: string): ReadmeRow[] {
   return rows;
 }
 
-/** Non-test `.tsx` adapter modules, sorted. */
+/**
+ * Non-test `.tsx` adapter modules, sorted, excluding files that begin with
+ * `// Pure non-React compatibility surface.` (Stage 4 left zero adapters).
+ */
 const COMPATIBILITY_STUB_PREFIX = "// Pure non-React compatibility surface.";
 
 export function adapterModules(root: string): string[] {

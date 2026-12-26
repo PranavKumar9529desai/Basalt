@@ -10,7 +10,6 @@
   "scripts": {},
   "dependencies": {
     "@workspace/icons": "workspace:*",
-    "@workspace/ui": "workspace:*",
     "@workspace/utils": "workspace:*"
   },
   "devDependencies": {

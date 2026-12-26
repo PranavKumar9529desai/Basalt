@@ -1,5 +1,17 @@
 # Plugin UI contributions
 
+> **Amended (Stage 4, [ADR-0149](../foundations/0149-imperative-host-vault-runtime-app-api.md), [ADR-0150](../foundations/0150-feature-runtime-and-package-purity.md), [ADR-0151](../ui-layout/0151-vanilla-ui-signals-basalt-view.md)):**
+> transient plugin UI state is a per-vault `SignalStore` from
+> `createPluginsStore` (`features/plugins/store.ts`), not Zustand
+> `usePluginsStore`. `shared/session/pluginBridge.ts` (pure TS, no `.tsx`)
+> applies contributions through `ContributionHost` and registers native
+> `BasaltView` descriptors on `app.views`; modal/prompt/notice UI is imperative
+> DOM in `app-shell/pluginOverlays.ts` over `OverlayHost`/`NoticeService`
+> (`features/plugins/components/*.native.ts`), and React plugin views are gone
+> (`shared/components/PluginLeafHost.ts`, `PluginIframeLeaf.ts`). The single
+> audited widget sink, sandboxed iframe contract, dynamic leaf/extension
+> registries, and invariants below stand.
+
 - Status: accepted
 - Absorbs: ADR-048, ADR-049, ADR-050, ADR-100
 

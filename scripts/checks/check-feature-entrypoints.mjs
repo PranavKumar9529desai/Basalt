@@ -75,7 +75,6 @@ export const ALLOWED_CHUNK_GROUPS = new Set([
   "vite-preload",
   "early-ipc",
   "app-shared",
-  "zustand-vendor",
   "editor-controller",
   "react-vendor",
   "codemirror-vendor",
@@ -84,9 +83,6 @@ export const ALLOWED_CHUNK_GROUPS = new Set([
   "mermaid-vendor",
   "excalidraw-vendor",
   "ui-sdk-core",
-  "ui-core",
-  "ui-list",
-  "ui-popup",
   "tanstack-vendor",
 ]);
 

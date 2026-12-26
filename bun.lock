@@ -107,7 +107,6 @@
       "version": "0.1.0",
       "dependencies": {
         "@workspace/icons": "workspace:*",
-        "@workspace/ui": "workspace:*",
         "@workspace/utils": "workspace:*",
       },
       "devDependencies": {

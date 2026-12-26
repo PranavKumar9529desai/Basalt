@@ -22,9 +22,13 @@ of that chain: no workflow installs from one.
    `commands.json` and fails on a diff.
 3. `bun run check:asset-formats` — regenerates `asset-formats.generated.ts` from
    its Rust source of truth and fails on a diff.
-4. `bun run verify:wasm` — rejects a committed graph WASM that is not the
-   SIMD128 build.
-5. `bun run check:api-surface` — checks the generated host-command surface
+4. `bun run check:settings-schema` — checks that the generated TypeScript
+   settings schema matches the Rust `SettingsSchema` source of truth.
+5. `bun run check:settings-migration` — runs the TypeScript and Rust settings
+   scope/import migration tests for lossless conversion.
+6. `bun run verify:wasm` — loads the committed frontmatter WASM artifact and
+   verifies its alloc/parse/read ABI, subpath/outline probes, and link rules.
+7. `bun run check:api-surface` — checks the generated host-command surface
    against the canonical endpoint tables.
 
 Gates run before any build step. A failing gate exits non-zero, packaging never

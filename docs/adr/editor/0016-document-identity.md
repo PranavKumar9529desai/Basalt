@@ -1,5 +1,17 @@
 # Document identity
 
+> **Amended (Stage 4, [ADR-0149](../foundations/0149-imperative-host-vault-runtime-app-api.md), [ADR-0151](../ui-layout/0151-vanilla-ui-signals-basalt-view.md)):**
+> the inline title is native imperative DOM owned by the editor leaf controller
+> (`features/editor/lib/controller/leafHeader.ts`, mounted from
+> `leafController.ts` through `vanilla-primitive/`), not a React `createRoot`
+> component. `TabsState` is deleted: tab/leaf state lives on the imperative
+> `Workspace` tree, and per-canonical-path dirty/conflict/lease state lives on
+> `DocumentAuthority` shared by every pane. `editorControllerRegistry`
+> (`features/editor/lib/registry.ts`) indexes controllers by leaf/pane id with
+> `findByPath` lookup, not by canonical path. Stem identity, atomic Rust rename,
+> scroll-header layout, and the remote-change broadcast and single-flight save
+> invariants stand.
+
 - Status: accepted
 - Absorbs: ADR-066
 

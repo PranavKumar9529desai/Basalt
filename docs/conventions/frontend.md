@@ -43,13 +43,15 @@ are no Zustand stores.
 
 ```ts
 // ❌ vault importing editor internals
-import { createEditorController } from "../../editor/components/EditorController";
+import { EditorController } from "../../editor/lib/controller/controller";
 
-// ✅ the owning feature re-exports what the shell needs
-export { refreshVaultTree } from "./lib/refreshVaultTree";
+// ✅ feature internals stay in lib/; the UI barrel exports public surfaces only
+// features/vault/lib/refreshTree.ts exports VaultTreeRefreshController, owned
+// and configured by the vault runtime; features/vault/index.ts exports
+// VaultTreeIndex, findVaultNode, decodeBinaryTree, and native mounts.
 
 // ✅ shared/ wires features together through public surfaces
-import { refreshVaultTree } from "../features/vault";
+import { findVaultNode, decodeBinaryTree } from "../features/vault";
 import { configureBasesHost } from "../features/bases";
 ```
 
@@ -340,8 +342,12 @@ export function mountMarkdownView(ctx: ViewMountContext, container: HTMLElement)
 
 ```ts
 // ✅ lazy UI entry: dynamic import on first mount, never a top-level import
-const { mountSettingsPanel } = await import("../features/settings");
-ctx.disposables.add(mountSettingsPanel(leaf.contentEl, ctx));
+const { mountSettingsModal } = await import("../features/settings");
+const settings = mountSettingsModal({
+  keymap,
+  getEndpoints: () => app.endpoints,
+});
+ctx.disposables.add(() => settings.destroy());
 ```
 
 ## Token economy for these docs
@@ -389,16 +395,21 @@ The write side has one choke point (ADR-063); the read side has one ingress.
   `vault://batch-file-changed` `{ generation, revision, origin, changes,
   flags, truncated }`. Generation is owned by `vault::stage`; a stale batch
   is dropped.
-- **invalidation** — `app.events` is the only `vault://batch-file-changed`
-  listener; it fans a targeted invalidation to subscribers. A view re-reads
-  the family it renders; it does not keep a copy. An epoch captured before an
-  await discards a read that started before a vault switch.
+- **invalidation** — `shared/app/eventIngress.ts` is the only raw
+  `vault://batch-file-changed` subscriber. It fences batches by generation and
+  revision, then emits `vault:changed` (and `vault:external-changed` for non-app
+  origins, plus `vault:structure-changed`/`vault:links-changed`) on
+  `app.events`. Views and controllers subscribe to those typed topics and
+  re-read the family they render; they do not keep a copy. An epoch captured
+  before an await discards a read that started before a vault switch.
 - **derived read** — a visible view pulls on mount and after a targeted
-  invalidation through existing hooks/actions (e.g. `useVisiblePathQuery`,
-  `useTagCounts`, `refreshVaultTree`); hidden/collapsed views
-  issue no reads. Raw `listen("vault:…")` is lint-rejected outside
-  `shared/app/`; `basalt/no-direct-vault-reads` only checks legacy literal
-  `invoke`/`coreBulk` calls, so endpoint-table usage relies on this convention.
+  invalidation through its native controller and generated endpoint tables
+  (for example `VaultTreeRefreshController` in
+  `features/vault/lib/refreshTree.ts` or the native view's own pull path);
+  hidden/collapsed views issue no reads. Raw `listen("vault:…")` is
+  lint-rejected outside `shared/app/`; `basalt/no-direct-vault-reads` only
+  checks legacy literal `invoke`/`coreBulk` calls, so endpoint-table usage
+  relies on this convention.
 - **invalid frontmatter** — a block the indexer cannot parse. The properties
   widget is not offered; the note shows the raw YAML with an `InvalidYaml`
   diagnostic so the text stays editable and the panel cannot disagree with the

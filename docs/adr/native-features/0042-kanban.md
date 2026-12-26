@@ -1,5 +1,16 @@
 # Kanban
 
+> **Amended (Stage 4, [ADR-0150](../foundations/0150-feature-runtime-and-package-purity.md), [ADR-0151](../ui-layout/0151-vanilla-ui-signals-basalt-view.md)):**
+> kanban is a native imperative `BasaltView`
+> (`features/kanban/components/kanbanNative.ts`, DOM under `components/native/`)
+> registered as a `ViewDescriptor` on the canonical `ViewRegistry`
+> (`app.views` in `app-shell/registrations.ts`, with `LEAF_EXTENSIONS.kanban`);
+> there is no React mount or legacy `viewRegistry`. Drag-and-drop is the
+> imperative pointer controller in `features/kanban/hooks/kanbanDnd.ts` over the
+> pure `lib/dnd.ts` model, not `@dnd-kit` (removed workspace-wide). Document
+> leases/dirty/CAS/flush run through `DocumentAuthority`; the Rust format engine,
+> byte-fidelity, and card/task interop below stand.
+
 - Status: accepted
 
 Basalt opens, edits and saves Obsidian Kanban-plugin board notes natively, byte-identically round-tripping the `kanban-plugin: board` markdown format so users move between Obsidian and Basalt with no data loss or reformatting. A board is one small per-file markdown document — loaded on demand, never on the 25k cold scan path; open cost is one file read + one Rust parse + one React mount. Write-back is whole-note and debounced through the existing self-write contract.

@@ -154,7 +154,7 @@ _Avoid_: FlatTreeNode[] as live tree model, nodeMap, mappedNodes, virtual tree
 
 **windowed projection**:
 The bounded slice of flat tree nodes left after open-folder and depth filtering, handed to the virtualizer as the visible rows. Distinct from the editor's `preview window`, which bounds syntax-tree decoration work.
-(code: `visibleNodes`, fed by `filterVisibleTreeNodes`, in `features/vault/store/index.ts`)
+(code: `visibleNodes`, fed by `filterVisibleTreeNodes`, in `apps/desktop/src/renderer/features/vault/lib/visibleNodes.ts`)
 _Avoid_: filtered tree, expanded tree
 
 **windowed stack tabs**:

@@ -189,6 +189,21 @@ describe("command declaration validation", () => {
     ]);
   });
 
+  it("names a duplicate manifest entry instead of collapsing it", () => {
+    const diagnostics = validateCommandDeclarations({
+      manifest: [row("editor:save"), row("editor:save")],
+      declarations: [declared("editor:save")],
+      keybindings: [],
+    });
+    expect(diagnostics).toEqual([
+      expect.objectContaining({
+        code: "duplicate-command-id",
+        id: "editor:save",
+        message: 'Manifest command "editor:save" appears more than once.',
+      }),
+    ]);
+  });
+
   it("names a handler with no manifest id", () => {
     const diagnostics = validateCommandDeclarations({
       manifest: [],

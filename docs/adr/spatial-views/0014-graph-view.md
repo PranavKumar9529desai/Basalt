@@ -1,5 +1,14 @@
 # Graph view
 
+> **Superseded in part by [ADR-0148](0148-native-graph-session.md), [ADR-0149](../foundations/0149-imperative-host-vault-runtime-app-api.md), and [ADR-0151](../ui-layout/0151-vanilla-ui-signals-basalt-view.md):**
+> graph physics, filtering and layout run in the native `core process` graph
+> session (`crates/basalt-graph` + Rayon) with WebGL2 rendering. `graph-wasm`
+> and the Web Worker simulation, `graph_sim.wasm`, the `get_graph` bulk
+> snapshot path, and `localStorage` `layoutCache` are deleted. The graph leaf
+> is a native imperative `BasaltView` mounted through `ViewHost` (no React or
+> `LeafPortalHost`). The WebGL2 renderer, no-Canvas2D choice, local graph,
+> filters/colour groups, and 60fps-at-25k bar stand as amended by ADR-0148.
+
 - Status: accepted
 - Absorbs: ADR-036
 

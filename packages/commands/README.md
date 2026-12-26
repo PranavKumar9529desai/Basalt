@@ -108,5 +108,9 @@ Semantics:
 See [ADR-090](../../docs/adr/foundations/0090-workspace-lifecycle.md) —
 hierarchical scopes and command declarations; `getAllCommands()` keeps
 Settings → Hotkeys unfiltered.
-See [ADR-011](../../docs/adr/foundations/0011-workbench-registry.md) — registry-driven
-workbench: `commandService` is part of the architectural spine.
+See [ADR-011](../../docs/adr/foundations/0011-workbench-registry.md) and
+[ADR-0149](../../docs/adr/foundations/0149-imperative-host-vault-runtime-app-api.md) —
+workbench registries with runtime-owned command instances: `BasaltHost` exposes
+factory-created `CommandService`/keybinding instances via `AppHub`; core
+contributions register once on the host, and vault/plugin contributions register
+through the vault-scoped `ContributionHost` and dispose/reload with the vault.

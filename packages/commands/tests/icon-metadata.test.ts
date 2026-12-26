@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import COMMANDS from "../src/commands.json";
-import { resolveIcon } from "@workspace/ui/components/icons";
+import { resolveIconTarget as resolveIcon } from "@workspace/icons";
 import { defineCommand, type CommandId } from "../src/declaration";
 import { CommandService } from "../src/service";
 
@@ -21,7 +21,7 @@ describe("command icon metadata", () => {
     for (const name of icons) {
       expect(
         resolveIcon(name),
-        `missing glyph resolver entry for "${name}" (add it to packages/ui glyphs)`,
+        `missing glyph resolver entry for "${name}" (add it to packages/icons glyphs)`,
       ).toBeDefined();
     }
   });

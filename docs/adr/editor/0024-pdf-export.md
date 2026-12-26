@@ -1,5 +1,14 @@
 # PDF export
 
+> **Amended (Stage 4, [ADR-0151](../ui-layout/0151-vanilla-ui-signals-basalt-view.md)):**
+> export UI is native imperative DOM
+> (`features/export/components/ExportDialog.native.ts`, `mountExportDialog`)
+> backed by the injected `SignalStore` from `features/export/store.ts`
+> (`createExportStore`). There is no `useExportStore` hook or `ExportDialog.tsx`
+> React component; commands live in `features/export/lib/commands.ts`
+> (`exportCommandDeclarations`). The print-snapshot renderer, stylesheet limits,
+> and accepted costs below stand.
+
 - Status: accepted
 
 A PDF export is a styled snapshot of the reading-mode renderer, not a re-parse of Markdown source. `renderAndPrint()` builds a hidden `#export-preview-container`, constructs `EditorState` from the **same** `readingExtensions()` stack used by reading mode plus `readOnly`/`editable(false)` and an auto-height/transparent print theme, mounts a real `EditorView` so block widgets resolve for real (DQL executes through `basalt-tables`, embeds resolve through `resolveAsset`, frontmatter renders as Properties, tables and HTML render as typed blocks), then lays that DOM out for paper with the browser print pipeline. No `basalt-export` Rust crate and no `basalt-parser::process_markdown`: re-parsing would reintroduce a second renderer and break the invariant.

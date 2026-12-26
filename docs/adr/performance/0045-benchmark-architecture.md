@@ -1,5 +1,13 @@
 # Benchmark architecture
 
+> **Amended (Stage 4, [ADR-0149](../foundations/0149-imperative-host-vault-runtime-app-api.md), [ADR-0151](../ui-layout/0151-vanilla-ui-signals-basalt-view.md)):**
+> fixture cleanup calls `documentAuthority.discardPath(path)` on the vault
+> runtime (`shared/benchmarks/services.ts`); `WorkingCopyRegistry` is deleted.
+> The current renderer has no first-party React, so references to React commits
+> or StrictMode double-mounts describe the historical harness. The single-kernel
+> surface contract, cadence/contamination gate, point rows, restoration
+> staircase, and 25k evidence bar below stand.
+
 - Status: accepted
 
 Every measurable leaf surface ships a declarative `SurfaceSpec` describing _what_ to measure; one kernel in `packages/benchmarks` owns _how_ — rep/warmup pacing, paint-frame gating, per-phase stats, error containment and kind-derived restoration. Surfaces register through one app-layer registry; `dev:bench:<id>` / `dev:bench:all` commands (DEV / `VITE_BENCH=1` gated) run against the live app and write Markdown reports to the temp reports directory (`$TMPDIR/basalt-reports` by default; archived baselines live in `docs/benchmarks/`). The bar is Obsidian, then beat it, at ≥25k notes.
