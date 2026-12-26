@@ -938,7 +938,12 @@ pub fn sync_incremental_updates_to_db(
         .filter(|path| !new_mtimes.contains_key(*path))
         .map(String::as_str)
         .collect();
-    db.apply_batch_changes_guarded(&upserts, &deletions, Some(vault.frontmatter_pool()), stamp_baseline)
+    db.apply_batch_changes_guarded(
+        &upserts,
+        &deletions,
+        Some(vault.frontmatter_pool()),
+        stamp_baseline,
+    )
 }
 
 /// Exact-stamp form of [`sync_incremental_updates_to_db`]: deletions are
@@ -968,7 +973,12 @@ pub fn sync_incremental_updates_to_db_exact(
         .filter(|path| !disk_stamps.contains_key(*path))
         .map(String::as_str)
         .collect();
-    db.apply_batch_changes_guarded(&upserts, &deletions, Some(vault.frontmatter_pool()), stamp_baseline)
+    db.apply_batch_changes_guarded(
+        &upserts,
+        &deletions,
+        Some(vault.frontmatter_pool()),
+        stamp_baseline,
+    )
 }
 
 #[cfg(test)]

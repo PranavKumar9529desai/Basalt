@@ -53,16 +53,14 @@ pub struct LocalGraph {
 const META_VERSION_TABLE: TableDefinition<&str, u32> = TableDefinition::new("meta_version");
 const MTIMES_TABLE: TableDefinition<&str, u64> = TableDefinition::new("mtimes");
 const CTIMES_TABLE: TableDefinition<&str, u64> = TableDefinition::new("ctimes");
-const FILE_STAMPS_TABLE: TableDefinition<&str, (u64, u64)> =
-    TableDefinition::new("file_stamps");
+const FILE_STAMPS_TABLE: TableDefinition<&str, (u64, u64)> = TableDefinition::new("file_stamps");
 /// Per-path write sequence for stamp rows (plus the `""` counter key): every
 /// transaction that inserts/removes a stamp row bumps the counter and
 /// records it per path, so a boot-seeding merge can tell rows written after
 /// its walk began (`seq != baseline`) from untouched rows \u2014 in the same
 /// write transaction that decides, which redb's write serialization makes
 /// race-free without any in-memory registry.
-const FILE_STAMP_SEQ_TABLE: TableDefinition<&str, u64> =
-    TableDefinition::new("file_stamp_seq");
+const FILE_STAMP_SEQ_TABLE: TableDefinition<&str, u64> = TableDefinition::new("file_stamp_seq");
 const FRONTMATTER_POOL_TABLE: TableDefinition<u32, &str> = TableDefinition::new("frontmatter_pool");
 const NOTES_METADATA_TABLE: TableDefinition<&str, &[u8]> = TableDefinition::new("notes_metadata");
 #[derive(Debug, Error)]
@@ -783,9 +781,7 @@ impl VaultDb {
                     if let Some(table) = &mut stamps_table {
                         if let Err(e) = table.insert(path, (stamp.mtime_ns, stamp.size)) {
                             eprintln!("[vault-db] stamp write failed for {path}: {e}");
-                        } else if let (Some(seq), Some(counter)) =
-                            (&mut seq_table, stamp_counter)
-                        {
+                        } else if let (Some(seq), Some(counter)) = (&mut seq_table, stamp_counter) {
                             if let Err(e) = seq.insert(path, counter) {
                                 eprintln!("[vault-db] stamp seq write failed for {path}: {e}");
                             }
@@ -885,11 +881,17 @@ mod tests {
         let mut stamps = HashMap::new();
         stamps.insert(
             "a.md".to_string(),
-            crate::indexer::FileStamp { mtime_ns: 123, size: 45 },
+            crate::indexer::FileStamp {
+                mtime_ns: 123,
+                size: 45,
+            },
         );
         stamps.insert(
             "b.png".to_string(),
-            crate::indexer::FileStamp { mtime_ns: 999, size: 7 },
+            crate::indexer::FileStamp {
+                mtime_ns: 999,
+                size: 7,
+            },
         );
         db.replace_stamps(&stamps).unwrap();
         assert_eq!(db.get_all_stamps().unwrap(), stamps);
@@ -899,7 +901,13 @@ mod tests {
         let db = VaultDb::open_or_create(tmp.path()).unwrap();
         assert_eq!(db.get_all_stamps().unwrap(), stamps);
         let mut next = HashMap::new();
-        next.insert("a.md".to_string(), crate::indexer::FileStamp { mtime_ns: 124, size: 46 });
+        next.insert(
+            "a.md".to_string(),
+            crate::indexer::FileStamp {
+                mtime_ns: 124,
+                size: 46,
+            },
+        );
         db.replace_stamps(&next).unwrap();
         assert_eq!(db.get_all_stamps().unwrap(), next);
     }
@@ -909,7 +917,10 @@ mod tests {
         let tmp = NamedTempFile::new().unwrap();
         let db = VaultDb::open_or_create(tmp.path()).unwrap();
         let meta = FileMetadata::new();
-        let stamp_a = crate::indexer::FileStamp { mtime_ns: 111, size: 5 };
+        let stamp_a = crate::indexer::FileStamp {
+            mtime_ns: 111,
+            size: 5,
+        };
 
         // The stamp rides the same transaction as the note row.
         db.upsert_note_with_stamp("a.md", 10, Some(stamp_a), &meta, None)
@@ -924,7 +935,10 @@ mod tests {
         assert_eq!(db.get_all_stamps().unwrap().get("a.md"), Some(&stamp_a));
 
         // Batch form: b.md stamped, a.md deleted — its stamp row goes too.
-        let stamp_b = crate::indexer::FileStamp { mtime_ns: 222, size: 6 };
+        let stamp_b = crate::indexer::FileStamp {
+            mtime_ns: 222,
+            size: 6,
+        };
         db.apply_batch_changes_with_ctimes_and_stamps(
             &[("b.md", 20, None, Some(stamp_b), &meta)],
             &["a.md"],
@@ -933,7 +947,10 @@ mod tests {
         .unwrap();
         let stamps = db.get_all_stamps().unwrap();
         assert_eq!(stamps.get("b.md"), Some(&stamp_b));
-        assert!(!stamps.contains_key("a.md"), "deleted path keeps no stamp row");
+        assert!(
+            !stamps.contains_key("a.md"),
+            "deleted path keeps no stamp row"
+        );
         assert_eq!(db.get_mtime("a.md").unwrap(), None);
 
         // The stamp-less entry points leave stamp rows untouched.
@@ -949,24 +966,41 @@ mod tests {
         let meta = FileMetadata::new();
         let stamp = |mtime_ns, size| crate::indexer::FileStamp { mtime_ns, size };
         let (a_old, b_old) = (stamp(100, 1), stamp(200, 2));
-        db.upsert_note_with_stamp("a.md", 10, Some(a_old), &meta, None).unwrap();
-        db.upsert_note_with_stamp("b.md", 10, Some(b_old), &meta, None).unwrap();
+        db.upsert_note_with_stamp("a.md", 10, Some(a_old), &meta, None)
+            .unwrap();
+        db.upsert_note_with_stamp("b.md", 10, Some(b_old), &meta, None)
+            .unwrap();
         // Walk begins: baseline snapshot.
         let baseline = db.stamp_seq_baseline().unwrap();
         assert_eq!(baseline.len(), 2);
         // Commits land after the walk: a rewritten, c created, b deleted.
         let (a_new, c_new) = (stamp(300, 3), stamp(400, 4));
-        db.upsert_note_with_stamp("a.md", 11, Some(a_new), &meta, None).unwrap();
-        db.upsert_note_with_stamp("c.md", 10, Some(c_new), &meta, None).unwrap();
+        db.upsert_note_with_stamp("a.md", 11, Some(a_new), &meta, None)
+            .unwrap();
+        db.upsert_note_with_stamp("c.md", 10, Some(c_new), &meta, None)
+            .unwrap();
         db.apply_batch_changes(&[], &["b.md"], None).unwrap();
         // Boot seeding merges the walk snapshot (a/b as walked, c absent).
         let walk: HashMap<String, crate::indexer::FileStamp> =
-            [("a.md".to_string(), a_old), ("b.md".to_string(), b_old)].into_iter().collect();
+            [("a.md".to_string(), a_old), ("b.md".to_string(), b_old)]
+                .into_iter()
+                .collect();
         db.replace_stamps_merging(&walk, Some(&baseline)).unwrap();
         let stamps = db.get_all_stamps().unwrap();
-        assert_eq!(stamps.get("a.md"), Some(&a_new), "post-walk rewrite survives");
-        assert_eq!(stamps.get("c.md"), Some(&c_new), "post-walk create is not pruned");
-        assert!(!stamps.contains_key("b.md"), "post-walk delete is not resurrected");
+        assert_eq!(
+            stamps.get("a.md"),
+            Some(&a_new),
+            "post-walk rewrite survives"
+        );
+        assert_eq!(
+            stamps.get("c.md"),
+            Some(&c_new),
+            "post-walk create is not pruned"
+        );
+        assert!(
+            !stamps.contains_key("b.md"),
+            "post-walk delete is not resurrected"
+        );
     }
 
     #[test]
@@ -975,16 +1009,26 @@ mod tests {
         let db = VaultDb::open_or_create(tmp.path()).unwrap();
         let meta = FileMetadata::new();
         let stamp = |mtime_ns, size| crate::indexer::FileStamp { mtime_ns, size };
-        db.upsert_note_with_stamp("a.md", 10, Some(stamp(100, 1)), &meta, None).unwrap();
-        db.upsert_note_with_stamp("b.md", 10, Some(stamp(200, 2)), &meta, None).unwrap();
+        db.upsert_note_with_stamp("a.md", 10, Some(stamp(100, 1)), &meta, None)
+            .unwrap();
+        db.upsert_note_with_stamp("b.md", 10, Some(stamp(200, 2)), &meta, None)
+            .unwrap();
         let baseline = db.stamp_seq_baseline().unwrap();
         let a_new = stamp(300, 3);
-        db.upsert_note_with_stamp("a.md", 11, Some(a_new), &meta, None).unwrap();
+        db.upsert_note_with_stamp("a.md", 11, Some(a_new), &meta, None)
+            .unwrap();
         // Boot sync tries to delete both from its stale walk view.
-        db.apply_batch_changes_guarded(&[], &["a.md", "b.md"], None, Some(&baseline)).unwrap();
+        db.apply_batch_changes_guarded(&[], &["a.md", "b.md"], None, Some(&baseline))
+            .unwrap();
         assert_eq!(db.get_all_stamps().unwrap().get("a.md"), Some(&a_new));
-        assert!(db.get_note_metadata("a.md").unwrap().is_some(), "protected row intact");
-        assert!(db.get_note_metadata("b.md").unwrap().is_none(), "unprotected row deleted");
+        assert!(
+            db.get_note_metadata("a.md").unwrap().is_some(),
+            "protected row intact"
+        );
+        assert!(
+            db.get_note_metadata("b.md").unwrap().is_none(),
+            "unprotected row deleted"
+        );
         assert!(!db.get_all_stamps().unwrap().contains_key("b.md"));
     }
 
@@ -1010,7 +1054,10 @@ mod tests {
             .unwrap();
         // The note row keeps the app save, not the walk's old metadata.
         let meta = db.get_note_metadata("a.md").unwrap().unwrap();
-        assert_eq!(meta.links, app_meta.links, "stale walk metadata must not win");
+        assert_eq!(
+            meta.links, app_meta.links,
+            "stale walk metadata must not win"
+        );
         assert_eq!(db.get_mtime("a.md").unwrap(), Some(30));
         // The stamp merge keeps the fresh stamp, so the row stays coherent.
         let walk: HashMap<String, crate::indexer::FileStamp> =

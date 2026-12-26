@@ -5,8 +5,8 @@ use basalt_types::{DocumentKind, FileSortOrder, VaultPath};
 use ignore::WalkBuilder;
 
 use crate::leaf::classify_document;
-use crate::VaultCandidateScope;
 use crate::Vault;
+use crate::VaultCandidateScope;
 
 use super::types::{FlatTreeNode, NodeKind};
 
@@ -422,24 +422,12 @@ pub fn sort_flat_tree(nodes: Vec<FlatTreeNode>, sort_order: FileSortOrder) -> Ve
             children.drain(..).partition(|n| n.kind == NodeKind::Folder);
         folders.sort_by(|a, b| {
             compare_entries(
-                &a.name,
-                a.mtime,
-                a.ctime,
-                &b.name,
-                b.mtime,
-                b.ctime,
-                sort_order,
+                &a.name, a.mtime, a.ctime, &b.name, b.mtime, b.ctime, sort_order,
             )
         });
         files.sort_by(|a, b| {
             compare_entries(
-                &a.name,
-                a.mtime,
-                a.ctime,
-                &b.name,
-                b.mtime,
-                b.ctime,
-                sort_order,
+                &a.name, a.mtime, a.ctime, &b.name, b.mtime, b.ctime, sort_order,
             )
         });
         for folder in folders {
@@ -466,24 +454,12 @@ fn flatten_children(
 
     folders.sort_by(|a, b| {
         compare_entries(
-            &a.name,
-            a.mtime,
-            a.ctime,
-            &b.name,
-            b.mtime,
-            b.ctime,
-            sort_order,
+            &a.name, a.mtime, a.ctime, &b.name, b.mtime, b.ctime, sort_order,
         )
     });
     files.sort_by(|a, b| {
         compare_entries(
-            &a.name,
-            a.mtime,
-            a.ctime,
-            &b.name,
-            b.mtime,
-            b.ctime,
-            sort_order,
+            &a.name, a.mtime, a.ctime, &b.name, b.mtime, b.ctime, sort_order,
         )
     });
     for folder in folders {
