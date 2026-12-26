@@ -44,10 +44,9 @@ export function mountSettingsContent(
 ): NativeSettingsContentHandle {
   const disposables = new DisposableStore();
   const ownedController = !options.controller;
-  const ownedSettingsData =
-    !options.settingsData && (ownedController || !options.controller)
-      ? createSettingsDataStore()
-      : null;
+  const ownedSettingsData = options.settingsData
+    ? null
+    : createSettingsDataStore();
   const settingsData = options.settingsData ?? ownedSettingsData!;
   const ownedRegistry =
     ownedController && !options.registry ? createSettingsRegistry() : null;

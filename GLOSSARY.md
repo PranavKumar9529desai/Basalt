@@ -617,7 +617,7 @@ The raw YAML text of a base file, preserved byte-for-byte across parse and save 
 _Avoid_: source mode, block source, data-bag, base source
 
 **row source**:
-What the rows of a base view are made of: file rows (one per vault file) or task rows (one per task line in a note). Each view can override the row source (falling back to the base file's top-level `source` when unset), and switching a view's row source smart-seeds default columns and prunes incompatible sort, group, and summary entries for that view.
+What the rows of a base view are made of: file rows (one per vault file) or task rows (one per task line in a note). The row source is base-level — every view in a base file shares it — and switching it seeds default columns only into views that still carry a default order.
 _Avoid_: source mode, base source
 
 **identity property**:

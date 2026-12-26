@@ -201,7 +201,7 @@ export function createBuiltinViewDescriptors(
       glyph: "settings",
       name: "Settings",
       title: "Settings",
-      placement: "both",
+      placement: "pane",
       canRename: false,
       canToggleMode: false,
       createView: (ctx) =>
@@ -217,7 +217,7 @@ export function createBuiltinViewDescriptors(
           }
           return mod.createSettingsBasaltView({
             host: hostPresentation,
-            keymap: (ctx.app as { keymap?: KeybindingService }).keymap,
+            keymap,
             getEndpoints: () => ctx.app.endpoints,
           });
         }),

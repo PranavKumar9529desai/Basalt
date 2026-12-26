@@ -92,8 +92,9 @@ export function mountSettingsNav(
 ): NativeSettingsNavHandle {
   const disposables = new DisposableStore();
   const ownedController = !options.controller;
-  const ownedSettingsData =
-    ownedController && !options.settingsData ? createSettingsDataStore() : null;
+  const ownedSettingsData = options.settingsData
+    ? null
+    : createSettingsDataStore();
   const ownedRegistry =
     ownedController && !options.registry ? createSettingsRegistry() : null;
   const registry = options.registry ?? ownedRegistry!;
