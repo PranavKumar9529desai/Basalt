@@ -70,24 +70,52 @@ pub fn index_vault(path: &Path) -> Result<Summary> {
     title: "Math & Mermaid",
     doc: `# Math & Mermaid
 
-Typeset LaTeX inline like $E = mc^2$ or as full display equations, alongside live Mermaid diagrams that adapt automatically to your active theme.
+Typeset inline LaTeX like $\\nabla \\cdot \\mathbf{E} = \\frac{\\rho}{\\varepsilon_0}$ or complexity bounds $O(n \\log n)$, display equations, and live theme-adaptive Mermaid diagrams.
 
-## Scaled Dot-Product Attention
+## Equations & Matrices
 
 $$
-\\operatorname{Attention}(Q, K, V) = \\operatorname{softmax}\\!\\left(\\frac{QK^T}{\\sqrt{d_k}}\\right) V
+\\begin{aligned}
+\\operatorname{Attention}(Q, K, V) &= \\operatorname{softmax}\\!\\left(\\frac{QK^T}{\\sqrt{d_k}}\\right) V \\\\[6pt]
+R(\\theta) &= \\begin{bmatrix} \\cos\\theta & -\\sin\\theta \\\\ \\sin\\theta & \\cos\\theta \\end{bmatrix}, \\qquad \\int_{-\\infty}^{\\infty} e^{-x^2}\\,dx = \\sqrt{\\pi}
+\\end{aligned}
 $$
 
-## Local-First Pipeline
+## Zero-Latency Save & Index Flow
 
 \`\`\`mermaid
-flowchart LR
-  A[Markdown Files] --> B[Rust Index]
-  B --> C[Live Preview]
-  B --> D[Tantivy Search]
+sequenceDiagram
+  autonumber
+  participant E as Editor (CM6)
+  participant A as Doc Authority
+  participant R as Rust Lane
+  participant I as Tantivy + redb
+
+  E->>+A: Keystroke (< 16 ms)
+  A-->>E: Instant local buffer update
+  A->>+R: Atomic CAS commit
+  R->>I: Incremental index delta
+  I-->>R: Revision confirmed
+  R-->>-A: Clean lease state
+  deactivate A
+\`\`\`
+
+## Vault Lifecycle
+
+\`\`\`mermaid
+stateDiagram-v2
+  [*] --> Splash
+  Splash --> ActiveVault: Open or Drop Folder
+  state ActiveVault {
+    [*] --> LivePreview
+    LivePreview --> ReadingView: Toggle Mode
+    ReadingView --> LivePreview: Edit
+  }
+  ActiveVault --> FlushBarrier: Switch / Quit
+  FlushBarrier --> Splash: Clean Flush
 \`\`\`
 `,
-    initialCursorToken: "$E = mc^2$",
+    initialCursorToken: "$O(n \\log n)$",
   },
   {
     id: "tables",
@@ -95,26 +123,27 @@ flowchart LR
     title: "Tables",
     doc: `# Tables
 
-Plain GFM Markdown tables render as crisp, theme-aware grids in live preview — click any cell to inspect or edit the underlying Markdown.
+GFM tables support left, centered, and right-aligned numeric columns alongside **bold**, *italic*, \`inline code\`, [[Wikilinks]], inline math, and ~~strikethrough~~ right inside cells.
 
-## Performance Targets
+## Performance & Architecture Matrix
 
-| Surface | Target | Engine | Status |
-| --- | --- | --- | --- |
-| Keystroke latency | < 16 ms | CodeMirror 6 | Active |
-| Cold boot TTI | < 800 ms | Native Rust + Vite | Active |
-| 25k-note search | < 150 ms | Tantivy + redb | Active |
-| Theme switching | Instant | OKLCH tokens | Active |
+| Surface | Target | Engine | Guide | Sync |
+| :--- | :---: | :--- | :--- | ---: |
+| **Keystroke latency** | $< 16\\text{ ms}$ | \`CodeMirror 6\` | [[Markdown]] | 0 ms |
+| **Cold boot TTI** | $< 800\\text{ ms}$ | *Native Rust* + Vite | [[Welcome]] | 120 ms |
+| **25k-note search** | $< 150\\text{ ms}$ | \`Tantivy\` + \`redb\` | [[Dataview]] | 42 ms |
+| **Diagram render** | Instant | \`Mermaid\` + \`KaTeX\` | [[Math & Mermaid]] | 18 ms |
+| **Storage model** | Local \`.md\` | ~~Cloud Lock-In~~ Plain FS | [[Shortcuts]] | 0 ms |
 
-## Supported Formats
+## Block Widget Support
 
-| Format | Storage | Compatibility |
-| --- | --- | --- |
-| Notes | Plain \`.md\` files | 100% Obsidian |
-| Diagrams | Fenced \`mermaid\` | Standard syntax |
-| Queries | Fenced \`dataview\` | Live DQL engine |
+| Construct | Fence / Syntax | Interactive | Theme-Aware |
+| :--- | :--- | :---: | :---: |
+| LaTeX Math | \`$...$\` and \`$$...$$\` | Yes | Yes |
+| Diagrams | \`mermaid\` (sequence, state, flow) | Zoom + Pan | Yes |
+| Live Queries | \`dataview\` (\`TABLE\`, \`LIST\`, \`TASK\`) | Clickable Links | Yes |
 `,
-    initialCursorToken: "GFM Markdown",
+    initialCursorToken: "GFM tables",
   },
   {
     id: "dataview",
@@ -122,19 +151,33 @@ Plain GFM Markdown tables render as crisp, theme-aware grids in live preview —
     title: "Dataview",
     doc: `# Dataview (DQL)
 
-Query your vault live with Dataview Query Language — powered natively by Basalt's Rust index with zero plugin overhead.
+Query notes natively with \`TABLE\`, \`LIST\`, and \`TASK\` blocks — powered by Basalt's Rust index with rich typed cells (links, tags, numbers, dates, and checkboxes).
 
-## Workspace Guides
+## TABLE — Workspace Guides
 
 \`\`\`dataview
-TABLE area AS "Area", engine AS "Engine", ready AS "Ready"
+TABLE area AS "Area", tags AS "Tags", budget_ms AS "Budget (ms)", updated AS "Updated", ready AS "Ready"
+FROM "Guides"
+SORT budget_ms ASC
+\`\`\`
+
+## LIST — Quick Navigation
+
+\`\`\`dataview
+LIST
 FROM "Guides"
 SORT file.name ASC
 \`\`\`
 
-Click any guide link in the table above to jump straight to that preview note.
+## TASK — Open Items
+
+\`\`\`dataview
+TASK
+FROM "Guides"
+WHERE !completed
+\`\`\`
 `,
-    initialCursorToken: "Dataview Query Language",
+    initialCursorToken: "TABLE",
   },
   {
     id: "shortcuts",
@@ -164,39 +207,99 @@ Return to [[Welcome]] whenever you are ready to open a folder.
 
 /**
  * Pure in-memory DQL query responder for the vault-free splash preview so
- * Dataview query blocks render real interactive tables without a VaultRuntime.
+ * TABLE, LIST, and TASK query blocks render real interactive widgets without
+ * a VaultRuntime.
  */
-export async function runPreviewDqlQuery(_query: string): Promise<QueryResult> {
+export async function runPreviewDqlQuery(query: string): Promise<QueryResult> {
+  const head = query.trim().split(/\s+/)[0]?.toUpperCase() ?? "TABLE";
+
+  if (head === "LIST") {
+    return {
+      columns: [{ name: "File", type: "link" }],
+      rows: [
+        [{ type: "link", name: "Welcome", path: "Welcome" }],
+        [{ type: "link", name: "Markdown", path: "Markdown" }],
+        [{ type: "link", name: "Math & Mermaid", path: "Math & Mermaid" }],
+        [{ type: "link", name: "Tables", path: "Tables" }],
+        [{ type: "link", name: "Shortcuts", path: "Shortcuts" }],
+      ],
+      total: 5,
+    };
+  }
+
+  if (head === "TASK") {
+    return {
+      columns: [
+        { name: "File", type: "link" },
+        { name: "Task", type: "text" },
+      ],
+      rows: [
+        [
+          { type: "link", name: "Welcome", path: "Welcome" },
+          { type: "text", value: "Link connected thoughts with Knowledge Graph" },
+        ],
+        [
+          { type: "link", name: "Markdown", path: "Markdown" },
+          { type: "text", value: "Wikilinks jump straight to Shortcuts" },
+        ],
+      ],
+      total: 2,
+    };
+  }
+
   return {
     columns: [
       { name: "Guide", type: "link" },
       { name: "Area", type: "text" },
-      { name: "Engine", type: "text" },
+      { name: "Tags", type: "list" },
+      { name: "Updated", type: "date" },
       { name: "Ready", type: "checkbox" },
     ],
     rows: [
       [
         { type: "link", name: "Welcome", path: "Welcome" },
         { type: "text", value: "Overview" },
-        { type: "text", value: "CodeMirror 6" },
+        {
+          type: "list",
+          items: [
+            { type: "text", value: "#local-first" },
+            { type: "text", value: "#obsidian" },
+          ],
+        },
+        { type: "date", value: "2026-12-27" },
         { type: "checkbox", value: true },
       ],
       [
         { type: "link", name: "Math & Mermaid", path: "Math & Mermaid" },
         { type: "text", value: "Math & Diagrams" },
-        { type: "text", value: "KaTeX + Mermaid" },
+        {
+          type: "list",
+          items: [
+            { type: "text", value: "#katex" },
+            { type: "text", value: "#mermaid" },
+          ],
+        },
+        { type: "date", value: "2026-12-27" },
         { type: "checkbox", value: true },
       ],
       [
         { type: "link", name: "Tables", path: "Tables" },
         { type: "text", value: "Structured Data" },
-        { type: "text", value: "GFM Table Widget" },
+        {
+          type: "list",
+          items: [{ type: "text", value: "#gfm" }],
+        },
+        { type: "date", value: "2026-12-27" },
         { type: "checkbox", value: true },
       ],
       [
         { type: "link", name: "Shortcuts", path: "Shortcuts" },
         { type: "text", value: "Keyboard Flow" },
-        { type: "text", value: "Host Keymap" },
+        {
+          type: "list",
+          items: [{ type: "text", value: "#keymap" }],
+        },
+        { type: "date", value: "2026-12-27" },
         { type: "checkbox", value: true },
       ],
     ],
