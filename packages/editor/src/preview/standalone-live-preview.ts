@@ -2,6 +2,7 @@ import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { markdownLanguage } from "@codemirror/lang-markdown";
 import type { Extension } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
+import { commonBlockWidgetExtensions } from "../block-widgets/common";
 import {
   DEFAULT_EDITOR_SETTINGS,
   editorSettingsExtensions,
@@ -13,21 +14,29 @@ import { codeSyntaxHighlightingExtension } from "../syntax/code-highlight-style"
 import { matchCodeLanguage } from "../syntax/code-languages";
 import { createBasaltGrammar } from "../syntax/registry";
 import { windowedMarkdown } from "../syntax/windowed-parser";
+import type { EditorConfig } from "../types";
 import { LIVE_PREVIEW_THEME, livePreviewPlugin } from "./live-preview";
+
+export interface StandaloneLivePreviewOptions {
+  readonly settings?: Partial<EditorSettings>;
+  readonly runQuery?: EditorConfig["runQuery"];
+  readonly onOpenLink?: EditorConfig["onOpenLink"];
+  readonly isMermaidTrusted?: () => boolean;
+}
 
 /**
  * Vault-free, standalone Markdown Live Preview extension stack for surfaces
  * with no `VaultRuntime` (such as the welcome splash workspace preview).
  * Reuses Basalt's real grammar, syntax highlighting, Live Preview mark hiding,
- * cursor token reveal, and base typography theme while omitting vault-coupled
- * overlays (slash menu, hover-peek popovers, context menus, and persistence).
+ * cursor token reveal, math/mermaid/table/DQL block widgets, and base theme
+ * while omitting vault-coupled overlays and persistence.
  */
 export function createStandaloneLivePreviewExtensions(
-  overrides?: Partial<EditorSettings>,
+  options?: StandaloneLivePreviewOptions,
 ): Extension[] {
   const settings: EditorSettings = {
     ...DEFAULT_EDITOR_SETTINGS,
-    ...overrides,
+    ...options?.settings,
   };
   return [
     windowedMarkdown({
@@ -44,5 +53,10 @@ export function createStandaloneLivePreviewExtensions(
     ...livePreviewPlugin,
     TASK_CHECKBOX_THEME,
     editorSettingsExtensions(settings),
+    ...commonBlockWidgetExtensions({
+      runQuery: options?.runQuery,
+      onOpenLink: options?.onOpenLink,
+      isMermaidTrusted: options?.isMermaidTrusted,
+    }),
   ];
 }

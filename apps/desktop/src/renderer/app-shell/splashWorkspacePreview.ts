@@ -5,6 +5,7 @@ import { createIconSvg } from "@workspace/icons";
 import { mountVanillaButton } from "@workspace/ui/components/ui/vanilla-primitive";
 import {
   PREVIEW_SAMPLE_NOTES,
+  runPreviewDqlQuery,
   type PreviewSampleNote,
 } from "./splashPreviewNotes";
 
@@ -61,6 +62,7 @@ function makeRibbonIcon(
 function buildSampleEditorState(
   note: PreviewSampleNote,
   readOnly = false,
+  onOpenLink?: (name: string) => void,
 ): EditorState {
   const tokenStart = note.doc.indexOf(note.initialCursorToken);
   const anchor = tokenStart >= 0 ? tokenStart + Math.min(3, note.initialCursorToken.length) : 0;
@@ -68,7 +70,11 @@ function buildSampleEditorState(
     doc: note.doc,
     selection: { anchor },
     extensions: [
-      ...createStandaloneLivePreviewExtensions(),
+      ...createStandaloneLivePreviewExtensions({
+        runQuery: runPreviewDqlQuery,
+        isMermaidTrusted: () => true,
+        onOpenLink,
+      }),
       ...(readOnly
         ? [EditorState.readOnly.of(true), EditorView.editable.of(false)]
         : []),
@@ -291,7 +297,7 @@ export function mountSplashWorkspacePreview(options: {
       readingMode = !readingMode;
       const currentDoc = view.state.doc.toString();
       const updatedNote: PreviewSampleNote = { ...activeNote, doc: currentDoc };
-      view.setState(buildSampleEditorState(updatedNote, readingMode));
+      view.setState(buildSampleEditorState(updatedNote, readingMode, openPreviewLink));
       syncModeIcon();
       view.requestMeasure();
     },
@@ -318,8 +324,19 @@ export function mountSplashWorkspacePreview(options: {
   editorHost.setAttribute("data-splash-preview-editor", "");
   editorHost.className = "relative min-h-0 flex-1 overflow-hidden bg-[var(--sat-surface-1)]";
 
+  const openPreviewLink = (target: string) => {
+    const lower = target.trim().toLowerCase();
+    const match = PREVIEW_SAMPLE_NOTES.find(
+      (n) =>
+        n.id === lower ||
+        n.title.toLowerCase() === lower ||
+        n.filename.toLowerCase() === lower,
+    );
+    if (match) selectNote(match.id);
+  };
+
   const view = new EditorView({
-    state: buildSampleEditorState(activeNote),
+    state: buildSampleEditorState(activeNote, false, openPreviewLink),
     parent: editorHost,
   });
 
@@ -344,7 +361,7 @@ export function mountSplashWorkspacePreview(options: {
     const next = PREVIEW_SAMPLE_NOTES.find((n) => n.id === noteId);
     if (!next || next.id === activeNote.id) return;
     activeNote = next;
-    view.setState(buildSampleEditorState(next, readingMode));
+    view.setState(buildSampleEditorState(next, readingMode, openPreviewLink));
     syncActiveChrome();
     view.requestMeasure();
   };

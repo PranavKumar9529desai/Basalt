@@ -54,6 +54,21 @@ describe("splashWorkspacePreview", () => {
     expect(preview.getActiveNoteId()).toBe("shortcuts");
     expect(preview.view.state.doc.toString()).toContain("Keyboard Flow");
 
+    // Math & Mermaid, Tables, and Dataview preview docs are selectable.
+    for (const [id, title, snippet] of [
+      ["math-mermaid", "Math & Mermaid", "```mermaid"],
+      ["tables", "Tables", "| Surface | Target |"],
+      ["dataview", "Dataview", "```dataview"],
+    ] as const) {
+      const btn = preview.element.querySelector<HTMLButtonElement>(
+        `button[aria-label="Preview ${title}"]`,
+      );
+      expect(btn).not.toBeNull();
+      btn!.click();
+      expect(preview.getActiveNoteId()).toBe(id);
+      expect(preview.view.state.doc.toString()).toContain(snippet);
+    }
+
     // Layout scaling updates outer frame dimensions and hides below 860px.
     const measureSpy = vi.spyOn(preview.view, "requestMeasure");
     preview.updateLayout(930, 585, 1440);
