@@ -26,13 +26,13 @@ concurrency:
 jobs:
   coverage:
     name: Per-area coverage diagnostic
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-2vcpu-ubuntu-2604
     timeout-minutes: 60
     env:
       AREAS: "desktop editor benchmarks commands graph ui keybindings platform views utils"
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: useblacksmith/checkout@v1
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2

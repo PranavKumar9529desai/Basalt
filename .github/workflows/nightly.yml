@@ -20,11 +20,11 @@ permissions:
 jobs:
   smoke:
     name: Live-app smoke scenarios
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-2vcpu-ubuntu-2604
     timeout-minutes: 120
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: useblacksmith/checkout@v1
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
@@ -123,11 +123,11 @@ jobs:
   # surviving mutants are the evidence feed for follow-up test issues.
   mutation-ts:
     name: Scoped TS mutation (Stryker, diagnostic)
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-2vcpu-ubuntu-2604
     timeout-minutes: 60
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: useblacksmith/checkout@v1
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
@@ -331,11 +331,11 @@ jobs:
 
   mutation-rust:
     name: Scoped Rust mutation (cargo-mutants, diagnostic)
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-2vcpu-ubuntu-2604
     timeout-minutes: 300
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: useblacksmith/checkout@v1
 
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
@@ -448,11 +448,11 @@ jobs:
   # change via an explicit --update-baseline run, never by bot commit.
   durations-trend:
     name: Test durations trend (diagnostic)
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-2vcpu-ubuntu-2604
     timeout-minutes: 60
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: useblacksmith/checkout@v1
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
