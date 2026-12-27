@@ -61,6 +61,7 @@ export interface HostChromeController {
     onOpenRecentVault?: (path: string) => void;
     onRemoveRecentVault?: (id: string) => void;
     onDropVaultPath?: (path: string) => void;
+    onDropError?: (message: string) => void;
     onImportObsidianChange?: (enabled: boolean) => void;
     onCommitTheme?: (themeId: ThemeId) => void;
     onPreviewTheme?: (themeId: ThemeId) => void;
@@ -179,6 +180,7 @@ export function createHostChromeController(): HostChromeController {
         onOpenRecentVault: params.onOpenRecentVault,
         onRemoveRecentVault: params.onRemoveRecentVault,
         onDropVaultPath: params.onDropVaultPath,
+        onDropError: params.onDropError,
         onImportObsidianChange: params.onImportObsidianChange,
         onCommitTheme: params.onCommitTheme,
         onPreviewTheme: params.onPreviewTheme,

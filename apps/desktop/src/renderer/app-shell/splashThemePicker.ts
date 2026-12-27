@@ -2,6 +2,7 @@ import { createIconSvg } from "@workspace/icons";
 import { themes, type ThemeId, type ThemeMeta } from "@workspace/theme/manifest";
 import { applyThemeAttributes } from "@workspace/ui/lib/theme";
 import {
+  mountVanillaButton,
   mountVanillaInput,
   mountVanillaPopover,
 } from "@workspace/ui/components/ui/vanilla-primitive";
@@ -92,6 +93,8 @@ export function mountSplashThemePicker(
   let searchInput: ReturnType<typeof mountVanillaInput> | null = null;
   let listEl: HTMLDivElement | null = null;
   let contentKeydownCleanup: (() => void) | null = null;
+  const optionControls: Array<{ destroy(): void }> = [];
+  const listId = "splash-theme-listbox";
 
   const syncTrigger = () => {
     const meta = findThemeMeta(committedThemeId);
@@ -128,8 +131,13 @@ export function mountSplashThemePicker(
     applyPreview(openSnapshotThemeId);
   };
 
+  const destroyOptionControls = () => {
+    while (optionControls.length > 0) optionControls.pop()?.destroy();
+  };
+
   const renderList = () => {
     if (!listEl) return;
+    destroyOptionControls();
     listEl.replaceChildren();
     const items = filteredThemes();
     if (items.length === 0) {
@@ -139,6 +147,7 @@ export function mountSplashThemePicker(
         "px-2.5 py-4 text-center sat-type-compact text-[var(--sat-text-muted)]";
       empty.textContent = "No matching themes";
       listEl.appendChild(empty);
+      syncActiveDescendant();
       return;
     }
 
@@ -150,17 +159,25 @@ export function mountSplashThemePicker(
     items.forEach((meta, idx) => {
       const isSelected = meta.id === committedThemeId;
       const isHighlighted = idx === activeIndex;
-      const optionEl = document.createElement("div");
-      optionEl.setAttribute("role", "option");
-      optionEl.setAttribute("id", `splash-theme-option-${meta.id}`);
-      optionEl.setAttribute("aria-selected", isSelected ? "true" : "false");
-      optionEl.setAttribute("data-theme-option", meta.id);
-      optionEl.tabIndex = -1;
-      if (isHighlighted) optionEl.setAttribute("data-highlighted", "");
-      optionEl.className = isHighlighted
-        ? "flex cursor-pointer items-center gap-2.5 rounded-[var(--sat-radius-sm)] px-2.5 py-1.5 sat-type-compact bg-[var(--sat-wash-hover)] text-[var(--sat-text-primary)] outline-hidden"
-        : "flex cursor-pointer items-center gap-2.5 rounded-[var(--sat-radius-sm)] px-2.5 py-1.5 sat-type-compact text-[var(--sat-text-secondary)] hover:bg-[var(--sat-wash-hover)] hover:text-[var(--sat-text-primary)] outline-hidden";
+      const optBtn = mountVanillaButton({
+        type: "button",
+        ariaLabel: meta.label,
+        attributes: {
+          role: "option",
+          id: `splash-theme-option-${meta.id}`,
+          "aria-selected": isSelected ? "true" : "false",
+          "data-theme-option": meta.id,
+          tabindex: -1,
+          ...(isHighlighted ? { "data-highlighted": "" } : {}),
+        },
+        className: isHighlighted
+          ? "flex h-auto w-full cursor-pointer items-center justify-start gap-2.5 rounded-[var(--sat-radius-sm)] px-2.5 py-1.5 text-left sat-type-compact bg-[var(--sat-wash-hover)] text-[var(--sat-text-primary)] outline-hidden"
+          : "flex h-auto w-full cursor-pointer items-center justify-start gap-2.5 rounded-[var(--sat-radius-sm)] px-2.5 py-1.5 text-left sat-type-compact text-[var(--sat-text-secondary)] hover:bg-[var(--sat-wash-hover)] hover:text-[var(--sat-text-primary)] outline-hidden",
+        onClick: () => commitTheme(meta.id),
+      });
+      optionControls.push(optBtn);
 
+      const optionEl = optBtn.element;
       const nameWrap = document.createElement("span");
       nameWrap.className = "min-w-0 flex-1 truncate font-medium";
       nameWrap.textContent = meta.label;
@@ -187,9 +204,6 @@ export function mountSplashThemePicker(
       optionEl.addEventListener("focus", previewThis);
       optionEl.addEventListener("mousedown", (e) => {
         e.preventDefault();
-      });
-      optionEl.addEventListener("click", () => {
-        commitTheme(meta.id);
       });
       listEl!.appendChild(optionEl);
     });
@@ -282,6 +296,7 @@ export function mountSplashThemePicker(
   const teardownContent = () => {
     contentKeydownCleanup?.();
     contentKeydownCleanup = null;
+    destroyOptionControls();
     searchInput?.destroy();
     searchInput = null;
     listEl = null;
@@ -299,11 +314,15 @@ export function mountSplashThemePicker(
       type: "text",
       value: query,
       ariaLabel: "Search themes",
-      attributes: { placeholder: "Search themes…" },
+      attributes: {
+        placeholder: "Search themes…",
+        "aria-controls": listId,
+      },
       className:
         "h-8 w-full rounded-[var(--sat-radius-sm)] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] px-2.5 sat-type-compact text-[var(--sat-text-primary)] placeholder:text-[var(--sat-text-muted)] focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-[var(--sat-control-focus-ring)]",
       onValueChange: (val) => {
         query = val;
+        input.update({ value: val });
         activeIndex = 0;
         renderList();
         const items = filteredThemes();
@@ -314,6 +333,7 @@ export function mountSplashThemePicker(
     inputWrap.appendChild(input.element);
 
     listEl = document.createElement("div");
+    listEl.setAttribute("id", listId);
     listEl.setAttribute("role", "listbox");
     listEl.setAttribute("aria-label", "Themes");
     listEl.className = "max-h-[240px] overflow-y-auto p-1";

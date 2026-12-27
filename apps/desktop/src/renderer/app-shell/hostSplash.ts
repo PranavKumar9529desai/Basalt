@@ -28,23 +28,31 @@ export interface HostSplashController {
  */
 async function runPostOpenObsidianImport(
   endpoints: EndpointTables,
-  onWarning?: (message: string) => void,
+  callbacks?: {
+    onAppliedSettings?: (applied: Record<string, unknown>) => void;
+    onClearOnboardingPrompt?: () => void;
+    onWarning?: (message: string) => void;
+  },
 ): Promise<void> {
   try {
     const status = expectSuccess(
       await endpoints.queries.plan_obsidian_import({ force: false }),
     );
     if (status.state !== "pending") return;
-    expectSuccess(
+    const report = expectSuccess(
       await endpoints.queries.apply_obsidian_import({
         expected_generation: status.generation,
         force: false,
       }),
-    );
+    ) as { applied?: Record<string, unknown> } | undefined;
+    if (report?.applied && typeof report.applied === "object") {
+      callbacks?.onAppliedSettings?.(report.applied);
+    }
+    callbacks?.onClearOnboardingPrompt?.();
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err);
     console.warn("[BasaltHost] Non-fatal Obsidian import error:", err);
-    onWarning?.(`Vault opened, but Obsidian import was skipped: ${detail}`);
+    callbacks?.onWarning?.(`Vault opened, but Obsidian import was skipped: ${detail}`);
   }
 }
 
@@ -60,6 +68,8 @@ export function createHostSplashController(params: {
   readonly isSplashActive: () => boolean;
   readonly switchVault: (path: string) => Promise<unknown>;
   readonly createNewVault: (parentPath: string, name: string) => Promise<void>;
+  readonly onAppliedSettings?: (applied: Record<string, unknown>) => void;
+  readonly onClearOnboardingPrompt?: () => void;
   readonly onImportWarning?: (message: string) => void;
 }): HostSplashController {
   const { state, syncView } = params;
@@ -88,7 +98,11 @@ export function createHostSplashController(params: {
       }
     }
     if (opened && state.importObsidian) {
-      await runPostOpenObsidianImport(params.endpoints, params.onImportWarning);
+      await runPostOpenObsidianImport(params.endpoints, {
+        onAppliedSettings: params.onAppliedSettings,
+        onClearOnboardingPrompt: params.onClearOnboardingPrompt,
+        onWarning: params.onImportWarning,
+      });
     }
   };
 
@@ -197,6 +211,8 @@ export function mountHostSplash(params: {
   readonly switchVault: (path: string) => Promise<unknown>;
   readonly createNewVault: (parentPath: string, name: string) => Promise<void>;
   readonly openCreateDialog: (controller: HostSplashController) => void;
+  readonly onAppliedSettings?: (applied: Record<string, unknown>) => void;
+  readonly onClearOnboardingPrompt?: () => void;
   readonly onImportWarning?: (message: string) => void;
 }): HostSplashController {
   const controller = createHostSplashController({
@@ -213,6 +229,8 @@ export function mountHostSplash(params: {
     isSplashActive: params.isSplashActive,
     switchVault: params.switchVault,
     createNewVault: params.createNewVault,
+    onAppliedSettings: params.onAppliedSettings,
+    onClearOnboardingPrompt: params.onClearOnboardingPrompt,
     onImportWarning: params.onImportWarning,
   });
   params.chrome.mountSplash({
@@ -227,6 +245,10 @@ export function mountHostSplash(params: {
     onOpenRecentVault: (path) => void controller.openVaultPath(path),
     onRemoveRecentVault: (id) => void controller.removeRecentVault(id),
     onDropVaultPath: (path) => void controller.openVaultPath(path),
+    onDropError: (message) => {
+      params.state.status = message;
+      params.chrome.updateSplash({ status: message });
+    },
     onImportObsidianChange: (enabled) => controller.setImportObsidian(enabled),
     onPreviewTheme: params.previewTheme,
     onCommitTheme: params.commitTheme,

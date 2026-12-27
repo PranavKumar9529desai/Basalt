@@ -216,7 +216,7 @@ describe("Native shell chrome controllers", () => {
     }));
     const applyMock = vi.fn(async () => ({
       ok: true as const,
-      value: { applied: [] },
+      value: { applied: {} as Record<string, unknown> },
     }));
     const switchVault = vi.fn(async () => ({}));
     const state = {
@@ -285,6 +285,117 @@ describe("Native shell chrome controllers", () => {
     });
     await expect(c2.openVaultPath("/vaults/flaky")).resolves.toBeUndefined();
     expect(warn).toHaveBeenCalledTimes(1);
+
+    // Applied report settings are forwarded to host settings merge & prompt cleared.
+    const onAppliedSettings = vi.fn();
+    const onClearOnboardingPrompt = vi.fn();
+    planMock.mockResolvedValueOnce({
+      ok: true as const,
+      value: { state: "pending" as const, generation: 9 },
+    });
+    applyMock.mockResolvedValueOnce({
+      ok: true as const,
+      value: { applied: { theme: "paper" } },
+    });
+    const c3 = createHostSplashController({
+      state: { ...state, importObsidian: true },
+      endpoints: {
+        queries: {
+          plan_obsidian_import: planMock,
+          apply_obsidian_import: applyMock,
+        },
+        hostCommands: {},
+      } as never,
+      syncView: vi.fn(),
+      isSplashActive: () => false,
+      switchVault,
+      createNewVault: vi.fn(),
+      onAppliedSettings,
+      onClearOnboardingPrompt,
+    });
+    await c3.openVaultPath("/vaults/obsidian-merge");
+    expect(onAppliedSettings).toHaveBeenCalledWith({ theme: "paper" });
+    expect(onClearOnboardingPrompt).toHaveBeenCalledTimes(1);
+  });
+
+  it("exposes theme options to UI SDK agent snapshot and supports Arrow key preview", async () => {
+    const agent = createAgent({ allow: () => true });
+    const onPreviewTheme = vi.fn();
+    const onCommitTheme = vi.fn();
+    const splash = mountNativeVaultSplash({
+      isIndexing: false,
+      status: null,
+      committedThemeId: "dark",
+      onOpenVault: vi.fn(),
+      onCreateVault: vi.fn(),
+      onPreviewTheme,
+      onCommitTheme,
+    });
+    document.body.appendChild(splash.element);
+
+    const trigger = splash.element.querySelector<HTMLButtonElement>(
+      "[data-splash-theme-picker] button",
+    )!;
+    // Closed trigger supports ArrowDown to open and live-preview next theme.
+    trigger.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }),
+    );
+    await Promise.resolve();
+    expect(onPreviewTheme).toHaveBeenCalledWith("espresso");
+
+    const snapshot = agent.snapshot();
+    const optionEntry = snapshot.find((e) => e.label === "Alabaster");
+    expect(optionEntry).toBeDefined();
+    await agent.act({ steps: [{ ref: optionEntry!.ref, action: "press" }] });
+    expect(onCommitTheme).toHaveBeenCalledWith("light");
+
+    splash.destroy();
+  });
+
+  it("suppresses launcher shortcuts inside inputs, Shift+key, and reports drop errors", async () => {
+    const onOpenVault = vi.fn();
+    const onDropError = vi.fn();
+    const splash = mountNativeVaultSplash({
+      isIndexing: false,
+      status: null,
+      onOpenVault,
+      onCreateVault: vi.fn(),
+      onDropError,
+    });
+    document.body.appendChild(splash.element);
+
+    // Shift+Ctrl+O leaves Open Vault uncalled.
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "O",
+        ctrlKey: true,
+        shiftKey: true,
+        bubbles: true,
+      }),
+    );
+    expect(onOpenVault).not.toHaveBeenCalled();
+
+    // Input focus suppresses launcher shortcut.
+    const inp = document.createElement("input");
+    splash.element.appendChild(inp);
+    inp.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "o", ctrlKey: true, bubbles: true }),
+    );
+    expect(onOpenVault).not.toHaveBeenCalled();
+
+    // Non-folder drop calls onDropError.
+    const dropEvent = new Event("drop", { bubbles: true, cancelable: true }) as DragEvent;
+    Object.defineProperty(dropEvent, "dataTransfer", {
+      value: {
+        files: [new File(["hi"], "readme.md", { type: "text/markdown" })],
+        items: [],
+      },
+    });
+    splash.element.dispatchEvent(dropEvent);
+    expect(onDropError).toHaveBeenCalledWith("Only a folder can be opened as a vault.");
+    expect(splash.element.textContent).toContain("Only a folder can be opened as a vault.");
+
+    splash.destroy();
   });
 
   it("mounts native LeafHeader with breadcrumbs, inline rename, mode toggle, and actions menu", async () => {

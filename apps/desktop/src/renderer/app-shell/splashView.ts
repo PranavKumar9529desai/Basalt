@@ -48,10 +48,11 @@ export interface NativeVaultSplashOptions {
   readonly onOpenRecentVault?: (path: string) => void;
   readonly onRemoveRecentVault?: (id: string) => void;
   readonly onDropVaultPath?: (path: string) => void;
+  readonly onDropError?: (message: string) => void;
   readonly onImportObsidianChange?: (enabled: boolean) => void;
   readonly onCommitTheme?: (themeId: ThemeId) => void;
   readonly onPreviewTheme?: (themeId: ThemeId) => void;
-  readonly loadPreview?: (stageEl: HTMLElement) => Promise<SplashWorkspacePreviewHandle>;
+  readonly loadPreview?: (stageEl: HTMLElement) => Promise<SplashWorkspacePreviewHandle | null>;
   readonly versionLabel?: string;
 }
 
@@ -90,7 +91,7 @@ export function mountNativeVaultSplash(
 
   const leftCol = document.createElement("div");
   leftCol.setAttribute("data-splash-launcher", "");
-  leftCol.className = "flex w-full max-w-[360px] shrink-0 flex-col gap-6";
+  leftCol.className = "flex max-h-full w-full max-w-[360px] shrink-0 flex-col gap-6 overflow-y-auto";
 
   const header = document.createElement("div");
   header.className = "flex items-center gap-3";
@@ -260,7 +261,7 @@ export function mountNativeVaultSplash(
   root.append(layout, dropOverlay);
 
   const handleKeydown = (e: KeyboardEvent) => {
-    if (destroyed || isIndexing || !(e.metaKey || e.ctrlKey) || e.altKey) return;
+    if (destroyed || isIndexing || e.defaultPrevented || !(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
     if (themePicker.isOpen() || isEditableEventTarget(e.target)) return;
     if (document.querySelector('[role="dialog"]')) return;
     const lower = e.key.toLowerCase();
@@ -307,21 +308,23 @@ export function mountNativeVaultSplash(
     e.preventDefault();
     const files = e.dataTransfer?.files;
     if (!files || files.length === 0) return;
-    if (files.length > 1) {
-      status = "Please drop a single folder to open as a vault.";
+    const reportDropError = (message: string) => {
+      status = message;
       renderStatus();
+      options.onDropError?.(message);
+    };
+    if (files.length > 1) {
+      reportDropError("Please drop a single folder to open as a vault.");
       return;
     }
     const file = files[0]!;
     if (!isDroppedDirectory(e.dataTransfer?.items?.[0], file)) {
-      status = "Only a folder can be opened as a vault.";
-      renderStatus();
+      reportDropError("Only a folder can be opened as a vault.");
       return;
     }
     const resolvedPath = resolveDroppedFilePath(file);
     if (!resolvedPath) {
-      status = "Could not read folder path. Use Open Vault instead.";
-      renderStatus();
+      reportDropError("Could not read folder path. Use Open Vault instead.");
       return;
     }
     status = null;
@@ -344,21 +347,30 @@ export function mountNativeVaultSplash(
       options.loadPreview ??
       (async (stageEl: HTMLElement) => {
         const mod = await import("./splashWorkspacePreview");
-        return mod.mountSplashWorkspacePreview({ stageEl });
+        if (destroyed) return null;
+        return mod.mountSplashWorkspacePreview({
+          stageEl,
+          onHiddenChange: (isHidden) => {
+            previewStage.style.display = isHidden ? "none" : "";
+            layout.classList.toggle("min-[860px]:justify-between", !isHidden);
+          },
+        });
       });
     void loader(previewStage)
       .then((handle) => {
+        if (!handle) return;
         if (destroyed) {
           handle.destroy();
           return;
         }
         previewHandle = handle;
-        if (!reducedMotion) {
+        const canAnimate = !reducedMotion && typeof requestAnimationFrame === "function";
+        if (canAnimate) {
           handle.element.style.opacity = "0";
           handle.element.style.transition = "opacity 220ms ease-out";
         }
         previewStage.appendChild(handle.element);
-        if (!reducedMotion && typeof requestAnimationFrame === "function") {
+        if (canAnimate) {
           requestAnimationFrame(() => {
             if (!destroyed) handle.element.style.opacity = "1";
           });

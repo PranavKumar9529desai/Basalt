@@ -15,8 +15,8 @@ export interface PreviewSampleNote {
   readonly filename: string;
   readonly title: string;
   readonly doc: string;
-  /** Initial caret anchor placed on syntax-bearing text so cursor token reveal is visible immediately. */
-  readonly initialCursorAnchor: number;
+  /** Substring inside `doc` where the initial caret lands (placed on syntax-bearing text). */
+  readonly initialCursorToken: string;
 }
 
 export const PREVIEW_SAMPLE_NOTES: readonly PreviewSampleNote[] = [
@@ -41,7 +41,7 @@ Click any line below to inspect live preview — syntax reveals **only at the cu
 const workspace = await openVault("~/Notes");
 \`\`\`
 `,
-    initialCursorAnchor: 175,
+    initialCursorToken: "**only at the cursor**",
   },
   {
     id: "markdown",
@@ -67,7 +67,7 @@ pub fn index_vault(path: &Path) -> Result<Summary> {
 }
 \`\`\`
 `,
-    initialCursorAnchor: 120,
+    initialCursorToken: "**bold**",
   },
   {
     id: "shortcuts",
@@ -91,7 +91,7 @@ Every common action on the welcome screen is reachable without lifting your hand
 
 Return to [[Welcome]] whenever you are ready to open a folder.
 `,
-    initialCursorAnchor: 205,
+    initialCursorToken: "`Ctrl/⌘ + 1`",
   },
 ];
 
@@ -138,7 +138,8 @@ function makeRibbonIcon(
 }
 
 function buildSampleEditorState(note: PreviewSampleNote): EditorState {
-  const anchor = Math.max(0, Math.min(note.initialCursorAnchor, note.doc.length));
+  const tokenStart = note.doc.indexOf(note.initialCursorToken);
+  const anchor = tokenStart >= 0 ? tokenStart + Math.min(3, note.initialCursorToken.length) : 0;
   return EditorState.create({
     doc: note.doc,
     selection: { anchor },
@@ -148,7 +149,6 @@ function buildSampleEditorState(note: PreviewSampleNote): EditorState {
         "&": {
           height: "100%",
           backgroundColor: "transparent",
-          fontSize: "var(--sat-type-body)",
         },
         ".cm-scroller": {
           overflowY: "auto",
@@ -156,12 +156,8 @@ function buildSampleEditorState(note: PreviewSampleNote): EditorState {
           padding: "28px 56px 56px",
         },
         ".cm-content": {
-          maxWidth: "700px",
           margin: "0 auto",
           padding: "0",
-        },
-        ".cm-line": {
-          lineHeight: "1.65",
         },
         ".cm-focused": {
           outline: "none",
@@ -173,6 +169,7 @@ function buildSampleEditorState(note: PreviewSampleNote): EditorState {
 
 export function mountSplashWorkspacePreview(options: {
   readonly stageEl: HTMLElement;
+  readonly onHiddenChange?: (hidden: boolean) => void;
 }): SplashWorkspacePreviewHandle {
   let activeNote: PreviewSampleNote = PREVIEW_SAMPLE_NOTES[0]!;
   let currentScale = 0.6;
@@ -396,10 +393,20 @@ export function mountSplashWorkspacePreview(options: {
     if (destroyed) return;
     const effectiveWindowWidth =
       windowWidth ?? (typeof window !== "undefined" ? window.innerWidth : slotWidth + 400);
+    const unclamped =
+      slotWidth > 0 && slotHeight > 0
+        ? Math.min(
+            slotWidth / PREVIEW_VIRTUAL_WIDTH,
+            slotHeight / PREVIEW_VIRTUAL_HEIGHT,
+          )
+        : PREVIEW_MIN_SCALE;
     const shouldHide =
       effectiveWindowWidth < PREVIEW_HIDE_BREAKPOINT_PX ||
-      (slotWidth > 0 && slotWidth / PREVIEW_VIRTUAL_WIDTH < PREVIEW_MIN_SCALE * 0.85);
-    hidden = shouldHide;
+      (slotWidth > 0 && slotHeight > 0 && unclamped < PREVIEW_MIN_SCALE);
+    if (shouldHide !== hidden) {
+      hidden = shouldHide;
+      options.onHiddenChange?.(shouldHide);
+    }
     wrapper.style.display = shouldHide ? "none" : "flex";
     if (shouldHide) return;
 

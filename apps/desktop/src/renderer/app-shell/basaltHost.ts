@@ -141,6 +141,7 @@ export class BasaltHost implements ActiveBasaltHost {
     this.store.add(startThemeSync(this.settings));
     if (typeof window !== "undefined") {
       this.store.addEventListener(window, "keydown", (e) => {
+        if (this.stateSignal.get() === "splash") return;
         const ke = e as KeyboardEvent;
         if (ke.key === "Escape" && shouldDeferEscapeToNestedSdkPopup(ke)) return;
         this.keymap.handleKeydown(ke);
@@ -267,7 +268,7 @@ export class BasaltHost implements ActiveBasaltHost {
       console.error("[BasaltHost] Failed to switch vault:", err);
       this.switchSignal.set({ isSwitching: false, targetVaultPath: null, statusMessage: "", errorMessage: failure });
       this.vaultMod?.notifyEditorStatus(failure);
-      if (this.activeRuntime) this.stateSignal.set(previousState);
+      if (this.activeRuntime || previousState === "splash") this.stateSignal.set(previousState);
       else await this.enterSplash();
       throw new Error(failure, { cause: err });
     } finally {
@@ -458,26 +459,21 @@ export class BasaltHost implements ActiveBasaltHost {
   private async enterSplash(): Promise<void> {
     this.stateSignal.set("splash");
     if (!this.rootEl || this.disposed) return;
+    const resolveThemeId = (): ThemeId => {
+      const raw = this.settings.getAll().theme;
+      return typeof raw === "string" && themes.some((t) => t.id === raw) ? (raw as ThemeId) : defaultThemeId;
+    };
     mountHostSplash({
-      rootEl: this.rootEl,
-      state: this.splashState,
-      endpoints: this.endpoints,
-      chrome: this.chrome,
-      resolveThemeId: () => {
-        const raw = this.settings.getAll().theme;
-        return typeof raw === "string" && themes.some((t) => t.id === raw) ? (raw as ThemeId) : defaultThemeId;
-      },
-      previewTheme: (themeId) => {
-        if (typeof document === "undefined") return;
-        applyThemeAttributes(document.documentElement, themeId);
-        applyContrastLevel(themeId, Number(this.settings.getAll().themeContrast ?? 0));
-      },
-      commitTheme: (themeId) => void this.settings.set("theme", themeId),
+      rootEl: this.rootEl, state: this.splashState, endpoints: this.endpoints, chrome: this.chrome, resolveThemeId,
+      previewTheme: (id) => { if (typeof document !== "undefined") { applyThemeAttributes(document.documentElement, id); applyContrastLevel(id, Number(this.settings.getAll().themeContrast ?? 0)); } },
+      commitTheme: (id) => void this.settings.set("theme", id).catch((err) => { console.warn("[BasaltHost] Failed to save theme:", err); this.chrome.updateSplash({ committedThemeId: resolveThemeId() }); }),
       isSplashActive: () => this.stateSignal.get() === "splash",
       switchVault: (path) => this.switchVault(path),
       createNewVault: (parentPath, name) => this.createNewVault(parentPath, name),
       openCreateDialog: (controller) => void this.openCreateVaultDialog(controller),
-      onImportWarning: (message) => this.vaultMod?.notifyEditorStatus(message),
+      onAppliedSettings: (applied) => this.settings.applyAll(applied),
+      onClearOnboardingPrompt: () => this.activeRuntime?.app.presentation.onboarding.store.getState().setStatus(null),
+      onImportWarning: (message) => this.overlayHost.notices.show({ message, scope: "host" }),
     });
   }
 
