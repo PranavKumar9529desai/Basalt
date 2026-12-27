@@ -157,3 +157,11 @@ Themes reach drawing panes without hardcoded colors:
   Excalidraw. See [Drawing](./drawing.md) for export options.
 - PDF export bakes the current theme surface and syntax colors through the
   reading renderer; see [Export & PDF](./export.md).
+
+## Related
+
+- [Editor](./editor.md) — typography, reading view and formatting
+- [Drawing](./drawing.md) — theme-matched drawing canvas and SVG/PNG exports
+- [Workspace](./workspace.md) — workspace layouts and persistence
+- [Export & PDF](./export.md) — themed PDF output
+- [Settings reference](../reference/settings.md) — appearance and editor settings

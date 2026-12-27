@@ -1,5 +1,5 @@
 ---
-sidebar_position: 14
+sidebar_position: 2
 ---
 
 # Properties
@@ -189,3 +189,11 @@ Tag values from frontmatter and body are also available to vault search with
   multi-item list replacement, quoting/escaping inline values, or byte-exact
   undo of delimited inline tokens and adjacent prose spacing.
 - Properties exist in the editor and Bases, not as a separate side-dock panel.
+
+## Related
+
+- [Editor](./editor.md) — Properties panel, editing modes and formatting
+- [Bases](./bases.md) — editable property columns, filters, formulas and undo
+- [DQL overview](./dql/overview.md) — query properties with DQL expressions
+- [Bases syntax reference](../reference/bases-syntax.md) — `.base` configuration reference
+- [Keybindings reference](../reference/keybindings.md) — property and command shortcuts

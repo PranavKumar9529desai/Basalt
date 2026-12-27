@@ -1,5 +1,5 @@
 ---
-sidebar_position: 19
+sidebar_position: 5
 ---
 
 # Attachments
@@ -263,3 +263,11 @@ suggestions, and they still open through the system handler.
   scanned PDF) are skipped rather than failing indexing.
 - Page anchors and surfacing extraction skip reasons are not wired into the
   search/reader UI yet, so search does not currently jump to a PDF page.
+
+## Related
+
+- [Editor](./editor.md) — paste, Markdown rendering and note embeds
+- [Links and embeds](./links-and-embeds.md) — embeds, link resolution and attachments
+- [Search](./search.md) — search across notes, PDFs and Office documents
+- [Export & PDF](./export.md) — PDF export behavior
+- [File formats reference](../reference/file-formats.md) — asset and file format details

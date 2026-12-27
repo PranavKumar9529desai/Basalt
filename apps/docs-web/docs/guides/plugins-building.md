@@ -535,3 +535,10 @@ They are not preinstalled and serve as copyable references:
 | `metrics` (`basalt.metrics`) | `ui:register`, `vault:read` | A read-only observer of `vault:modify` and `tick:second`, status-bar word count and reading time at 200 WPM, a milestone event every 500 words, and a deliberate denied-write probe. |
 | `pomodoro` (`basalt.pomodoro`) | `ui:register`, `storage:kv` | Commands and status updates backed by a React/Vite `ui/` bundle built to an inlined `ui/dist/index.html`, plus a custom leaf. |
 | `leaf-lab` (`basalt.leaflab`) | `ui:register`, `vault:read`, `storage:kv` | A custom leaf (`basalt.leaflab.dashboard`) receiving JSON snapshots over `${pluginId}:leaf:${leafType}` and `tick:second`. |
+
+## Related
+
+- [Plugins](./plugins.md) — installing, capabilities, sandbox and example guests
+- [Plugin manifest reference](../reference/plugin-manifest.md) — manifest fields, WIT contract and limits
+- [File formats reference](../reference/file-formats.md#basalt-vault--app-state-files) — `.basalt/plugins/` layout
+- [Commands reference](../reference/commands.md) — command IDs and palette integration

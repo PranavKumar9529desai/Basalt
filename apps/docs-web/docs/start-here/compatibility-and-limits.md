@@ -58,19 +58,20 @@ with, endorsed by, or a clone of Obsidian.
   templates cover `{{title}}`, `{{date}}`, `{{date:format}}`, `{{time}}`,
   template folders and daily/periodic-note templates only.
 - **Dataview's plugin JavaScript does not run.** Basalt's native Rust DQL
-  engine handles `dataview`/`dql` fences, but it is not full Dataview parity:
-  DataviewJS and arbitrary Dataview plugin APIs are not supported, and inline
-  `key:: value` fields are not implemented (recorded in the repository's
-  Bases parity research).
+  engine handles `dataview`/`dql` fences and supports frontmatter plus inline
+  `key:: value` fields, including task-line inline fields, as queryable and
+  editable properties (see [Properties](../guides/properties.md) and
+  [DQL overview](../guides/dql/overview.md)). It is not full Dataview parity:
+  DataviewJS and arbitrary Dataview plugin APIs are not supported.
 - **Inline code fences tagged `base` are not supported.** Create or open a
   `.base` file; it mounts as a Bases leaf.
 - **Bases is not at full Obsidian Bases 1.15 parity.** The repository's
   planning/audit document
   [`docs/research/obsidian-bases-parity-plan.md`](https://github.com/PranavKumar9529desai/Basalt/blob/main/docs/research/obsidian-bases-parity-plan.md)
   records audited partial and missing behavior; its scope excludes map view,
-  third-party `registerBasesView` view-type APIs, Publish rendering,
-  mobile-shell parity and Dataview inline fields. Treat the guide and audit as
-  current limits, not a parity guarantee.
+  third-party `registerBasesView` view-type APIs, Publish rendering and
+  mobile-shell parity. Treat the guide and audit as current limits, not a
+  parity guarantee.
 - **Obsidian import is deliberately bounded.** `.obsidian` is never modified.
   Settings import reads only a known set of files (each capped at 1 MiB),
   fills only settings not already configured in Basalt, keeps conflicts, skips

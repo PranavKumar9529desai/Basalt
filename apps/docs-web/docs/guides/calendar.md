@@ -1,5 +1,5 @@
 ---
-sidebar_position: 6
+sidebar_position: 10
 title: Calendar & Daily Notes
 description: Two separate surfaces — the Full event Calendar stored in Markdown calendar notes, and the daily-note calendar dock with periodic notes.
 ---

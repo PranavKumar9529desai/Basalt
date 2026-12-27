@@ -1,5 +1,5 @@
 ---
-sidebar_position: 15
+sidebar_position: 3
 ---
 
 # Links and Embeds
@@ -166,6 +166,9 @@ Images and files pasted or dropped into a note are saved into the vault:
 
 ## Related
 
+- [Editor](./editor.md) — editing modes, wikilink completion and embeds
+- [Properties](./properties.md) — frontmatter Properties and inline fields
+- [Attachments](./attachments.md) — attachment handling, previews and search
 - [Search](./search.md) — full-text search and Quick Switcher navigation
 - [Drawing](./drawing.md) — drawing embeds and transclusion
 - [Graph view](./graph.md) — visualize links across the vault

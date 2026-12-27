@@ -33,18 +33,31 @@ Obsidian.
 
 ## Explore the docs
 
-- **Guides** — [DQL](./guides/dql/overview.md), [Bases](./guides/bases.md),
-  [Search](./guides/search.md), [Tasks](./guides/tasks/querying.md),
-  [Kanban](./guides/kanban.md),
-  [Calendar & daily notes](./guides/calendar.md),
-  [Templates](./guides/templates.md), [Graph](./guides/graph.md),
-  [Canvas](./guides/canvas.md), [Drawing](./guides/drawing.md),
-  [Folder view](./guides/folder-view.md) and
-  [Export & PDF](./guides/export.md).
+- **Guides** — writing and knowledge: [Editor](./guides/editor.md),
+  [Properties](./guides/properties.md),
+  [Links and embeds](./guides/links-and-embeds.md), [Tags](./guides/tags.md),
+  [Attachments](./guides/attachments.md), [Search](./guides/search.md),
+  [Workspace](./guides/workspace.md),
+  [Themes and appearance](./guides/themes-and-appearance.md). Data and tasks:
+  [DQL](./guides/dql/overview.md), [Bases](./guides/bases.md),
+  [Tasks](./guides/tasks/querying.md), [Kanban](./guides/kanban.md),
+  [Calendar and daily notes](./guides/calendar.md),
+  [Templates](./guides/templates.md). Visual and output:
+  [Graph](./guides/graph.md), [Canvas](./guides/canvas.md),
+  [Drawing](./guides/drawing.md), [Folder view](./guides/folder-view.md) and
+  [Export and PDF](./guides/export.md). Extend:
+  [Plugins](./guides/plugins.md) and
+  [Building plugins](./guides/plugins-building.md).
 - **Reference** — [DQL syntax](./reference/dql-syntax.md),
-  [task queries](./reference/task-queries.md) and
-  [settings](./reference/settings.md). The complete command catalog is
-  `packages/commands/src/commands.json` in the repository.
+  [Bases syntax](./reference/bases-syntax.md),
+  [Task queries](./reference/task-queries.md),
+  [Task signifiers](./reference/task-signifiers.md),
+  [Template variables](./reference/template-variables.md),
+  [File formats](./reference/file-formats.md),
+  [Commands](./reference/commands.md),
+  [Keybindings](./reference/keybindings.md),
+  [Settings](./reference/settings.md) and
+  [Plugin manifest](./reference/plugin-manifest.md).
 - **Architecture** — [Layers](./architecture/layers.md),
   [registries](./architecture/registries.md),
   [lexicon](./architecture/lexicon.md),

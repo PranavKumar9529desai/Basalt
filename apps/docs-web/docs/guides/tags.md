@@ -1,5 +1,5 @@
 ---
-sidebar_position: 16
+sidebar_position: 4
 ---
 
 # Tags
@@ -138,3 +138,5 @@ that actually contain the tag are written.
 
 - [Search](./search.md#tag-filters) — `tag:` query syntax, subtrees, and wildcard leaves
 - [Bases](./bases.md) — edit tags and other properties in table cells
+- [Editor](./editor.md) — Markdown tag entry and reading view
+- [Properties](./properties.md) — `file.tags` and frontmatter tag editing

@@ -208,3 +208,10 @@ contract:
 
 See [Building Plugins](./plugins-building.md) for the WIT contract, manifest
 fields, host API details and UI bridge protocol.
+
+## Related
+
+- [Building plugins](./plugins-building.md) — SDK workflow, host API and examples
+- [Plugin manifest reference](../reference/plugin-manifest.md) — manifest schema and capability names
+- [File formats reference](../reference/file-formats.md#basalt-vault--app-state-files) — `.basalt/plugins/` layout
+- [Settings reference](../reference/settings.md) — plugin-related settings

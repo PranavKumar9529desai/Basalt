@@ -1,5 +1,5 @@
 ---
-sidebar_position: 17
+sidebar_position: 7
 ---
 
 # Workspace
@@ -188,3 +188,12 @@ Saves are debounced while working and flushed on quit or vault switch. On
 boot, missing paths are pruned from restored leaves and history, and a corrupt
 or unsupported snapshot falls back to the default layout rather than blocking
 startup.
+
+## Related
+
+- [Editor](./editor.md) — editing, reading and source modes
+- [Search](./search.md) — full-text results and Quick Switcher behavior
+- [Themes and appearance](./themes-and-appearance.md) — theme picker and appearance settings
+- [Commands reference](../reference/commands.md) — palette command catalog
+- [Keybindings reference](../reference/keybindings.md) — default shortcuts and overrides
+- [Settings reference](../reference/settings.md) — persisted configuration keys

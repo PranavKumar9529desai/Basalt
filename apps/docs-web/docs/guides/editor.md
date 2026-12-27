@@ -1,5 +1,5 @@
 ---
-sidebar_position: 13
+sidebar_position: 1
 ---
 
 # Editor
@@ -172,3 +172,12 @@ frontmatter resolve normally. PDF export snapshots this same reading surface
 inside a hidden editor view, preserving math, Mermaid, code highlighting,
 embeds, callouts, and tables. See [Export & PDF](./export.md) for page setup
 and print behavior.
+
+## Related
+
+- [Properties](./properties.md) — frontmatter Properties panel and inline fields
+- [Links and embeds](./links-and-embeds.md) — wikilinks, backlinks and note embeds
+- [Attachments](./attachments.md) — paste, drag-and-drop and asset handling
+- [Tags](./tags.md) — tag syntax and tag management
+- [Workspace](./workspace.md) — splits, tabs, docks and navigation
+- [Keybindings reference](../reference/keybindings.md) — default shortcuts and hotkeys
