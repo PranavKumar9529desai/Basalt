@@ -142,7 +142,7 @@ function readTheme(): string {
   }
   const current = document.documentElement.dataset.theme;
   if (current && THEME_IDS.has(current)) return current;
-  return "dark";
+  return "amoled";
 }
 
 function syncThemeUi(id: string) {
@@ -162,7 +162,7 @@ function syncThemeUi(id: string) {
 }
 
 function applyTheme(id: string, persist = true) {
-  const valid = THEME_IDS.has(id) ? (id as ThemeId) : ("dark" as ThemeId);
+  const valid = THEME_IDS.has(id) ? (id as ThemeId) : ("amoled" as ThemeId);
   const root = document.documentElement;
   root.dataset.theme = valid;
   root.dataset.themeMode = themeMode(valid);

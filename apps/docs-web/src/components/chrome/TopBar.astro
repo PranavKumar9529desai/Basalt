@@ -8,7 +8,7 @@ interface Props {
 const { section } = Astro.props;
 const darkThemes = themes.filter((theme) => theme.mode === "dark");
 const lightThemes = themes.filter((theme) => theme.mode === "light");
-const defaultTheme = themes.find((theme) => theme.id === "dark") ?? themes[0];
+const defaultTheme = themes.find((theme) => theme.id === "amoled") ?? themes[0];
 const groups = [
   { id: "dark", label: "Dark", themes: darkThemes },
   { id: "light", label: "Light", themes: lightThemes },

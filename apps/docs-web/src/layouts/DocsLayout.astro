@@ -40,7 +40,7 @@ const description = plainInlineText(entry.data.description);
 ---
 
 <!doctype html>
-<html lang="en" data-theme="dark" data-theme-mode="dark">
+<html lang="en" data-theme="amoled" data-theme-mode="dark">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -67,18 +67,14 @@ const description = plainInlineText(entry.data.description);
           stone: "light",
           vercel: "dark",
         };
-        let theme = "dark";
+        let theme = "amoled";
         try {
           const stored = localStorage.getItem("basalt-docs-theme");
           if (stored && Object.prototype.hasOwnProperty.call(modes, stored)) {
             theme = stored;
-          } else {
-            theme = window.matchMedia("(prefers-color-scheme: dark)").matches
-              ? "dark"
-              : "light";
           }
         } catch {
-          theme = "dark";
+          theme = "amoled";
         }
         const root = document.documentElement;
         root.dataset.theme = theme;
