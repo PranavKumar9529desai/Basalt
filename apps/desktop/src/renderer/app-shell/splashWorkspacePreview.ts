@@ -30,8 +30,8 @@ A calm, local-first workspace for Markdown notes built on plain files and a nati
 
 Click any line below to inspect live preview — syntax reveals **only at the cursor**.
 
-- [x] Instant search across 25,000+ notes with \`redb\`
-- [x] Opens existing \`.obsidian\` vaults without modifying them
+- Instant search across 25,000+ notes powered by \`redb\`
+- Opens existing \`.obsidian\` vaults without modifying them
 - [ ] Link connected thoughts with [[Knowledge Graph]]
 
 > Everything you write stays readable Markdown on disk, styled with OKLCH surface tokens and bundled variable typography.
@@ -186,7 +186,7 @@ export function mountSplashWorkspacePreview(options: {
   const frameEl = document.createElement("div");
   frameEl.setAttribute("data-splash-preview-frame", "");
   frameEl.className =
-    "relative overflow-hidden rounded-[var(--sat-radius-xl)] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] shadow-[var(--sat-shadow-lg)]";
+    "relative overflow-hidden rounded-[10px] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] shadow-[inset_0_1px_0_color-mix(in_oklch,var(--sat-text-primary)_6%,transparent),var(--sat-shadow-lg)]";
   frameEl.style.width = `${Math.round(PREVIEW_VIRTUAL_WIDTH * currentScale)}px`;
   frameEl.style.height = `${Math.round(PREVIEW_VIRTUAL_HEIGHT * currentScale)}px`;
 

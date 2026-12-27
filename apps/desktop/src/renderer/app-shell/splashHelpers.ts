@@ -22,7 +22,7 @@ export function shortcutBadge(key: string): string {
 export function createKbd(text: string): HTMLElement {
   const kbd = document.createElement("kbd");
   kbd.className =
-    "shrink-0 rounded-[4px] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] px-1.5 py-0.5 font-mono sat-type-label text-[var(--sat-text-muted)]";
+    "shrink-0 rounded-[4px] border border-[var(--sat-layout-border-subtle)] bg-transparent px-1.5 py-0.5 font-mono sat-type-label text-[var(--sat-text-faint)]";
   kbd.textContent = text;
   return kbd;
 }
@@ -67,14 +67,17 @@ export function createSplashActionButton(params: {
   subtitle: string;
   shortcut: string;
   disabled: boolean;
+  primary?: boolean;
   onClick: () => void;
 }): VanillaControl<VanillaButtonOptions> {
+  const surfaceClass = params.primary
+    ? "border-[var(--sat-layout-border-subtle)] bg-[var(--sat-wash-hover)] hover:border-[var(--sat-layout-border)] hover:bg-[var(--sat-wash-active)]"
+    : "border-transparent bg-transparent hover:bg-[var(--sat-wash-hover)]";
   const btn = mountVanillaButton({
     type: "button",
     ariaLabel: params.title,
     disabled: params.disabled,
-    className:
-      "group flex h-auto w-full items-center gap-3 rounded-[var(--sat-radius-md)] border border-transparent bg-transparent px-2 py-2.5 text-left whitespace-normal transition-colors hover:bg-[var(--sat-wash-hover)] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--sat-control-focus-ring)] disabled:pointer-events-none disabled:opacity-45 cursor-pointer",
+    className: `group -mx-2 flex h-auto w-[calc(100%+1rem)] items-center gap-3 rounded-[6px] border px-2 py-2 text-left whitespace-normal transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--sat-control-focus-ring)] disabled:pointer-events-none disabled:opacity-45 cursor-pointer ${surfaceClass}`,
     onClick: params.onClick,
   });
 
@@ -121,14 +124,14 @@ export function renderRecentVaultRows(params: {
     const row = document.createElement("div");
     row.setAttribute("data-recent-vault-row", vault.path);
     row.className =
-      "group relative flex items-center gap-1 rounded-[var(--sat-radius-md)] transition-colors hover:bg-[var(--sat-wash-hover)]";
+      "group relative -mx-2 flex w-[calc(100%+1rem)] items-center gap-1 rounded-[6px] transition-colors hover:bg-[var(--sat-wash-hover)]";
 
     const openRecentBtn = mountVanillaButton({
       type: "button",
       ariaLabel: `Open recent vault ${vault.name}`,
       disabled: params.isIndexing,
       className:
-        "flex h-auto min-w-0 flex-1 items-center gap-2.5 rounded-[var(--sat-radius-md)] px-2.5 py-2 text-left whitespace-normal hover:bg-transparent focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--sat-control-focus-ring)] disabled:pointer-events-none disabled:opacity-45 cursor-pointer",
+        "flex h-auto min-w-0 flex-1 items-center gap-2.5 rounded-[6px] px-2 py-1.5 text-left whitespace-normal hover:bg-transparent focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--sat-control-focus-ring)] disabled:pointer-events-none disabled:opacity-45 cursor-pointer",
       onClick: () => params.onOpenRecentVault?.(vault.path),
     });
     const textWrap = document.createElement("span");

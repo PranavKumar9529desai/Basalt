@@ -91,22 +91,23 @@ export function mountNativeVaultSplash(
 
   const leftCol = document.createElement("div");
   leftCol.setAttribute("data-splash-launcher", "");
-  leftCol.className = "flex max-h-full w-full max-w-[360px] shrink-0 flex-col gap-6 overflow-y-auto";
+  leftCol.className =
+    "flex max-h-full w-full max-w-[352px] shrink-0 flex-col overflow-y-auto px-2";
 
   const header = document.createElement("div");
-  header.className = "flex items-center gap-3";
+  header.className = "mb-7 flex items-center gap-3";
   const markImg = document.createElement("img");
   markImg.src = basaltMarkUrl;
-  markImg.width = 36;
-  markImg.height = 36;
+  markImg.width = 32;
+  markImg.height = 32;
   markImg.alt = "Basalt";
   markImg.draggable = false;
-  markImg.className = "size-9 shrink-0 select-none";
+  markImg.className = "size-8 shrink-0 select-none";
   const headerText = document.createElement("div");
   headerText.className = "min-w-0";
   const wordmarkEl = document.createElement("h1");
   wordmarkEl.className =
-    "sat-type-title font-semibold tracking-tight text-[var(--sat-text-primary)] leading-tight";
+    "sat-type-title font-semibold tracking-tight text-[var(--sat-text-primary)] leading-snug";
   wordmarkEl.textContent = "Basalt";
   const subtitleEl = document.createElement("p");
   subtitleEl.className = "sat-type-compact text-[var(--sat-text-muted)]";
@@ -117,10 +118,10 @@ export function mountNativeVaultSplash(
   const recentSection = document.createElement("section");
   recentSection.setAttribute("data-splash-recent", "");
   recentSection.setAttribute("aria-label", "Recent vaults");
-  recentSection.className = "hidden flex-col gap-1.5";
+  recentSection.className = "mb-5 hidden flex-col gap-1.5";
   const recentHeading = document.createElement("h2");
   recentHeading.className =
-    "px-1 sat-type-label font-medium uppercase tracking-wider text-[var(--sat-text-muted)]";
+    "sat-type-label font-medium uppercase tracking-wider text-[var(--sat-text-muted)]";
   recentHeading.textContent = "Recent";
   const recentList = document.createElement("div");
   recentList.className = "flex flex-col gap-1";
@@ -139,21 +140,22 @@ export function mountNativeVaultSplash(
   syncRecent();
 
   const actionsWrap = document.createElement("div");
-  actionsWrap.className = "flex flex-col gap-2";
+  actionsWrap.className = "flex flex-col gap-1.5";
   const openBtn = createSplashActionButton({
     iconName: "folder",
     iconWrapClass:
-      "grid size-8 shrink-0 place-items-center rounded-[var(--sat-radius-sm)] text-[var(--sat-text-primary)]",
+      "grid size-7 shrink-0 place-items-center rounded-[4px] text-[var(--sat-text-primary)]",
     title: "Open Vault",
     subtitle: "Folder or Obsidian vault",
     shortcut: shortcutBadge("O"),
     disabled: isIndexing,
+    primary: true,
     onClick: options.onOpenVault,
   });
   const createBtn = createSplashActionButton({
     iconName: "plus",
     iconWrapClass:
-      "grid size-8 shrink-0 place-items-center rounded-[var(--sat-radius-sm)] text-[var(--sat-text-primary)]",
+      "grid size-7 shrink-0 place-items-center rounded-[4px] text-[var(--sat-text-secondary)] group-hover:text-[var(--sat-text-primary)]",
     title: "Create New Vault",
     subtitle: "Start a fresh local folder",
     shortcut: shortcutBadge("N"),
@@ -164,13 +166,13 @@ export function mountNativeVaultSplash(
 
   const importRow = document.createElement("label");
   importRow.setAttribute("data-splash-obsidian-import", "");
-  importRow.className = "flex cursor-pointer items-start gap-2.5 px-0.5 pt-0.5";
+  importRow.className = "mt-4 flex cursor-pointer items-start gap-2.5";
   const importCheckbox = mountVanillaCheckbox({
     checked: importObsidian,
     disabled: isIndexing,
     ariaLabel: "Import Obsidian settings & bookmarks if detected",
     className:
-      "mt-0.5 h-4 w-4 shrink-0 rounded-[4px] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] transition-colors data-[checked]:border-[var(--sat-accent-primary)] data-[checked]:bg-[var(--sat-accent-primary)] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--sat-control-focus-ring)] disabled:cursor-not-allowed disabled:opacity-50",
+      "mt-0.5 h-[15px] w-[15px] shrink-0 rounded-[4px] border border-[var(--sat-layout-border)] bg-transparent transition-colors data-[checked]:border-[var(--sat-text-secondary)] data-[checked]:bg-[var(--sat-text-primary)] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--sat-control-focus-ring)] disabled:cursor-not-allowed disabled:opacity-50",
     onCheckedChange: (checked) => {
       importObsidian = checked === true;
       options.onImportObsidianChange?.(importObsidian);
@@ -179,7 +181,7 @@ export function mountNativeVaultSplash(
   const importText = document.createElement("span");
   importText.className = "min-w-0 flex-1";
   const importTitle = document.createElement("span");
-  importTitle.className = "block sat-type-compact text-[var(--sat-text-primary)]";
+  importTitle.className = "block sat-type-compact text-[var(--sat-text-secondary)]";
   importTitle.textContent = "Import Obsidian settings & bookmarks if detected";
   const importNote = document.createElement("span");
   importNote.className = "block sat-type-label text-[var(--sat-text-muted)]";
@@ -188,7 +190,7 @@ export function mountNativeVaultSplash(
   importRow.append(importCheckbox.element, importText);
 
   const divider = document.createElement("div");
-  divider.className = "h-px w-full bg-[var(--sat-layout-divider)]";
+  divider.className = "my-5 h-px w-full bg-[var(--sat-layout-divider)]";
 
   const themePicker: SplashThemePickerHandle = mountSplashThemePicker({
     committedThemeId,
@@ -201,7 +203,7 @@ export function mountNativeVaultSplash(
 
   const statusSlot = document.createElement("div");
   statusSlot.setAttribute("data-splash-status", "");
-  statusSlot.className = "min-h-[24px] flex items-center";
+  statusSlot.className = "mt-3 min-h-[22px] flex items-center";
 
   const renderStatus = () => {
     statusSlot.replaceChildren();
@@ -230,7 +232,7 @@ export function mountNativeVaultSplash(
 
   const footer = document.createElement("footer");
   footer.className =
-    "flex items-center gap-2 pt-2 sat-type-label text-[var(--sat-text-muted)]";
+    "mt-6 flex items-center gap-2 sat-type-label text-[var(--sat-text-faint)]";
   const versionSpan = document.createElement("span");
   versionSpan.className = "font-mono";
   versionSpan.textContent = options.versionLabel ?? "v0.9.0";

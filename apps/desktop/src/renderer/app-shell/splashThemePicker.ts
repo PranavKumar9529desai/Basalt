@@ -204,8 +204,8 @@ export function mountSplashThemePicker(
           ...(isHighlighted ? { "data-highlighted": "" } : {}),
         },
         className: isHighlighted
-          ? "flex h-auto w-full cursor-pointer items-center justify-start gap-2.5 rounded-[var(--sat-radius-sm)] px-2.5 py-1.5 text-left sat-type-compact bg-[var(--sat-wash-hover)] text-[var(--sat-text-primary)] outline-hidden"
-          : "flex h-auto w-full cursor-pointer items-center justify-start gap-2.5 rounded-[var(--sat-radius-sm)] px-2.5 py-1.5 text-left sat-type-compact text-[var(--sat-text-secondary)] hover:bg-[var(--sat-wash-hover)] hover:text-[var(--sat-text-primary)] outline-hidden",
+          ? "flex h-auto w-full cursor-pointer items-center justify-start gap-2.5 rounded-[6px] px-2.5 py-1.5 text-left sat-type-compact bg-[var(--sat-wash-hover)] text-[var(--sat-text-primary)] outline-hidden"
+          : "flex h-auto w-full cursor-pointer items-center justify-start gap-2.5 rounded-[6px] px-2.5 py-1.5 text-left sat-type-compact text-[var(--sat-text-secondary)] hover:bg-[var(--sat-wash-hover)] hover:text-[var(--sat-text-primary)] outline-hidden",
         onClick: () => commitTheme(meta.id),
       });
       optionControls.push(optBtn);
@@ -265,8 +265,8 @@ export function mountSplashThemePicker(
       if (highlighted) el.setAttribute("data-highlighted", "");
       else el.removeAttribute("data-highlighted");
       el.className = highlighted
-        ? "flex cursor-pointer items-center gap-2.5 rounded-[var(--sat-radius-sm)] px-2.5 py-1.5 sat-type-compact bg-[var(--sat-wash-hover)] text-[var(--sat-text-primary)] outline-hidden"
-        : "flex cursor-pointer items-center gap-2.5 rounded-[var(--sat-radius-sm)] px-2.5 py-1.5 sat-type-compact text-[var(--sat-text-secondary)] hover:bg-[var(--sat-wash-hover)] hover:text-[var(--sat-text-primary)] outline-hidden";
+        ? "flex h-auto w-full cursor-pointer items-center justify-start gap-2.5 rounded-[6px] px-2.5 py-1.5 text-left sat-type-compact bg-[var(--sat-wash-hover)] text-[var(--sat-text-primary)] outline-hidden"
+        : "flex h-auto w-full cursor-pointer items-center justify-start gap-2.5 rounded-[6px] px-2.5 py-1.5 text-left sat-type-compact text-[var(--sat-text-secondary)] hover:bg-[var(--sat-wash-hover)] hover:text-[var(--sat-text-primary)] outline-hidden";
     });
   };
 
@@ -376,7 +376,7 @@ export function mountSplashThemePicker(
     listEl.setAttribute("id", listId);
     listEl.setAttribute("role", "listbox");
     listEl.setAttribute("aria-label", "Themes");
-    listEl.className = "max-h-[240px] overflow-y-auto p-1";
+    listEl.className = "max-h-[220px] overflow-y-auto p-1";
 
     contentEl.append(inputWrap, listEl);
     renderList();
@@ -396,14 +396,14 @@ export function mountSplashThemePicker(
 
   const popover = mountVanillaPopover({
     open: false,
-    side: "top",
+    side: "bottom",
     align: "end",
     sideOffset: 6,
     ariaLabel: `Choose theme (${findThemeMeta(committedThemeId).label})`,
     triggerClassName:
-      "inline-flex h-8 w-fit shrink-0 items-center justify-center gap-2 rounded-[var(--sat-radius-md)] border border-[var(--sat-layout-border)] bg-transparent px-2.5 text-left transition-colors hover:bg-[var(--sat-wash-hover)] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--sat-control-focus-ring)] cursor-pointer select-none",
+      "inline-flex h-8 w-fit shrink-0 items-center justify-center gap-2 rounded-[6px] border border-[var(--sat-layout-border-subtle)] bg-transparent px-2.5 text-left transition-colors hover:border-[var(--sat-layout-border)] hover:bg-[var(--sat-wash-hover)] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--sat-control-focus-ring)] cursor-pointer select-none",
     className:
-      "z-50 w-[236px] overflow-hidden rounded-[var(--sat-radius-lg)] border border-[var(--sat-layout-border)] bg-[var(--sat-editor-popover-bg)] shadow-[var(--sat-shadow-lg)] outline-hidden select-none",
+      "z-50 w-[236px] overflow-hidden rounded-[10px] border border-[var(--sat-layout-border)] bg-[var(--sat-editor-popover-bg)] shadow-[var(--sat-shadow-lg)] outline-hidden select-none",
     onOpenChange: (nextOpen) => {
       if (nextOpen === open) return;
       open = nextOpen;
