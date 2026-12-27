@@ -177,6 +177,7 @@ function reconcileNodes(
       contextMenu,
       parentGroupId,
       index: i,
+      siblingCount: items.length,
     };
     let handle = existing;
     if (!handle) {
@@ -189,6 +190,7 @@ function reconcileNodes(
                 contextMenu,
                 parentGroupId,
                 index: i,
+                siblingCount: items.length,
               },
               reconcileNodes,
             )
@@ -200,6 +202,7 @@ function reconcileNodes(
         contextMenu,
         parentGroupId,
         index: i,
+        siblingCount: items.length,
       });
     } else {
       handle.update(item, rowOpts);
@@ -228,6 +231,7 @@ export function mountBookmarkTree(
   initialOptions: BookmarkTreeOptions,
 ): BookmarkTreeHandle {
   const element = document.createElement("div");
+  element.dataset.bookmarkTree = "true";
   element.className = "flex flex-col gap-px";
   containerEl.appendChild(element);
 

@@ -95,6 +95,10 @@ describe("native DockRecentFiles", () => {
     expect(rows[1]!.textContent).toContain("archive/notes");
     expect(rows[2]!.textContent).toBe("Meeting");
     expect(rows[3]!.textContent).toBe("Solo");
+    const context = Array.from(rows[0]!.querySelectorAll("span")).find((el) =>
+      el.textContent?.includes("projects/notes"),
+    );
+    expect(context?.className).not.toContain("group-focus-within:opacity-0");
 
     handle.destroy();
   });

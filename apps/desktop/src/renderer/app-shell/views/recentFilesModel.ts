@@ -1,4 +1,4 @@
-import { dirname, stemOf } from "@workspace/ui";
+import { dirname, segmentsOf, stemOf } from "@workspace/ui";
 import type { ViewRegistryService } from "@workspace/app-api";
 
 export type RecentFilesViewsLike = Pick<
@@ -23,10 +23,7 @@ export function recentGlyph(
   return glyph ?? "file-text";
 }
 
-function folderTail(path: string, count: number): string {
-  const folder = dirname(path);
-  if (!folder) return "";
-  const segments = folder.split("/").filter(Boolean);
+function tail(segments: readonly string[], count: number): string {
   return segments.slice(-count).join("/");
 }
 
@@ -43,18 +40,22 @@ export function buildDisambiguators(
   const result = new Map<string, string>();
   for (const group of byTitle.values()) {
     if (group.length < 2) continue;
-    for (const path of group) {
-      if (!dirname(path)) continue;
-      const segmentCount = dirname(path).split("/").filter(Boolean).length;
-      for (let count = 1; count <= segmentCount; count += 1) {
-        const candidate = folderTail(path, count);
-        const unique = group.every((other) => {
-          if (other === path) return true;
-          if (!dirname(other)) return true;
-          return folderTail(other, count) !== candidate;
-        });
+    const entries = group.map((path) => ({
+      path,
+      segments: segmentsOf(dirname(path)),
+    }));
+    for (const entry of entries) {
+      if (entry.segments.length === 0) continue;
+      for (let count = 1; count <= entry.segments.length; count += 1) {
+        const candidate = tail(entry.segments, count);
+        const unique = entries.every(
+          (other) =>
+            other.path === entry.path ||
+            other.segments.length === 0 ||
+            tail(other.segments, count) !== candidate,
+        );
         if (unique) {
-          result.set(path, candidate);
+          result.set(entry.path, candidate);
           break;
         }
       }

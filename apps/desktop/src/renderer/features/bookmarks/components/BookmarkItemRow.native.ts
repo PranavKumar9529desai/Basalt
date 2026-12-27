@@ -6,7 +6,6 @@
 import { createIconSvg } from "@workspace/icons";
 import {
   mountVanillaButton,
-  mountVanillaInput,
   mountVanillaTooltip,
   type VanillaMenuEntry,
 } from "@workspace/ui/components/ui/vanilla-primitive";
@@ -15,7 +14,12 @@ import { basename, dirname, stemOf } from "@workspace/ui";
 import type { LeafMode } from "@workspace/utils";
 import type { BookmarkService } from "../lib/bookmarkService";
 import type { BookmarkItem } from "../types";
-import { createBookmarkIcon, type BookmarkViewsLike } from "./BookmarkIcon.native";
+import {
+  bookmarkGlyphName,
+  createBookmarkIcon,
+  type BookmarkViewsLike,
+} from "./BookmarkIcon.native";
+import { mountBookmarkRenameForm } from "./BookmarkRenameForm";
 import type { SharedBookmarkContextMenu } from "./BookmarkRowContextMenu";
 
 export interface BookmarkRowOptions {
@@ -28,6 +32,7 @@ export interface BookmarkRowOptions {
   contextMenu?: SharedBookmarkContextMenu;
   parentGroupId?: string | null;
   index?: number;
+  siblingCount?: number;
 }
 
 export interface BookmarkRowHandle {
@@ -106,7 +111,7 @@ function rowSignature(item: BookmarkItem, options: BookmarkRowOptions): string {
         : item.type === "group"
           ? item.title
           : item.path;
-  return `${item.id}|${item.type}|${displayTitle}|${target}|${collides}|${isActive}|${missing}`;
+  return `${item.id}|${item.type}|${displayTitle}|${target}|${collides}|${isActive}|${missing}|${bookmarkGlyphName(item, options.views)}`;
 }
 
 export function createBookmarkItemRowElement(
@@ -163,61 +168,24 @@ export function createBookmarkItemRowElement(
 
   const renderRename = (): void => {
     const displayTitle = bookmarkDisplayTitle(item);
-    const form = document.createElement("form");
-    form.className = "flex h-7 items-center gap-1.5 px-1";
-    const icon = createBookmarkIcon(item, options.views);
-    if (icon) form.appendChild(icon);
-    const input = mountVanillaInput({
-      type: "text",
+    const form = mountBookmarkRenameForm({
+      icon: createBookmarkIcon(item, options.views),
       value: renameValue,
-      ariaLabel: `Rename bookmark "${displayTitle}"`,
-      className:
-        "h-6 sat-type-compact px-1 py-0 bg-transparent border-0 focus-visible:ring-0",
+      inputLabel: `Rename bookmark "${displayTitle}"`,
+      confirmLabel: `Confirm rename of bookmark "${displayTitle}"`,
       onValueChange: (value) => {
         renameValue = value;
-        input.update({ value });
       },
-    });
-    const inputEl = input.element as HTMLInputElement;
-    inputEl.addEventListener("input", () => {
-      renameValue = inputEl.value;
-    });
-    inputEl.addEventListener("change", () => {
-      renameValue = inputEl.value;
-    });
-    inputEl.addEventListener("keydown", (event) => {
-      if (destroyed) return;
-      const key = (event as KeyboardEvent).key;
-      if (key === "Escape") {
-        event.preventDefault();
+      onCommit: commitRename,
+      onCancel: () => {
         cancelled = true;
         isRenaming = false;
         render();
-      } else if (key === "Enter") {
-        event.preventDefault();
-        commitRename(inputEl.value);
-      }
+      },
     });
-    inputEl.addEventListener("blur", () => {
-      if (isRenaming) commitRename(inputEl.value);
-    });
-    const submit = mountVanillaButton({
-      type: "submit",
-      ariaLabel: `Confirm rename of bookmark "${displayTitle}"`,
-      attributes: { tabindex: -1 },
-      className: "sr-only",
-      onClick: () => commitRename(inputEl.value),
-    });
-    submit.element.textContent = "Confirm";
-    form.addEventListener("submit", (event) => {
-      event.preventDefault();
-      commitRename(inputEl.value);
-    });
-    store.add(() => input.destroy());
-    store.add(() => submit.destroy());
-    form.append(inputEl, submit.element);
-    root.replaceChildren(form);
-    inputEl.focus();
+    store.add(() => form.destroy());
+    root.replaceChildren(form.element);
+    form.inputEl.focus();
   };
 
   const renderNormal = (): void => {
@@ -231,6 +199,11 @@ export function createBookmarkItemRowElement(
       (item.type === "file" || item.type === "heading") &&
       Boolean(options.activePath && item.path === options.activePath);
     const missing = isBookmarkMissing(item, options.hasPath);
+    const missingLabel = missing
+      ? item.type === "folder"
+        ? "Folder not found in vault"
+        : "File not found in vault"
+      : "";
 
     const row = document.createElement("div");
     row.dataset.bookmarkRow = "true";
@@ -241,7 +214,10 @@ export function createBookmarkItemRowElement(
 
     const button = mountVanillaButton({
       type: "button",
-      attributes: isActive ? { "aria-current": "page" } : undefined,
+      attributes: {
+        ...(isActive ? { "aria-current": "page" } : {}),
+        "data-bookmark-open": "true",
+      },
       className: `flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-[var(--sat-radius-sm)] px-2 sat-type-compact text-left justify-start select-none cursor-pointer outline-hidden focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)]${
         missing
           ? " text-[var(--sat-text-muted)]"
@@ -281,6 +257,12 @@ export function createBookmarkItemRowElement(
       label.appendChild(context);
     }
     button.element.appendChild(label);
+    if (missing) {
+      const description = document.createElement("span");
+      description.className = "sr-only";
+      description.textContent = `. ${missingLabel}`;
+      button.element.appendChild(description);
+    }
     store.add(() => button.destroy());
 
     row.appendChild(button.element);
@@ -288,6 +270,8 @@ export function createBookmarkItemRowElement(
     if (missing) {
       const warn = document.createElement("span");
       warn.setAttribute("data-testid", "bookmark-missing-indicator");
+      warn.setAttribute("role", "img");
+      warn.setAttribute("aria-label", missingLabel);
       warn.className =
         "mr-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center text-[var(--sat-state-warning)]";
       const warnIcon = createIconSvg("alert-circle", {
@@ -295,17 +279,6 @@ export function createBookmarkItemRowElement(
         className: "shrink-0",
       });
       if (warnIcon) warn.appendChild(warnIcon);
-      const warnText =
-        item.type === "folder"
-          ? "Folder not found in vault"
-          : "File not found in vault";
-      const warnTip = mountVanillaTooltip({
-        triggerEl: warn,
-        text: warnText,
-        side: "bottom",
-        sideOffset: 4,
-      });
-      store.add(() => warnTip.destroy());
       row.appendChild(warn);
     }
 
@@ -350,37 +323,95 @@ export function createBookmarkItemRowElement(
     else renderNormal();
   };
 
-  const menuItems = (): VanillaMenuEntry[] => [
-    {
-      value: "open",
-      label: "Open",
-      icon: menuIcon("external-link"),
-    },
-    {
-      value: "open-side",
-      label: "Open to the side",
-      icon: menuIcon("arrow-right"),
-    },
-    { kind: "separator", id: "sep" },
-    { value: "rename", label: "Rename", icon: menuIcon("edit") },
-    {
-      value: "remove",
-      label: "Remove bookmark",
-      destructive: true,
-      icon: menuIcon("trash"),
-    },
-  ];
+  const moveBy = (delta: -1 | 1): Promise<void> | null => {
+    if (destroyed) return null;
+    const index = options.index ?? 0;
+    const siblingCount = options.siblingCount ?? 1;
+    if (
+      (delta < 0 && index <= 0) ||
+      (delta > 0 && index >= siblingCount - 1)
+    ) {
+      return null;
+    }
+    const targetIndex = delta < 0 ? index - 1 : index + 2;
+    return options.service
+      .moveBookmark(item.id, options.parentGroupId ?? null, targetIndex)
+      .then(() => {
+        if (destroyed) return;
+        root
+          .querySelector<HTMLElement>('[data-bookmark-open="true"]')
+          ?.focus();
+      });
+  };
+
+  const onMoveKey = (raw: Event): void => {
+    const event = raw as KeyboardEvent;
+    if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
+      return;
+    }
+    if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+    if (isRenaming) return;
+    event.preventDefault();
+    event.stopPropagation();
+    void moveBy(event.key === "ArrowUp" ? -1 : 1);
+  };
+
+  const menuItems = (): VanillaMenuEntry[] => {
+    const index = options.index ?? 0;
+    const siblingCount = options.siblingCount ?? 1;
+    const entries: VanillaMenuEntry[] = [
+      {
+        value: "open",
+        label: "Open",
+        icon: menuIcon("external-link"),
+      },
+      {
+        value: "open-side",
+        label: "Open to the side",
+        icon: menuIcon("arrow-right"),
+      },
+      { kind: "separator", id: "sep" },
+    ];
+    if (index > 0) {
+      entries.push({
+        value: "move-up",
+        label: "Move up",
+        icon: menuIcon("arrow-up"),
+      });
+    }
+    if (index < siblingCount - 1) {
+      entries.push({
+        value: "move-down",
+        label: "Move down",
+        icon: menuIcon("arrow-down"),
+      });
+    }
+    if (entries.length > 3) entries.push({ kind: "separator", id: "sep-move" });
+    entries.push(
+      { value: "rename", label: "Rename", icon: menuIcon("edit") },
+      {
+        value: "remove",
+        label: "Remove bookmark",
+        destructive: true,
+        icon: menuIcon("trash"),
+      },
+    );
+    return entries;
+  };
 
   const onContextMenu = (raw: Event): void => {
     if (!options.contextMenu) return;
     options.contextMenu.openAt(raw as MouseEvent, menuItems(), (value) => {
       if (value === "open") options.onOpen(item);
       else if (value === "open-side") options.onOpen(item, { mode: "split" });
+      else if (value === "move-up") void moveBy(-1);
+      else if (value === "move-down") void moveBy(1);
       else if (value === "rename") startRename();
       else if (value === "remove") void options.service.removeBookmark(item.id);
     });
   };
   root.addEventListener("contextmenu", onContextMenu);
+  root.addEventListener("keydown", onMoveKey);
 
   render();
 
@@ -400,6 +431,7 @@ export function createBookmarkItemRowElement(
       if (destroyed) return;
       destroyed = true;
       root.removeEventListener("contextmenu", onContextMenu);
+      root.removeEventListener("keydown", onMoveKey);
       store.dispose();
       root.remove();
     },

@@ -72,7 +72,7 @@ function renderPanel(
   };
   const handle = mountDockBookmarks(container, props);
   mounted.push({ container, handle });
-  return { handle, props };
+  return { handle, props, container };
 }
 
 function fakeApp() {
@@ -145,7 +145,7 @@ describe("<DockBookmarks />", () => {
         glyph: type === "kanban" ? "kanban" : "layout-dashboard",
       })),
     } as unknown as NonNullable<DockBookmarksProps["views"]>;
-    renderPanel(
+    const { handle, props } = renderPanel(
       [
         file("c1", "boards/plan.canvas"),
         file("k1", "boards/tasks.kanban.md"),
@@ -161,6 +161,17 @@ describe("<DockBookmarks />", () => {
     expect(views.get).toHaveBeenCalledWith("kanban");
     expect(canvasButton.querySelector("svg")).toBeInTheDocument();
     expect(kanbanButton.querySelector("svg")).toBeInTheDocument();
+
+    const originalIcon = canvasButton.querySelector("svg")!.innerHTML;
+    const nextViews = {
+      viewTypeForPath: vi.fn(() => "canvas"),
+      get: vi.fn(() => ({ glyph: "file-text" })),
+    } as unknown as NonNullable<DockBookmarksProps["views"]>;
+    handle.update({ ...props, views: nextViews });
+    expect(nextViews.viewTypeForPath).toHaveBeenCalledWith("boards/plan.canvas");
+    expect(
+      screen.getByRole("button", { name: "plan" }).querySelector("svg")?.innerHTML,
+    ).not.toBe(originalIcon);
   });
 
   it("shows the full folder path only for items whose titles collide", async () => {
@@ -355,6 +366,12 @@ describe("<DockBookmarks />", () => {
     expect(
       screen.getByTestId("bookmark-missing-indicator").closest("[data-missing]"),
     ).toHaveAttribute("data-missing", "true");
+    expect(
+      screen.getByRole("button", { name: /Gone.*File not found in vault/ }),
+    ).toBeInTheDocument();
+    const indicator = screen.getByTestId("bookmark-missing-indicator");
+    expect(indicator).toHaveAttribute("role", "img");
+    expect(indicator).toHaveAttribute("aria-label", "File not found in vault");
 
     exists = true;
     act(() => emit("vault:structure-changed"));
@@ -377,8 +394,28 @@ describe("<DockBookmarks />", () => {
     });
   }
 
+  function mockDropBounds(container: HTMLDivElement): void {
+    const tree = container.querySelector<HTMLElement>(
+      '[data-bookmark-tree="true"]',
+    )!;
+    const panel = tree.parentElement!;
+    const rect = (bottom: number): DOMRect => ({
+      top: 0,
+      bottom,
+      left: 0,
+      right: 200,
+      width: 200,
+      height: bottom,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+    vi.spyOn(tree, "getBoundingClientRect").mockReturnValue(rect(300));
+    vi.spyOn(panel, "getBoundingClientRect").mockReturnValue(rect(400));
+  }
+
   it("shows the left pill on an empty group target and moves the bookmark into it", async () => {
-    renderPanel([
+    const { container } = renderPanel([
       file("f1", "notes/a.md", "Alpha"),
       group("g1", "New Group", []),
     ]);
@@ -390,6 +427,7 @@ describe("<DockBookmarks />", () => {
       .getByRole("button", { name: "New Group" })
       .closest("[data-bookmark-id]") as HTMLElement;
 
+    mockDropBounds(container);
     mockRowRect(alphaRow, 0);
     mockRowRect(groupRow, 28);
 
@@ -420,7 +458,7 @@ describe("<DockBookmarks />", () => {
   });
 
   it("places the left pill on a row target and in the root gutter for root-end drops", async () => {
-    renderPanel([
+    const { container } = renderPanel([
       group("g1", "Work", [file("f1", "notes/a.md", "Alpha")]),
       file("f2", "notes/b.md", "Beta"),
     ]);
@@ -435,6 +473,7 @@ describe("<DockBookmarks />", () => {
       .getByRole("button", { name: "Beta" })
       .closest("[data-bookmark-id]") as HTMLElement;
 
+    mockDropBounds(container);
     mockRowRect(groupRow, 0);
     mockRowRect(alphaRow, 28);
     mockRowRect(betaRow, 56);
@@ -462,6 +501,84 @@ describe("<DockBookmarks />", () => {
       expect(saved[1]).toMatchObject({ type: "file", title: "Beta" });
       expect(saved[2]).toMatchObject({ type: "file", title: "Alpha" });
     });
+  });
+
+  it("ignores drag targets outside the bookmark panel", async () => {
+    const { container } = renderPanel([
+      group("g1", "Work", []),
+      file("f1", "notes/a.md", "Alpha"),
+    ]);
+
+    const groupRow = (await screen.findByRole("button", { name: "Work" })).closest(
+      "[data-bookmark-id]",
+    ) as HTMLElement;
+    const alphaRow = screen
+      .getByRole("button", { name: "Alpha" })
+      .closest("[data-bookmark-id]") as HTMLElement;
+    mockDropBounds(container);
+    mockRowRect(groupRow, 0);
+    mockRowRect(alphaRow, 28);
+
+    fireEvent.pointerDown(alphaRow, {
+      pointerId: 1,
+      button: 0,
+      clientX: 20,
+      clientY: 40,
+    });
+    fireEvent.pointerMove(window, { pointerId: 1, clientX: 20, clientY: 14 });
+    expect(groupRow).toHaveAttribute("data-drop-inside", "true");
+    fireEvent.pointerMove(window, { pointerId: 1, clientX: 500, clientY: 14 });
+    expect(groupRow).not.toHaveAttribute("data-drop-inside");
+    expect(
+      screen.queryByTestId("bookmark-drop-indicator"),
+    ).not.toBeInTheDocument();
+    fireEvent.pointerMove(window, { pointerId: 1, clientX: 20, clientY: 14 });
+    expect(groupRow).toHaveAttribute("data-drop-inside", "true");
+    fireEvent.pointerMove(window, { pointerId: 1, clientX: 20, clientY: 500 });
+    expect(
+      screen.queryByTestId("bookmark-drop-indicator"),
+    ).not.toBeInTheDocument();
+    fireEvent.pointerUp(window, { pointerId: 1, clientX: 20, clientY: 500 });
+    expect(vi.mocked(persistence.saveBookmarksToBackend)).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Alpha" })).toBeInTheDocument();
+  });
+
+  it("reorders bookmarks from the keyboard and context menu", async () => {
+    renderPanel([
+      file("f1", "notes/a.md", "Alpha"),
+      file("f2", "notes/b.md", "Beta"),
+    ]);
+    const alpha = await screen.findByRole("button", { name: "Alpha" });
+    alpha.focus();
+    fireEvent.keyDown(alpha, { key: "ArrowDown", altKey: true });
+    await waitFor(() => {
+      const saved =
+        vi.mocked(persistence.saveBookmarksToBackend).mock.calls.at(-1)?.[0] ?? [];
+      expect(
+        saved.map((item) => (item.type === "file" ? item.title : "")),
+      ).toEqual(["Beta", "Alpha"]);
+    });
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Alpha" }),
+    );
+
+    fireEvent.contextMenu(screen.getByText("Alpha"), {
+      clientX: 10,
+      clientY: 10,
+    });
+    expect(await screen.findByText("Move up")).toBeInTheDocument();
+    expect(screen.queryByText("Move down")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText("Move up"));
+    await waitFor(() => {
+      const saved =
+        vi.mocked(persistence.saveBookmarksToBackend).mock.calls.at(-1)?.[0] ?? [];
+      expect(
+        saved.map((item) => (item.type === "file" ? item.title : "")),
+      ).toEqual(["Alpha", "Beta"]);
+    });
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Alpha" }),
+    );
   });
 
   function mockWrapLayout() {

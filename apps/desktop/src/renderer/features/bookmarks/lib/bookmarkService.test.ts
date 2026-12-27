@@ -332,6 +332,25 @@ describe("BookmarkService vault-scoped instance", () => {
     expect(h.service.getSnapshot()).toEqual([]);
   });
 
+  it("keeps the previous snapshot on load errors and skips save", async () => {
+    const h = makeHarness();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    h.setBackend([fileItem("f1", "notes/a.md", "A")]);
+    await h.service.load();
+
+    h.setLoadImpl(async () => {
+      throw new Error("offline");
+    });
+    await expect(h.service.load()).resolves.toEqual([
+      fileItem("f1", "notes/a.md", "A"),
+    ]);
+    await h.service.addBookmark({ type: "file", path: "notes/b.md" });
+    expect(h.saves).toHaveLength(0);
+    expect(h.service.getSnapshot()).toEqual([
+      fileItem("f1", "notes/a.md", "A"),
+    ]);
+  });
+
   it("deletes a loaded group without re-running backend load (preserves legacy ids)", async () => {
     const h = makeHarness();
     h.setBackend([

@@ -177,6 +177,18 @@ export function mountDockRecentFiles(
 
   const rowControls = new Map<HTMLElement, RowControl[]>();
   let rowSignatures = new WeakMap<HTMLElement, string>();
+  const disambiguatorCache = new WeakMap<
+    readonly string[],
+    Map<string, string>
+  >();
+  const disambiguatorsFor = (paths: readonly string[]): Map<string, string> => {
+    let map = disambiguatorCache.get(paths);
+    if (!map) {
+      map = buildDisambiguators(paths);
+      disambiguatorCache.set(paths, map);
+    }
+    return map;
+  };
 
   const destroyRowControls = (el: HTMLElement): void => {
     const controls = rowControls.get(el);
@@ -190,7 +202,7 @@ export function mountDockRecentFiles(
     const path = paths[index];
     if (path === undefined) return;
     const title = stemOf(path);
-    const context = buildDisambiguators(paths).get(path) ?? "";
+    const context = disambiguatorsFor(paths).get(path) ?? "";
     const glyph = recentGlyph(path, views);
     const activePath = activePathSig.peek();
     const isActive = Boolean(activePath && path === activePath);
@@ -237,7 +249,7 @@ export function mountDockRecentFiles(
     if (context) {
       const contextSpan = document.createElement("span");
       contextSpan.className =
-        "min-w-0 max-w-[60%] shrink-0 truncate sat-type-micro text-[var(--sat-text-muted)] transition-opacity group-hover:opacity-0 group-focus-within:opacity-0";
+        "min-w-0 max-w-[60%] shrink-0 truncate sat-type-micro text-[var(--sat-text-muted)] transition-opacity group-hover:opacity-0";
       contextSpan.textContent = `· ${context}`;
       label.appendChild(contextSpan);
     }
@@ -424,18 +436,15 @@ export function mountDockRecentFiles(
           previousPaths.some((path, index) => path !== nextPaths[index]);
         const reduced = prefersReducedMotion();
         reflow.setReducedMotion(reduced);
-        let captured: Map<string, DOMRect> | null = null;
         if (orderChanged) {
           if (reduced) {
             pendingReflow = null;
           } else {
             reflow.cancel();
             pendingReflow = captureRowRects(scrollEl);
-            captured = pendingReflow;
           }
         }
         pathsSig.set(next.paths);
-        if (captured && pendingReflow === captured) pendingReflow = null;
       }
       if ("activePath" in next) {
         activePathSig.set(next.activePath ?? null);

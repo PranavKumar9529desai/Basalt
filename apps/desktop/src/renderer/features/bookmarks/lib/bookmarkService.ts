@@ -312,6 +312,7 @@ export class BookmarkService {
         this.publish(items, vaultPath);
         return items;
       } catch (err) {
+        this.loaded = false;
         console.error("[bookmarks] failed to load bookmarks:", err);
         return this.getSnapshot();
       }

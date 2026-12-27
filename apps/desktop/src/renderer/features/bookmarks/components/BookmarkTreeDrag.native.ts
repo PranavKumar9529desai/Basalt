@@ -70,6 +70,8 @@ export function createBookmarkTreeDrag(
   let startY = 0;
   let active = false;
   let rowRects: RowRect[] = [];
+  let containerRect: DOMRect | null = null;
+  let panelRect: DOMRect | null = null;
   let highlightedWrap: HTMLElement | null = null;
   let highlightedRow: HTMLElement | null = null;
   let draggedEl: HTMLElement | null = null;
@@ -112,6 +114,8 @@ export function createBookmarkTreeDrag(
     draggedId = null;
     active = false;
     rowRects = [];
+    containerRect = null;
+    panelRect = null;
     currentTarget = null;
     window.removeEventListener("pointermove", onPointerMove);
     window.removeEventListener("pointerup", onPointerUp);
@@ -120,6 +124,8 @@ export function createBookmarkTreeDrag(
   };
 
   const captureRects = (): void => {
+    containerRect = containerEl.getBoundingClientRect();
+    panelRect = (containerEl.parentElement ?? containerEl).getBoundingClientRect();
     const nodes = containerEl.querySelectorAll<HTMLElement>("[data-bookmark-id]");
     rowRects = [];
     for (const el of nodes) {
@@ -136,8 +142,21 @@ export function createBookmarkTreeDrag(
     }
   };
 
-  const hitTest = (clientY: number): BookmarkDropTarget | null => {
-    if (rowRects.length === 0) return null;
+  const hitTest = (
+    clientX: number,
+    clientY: number,
+  ): BookmarkDropTarget | null => {
+    if (
+      rowRects.length === 0 ||
+      !containerRect ||
+      !panelRect ||
+      clientX < containerRect.left ||
+      clientX > containerRect.right ||
+      clientY < panelRect.top ||
+      clientY > panelRect.bottom
+    ) {
+      return null;
+    }
     for (const row of rowRects) {
       if (row.id === draggedId) continue;
       const { top, bottom, height } = row.rect;
@@ -237,7 +256,7 @@ export function createBookmarkTreeDrag(
       captureRects();
       beginDragVisual();
     }
-    currentTarget = hitTest(event.clientY);
+    currentTarget = hitTest(event.clientX, event.clientY);
     renderTarget(currentTarget);
   };
 

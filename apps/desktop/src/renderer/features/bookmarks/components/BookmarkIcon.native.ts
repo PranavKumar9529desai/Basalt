@@ -13,23 +13,24 @@ export type BookmarkViewsLike = Pick<
 
 const DEFAULT_CLASS = "size-3.5 shrink-0 text-[var(--sat-text-muted)]";
 
+export function bookmarkGlyphName(
+  item: BookmarkItem,
+  views?: BookmarkViewsLike | null,
+): string {
+  if (item.type === "folder" || item.type === "group") return "folder";
+  if (item.type === "search") return "search";
+  if (item.type === "heading") return "hash";
+  const viewType = views?.viewTypeForPath(item.path);
+  const glyph = viewType ? views?.get(viewType)?.glyph : undefined;
+  return glyph ?? "file-text";
+}
+
 export function createBookmarkIcon(
   item: BookmarkItem,
   views?: BookmarkViewsLike | null,
   className = DEFAULT_CLASS,
 ): SVGSVGElement | null {
-  if (item.type === "folder" || item.type === "group") {
-    return createIconSvg("folder", { className, size: 14, stroke: 1.5 });
-  }
-  if (item.type === "search") {
-    return createIconSvg("search", { className, size: 14, stroke: 1.5 });
-  }
-  if (item.type === "heading") {
-    return createIconSvg("hash", { className, size: 14, stroke: 1.5 });
-  }
-  const viewType = views?.viewTypeForPath(item.path);
-  const glyph = viewType ? views?.get(viewType)?.glyph : undefined;
-  return createIconSvg(glyph ?? "file-text", {
+  return createIconSvg(bookmarkGlyphName(item, views), {
     className,
     size: 14,
     stroke: 1.5,

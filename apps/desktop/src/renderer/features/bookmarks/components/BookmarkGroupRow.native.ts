@@ -6,12 +6,13 @@
 import { createIconSvg } from "@workspace/icons";
 import {
   mountVanillaButton,
-  mountVanillaInput,
   mountVanillaTooltip,
+  type VanillaMenuEntry,
 } from "@workspace/ui/components/ui/vanilla-primitive";
 import { DisposableStore } from "@workspace/utils/pure";
 import type { BookmarkGroupItem, BookmarkItem } from "../types";
 import type { BookmarkRowHandle } from "./BookmarkItemRow.native";
+import { mountBookmarkRenameForm } from "./BookmarkRenameForm";
 import type { SharedBookmarkContextMenu } from "./BookmarkRowContextMenu";
 import type { BookmarkTreeOptions } from "./BookmarkTree.native";
 
@@ -20,6 +21,7 @@ export interface InternalTreeContext {
   readonly contextMenu: SharedBookmarkContextMenu;
   readonly parentGroupId: string | null;
   readonly index: number;
+  readonly siblingCount: number;
 }
 
 export interface GroupRowHandle extends BookmarkRowHandle {
@@ -124,64 +126,28 @@ export function createBookmarkGroupRowElement(
     store = new DisposableStore();
     headerWrap.replaceChildren();
     if (isRenaming) {
-      const form = document.createElement("form");
-      form.className = "flex h-7 items-center gap-1.5 px-1";
       const folderIcon = createIconSvg("folder", {
         size: 14,
         className: "shrink-0 text-[var(--sat-text-muted)]",
       });
-      if (folderIcon) form.appendChild(folderIcon);
-      const input = mountVanillaInput({
-        type: "text",
+      const form = mountBookmarkRenameForm({
+        icon: folderIcon,
         value: renameValue,
-        ariaLabel: `Rename group "${group.title}"`,
-        className:
-          "h-6 sat-type-compact px-1 py-0 bg-transparent border-0 focus-visible:ring-0",
+        inputLabel: `Rename group "${group.title}"`,
+        confirmLabel: `Confirm rename of group "${group.title}"`,
         onValueChange: (value) => {
           renameValue = value;
-          input.update({ value });
         },
-      });
-      const inputEl = input.element as HTMLInputElement;
-      inputEl.addEventListener("input", () => {
-        renameValue = inputEl.value;
-      });
-      inputEl.addEventListener("change", () => {
-        renameValue = inputEl.value;
-      });
-      inputEl.addEventListener("keydown", (event) => {
-        if (destroyed) return;
-        const key = (event as KeyboardEvent).key;
-        if (key === "Escape") {
-          event.preventDefault();
+        onCommit: commitRename,
+        onCancel: () => {
           cancelled = true;
           isRenaming = false;
           renderHeader(true);
-        } else if (key === "Enter") {
-          event.preventDefault();
-          commitRename(inputEl.value);
-        }
+        },
       });
-      inputEl.addEventListener("blur", () => {
-        if (isRenaming) commitRename(inputEl.value);
-      });
-      const submit = mountVanillaButton({
-        type: "submit",
-        ariaLabel: `Confirm rename of group "${group.title}"`,
-        attributes: { tabindex: -1 },
-        className: "sr-only",
-        onClick: () => commitRename(inputEl.value),
-      });
-      submit.element.textContent = "Confirm";
-      form.addEventListener("submit", (event) => {
-        event.preventDefault();
-        commitRename(inputEl.value);
-      });
-      store.add(() => input.destroy());
-      store.add(() => submit.destroy());
-      form.append(inputEl, submit.element);
-      headerWrap.appendChild(form);
-      inputEl.focus();
+      store.add(() => form.destroy());
+      headerWrap.appendChild(form.element);
+      form.inputEl.focus();
       return;
     }
 
@@ -211,6 +177,7 @@ export function createBookmarkGroupRowElement(
     const titleButton = mountVanillaButton({
       type: "button",
       ariaLabel: group.title,
+      attributes: { "data-bookmark-open": "true" },
       className:
         "flex h-full min-w-0 flex-1 cursor-pointer items-center justify-start gap-1.5 rounded-[var(--sat-radius-sm)] px-0.5 text-left font-medium text-[var(--sat-text-primary)] hover:bg-transparent outline-hidden focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)]",
       onClick: toggleCollapse,
@@ -259,36 +226,90 @@ export function createBookmarkGroupRowElement(
     headerWrap.appendChild(row);
   };
 
-  const onContextMenu = (raw: Event): void => {
-    ctx.contextMenu.openAt(
-      raw as MouseEvent,
-      [
-        {
-          value: "new-subgroup",
-          label: "New sub-group",
-          icon: menuIcon("folder-plus"),
-        },
-        { kind: "separator", id: "sep" },
-        { value: "rename", label: "Rename", icon: menuIcon("edit") },
-        {
-          value: "delete",
-          label: "Delete group",
-          destructive: true,
-          icon: menuIcon("trash"),
-        },
-      ],
-      (value) => {
-        if (value === "new-subgroup") {
-          void ctx.options.service.createGroup("New Group", group.id);
-        } else if (value === "rename") {
-          startRename();
-        } else if (value === "delete") {
-          void ctx.options.service.removeBookmark(group.id);
-        }
+  const moveBy = (delta: -1 | 1): Promise<void> | null => {
+    if (destroyed) return null;
+    if (
+      (delta < 0 && ctx.index <= 0) ||
+      (delta > 0 && ctx.index >= ctx.siblingCount - 1)
+    ) {
+      return null;
+    }
+    const targetIndex = delta < 0 ? ctx.index - 1 : ctx.index + 2;
+    return ctx.options.service
+      .moveBookmark(group.id, ctx.parentGroupId, targetIndex)
+      .then(() => {
+        if (destroyed) return;
+        headerWrap
+          .querySelector<HTMLElement>('[data-bookmark-open="true"]')
+          ?.focus();
+      });
+  };
+
+  const onMoveKey = (raw: Event): void => {
+    const event = raw as KeyboardEvent;
+    if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
+      return;
+    }
+    if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+    if (isRenaming) return;
+    event.preventDefault();
+    event.stopPropagation();
+    void moveBy(event.key === "ArrowUp" ? -1 : 1);
+  };
+
+  const menuItems = (): VanillaMenuEntry[] => {
+    const entries: VanillaMenuEntry[] = [
+      {
+        value: "new-subgroup",
+        label: "New sub-group",
+        icon: menuIcon("folder-plus"),
+      },
+      { kind: "separator", id: "sep" },
+    ];
+    if (ctx.index > 0) {
+      entries.push({
+        value: "move-up",
+        label: "Move up",
+        icon: menuIcon("arrow-up"),
+      });
+    }
+    if (ctx.index < ctx.siblingCount - 1) {
+      entries.push({
+        value: "move-down",
+        label: "Move down",
+        icon: menuIcon("arrow-down"),
+      });
+    }
+    if (entries.length > 2) entries.push({ kind: "separator", id: "sep-move" });
+    entries.push(
+      { value: "rename", label: "Rename", icon: menuIcon("edit") },
+      {
+        value: "delete",
+        label: "Delete group",
+        destructive: true,
+        icon: menuIcon("trash"),
       },
     );
+    return entries;
+  };
+
+  const onContextMenu = (raw: Event): void => {
+    ctx.contextMenu.openAt(raw as MouseEvent, menuItems(), (value) => {
+      if (value === "new-subgroup") {
+        void ctx.options.service.createGroup("New Group", group.id);
+      } else if (value === "move-up") {
+        void moveBy(-1);
+      } else if (value === "move-down") {
+        void moveBy(1);
+      } else if (value === "rename") {
+        startRename();
+      } else if (value === "delete") {
+        void ctx.options.service.removeBookmark(group.id);
+      }
+    });
   };
   headerWrap.addEventListener("contextmenu", onContextMenu);
+  headerWrap.addEventListener("keydown", onMoveKey);
 
   const destroyChildren = (): void => {
     for (const handle of childMap.values()) handle.destroy();
@@ -364,6 +385,7 @@ export function createBookmarkGroupRowElement(
       if (destroyed) return;
       destroyed = true;
       headerWrap.removeEventListener("contextmenu", onContextMenu);
+      headerWrap.removeEventListener("keydown", onMoveKey);
       store.dispose();
       destroyChildren();
       root.remove();
