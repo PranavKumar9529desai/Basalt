@@ -159,6 +159,7 @@ export function createBuiltinViewDescriptors(
         createRecentFilesBasaltView({
           onOpenNote: (path) => openNoteVoid(path),
           openNote: (path) => openNoteVoid(path),
+          views: services.views,
         }),
     },
     {

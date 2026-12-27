@@ -4,6 +4,7 @@ import { getAppRuntime } from "../../shared/actions/appRuntimeRef";
 import {
   mountDockRecentFiles,
   type DockRecentFilesHandle,
+  type RecentFilesViewsLike,
 } from "./DockRecentFiles.native";
 
 interface LeafVisibilityLike {
@@ -37,6 +38,7 @@ export interface MountRecentFilesViewOptions {
   leaf?: LeafVisibilityLike | null;
   app?: RecentFilesAppLike | null;
   onOpenNote?: (path: string) => unknown;
+  views?: RecentFilesViewsLike | null;
 }
 
 export interface RecentFilesViewHandle {
@@ -135,6 +137,7 @@ export function mountRecentFilesView(
     dock = mountDockRecentFiles(host, {
       paths: recents.paths,
       activePath,
+      views: options.views ?? null,
       onOpenNote: (path) => {
         void openNote(path);
       },
@@ -193,6 +196,7 @@ export function mountRecentFilesView(
 export interface CreateRecentFilesBasaltViewOptions {
   onOpenNote?: (path: string) => unknown;
   openNote?: (path: string) => unknown;
+  views?: RecentFilesViewsLike | null;
 }
 
 /** Create a native `BasaltView` for the `"recent-files"` dock leaf. */
@@ -213,6 +217,7 @@ export function createRecentFilesBasaltView(
           workspace: app.workspace,
         },
         onOpenNote: options.onOpenNote ?? options.openNote ?? fallbackOpenNote,
+        views: options.views ?? null,
       });
     },
     dispose(): void {

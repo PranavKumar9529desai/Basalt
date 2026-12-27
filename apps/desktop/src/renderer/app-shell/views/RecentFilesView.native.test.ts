@@ -114,14 +114,16 @@ describe("native RecentFilesView", () => {
     harness.leaf.setVisible(true);
     expect(harness.recents.listeners.size).toBe(1);
     expect(harness.container.querySelectorAll("li").length).toBe(2);
-    expect(
-      harness.container.querySelector("li")?.classList.contains("bg-[var(--sat-surface-2)]"),
-    ).toBe(true);
+    const activeRow = (li: Element | undefined) =>
+      li?.querySelector("[data-recent-row]")?.classList.contains(
+        "bg-[var(--sat-wash-active)]",
+      );
+    const rows = harness.container.querySelectorAll<HTMLLIElement>("li");
+    expect(activeRow(rows[0])).toBe(true);
 
     harness.setActivePath("notes/b.md");
-    const rows = harness.container.querySelectorAll<HTMLLIElement>("li");
-    expect(rows[0]!.classList.contains("bg-[var(--sat-surface-2)]")).toBe(false);
-    expect(rows[1]!.classList.contains("bg-[var(--sat-surface-2)]")).toBe(true);
+    expect(activeRow(rows[0])).toBe(false);
+    expect(activeRow(rows[1])).toBe(true);
 
     harness.recents.setPaths(["notes/c.md"]);
     expect(harness.container.querySelectorAll("li").length).toBe(1);

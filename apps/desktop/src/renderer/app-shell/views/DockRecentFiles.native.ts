@@ -1,5 +1,4 @@
 import { createIconSvg } from "@workspace/icons";
-import { dirname, stemOf } from "@workspace/ui";
 import {
   mountVanillaButton,
   mountVanillaMenu,
@@ -10,6 +9,9 @@ import {
   bindVirtualList,
   type VirtualListHandle,
 } from "@workspace/ui/lib/dom-signals-virtual";
+import { prefersReducedMotion } from "@workspace/ui/lib/reducedMotion";
+import { ReflowPlayer, type ReflowStep } from "@workspace/ui/lib/reflowPlayer";
+import { stemOf } from "@workspace/ui";
 import {
   DisposableStore,
   computed,
@@ -17,6 +19,14 @@ import {
   signal,
 } from "@workspace/utils/pure";
 import type { VirtualItem } from "@tanstack/virtual-core";
+import {
+  buildDisambiguators,
+  isRecentFilePath,
+  recentGlyph,
+  type RecentFilesViewsLike,
+} from "./recentFilesModel";
+
+export type { RecentFilesViewsLike } from "./recentFilesModel";
 
 type RowControl = ReturnType<typeof mountVanillaButton>;
 
@@ -26,11 +36,13 @@ export interface MountDockRecentFilesOptions {
   onClear: () => void;
   onRemove: (path: string) => void;
   activePath?: string | null;
+  views?: RecentFilesViewsLike | null;
 }
 
 export interface DockRecentFilesUpdate {
   paths?: readonly string[];
   activePath?: string | null;
+  views?: RecentFilesViewsLike | null;
   onOpenNote?: (path: string) => void;
   onClear?: () => void;
   onRemove?: (path: string) => void;
@@ -42,16 +54,51 @@ export interface DockRecentFilesHandle {
   destroy(): void;
 }
 
-function isRecentFilePath(path: string): boolean {
-  return (
-    Boolean(path) &&
-    !path.startsWith("folder://") &&
-    !path.startsWith("view://")
-  );
-}
+const RECENT_ROW_STRIDE_PX = 29;
 
 function copyText(text: string): void {
   void navigator.clipboard?.writeText(text).catch(() => {});
+}
+
+function captureRowRects(scrollEl: HTMLElement): Map<string, DOMRect> {
+  const rects = new Map<string, DOMRect>();
+  for (const row of scrollEl.querySelectorAll<HTMLElement>(
+    "li[data-recent-path]",
+  )) {
+    const path = row.dataset.recentPath;
+    if (!path || rects.has(path)) continue;
+    const rect = row.getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0) continue;
+    rects.set(path, rect);
+  }
+  return rects;
+}
+
+function playRowReflow(
+  scrollEl: HTMLElement,
+  previousRects: ReadonlyMap<string, DOMRect>,
+  player: ReflowPlayer,
+): void {
+  const steps: ReflowStep[] = [];
+  for (const row of scrollEl.querySelectorAll<HTMLElement>(
+    "li[data-recent-path]",
+  )) {
+    const path = row.dataset.recentPath;
+    if (!path) continue;
+    const previous = previousRects.get(path);
+    if (!previous) continue;
+    const next = row.getBoundingClientRect();
+    const dx = previous.left - next.left;
+    const dy = previous.top - next.top;
+    if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) continue;
+    steps.push({
+      element: row,
+      dx,
+      dy,
+      independentTranslate: true,
+    });
+  }
+  if (steps.length > 0) player.play(steps);
 }
 
 export function mountDockRecentFiles(
@@ -63,12 +110,15 @@ export function mountDockRecentFiles(
   let onOpenNote = initial.onOpenNote;
   let onClear = initial.onClear;
   let onRemove = initial.onRemove;
+  let views: RecentFilesViewsLike | null = initial.views ?? null;
 
   const pathsSig = signal<readonly string[]>(initial.paths);
   const activePathSig = signal<string | null>(initial.activePath ?? null);
   const filteredPaths = computed<readonly string[]>(() =>
     pathsSig.get().filter(isRecentFilePath),
   );
+  const reflow = new ReflowPlayer(prefersReducedMotion());
+  let pendingReflow: Map<string, DOMRect> | null = null;
 
   const root = document.createElement("div");
   root.className =
@@ -76,19 +126,17 @@ export function mountDockRecentFiles(
 
   const header = document.createElement("div");
   header.className =
-    "flex h-8 shrink-0 items-center justify-between gap-2 px-2.5 pt-1 text-[var(--sat-text-muted)]";
-  const countWrap = document.createElement("span");
-  countWrap.className = "sat-type-micro tabular-nums";
-  const countEl = document.createElement("span");
-  countEl.setAttribute("data-testid", "recents-count");
-  const suffixNode = document.createTextNode(" files");
-  countWrap.append(countEl, suffixNode);
+    "flex h-8 shrink-0 items-center justify-between gap-2 px-2 pt-1 text-[var(--sat-text-muted)]";
+  const headerTitle = document.createElement("span");
+  headerTitle.className =
+    "sat-type-compact font-medium text-[var(--sat-text-secondary)]";
+  headerTitle.textContent = "Recent files";
 
   const clearBtn = mountVanillaButton({
     type: "button",
     ariaLabel: "Clear recent files",
     className:
-      "inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-[var(--sat-radius-md)] text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-2)] hover:text-[var(--sat-text-primary)]",
+      "inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-[var(--sat-radius-sm)] text-[var(--sat-text-muted)] hover:bg-[var(--sat-wash-hover)] hover:text-[var(--sat-text-primary)] outline-hidden focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)] transition-colors",
     onClick: () => {
       if (!destroyed) onClear();
     },
@@ -96,11 +144,11 @@ export function mountDockRecentFiles(
   const clearIcon = createIconSvg("trash", { size: 14 });
   if (clearIcon) clearBtn.element.appendChild(clearIcon);
   disposables.add(() => clearBtn.destroy());
-  header.append(countWrap);
+  header.append(headerTitle);
 
   const scrollEl = document.createElement("div");
   scrollEl.className =
-    "flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-1 pb-2 basalt-slim-scroll";
+    "flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-1.5 pb-2 basalt-slim-scroll";
 
   const emptyEl = document.createElement("div");
   emptyEl.className =
@@ -128,6 +176,7 @@ export function mountDockRecentFiles(
   containerEl.replaceChildren(root);
 
   const rowControls = new Map<HTMLElement, RowControl[]>();
+  let rowSignatures = new WeakMap<HTMLElement, string>();
 
   const destroyRowControls = (el: HTMLElement): void => {
     const controls = rowControls.get(el);
@@ -137,61 +186,69 @@ export function mountDockRecentFiles(
   };
 
   const renderRowAt = (el: HTMLElement, index: number): void => {
-    const path = filteredPaths.peek()[index];
+    const paths = filteredPaths.peek();
+    const path = paths[index];
     if (path === undefined) return;
-    destroyRowControls(el);
-    el.replaceChildren();
-    el.className = "group relative flex h-[26px] items-center";
-    el.dataset.recentPath = path;
-
     const title = stemOf(path);
-    const folder = dirname(path);
+    const context = buildDisambiguators(paths).get(path) ?? "";
+    const glyph = recentGlyph(path, views);
     const activePath = activePathSig.peek();
     const isActive = Boolean(activePath && path === activePath);
+    const signature = `${path}|${isActive ? "1" : "0"}|${context}|${glyph}`;
+    if (rowSignatures.get(el) === signature) return;
+    rowSignatures.set(el, signature);
 
-    const li = el as HTMLLIElement;
-    li.setAttribute("role", "listitem");
-    li.classList.add(
-      "rounded-[var(--sat-radius-sm)]",
-      "hover:bg-[var(--sat-surface-2)]",
-    );
-    if (isActive) li.classList.add("bg-[var(--sat-surface-2)]");
+    destroyRowControls(el);
+    el.replaceChildren();
+    el.className = "";
+    el.dataset.recentPath = path;
+
+    const row = document.createElement("div");
+    row.dataset.recentRow = "true";
+    row.className = `group relative flex h-7 items-center rounded-[var(--sat-radius-sm)] transition-colors hover:bg-[var(--sat-wash-hover)]${
+      isActive ? " bg-[var(--sat-wash-active)]" : ""
+    }`;
 
     const openBtn = mountVanillaButton({
       type: "button",
-      ariaLabel: title,
+      ariaLabel: context ? `${title}, ${context}` : title,
       attributes: {
         "data-recent-row-action": "true",
         "data-recent-action": "open",
       },
-      className: `flex h-full min-w-0 flex-1 items-center justify-start gap-1.5 rounded-[var(--sat-radius-sm)] px-2 sat-type-compact font-normal text-[var(--sat-text-primary)] hover:bg-transparent${isActive ? " font-medium" : ""}`,
+      className: `flex h-full min-w-0 flex-1 items-center justify-start gap-1.5 rounded-[var(--sat-radius-sm)] px-2 sat-type-compact text-left text-[var(--sat-text-primary)] hover:bg-transparent outline-hidden focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)]${
+        isActive ? " font-medium" : " font-normal"
+      }`,
       onClick: () => {
         if (!destroyed) onOpenNote(path);
       },
     });
-    const fileIcon = createIconSvg("file-text", {
+    const fileIcon = createIconSvg(glyph, {
       size: 14,
       className: "shrink-0 text-[var(--sat-text-muted)]",
     });
     if (fileIcon) openBtn.element.appendChild(fileIcon);
+    const label = document.createElement("span");
+    label.className = "flex min-w-0 flex-1 items-baseline gap-1";
     const titleSpan = document.createElement("span");
-    titleSpan.className = "min-w-0 flex-1 truncate text-left";
+    titleSpan.className = "min-w-0 truncate text-left";
     titleSpan.textContent = title;
-    openBtn.element.appendChild(titleSpan);
-    if (folder) {
-      const folderSpan = document.createElement("span");
-      folderSpan.className =
-        "max-w-[42%] shrink-0 truncate sat-type-micro text-[var(--sat-text-muted)] opacity-60 transition-opacity group-hover:opacity-0 group-focus-within:opacity-0";
-      folderSpan.textContent = folder;
-      openBtn.element.appendChild(folderSpan);
+    label.appendChild(titleSpan);
+    if (context) {
+      const contextSpan = document.createElement("span");
+      contextSpan.className =
+        "min-w-0 max-w-[60%] shrink-0 truncate sat-type-micro text-[var(--sat-text-muted)] transition-opacity group-hover:opacity-0 group-focus-within:opacity-0";
+      contextSpan.textContent = `· ${context}`;
+      label.appendChild(contextSpan);
     }
+    openBtn.element.appendChild(label);
 
     const removeBtn = mountVanillaButton({
       type: "button",
-      ariaLabel: `Remove ${title} from recent files`,
+      ariaLabel: `Remove ${title}${context ? ` in ${context}` : ""} from recent files`,
       attributes: { "data-recent-action": "remove" },
       className:
-        "absolute right-1 inline-flex size-5 cursor-pointer items-center justify-center rounded-[var(--sat-radius-md)] text-[var(--sat-text-muted)] opacity-0 hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)] focus-visible:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100",
+        "absolute right-1 inline-flex size-5 cursor-pointer items-center justify-center rounded-[var(--sat-radius-sm)] text-[var(--sat-text-muted)] opacity-0 transition-opacity hover:bg-[var(--sat-wash-hover)] hover:text-[var(--sat-state-danger)] group-focus-within:opacity-100 group-hover:opacity-100 outline-hidden focus-visible:opacity-100 focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)]",
       onClick: () => {
         if (!destroyed) onRemove(path);
       },
@@ -199,16 +256,14 @@ export function mountDockRecentFiles(
     const removeIcon = createIconSvg("x", { size: 12 });
     if (removeIcon) removeBtn.element.appendChild(removeIcon);
 
-    li.append(openBtn.element, removeBtn.element);
+    row.append(openBtn.element, removeBtn.element);
+    el.appendChild(row);
     rowControls.set(el, [openBtn, removeBtn]);
   };
 
   const updateChrome = (): void => {
     if (destroyed) return;
     const count = filteredPaths.peek().length;
-    countEl.textContent = String(count);
-    suffixNode.textContent = count === 1 ? " file" : " files";
-    header.hidden = count === 0;
     if (count === 0) {
       clearBtn.element.remove();
     } else if (!clearBtn.element.isConnected) {
@@ -308,7 +363,7 @@ export function mountDockRecentFiles(
     scrollEl,
     innerEl: listEl,
     count: computed(() => filteredPaths.get().length),
-    estimateSize: () => 27,
+    estimateSize: () => RECENT_ROW_STRIDE_PX,
     overscan: 8,
     initialRect: { width: 300, height: 600 },
     getItemKey: (index) => filteredPaths.peek()[index] ?? index,
@@ -325,6 +380,7 @@ export function mountDockRecentFiles(
     updateRow: (el, item) => renderRowAt(el, item.index),
     destroyRow: (el) => {
       destroyRowControls(el);
+      rowSignatures.delete(el);
     },
     disposables,
   });
@@ -337,6 +393,11 @@ export function mountDockRecentFiles(
       updateChrome();
       virtualList.measure();
       virtualList.refresh();
+      const previous = pendingReflow;
+      pendingReflow = null;
+      if (previous && previous.size > 0) {
+        playRowReflow(scrollEl, previous, reflow);
+      }
     }),
   );
 
@@ -347,7 +408,35 @@ export function mountDockRecentFiles(
       if (next.onOpenNote) onOpenNote = next.onOpenNote;
       if (next.onClear) onClear = next.onClear;
       if (next.onRemove) onRemove = next.onRemove;
-      if (next.paths !== undefined) pathsSig.set(next.paths);
+      if ("views" in next) {
+        const nextViews = next.views ?? null;
+        if (nextViews !== views) {
+          views = nextViews;
+          rowSignatures = new WeakMap<HTMLElement, string>();
+          virtualList.refresh();
+        }
+      }
+      if (next.paths !== undefined) {
+        const previousPaths = filteredPaths.peek();
+        const nextPaths = next.paths.filter(isRecentFilePath);
+        const orderChanged =
+          previousPaths.length !== nextPaths.length ||
+          previousPaths.some((path, index) => path !== nextPaths[index]);
+        const reduced = prefersReducedMotion();
+        reflow.setReducedMotion(reduced);
+        let captured: Map<string, DOMRect> | null = null;
+        if (orderChanged) {
+          if (reduced) {
+            pendingReflow = null;
+          } else {
+            reflow.cancel();
+            pendingReflow = captureRowRects(scrollEl);
+            captured = pendingReflow;
+          }
+        }
+        pathsSig.set(next.paths);
+        if (captured && pendingReflow === captured) pendingReflow = null;
+      }
       if ("activePath" in next) {
         activePathSig.set(next.activePath ?? null);
       }
@@ -355,6 +444,8 @@ export function mountDockRecentFiles(
     destroy() {
       if (destroyed) return;
       destroyed = true;
+      pendingReflow = null;
+      reflow.dispose();
       virtualList.dispose();
       disposables.dispose();
       for (const el of Array.from(rowControls.keys())) {
