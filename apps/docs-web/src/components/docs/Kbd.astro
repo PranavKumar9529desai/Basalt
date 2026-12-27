@@ -1,0 +1,8 @@
+---
+interface Props {
+  label?: string;
+}
+const { label } = Astro.props;
+---
+
+<kbd class="kbd"><slot />{label}</kbd>

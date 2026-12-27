@@ -1,0 +1,261 @@
+---
+import { ClientRouter } from "astro:transitions";
+import "@fontsource-variable/inter";
+import "@fontsource-variable/newsreader";
+import "@fontsource-variable/jetbrains-mono";
+import "../../../../packages/ui/src/styles/globals.css";
+import "../../../../packages/ui/src/styles/typography.css";
+import "../styles/site.css";
+
+import TopBar from "../components/chrome/TopBar.astro";
+import Sidebar from "../components/chrome/Sidebar.astro";
+import OutlineRail from "../components/chrome/OutlineRail.astro";
+import CommandPalette from "../components/chrome/CommandPalette.astro";
+import {
+  docSlug,
+  docUrl,
+  plainInlineText,
+  sectionLabel,
+  type DocEntry,
+  type Heading,
+  type NavSection,
+} from "../lib/docs";
+
+interface Props {
+  entry: DocEntry;
+  nav: NavSection[];
+  headings: Heading[];
+  prev: DocEntry | null;
+  next: DocEntry | null;
+}
+
+const { entry, nav, headings, prev, next } = Astro.props;
+const currentSlug = docSlug(entry);
+const section = entry.data.section;
+const outlineHeadings = headings.filter((heading) => heading.depth <= 3);
+const hasOutline = outlineHeadings.length > 0;
+const eyebrow = entry.data.group || sectionLabel(section);
+const pageTitle = `${entry.data.title} · Basalt Docs`;
+const description = plainInlineText(entry.data.description);
+---
+
+<!doctype html>
+<html lang="en" data-theme="amoled" data-theme-mode="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{pageTitle}</title>
+    <meta name="description" content={description} />
+    <meta name="color-scheme" content="dark light" />
+    <meta property="og:title" content={pageTitle} />
+    <meta property="og:description" content={description} />
+    <meta property="og:type" content="article" />
+    <meta name="generator" content={Astro.generator} />
+    <link rel="icon" href="/img/favicon.ico" />
+    <script is:inline>
+      (() => {
+        const modes = {
+          amoled: "dark",
+          dark: "dark",
+          espresso: "dark",
+          graphite: "dark",
+          ink: "light",
+          light: "light",
+          modus: "dark",
+          paper: "light",
+          slate: "dark",
+          stone: "light",
+          vercel: "dark",
+        };
+        let theme = "amoled";
+        try {
+          const stored = localStorage.getItem("basalt-docs-theme");
+          if (stored && Object.prototype.hasOwnProperty.call(modes, stored)) {
+            theme = stored;
+          }
+        } catch {
+          theme = "amoled";
+        }
+        const root = document.documentElement;
+        root.dataset.theme = theme;
+        root.dataset.themeMode = modes[theme] || "dark";
+      })();
+    </script>
+    <ClientRouter />
+  </head>
+  <body data-section={section} data-page={currentSlug}>
+    <a class="skip-link" href="#main-content">Skip to content</a>
+
+    <TopBar section={section} />
+
+    <div class="docs-shell">
+      <Sidebar nav={nav} activeSection={section} currentSlug={currentSlug} />
+      <div class="docs-scrim" data-drawer-close aria-hidden="true"></div>
+
+      <main class:list={["docs-main", { "docs-main--no-outline": !hasOutline }]} id="main-content">
+        <div
+          class="docs-content"
+          data-pagefind-body
+          data-pagefind-filter={`section:${sectionLabel(section)}`}
+        >
+          <header class="page-head">
+            <div class="page-head__top">
+              <div class="page-head__eyebrow sat-type-label">{eyebrow}</div>
+            </div>
+            <h1 class="page-title" data-pagefind-meta="title">{entry.data.title}</h1>
+            <p class="page-lead">{description}</p>
+            <div class="page-head__actions" data-pagefind-ignore>
+              <button
+                type="button"
+                class="page-action"
+                data-copy-page
+                data-copy-url={`/docs/${currentSlug}.md`}
+              >
+                <span class="icon-swap" aria-hidden="true">
+                  <svg class="icon--copy" viewBox="0 0 16 16" width="13" height="13" fill="none">
+                    <rect
+                      x="5.2"
+                      y="5.2"
+                      width="8"
+                      height="8"
+                      rx="1.6"
+                      stroke="currentColor"
+                      stroke-width="1.3"></rect>
+                    <path
+                      d="M10.8 5V4.2c0-.8-.6-1.4-1.4-1.4H4.2c-.8 0-1.4.6-1.4 1.4v5.2c0 .8.6 1.4 1.4 1.4H5"
+                      stroke="currentColor"
+                      stroke-width="1.3"
+                      stroke-linecap="round"></path>
+                  </svg>
+                  <svg class="icon--check" viewBox="0 0 16 16" width="13" height="13" fill="none">
+                    <path
+                      d="M3.2 8.4 6.4 11.4 12.8 4.8"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"></path>
+                  </svg>
+                </span>
+                <span data-copy-page-label>Copy page</span>
+              </button>
+            </div>
+          </header>
+
+          <div class="page-divider" aria-hidden="true"></div>
+
+          {
+            entry.data.archetype === "reference" && (
+              <div class="reference-filter" data-reference-filter data-pagefind-ignore>
+                <svg viewBox="0 0 20 20" width="15" height="15" fill="none" aria-hidden="true">
+                  <circle cx="8.8" cy="8.8" r="5.2" stroke="currentColor" stroke-width="1.5" />
+                  <path
+                    d="m13 13 4 4"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                    stroke-linecap="round"
+                  />
+                </svg>
+                <input
+                  class="reference-filter__input"
+                  type="search"
+                  data-reference-filter-input
+                  placeholder={`Filter ${entry.data.title.toLowerCase()}…`}
+                  aria-label={`Filter ${entry.data.title}`}
+                  autocomplete="off"
+                  spellcheck="false"
+                />
+                <span class="reference-filter__count sat-type-compact" data-reference-filter-count aria-live="polite">
+                </span>
+                <button
+                  type="button"
+                  class="reference-filter__clear"
+                  data-reference-filter-clear
+                  hidden
+                  aria-label="Clear filter"
+                >
+                  Clear
+                </button>
+              </div>
+            )
+          }
+
+          {
+            outlineHeadings.length > 0 && (
+              <details class="mobile-outline" data-pagefind-ignore>
+                <summary>
+                  <span class="sat-type-label">On this page</span>
+                  <svg viewBox="0 0 16 16" width="13" height="13" fill="none" aria-hidden="true">
+                    <path
+                      d="m4 6.2 4 4 4-4"
+                      stroke="currentColor"
+                      stroke-width="1.5"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    />
+                  </svg>
+                </summary>
+                <ul class="outline__list">
+                  {outlineHeadings.map((heading) => (
+                    <li>
+                      <a
+                        class="outline-link mobile-outline__link"
+                        href={`#${heading.slug}`}
+                        data-outline-link={heading.slug}
+                        data-mobile-outline-link
+                      >
+                        {heading.text}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )
+          }
+
+          <article class="prose">
+            <slot />
+          </article>
+
+          <nav class="page-nav" aria-label="Page navigation" data-pagefind-ignore>
+            {
+              prev ? (
+                <a class="page-nav__card page-nav__card--prev" href={docUrl(prev)}>
+                  <span class="page-nav__eyebrow sat-type-label">
+                    Previous · {sectionLabel(prev.data.section)}
+                  </span>
+                  <span class="page-nav__title">{prev.data.title}</span>
+                  <span class="page-nav__summary">{prev.data.description}</span>
+                </a>
+              ) : (
+                <span class="page-nav__spacer" aria-hidden="true" />
+              )
+            }
+            {
+              next ? (
+                <a class="page-nav__card page-nav__card--next" href={docUrl(next)}>
+                  <span class="page-nav__eyebrow sat-type-label">
+                    Next · {sectionLabel(next.data.section)}
+                  </span>
+                  <span class="page-nav__title">{next.data.title}</span>
+                  <span class="page-nav__summary">{next.data.description}</span>
+                </a>
+              ) : (
+                <span class="page-nav__spacer" aria-hidden="true" />
+              )
+            }
+          </nav>
+        </div>
+
+        {outlineHeadings.length > 0 && <OutlineRail headings={outlineHeadings} />}
+      </main>
+    </div>
+
+    <CommandPalette />
+    <div class="hover-peek" data-hover-peek hidden aria-hidden="true"></div>
+    <div class="docs-toast" data-docs-toast role="status" aria-live="polite" hidden></div>
+
+    <script>
+      import "../scripts/app";
+    </script>
+  </body>
+</html>

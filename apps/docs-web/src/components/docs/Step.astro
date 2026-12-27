@@ -1,0 +1,16 @@
+---
+interface Props {
+  title?: string;
+}
+const { title } = Astro.props;
+---
+
+<div class="step">
+  <div class="step__marker" aria-hidden="true"></div>
+  <div class="step__body">
+    {title && <div class="step__title">{title}</div>}
+    <div class="step__content">
+      <slot />
+    </div>
+  </div>
+</div>

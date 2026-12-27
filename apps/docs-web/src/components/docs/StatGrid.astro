@@ -1,0 +1,26 @@
+---
+interface Stat {
+  value: string;
+  label: string;
+  detail?: string;
+}
+interface Props {
+  stats: Stat[];
+  caption?: string;
+  columns?: number;
+}
+const { stats, caption } = Astro.props;
+---
+
+<div class="stat-grid" role="list">
+  {
+    stats.map((stat) => (
+      <div class="stat-card" role="listitem">
+        <div class="stat-card__value">{stat.value}</div>
+        <div class="stat-card__label">{stat.label}</div>
+        {stat.detail && <div class="stat-card__detail">{stat.detail}</div>}
+      </div>
+    ))
+  }
+</div>
+{caption && <p class="component-caption">{caption}</p>}

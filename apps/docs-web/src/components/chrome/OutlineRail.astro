@@ -1,0 +1,34 @@
+---
+import type { Heading } from "../../lib/docs";
+
+interface Props {
+  headings: Heading[];
+}
+const { headings } = Astro.props;
+---
+
+<aside class="docs-outline" data-outline aria-label="On this page">
+  <div class="outline__sticky">
+    <div class="outline__title sat-type-label">On this page</div>
+    <nav aria-label="Page sections">
+      <div class="outline__track" data-outline-track>
+        <span class="outline__indicator" data-outline-indicator aria-hidden="true"></span>
+        <ul class="outline__list">
+          {
+            headings.map((heading) => (
+              <li>
+                <a
+                  class:list={["outline-link", `outline-link--depth-${heading.depth}`]}
+                  href={`#${heading.slug}`}
+                  data-outline-link={heading.slug}
+                >
+                  {heading.text}
+                </a>
+              </li>
+            ))
+          }
+        </ul>
+      </div>
+    </nav>
+  </div>
+</aside>

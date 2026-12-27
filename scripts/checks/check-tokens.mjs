@@ -30,7 +30,7 @@ const TOKEN_LAYERS = ["base", "semantic", "component"].map((name) =>
 );
 const DERIVED_LAYERS = TOKEN_LAYERS.slice(1);
 const SOURCE_ROOTS = ["apps", "packages", "plugins", "scripts/platform"];
-const EXTENSIONS = new Set([".ts", ".tsx", ".css", ".mjs", ".js"]);
+const EXTENSIONS = new Set([".ts", ".tsx", ".css", ".mjs", ".js", ".astro"]);
 const SKIP_DIRS = new Set([
   "node_modules",
   "dist",
@@ -38,10 +38,12 @@ const SKIP_DIRS = new Set([
   "dist-packages",
   "target",
   ".git",
-  // Generated output of the docs site (`apps/docs-web`): Docusaurus emits its
-  // own infima stylesheets, which are not Basalt token consumers.
+  // Generated docs site output/cache (`apps/docs-web`): Astro writes `.astro`
+  // and `dist`; legacy Docusaurus wrote `build`/`.docusaurus`. None of these
+  // are Basalt token consumers.
   "build",
   ".docusaurus",
+  ".astro",
 ]);
 
 const globals = readFileSync(GLOBALS, "utf8");
@@ -53,6 +55,21 @@ const defined = new Set(
 const aliasTargets = new Set(
   [...rootBlock.matchAll(/var\((--sat-[a-z0-9-]+)\)/g)].map((m) => m[1]),
 );
+
+/** Extract `<style>` blocks from an `.astro` file, keeping 1-based line positions. */
+function astroStyleLines(text) {
+  const lines = text.split("\n");
+  const out = Array.from({ length: lines.length }, () => "");
+  const stylePattern = /<style\b[^>]*>([\s\S]*?)<\/style>/gi;
+  for (const match of text.matchAll(stylePattern)) {
+    const openEnd = match.index + match[0].indexOf(">") + 1;
+    const startLine = text.slice(0, openEnd).split("\n").length - 1;
+    match[1].split("\n").forEach((line, offset) => {
+      if (startLine + offset < out.length) out[startLine + offset] = line;
+    });
+  }
+  return out;
+}
 
 /** @returns {string[]} */
 function walk(dir) {
@@ -100,10 +117,17 @@ for (const sourceRoot of SOURCE_ROOTS) {
     for (const match of text.matchAll(/["'`](--sat-[a-z0-9-]+)["'`]/g)) {
       consumed.add(match[1]);
     }
-    // globals.css is generated token *definitions*, not type usages.
-    if (file.endsWith(".css") && !file.endsWith("styles/globals.css")) {
+    // globals.css is generated token *definitions*, not type usages. `.astro`
+    // files are checked through their `<style>` blocks, line numbers preserved.
+    if (
+      (file.endsWith(".css") || file.endsWith(".astro")) &&
+      !file.endsWith("styles/globals.css")
+    ) {
       const rel = path.relative(root, file);
-      text.split("\n").forEach((line, index) => {
+      const styleLines = file.endsWith(".css")
+        ? text.split("\n")
+        : astroStyleLines(text);
+      styleLines.forEach((line, index) => {
         // A literal inside a var() fallback is a safety net, not a design value.
         if (/font-size:\s*[0-9.]+(?:px|rem)\b/.test(line)) {
           fontSizes.push(`${rel}:${index + 1} — ${line.trim()}`);
@@ -125,7 +149,8 @@ for (const sourceRoot of SOURCE_ROOTS) {
       if (
         rel.startsWith("apps/desktop/src/") ||
         rel.startsWith("packages/ui/src/") ||
-        rel.startsWith("packages/editor/src/")
+        rel.startsWith("packages/editor/src/") ||
+        rel.startsWith("apps/docs-web/src/")
       ) {
         text.split("\n").forEach((line, index) => {
           if (/color-mix\(in(?:\s+|_)srgb\b/i.test(line)) {

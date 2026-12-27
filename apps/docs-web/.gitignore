@@ -2,11 +2,10 @@
 /node_modules
 
 # Production
-/build
+/dist
 
-# Generated files
-.docusaurus
-.cache-loader
+# Astro generated cache
+/.astro
 
 # Misc
 .DS_Store

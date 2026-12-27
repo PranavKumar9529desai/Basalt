@@ -1,0 +1,299 @@
+---
+interface Props {
+  variant: "layers" | "write-lane" | "workspace";
+  caption?: string;
+}
+const { variant, caption } = Astro.props;
+const labels: Record<Props["variant"], string> = {
+  layers: "Layered architecture: dependencies point downward from app-shell through features and shared into packages, over the Rust core.",
+  "write-lane": "Write lane flow: renderer intents pass through the Rust write lane to vault files and WorkspaceDb, with fenced v5 events returning to the host.",
+  workspace: "Workspace ownership: the imperative workspace, ViewHost, DocumentAuthority, WorkspaceDb and app.events cooperate around stable vault leaves.",
+};
+const markerId = `arch-arrow-${variant}`;
+---
+
+<figure class="arch-diagram" data-arch-variant={variant}>
+  <div class="arch-diagram__canvas">
+    {
+      variant === "layers" && (
+        <svg viewBox="0 0 760 488" role="img" aria-label={labels.layers}>
+          <defs>
+            <marker
+              id={markerId}
+              viewBox="0 0 8 8"
+              refX="4"
+              refY="4"
+              markerWidth="7"
+              markerHeight="7"
+              orient="auto-start-reverse"
+            >
+              <path d="M1 1 7 4 1 7Z" class="arch-arrow-head" />
+            </marker>
+          </defs>
+          <text x="30" y="22" class="arch-caption-text">
+            Dependencies point downward only
+          </text>
+
+          <rect x="30" y="38" width="560" height="66" rx="10" class="arch-box arch-box--accent" />
+          <text x="48" y="65" class="arch-mono arch-title-text">app-shell/</text>
+          <text x="48" y="86" class="arch-body-text">
+            main.ts · BasaltHost · VaultRuntime · ViewHost · OverlayHost
+          </text>
+          <rect x="612" y="52" width="118" height="26" rx="13" class="arch-pill" />
+          <text x="671" y="69" text-anchor="middle" class="arch-pill-text">lifetime owner</text>
+
+          <line
+            x1="310"
+            y1="108"
+            x2="310"
+            y2="128"
+            class="arch-arrow-line"
+            marker-end={`url(#${markerId})`}
+          />
+
+          <rect x="30" y="132" width="560" height="66" rx="10" class="arch-box" />
+          <text x="48" y="159" class="arch-mono arch-title-text">features/</text>
+          <text x="48" y="180" class="arch-body-text">
+            types.ts · runtime.ts · lazy index.ts — explicit registrations
+          </text>
+          <rect x="612" y="146" width="118" height="26" rx="13" class="arch-pill" />
+          <text x="671" y="163" text-anchor="middle" class="arch-pill-text">no cross-imports</text>
+
+          <line
+            x1="310"
+            y1="202"
+            x2="310"
+            y2="222"
+            class="arch-arrow-line"
+            marker-end={`url(#${markerId})`}
+          />
+
+          <rect x="30" y="226" width="560" height="66" rx="10" class="arch-box" />
+          <text x="48" y="253" class="arch-mono arch-title-text">shared/</text>
+          <text x="48" y="274" class="arch-body-text">
+            app hub clients · actions · commands · services · session · agent
+          </text>
+          <rect x="612" y="240" width="118" height="26" rx="13" class="arch-pill" />
+          <text x="671" y="257" text-anchor="middle" class="arch-pill-text">app-api contracts</text>
+
+          <line
+            x1="310"
+            y1="296"
+            x2="310"
+            y2="316"
+            class="arch-arrow-line"
+            marker-end={`url(#${markerId})`}
+          />
+
+          <rect x="30" y="320" width="560" height="66" rx="10" class="arch-box" />
+          <text x="48" y="347" class="arch-mono arch-title-text">packages/</text>
+          <text x="48" y="368" class="arch-body-text">
+            app-api · utils · theme · platform · ui · editor · graph · commands
+          </text>
+          <rect x="612" y="334" width="118" height="26" rx="13" class="arch-pill" />
+          <text x="671" y="351" text-anchor="middle" class="arch-pill-text">pure leaves</text>
+
+          <line
+            x1="310"
+            y1="390"
+            x2="310"
+            y2="410"
+            class="arch-arrow-line"
+            marker-end={`url(#${markerId})`}
+          />
+
+          <rect x="612" y="427" width="118" height="26" rx="13" class="arch-pill" />
+          <text x="671" y="444" text-anchor="middle" class="arch-pill-text">canonical truth</text>
+          <rect x="30" y="414" width="560" height="52" rx="10" class="arch-box arch-box--core" />
+          <text x="48" y="438" class="arch-mono arch-title-text">Rust core — native engine via Node-API</text>
+          <text x="48" y="456" class="arch-body-text">
+            vault truth · Tantivy search · DQL / Bases / tasks · graph · write lane · redb
+          </text>
+        </svg>
+      )
+    }
+
+    {
+      variant === "write-lane" && (
+        <svg viewBox="0 0 760 452" role="img" aria-label={labels["write-lane"]}>
+          <defs>
+            <marker
+              id={markerId}
+              viewBox="0 0 8 8"
+              refX="4"
+              refY="4"
+              markerWidth="7"
+              markerHeight="7"
+              orient="auto-start-reverse"
+            >
+              <path d="M1 1 7 4 1 7Z" class="arch-arrow-head" />
+            </marker>
+          </defs>
+
+          <rect x="24" y="26" width="240" height="86" rx="10" class="arch-box" />
+          <text x="42" y="53" class="arch-mono arch-title-text">Renderer</text>
+          <text x="42" y="74" class="arch-body-text">Vanilla TS · imperative DOM</text>
+          <text x="42" y="92" class="arch-body-text">DocumentAuthority lease</text>
+
+          <rect x="496" y="26" width="240" height="86" rx="10" class="arch-box" />
+          <text x="514" y="53" class="arch-mono arch-title-text">BasaltHost</text>
+          <text x="514" y="74" class="arch-body-text">app.events ingress</text>
+          <text x="514" y="92" class="arch-body-text">single event bus</text>
+
+          <path
+            d="M148 112 C 148 140, 288 128, 322 164"
+            class="arch-arrow-line"
+            marker-end={`url(#${markerId})`}
+          />
+          <text x="132" y="142" class="arch-label-text">typed mutation</text>
+
+          <rect x="248" y="166" width="264" height="112" rx="10" class="arch-box arch-box--accent" />
+          <text x="266" y="194" class="arch-mono arch-title-text">Rust write lane</text>
+          <text x="266" y="216" class="arch-body-text">commit · batch · delete · rename</text>
+          <text x="266" y="234" class="arch-body-text">CAS revision guard</text>
+          <text x="266" y="252" class="arch-body-text">sole note mutation path</text>
+          <text x="266" y="270" class="arch-label-text">runs on native core thread pool</text>
+
+          <path
+            d="M316 278 C 250 306, 196 306, 148 336"
+            class="arch-arrow-line"
+            marker-end={`url(#${markerId})`}
+          />
+          <text x="194" y="320" class="arch-label-text">atomic write</text>
+
+          <path
+            d="M444 278 C 512 306, 566 306, 616 336"
+            class="arch-arrow-line"
+            marker-end={`url(#${markerId})`}
+          />
+          <text x="512" y="320" class="arch-label-text">transaction</text>
+
+          <path
+            d="M512 166 C 580 140, 616 122, 616 112"
+            class="arch-arrow-line"
+            marker-end={`url(#${markerId})`}
+          />
+          <text x="518" y="142" class="arch-label-text" text-anchor="middle">fenced v5 events</text>
+
+          <rect x="24" y="340" width="240" height="74" rx="10" class="arch-box" />
+          <text x="42" y="367" class="arch-mono arch-title-text">Vault files</text>
+          <text x="42" y="388" class="arch-body-text">Markdown · YAML · canvas</text>
+          <text x="42" y="404" class="arch-body-text">kanban · calendar</text>
+
+          <rect x="496" y="340" width="240" height="74" rx="10" class="arch-box" />
+          <text x="514" y="367" class="arch-mono arch-title-text">WorkspaceDb</text>
+          <text x="514" y="388" class="arch-body-text">redb canonical vault state</text>
+          <text x="514" y="404" class="arch-body-text">snapshot v5 · settings</text>
+
+          <text x="380" y="440" text-anchor="middle" class="arch-label-text">
+            Rust is the source of truth — the renderer keeps no mirror store
+          </text>
+        </svg>
+      )
+    }
+
+    {
+      variant === "workspace" && (
+        <svg viewBox="0 0 760 432" role="img" aria-label={labels.workspace}>
+          <defs>
+            <marker
+              id={markerId}
+              viewBox="0 0 8 8"
+              refX="4"
+              refY="4"
+              markerWidth="7"
+              markerHeight="7"
+              orient="auto-start-reverse"
+            >
+              <path d="M1 1 7 4 1 7Z" class="arch-arrow-head" />
+            </marker>
+          </defs>
+
+          <rect x="252" y="148" width="256" height="116" rx="10" class="arch-box arch-box--accent" />
+          <text x="270" y="176" class="arch-mono arch-title-text">Workspace</text>
+          <text x="270" y="198" class="arch-body-text">imperative DOM geometry</text>
+          <text x="270" y="216" class="arch-body-text">leaves · tabs · sidedocks</text>
+          <text x="270" y="234" class="arch-body-text">one DragController</text>
+          <text x="270" y="252" class="arch-label-text">no React · no Zustand</text>
+
+          <rect x="24" y="34" width="234" height="86" rx="10" class="arch-box" />
+          <text x="42" y="61" class="arch-mono arch-title-text">ViewHost</text>
+          <text x="42" y="82" class="arch-body-text">stable leaf.contentEl</text>
+          <text x="42" y="100" class="arch-body-text">native BasaltView lifecycle</text>
+
+          <rect x="502" y="34" width="234" height="86" rx="10" class="arch-box" />
+          <text x="520" y="61" class="arch-mono arch-title-text">DocumentAuthority</text>
+          <text x="520" y="82" class="arch-body-text">sole Markdown lease</text>
+          <text x="520" y="100" class="arch-body-text">dirty · CAS · flush barrier</text>
+
+          <rect x="24" y="326" width="234" height="82" rx="10" class="arch-box" />
+          <text x="42" y="353" class="arch-mono arch-title-text">WorkspaceDb</text>
+          <text x="42" y="374" class="arch-body-text">redb snapshot v5</text>
+          <text x="42" y="392" class="arch-body-text">workspace · view state</text>
+
+          <rect x="502" y="326" width="234" height="82" rx="10" class="arch-box" />
+          <text x="520" y="353" class="arch-mono arch-title-text">app.events</text>
+          <text x="520" y="374" class="arch-body-text">targeted invalidation</text>
+          <text x="520" y="392" class="arch-body-text">views pull on visible mount</text>
+
+          <path
+            d="M258 106 C 258 128, 292 132, 314 146"
+            class="arch-arrow-line"
+            marker-end={`url(#${markerId})`}
+          />
+          <text x="232" y="132" class="arch-label-text" text-anchor="middle">mounts</text>
+
+          <path
+            d="M502 106 C 502 128, 468 132, 446 146"
+            class="arch-arrow-line"
+            marker-end={`url(#${markerId})`}
+          />
+          <text x="528" y="132" class="arch-label-text" text-anchor="middle">leases</text>
+
+          <line
+            x1="380"
+            y1="264"
+            x2="380"
+            y2="324"
+            class="arch-arrow-line"
+            marker-end={`url(#${markerId})`}
+          />
+          <text x="394" y="298" class="arch-label-text">persist snapshot</text>
+
+          <line
+            x1="380"
+            y1="324"
+            x2="380"
+            y2="266"
+            class="arch-arrow-line"
+            marker-end={`url(#${markerId})`}
+          />
+          <text x="444" y="298" class="arch-label-text">hydrate</text>
+
+          <line
+            x1="508"
+            y1="367"
+            x2="508"
+            y2="367"
+            class="arch-arrow-line"
+          />
+
+          <path
+            d="M502 367 C 490 300, 462 244, 444 206"
+            class="arch-arrow-line"
+            marker-end={`url(#${markerId})`}
+          />
+          <text x="520" y="292" class="arch-label-text">targeted topics</text>
+
+          <path
+            d="M252 120 C 220 190, 220 290, 252 340"
+            class="arch-arrow-line"
+            marker-end={`url(#${markerId})`}
+          />
+          <text x="184" y="250" class="arch-label-text" text-anchor="middle">flush</text>
+        </svg>
+      )
+    }
+  </div>
+  {caption && <figcaption class="arch-diagram__caption">{caption}</figcaption>}
+</figure>
