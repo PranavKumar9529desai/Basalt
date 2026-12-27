@@ -1,68 +1,70 @@
 ---
 import "../../styles/act-hero-download.css";
 import BasaltMark from "../chrome/BasaltMark.astro";
-import { PLATFORM_DOWNLOADS, QUICK_SHORTCUTS } from "../../data/acts";
+import { PLATFORM_DOWNLOADS, QUICK_SHORTCUTS, TRUST_PILLARS } from "../../data/acts";
 import { SITE } from "../../data/site";
 
-const detected = PLATFORM_DOWNLOADS.find((platform) => platform.id === "linux") ?? PLATFORM_DOWNLOADS[0];
+const detected =
+  PLATFORM_DOWNLOADS.find((platform) => platform.id === "linux") ?? PLATFORM_DOWNLOADS[0];
 ---
 
-<section id="download" class="web-act act-download" aria-labelledby="download-heading">
+<section id="download" class="web-section act-download" aria-labelledby="download-heading">
   <div class="web-container">
-    <div class="act-download__body" data-download-block>
-      <header class="act-download__header">
-        <BasaltMark size={38} class="act-download__mark" />
-        <h2 id="download-heading" class="web-section-title act-download__title">
-          Keep your folder. Upgrade the engine.
-        </h2>
-        <p class="web-lead act-download__lead">
-          Point Basalt at any existing Obsidian vault. Plain Markdown stays untouched on disk — delete the app anytime and keep every byte.
-        </p>
+    <div class="act-trust" aria-label="Architecture principles">
+      <div class="act-trust__grid">
+        {
+          TRUST_PILLARS.map((pillar) => (
+            <div class="act-trust__item" data-trust-pillar>
+              <h3 class="act-trust__title">{pillar.title}</h3>
+              <p class="act-trust__body">{pillar.body}</p>
+            </div>
+          ))
+        }
+      </div>
+    </div>
 
-        <div class="act-download__cta-row">
-          <a
-            class="web-btn web-btn--primary act-download__primary-btn"
-            href={detected.href}
-            data-os-download-primary
-            target="_blank"
-            rel="noreferrer"
-          >
-            <span data-detected-os-name>Download for {detected.label}</span>
-            <span class="act-download__primary-ver web-mono">{SITE.version}</span>
-          </a>
-          <a
-            class="web-btn"
-            href={SITE.releasesUrl}
-            target="_blank"
-            rel="noreferrer"
-          >
-            GitHub Releases
-          </a>
-        </div>
-      </header>
+    <div class="act-download__cta-block" data-download-cta>
+      <BasaltMark size={36} class="act-download__mark" />
 
-      <div class="act-download__platforms" role="list" aria-label="All platforms">
+      <h2 id="download-heading" class="web-section-title act-download__title">
+        Keep your folder.<br />Upgrade the workspace.
+      </h2>
+
+      <p class="act-download__lead">
+        Point Basalt at your existing Obsidian vault. Delete the app anytime and keep every byte.
+      </p>
+
+      <div class="act-download__primary-wrap">
+        <a
+          class="web-btn web-btn--primary act-download__primary-btn"
+          href={detected.href}
+          data-os-download-primary
+          target="_blank"
+          rel="noreferrer"
+        >
+          <span data-os-download-label>Download for {detected.label}</span>
+        </a>
+      </div>
+
+      <nav class="act-download__platforms" aria-label="Downloads by platform">
         {
           PLATFORM_DOWNLOADS.map((platform) => (
             <a
-              class="act-download__platform"
+              class="act-download__platform-link"
               href={platform.href}
-              data-platform-card={platform.id}
+              data-platform-link={platform.id}
               data-detected={platform.id === detected.id ? "true" : "false"}
               aria-current={platform.id === detected.id ? "true" : undefined}
               target="_blank"
               rel="noreferrer"
-              role="listitem"
             >
-              <span class="act-download__platform-head">
-                <span class="act-download__platform-label">{platform.label}</span>
-                <span class="act-download__platform-tag web-mono">Current OS</span>
-              </span>
-              <span class="act-download__platform-detail">{platform.detail}</span>
+              {platform.id === "linux"
+                ? `${platform.label} (${platform.detail})`
+                : platform.label}
             </a>
           ))
         }
-      </div>
+      </nav>
 
       <div class="act-download__install">
         <div class="act-download__install-code">
@@ -79,35 +81,30 @@ const detected = PLATFORM_DOWNLOADS.find((platform) => platform.id === "linux") 
         </button>
       </div>
 
-      <div class="act-download__shortcuts">
-        <p class="web-eyebrow act-download__shortcuts-title">First 60 seconds</p>
-        <ul class="act-download__shortcut-list">
-          {
-            QUICK_SHORTCUTS.map((shortcut) => (
-              <li class="act-download__shortcut">
-                <span class="act-download__keys">
-                  {shortcut.keys.map((key, index) => (
-                    <span class="act-download__key-wrap">
-                      {index > 0 && (
-                        <span class="act-download__plus" aria-hidden="true">
-                          +
-                        </span>
-                      )}
-                      <kbd class="web-kbd">{key}</kbd>
-                    </span>
-                  ))}
-                </span>
-                <span class="act-download__shortcut-label">{shortcut.label}</span>
-              </li>
-            ))
-          }
-        </ul>
-      </div>
+      <ul class="act-download__shortcuts" aria-label="Core keyboard shortcuts">
+        {
+          QUICK_SHORTCUTS.map((shortcut) => (
+            <li class="act-download__shortcut">
+              <span class="act-download__keys">
+                {shortcut.keys.map((key, index) => (
+                  <span class="act-download__key-wrap">
+                    {index > 0 && (
+                      <span class="act-download__plus" aria-hidden="true">
+                        +
+                      </span>
+                    )}
+                    <kbd class="web-kbd">{key}</kbd>
+                  </span>
+                ))}
+              </span>
+              <span class="act-download__shortcut-label">{shortcut.label}</span>
+            </li>
+          ))
+        }
+      </ul>
 
       <p class="act-download__footnote">
-        Pre-1.0 desktop workspace for Linux, macOS, and Windows. Local-first only — no hosted sync,
-        real-time collaboration, JS Templater scripts, or mobile apps. Reads and writes Obsidian's
-        open formats; Basalt is an independent project not affiliated with or endorsed by Obsidian.
+        Pre-1.0 MIT-licensed desktop app · Local-first only · Independent project not affiliated with Obsidian.
       </p>
     </div>
   </div>

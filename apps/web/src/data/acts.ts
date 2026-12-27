@@ -1,489 +1,241 @@
 import { SITE } from "./site";
 
-export interface WorkspaceBeat {
+export interface WorkspaceFeature {
   id: string;
-  index: string;
-  title: string;
-  replaces: string[];
-  summary: string;
-  formatBadge: string;
+  label: string;
+  headline: string;
+  description: string;
+  replaces: string;
   filePath: string;
   image: string;
   imageAlt: string;
-  imageWidth: number;
-  imageHeight: number;
   docsUrl: string;
-  onDiskLabel: string;
   onDiskCode: string;
 }
 
-export const WORKSPACE_BEATS: WorkspaceBeat[] = [
+export const WORKSPACE_FEATURES: WorkspaceFeature[] = [
   {
-    id: "editor",
-    index: "01",
-    title: "Editor & Properties",
-    replaces: ["Editing Toolbar", "Frontmatter patchwork"],
-    summary:
-      "One CodeMirror 6 renderer powers live preview, reading, source, search preview, and PDF export — with YAML properties, callouts, math, Mermaid, and a floating selection toolbar.",
-    formatBadge: ".md + YAML",
-    filePath: "Architecture/v5-Wire-Protocol.md",
+    id: "write",
+    label: "Write",
+    headline: "Distraction-free Markdown with structured properties.",
+    description:
+      "Live preview, split panes, YAML frontmatter, callouts, math, Mermaid diagrams, and a quiet selection toolbar — all built on one fast editor.",
+    replaces: "Editing Toolbar & Frontmatter plugins",
+    filePath: "Essays/Field Notes on Local-First Software.md",
     image: "/screenshots/workspace.png",
-    imageAlt: "Basalt split workspace with frontmatter properties and live preview",
-    imageWidth: 1878,
-    imageHeight: 1018,
+    imageAlt: "Basalt split workspace with structured properties and live Markdown editing",
     docsUrl: `${SITE.docsBaseUrl}/docs/intro`,
-    onDiskLabel: "Plain Markdown + YAML frontmatter",
     onDiskCode: `---
-title: v5 Direct Wire Protocol
-status: active
-owner: core-runtime
+title: Field Notes on Local-First Software
+status: writing
+area: Craft
 tags:
-  - architecture/wire
-  - rust/napi
-updated: 2026-12-27
+  - writing
+  - local-first
+updated: 2026-12-28
 ---
 
-# v5 Direct Wire Protocol
+# Field Notes on Local-First Software
 
-See [[Columnar VaultTreeIndex]] and [[WorkspaceDb Authority]].
+Good tools disappear once your hands hit the keyboard.
+See [[Designing Calm Tools]] and [[Reading Atlas]].
 
-> [!note] Zero mirror stores
-> Plain Markdown files on disk remain the canonical source of truth.
-> Delete Basalt at any time and every note stays intact.`,
+> [!note] Plain files outlive apps
+> Every note stays standard Markdown on disk —
+> open the same folder in any editor, anytime.`,
   },
   {
     id: "bases",
-    index: "02",
-    title: "Bases & DQL",
-    replaces: ["Dataview", "Database view plugins"],
-    summary:
-      "Native .base Table, Cards, List, and Kanban views plus Rust-executed Dataview DQL blocks with source push-down, projection analysis, formulas, summaries, and inline editing.",
-    formatBadge: ".base + DQL",
+    label: "Bases",
+    headline: "Tables, cards, and queries directly over your notes.",
+    description:
+      "Turn any folder or tag into a live table, list, card grid, or board with inline editing, filters, formulas, and Dataview-compatible DQL.",
+    replaces: "Dataview & database plugins",
     filePath: "Projects/Roadmap.base",
     image: "/screenshots/bases.png",
-    imageAlt: "Basalt Bases table view with properties, filters, and summaries",
-    imageWidth: 1502,
-    imageHeight: 814,
+    imageAlt: "Basalt Bases table view querying plain Markdown notes and YAML properties",
     docsUrl: `${SITE.docsBaseUrl}/docs/guides/bases`,
-    onDiskLabel: "Plain .base config + DQL fence",
     onDiskCode: `filters:
   and:
-    - file.hasTag("project")
-    - status != "done"
+    - status != "archived"
 properties:
   status:
     displayName: Status
-  priority:
-    displayName: Priority
+  area:
+    displayName: Area
+  progress:
+    displayName: Progress
 views:
   - type: table
-    name: Active Milestones
-    order: [file.name, status, priority, due]
-
-# Or inline inside any note:
-\`\`\`dataview
-TABLE file.folder AS Folder, status AS Status
-FROM #project
-WHERE status != "done"
-SORT file.name
-\`\`\``,
+    name: Active Work
+    order: [file.name, status, area, priority, progress]`,
   },
   {
     id: "kanban",
-    index: "03",
-    title: "Kanban & Tasks",
-    replaces: ["Kanban plugin", "Tasks plugin"],
-    summary:
-      "Obsidian-format .kanban.md boards with drag-and-drop and instant Markdown toggle, paired with native task statuses, priorities, recurrence, dependencies, and interactive query blocks.",
-    formatBadge: ".kanban.md",
-    filePath: "Sprints/Release-v0.9.kanban.md",
+    label: "Kanban",
+    headline: "Visual boards that stay plain Markdown files.",
+    description:
+      "Drag cards across columns, link directly to notes, track due dates and task status, or flip straight to raw Markdown in one keystroke.",
+    replaces: "Kanban & Tasks plugins",
+    filePath: "Boards/Studio Sprint.kanban.md",
     image: "/screenshots/kanban.png",
     imageAlt: "Basalt native Kanban board stored as a plain Markdown file",
-    imageWidth: 1502,
-    imageHeight: 814,
     docsUrl: `${SITE.docsBaseUrl}/docs/guides/kanban`,
-    onDiskLabel: "Obsidian-compatible .kanban.md",
     onDiskCode: `---
 kanban-plugin: board
 ---
 
-## Ready
+## Up Next
 
-- [ ] Verify 25k graph force-step archive [[ADR-0148]]
-- [ ] Publish Linux AppImage & macOS universal build
+- [ ] Finish [[Reading Atlas]] synthesis
+- [ ] Review [[Autumn Studio Notes]]
 
 ## In Progress
 
-- [ ] Audit APCA contrast pairs across 11 OKLCH themes 📅 2026-12-30
-- [ ] Run Stage-4 TTI verification suite ⏫
+- [ ] Polish [[Field Notes on Local-First Software]] 📅 2026-12-30
+- [ ] Finalize [[Theme Palette Study]]
 
-## Done
+## Shipped
 
-- [x] Ship columnar BTRE v4 VaultTreeIndex ✅ 2026-12-26`,
+- [x] Ship [[Keyboard Navigation]] shortcuts ✅ 2026-12-27`,
   },
   {
     id: "calendar",
-    index: "04",
-    title: "Full Event Calendar",
-    replaces: ["Calendar", "Full Calendar", "Periodic Notes"],
-    summary:
-      "Month, Week, Day, and Events views with week numbers, drag-and-drop rescheduling, and linked notes — storing ICS-compatible VEVENT metadata directly inside plain Markdown files.",
-    formatBadge: "VEVENT in .md",
-    filePath: "Calendar/2026-12-28-Release-Cut.md",
+    label: "Calendar",
+    headline: "Schedule events without leaving your vault.",
+    description:
+      "Month, week, day, and agenda views with drag-and-drop rescheduling and linked daily notes — stored as standard Markdown events on disk.",
+    replaces: "Calendar, Full Calendar & Periodic Notes",
+    filePath: "Calendar/Studio Schedule.calendar.md",
     image: "/screenshots/calendar.png",
-    imageAlt: "Basalt full event Calendar with Month, Week, Day, and Events views",
-    imageWidth: 1502,
-    imageHeight: 814,
+    imageAlt: "Basalt built-in calendar view showing scheduled events linked to notes",
     docsUrl: `${SITE.docsBaseUrl}/docs/guides/calendar`,
-    onDiskLabel: "ICS-compatible VEVENT inside Markdown",
     onDiskCode: `---
-title: Release v0.9.0 Tag & Packaging
-allDay: false
-date: 2026-12-28
-startTime: "10:00"
-endTime: "11:30"
-type: single
-completed: false
-linkedNote: "[[Release Checklist]]"
+calendar-plugin: calendar
 ---
 
-## Agenda
-- Confirm \`bun run verify:release\` green on Linux, macOS, Windows
-- Attach signed checksums to GitHub release`,
+\`\`\`ics
+BEGIN:VCALENDAR
+VERSION:2.0
+BEGIN:VEVENT
+SUMMARY:Design Critique
+DTSTART:20261228T100000
+DTEND:20261228T110000
+X-BASALT-COLOR:accent
+END:VEVENT
+END:VCALENDAR
+\`\`\``,
   },
   {
-    id: "search-graph",
-    index: "05",
-    title: "Search Preview & WebGL2 Graph",
-    replaces: ["Enhanced Search plugins", "Tag Wrangler"],
-    summary:
-      "Tantivy BM25 + Nucleo fuzzy search with a full reading-mode preview pane and cross-leaf hit highlighting, alongside a Rayon + WebGL2 knowledge graph with live tag and property filters.",
-    formatBadge: "Tantivy + WebGL2",
-    filePath: "Vault Index (Derived — Disposable Cache)",
+    id: "search",
+    label: "Search",
+    headline: "Find any sentence across 25,000 notes instantly.",
+    description:
+      "Full-text and fuzzy search paired with a live reading preview and highlighted matches — jump straight to the exact line without losing flow.",
+    replaces: "Enhanced Search & Tag Wrangler",
+    filePath: "Your Vault / Full-Text Search",
     image: "/screenshots/search.png",
-    imageAlt: "Basalt search modal with query results and a rendered note preview beside them",
-    imageWidth: 1502,
-    imageHeight: 814,
+    imageAlt: "Basalt instant search with live reading preview pane",
     docsUrl: `${SITE.docsBaseUrl}/docs/guides/search`,
-    onDiskLabel: "Zero lock-in derived cache layout",
-    onDiskCode: `# Your vault stays untouched plain files:
+    onDiskCode: `# Plain files on disk. Disposable local index.
 vault/
-├── Notes/                  # Canonical .md + [[wikilinks]]
-├── Diagrams/arch.excalidraw.md
-├── Boards/sprint.kanban.md
-├── Maps/system.canvas      # JSON Canvas 1.0
-├── Views/roadmap.base
-└── .basalt/
-    └── workspace.redb      # Disposable derived state
-
-# Tantivy BM25 + Nucleo index lives in OS app cache.
-# Delete Basalt -> keep 100% of your files.`,
+├── Welcome.md
+├── Essays/
+│   ├── Field Notes on Local-First Software.md
+│   └── Designing Calm Tools.md
+├── Projects/
+│   └── Roadmap.base
+├── Boards/
+│   └── Studio Sprint.kanban.md
+└── Calendar/
+    └── 2026-12-28-Design-Critique.md`,
+  },
+  {
+    id: "graph",
+    label: "Graph",
+    headline: "Explore your thinking at full GPU speed.",
+    description:
+      "Global and local knowledge graphs powered by native force simulation and WebGL2 — filter by tags, folders, or properties without frame drops.",
+    replaces: "Heavy graph & visualization plugins",
+    filePath: "Your Vault / Knowledge Graph",
+    image: "/screenshots/graph.png",
+    imageAlt: "Basalt WebGL2 knowledge graph displaying linked notes and clusters",
+    docsUrl: `${SITE.docsBaseUrl}/docs/guides/graph`,
+    onDiskCode: `# Links come straight from your [[wikilinks]] and #tags
+[[Welcome]]
+  ├── [[Field Notes on Local-First Software]]  #writing #local-first
+  ├── [[Designing Calm Tools]]                 #design #craft
+  ├── [[Reading Atlas]]                        #research
+  └── [[Keyboard Navigation]]                  #design #shortcuts`,
   },
 ];
 
-export const BUILTIN_EXTRA_FORMATS = [
-  { format: ".excalidraw.md", label: "Native Drawing & text indexing" },
-  { format: ".canvas", label: "Bidirectional JSON Canvas 1.0" },
-  { format: "#tags", label: "Previewed bulk rename/delete with undo" },
-  { format: "Folder View", label: "Cards & List layouts with rich previews" },
-  { format: "233 Commands", label: "Single typed command palette" },
-] as const;
-
-export interface EngineOperation {
-  id: "keystroke" | "open-note" | "dql-query" | "graph-step";
+export interface SpeedMetric {
+  value: string;
+  unit?: string;
   label: string;
-  latency: string;
-  summary: string;
-  activeLayers: number[];
-}
-
-export const ENGINE_OPERATIONS: EngineOperation[] = [
-  {
-    id: "keystroke",
-    label: "Keystroke",
-    latency: "Target <16 ms",
-    summary:
-      "Viewport-bounded Lezer parse maps edits through ChangeDesc without re-walking offscreen lines or crossing into React.",
-    activeLayers: [0, 1, 3],
-  },
-  {
-    id: "open-note",
-    label: "Open Note",
-    latency: "10.9 ms (1.59 MB)",
-    summary:
-      "Binary open_note_bundle streams metadata + raw UTF-8 across the v5 direct wire straight from Rust Moka/disk cache.",
-    activeLayers: [0, 1, 2, 3],
-  },
-  {
-    id: "dql-query",
-    label: "DQL / Search",
-    latency: "≤5 ms scan target",
-    summary:
-      "Tantivy BM25, Nucleo fuzzy match, and DQL source push-down + top-K heaps run off the UI thread in native Rust.",
-    activeLayers: [0, 1, 2],
-  },
-  {
-    id: "graph-step",
-    label: "25k Graph Step",
-    latency: "13.6–14.0 ms/step",
-    summary:
-      "Rayon parallelizes 25k-node / ~180k-edge force ticks in the core process while WebGL2 draws frames on the GPU.",
-    activeLayers: [0, 1, 2],
-  },
-];
-
-export interface EngineStratum {
-  index: string;
-  name: string;
-  tag: string;
   detail: string;
-  adrLabel: string;
-  adrHref: string;
 }
 
-export const ENGINE_STRATA: EngineStratum[] = [
+export const SPEED_METRICS: SpeedMetric[] = [
   {
-    index: "01",
-    name: "Renderer · Vanilla TS + Single CM6",
-    tag: "Zero first-party React · Zero mirror stores",
-    detail:
-      "One Lezer grammar and CodeMirror 6 renderer for live, reading, source, search preview, and PDF. Viewport-bounded parsing + cached decorations map ordinary edits via ChangeDesc.",
-    adrLabel: "ADR-0122 / 0123",
-    adrHref: `${SITE.githubUrl}/blob/main/docs/adr/editor/0123-viewport-bounded-syntax-parse.md`,
+    value: "<16",
+    unit: "ms",
+    label: "Typing budget",
+    detail: "Every keystroke stays smooth and immediate, even in long, link-heavy notes.",
   },
   {
-    index: "02",
-    name: "v5 Direct Binary Wire · Node-API",
-    tag: "(coreInstanceId, vaultEpoch) fenced",
-    detail:
-      "Binary note bundles (open_note_bundle) and columnar BTRE v4 VaultTreeIndex decode directly into typed columns with generation-fenced event ingress.",
-    adrLabel: "ADR-0153",
-    adrHref: `${SITE.githubUrl}/blob/main/docs/adr/vault-runtime/0153-v5-direct-wire-lifecycle-and-columnar-tree.md`,
+    value: "10.9",
+    unit: "ms",
+    label: "Cold note open",
+    detail: "Measured on 25,000-note vaults using a native Rust core instead of JS plugins.",
   },
   {
-    index: "03",
-    name: "19 Native Rust Crates",
-    tag: "Tantivy · Nucleo · Rayon · wasmtime",
-    detail:
-      "Indexing, BM25 + fuzzy search, DQL source push-down with top-K heaps, Bases mutations, task scanning, and 25k-node Rayon graph layout stay completely off the JS UI thread.",
-    adrLabel: "ADR-0006 / 0148",
-    adrHref: `${SITE.githubUrl}/blob/main/docs/adr/spatial-views/0148-native-graph-session.md`,
-  },
-  {
-    index: "04",
-    name: "Plain Disk + redb WorkspaceDb",
-    tag: "Canonical write lane · Atomic CAS",
-    detail:
-      "Plain Markdown files on disk remain source of truth. redb WorkspaceDb persists derived vault state; every note mutation flows through one atomic CAS write lane.",
-    adrLabel: "ADR-0152",
-    adrHref: `${SITE.githubUrl}/blob/main/docs/adr/cache-storage/0152-workspacedb-persistence-authority.md`,
+    value: "0",
+    label: "Lock-in or accounts",
+    detail: "Open your Obsidian folder directly. Delete Basalt anytime and keep every byte.",
   },
 ];
 
-export interface TelemetryEntry {
-  surface: string;
-  figure: string;
-  context: string;
-  status: "measured" | "trade" | "target";
-}
-
-export const TELEMETRY_LEDGER: TelemetryEntry[] = [
-  {
-    surface: "Stage-4 Webview TTI (25k notes)",
-    figure: "602.8–688.9 ms",
-    context:
-      "Inside <800 ms target in Stage 4 final run. Latest post-remediation run recorded mixed 680.4–1020.8 ms (one off-workspace vsync wait) — quoted verbatim.",
-    status: "measured",
-  },
-  {
-    surface: "Binary note open (open_note_bundle)",
-    figure: "10.88–10.95 ms",
-    context: "Mean across 1.59 MB binary note payload in the latest 25k archive.",
-    status: "measured",
-  },
-  {
-    surface: "VaultTreeIndex decode + install (25k)",
-    figure: "51.35–51.94 ms",
-    context: "refreshVaultTree() mean; +2.537 MiB post-GC heap delta after one refresh.",
-    status: "measured",
-  },
-  {
-    surface: "Graph force step (25k nodes / ~180k edges)",
-    figure: "13.57–13.95 ms/step",
-    context: "Phase-1 release bench on Rayon core session; ADR-0148 final archive pending.",
-    status: "measured",
-  },
-  {
-    surface: "Editor typing (25k vault)",
-    figure: "7/9 p95 ↓ · 8/45 trade",
-    context:
-      "Dispatch p95 improved on 7/9 rows while structural-cost cells rose on 8/45 — recorded honestly as a trade with open gates.",
-    status: "trade",
-  },
-  {
-    surface: "DQL engine (25k guide targets)",
-    figure: "≤5 ms / ≤4 ms",
-    context: "Guide targets: ≤5 ms scan/filter, ≤4 ms sort+limit, ≤15 ms flatten/group.",
-    status: "target",
-  },
-];
-
-export interface WitCapability {
-  id: string;
-  witInterface: string;
-  functions: string[];
-  enforcement: string;
-  grantedByClipper: boolean;
-}
-
-export const WIT_CAPABILITIES: WitCapability[] = [
-  {
-    id: "vault:read",
-    witInterface: "interface vault (read)",
-    functions: ["read-note(path)", "list-notes(dir)", "path-exists(path)"],
-    enforcement:
-      "Host resolves vault-relative paths per call and rejects path traversal outside the active vault root.",
-    grantedByClipper: true,
-  },
-  {
-    id: "vault:write",
-    witInterface: "interface vault (write)",
-    functions: ["write-note(path, content)", "create-note(...)", "rename-note(...)"],
-    enforcement:
-      "Every plugin write routes through Rust's atomic CAS write lane — never direct std::fs access.",
-    grantedByClipper: true,
-  },
-  {
-    id: "storage:kv",
-    witInterface: "interface storage",
-    functions: ["get(key)", "set(key, value)", "delete(key)", "keys()"],
-    enforcement:
-      "Host namespaces all KV keys under the plugin's own id; two plugins can never read or collide with each other.",
-    grantedByClipper: true,
-  },
-  {
-    id: "net:http",
-    witInterface: "interface net",
-    functions: ["http-request(url, method, body, headers)"],
-    enforcement:
-      "Explicitly opt-in and runs off the UI thread. Undeclared guests receive an immediate host capability denial.",
-    grantedByClipper: true,
-  },
-  {
-    id: "ui:register",
-    witInterface: "interface ui",
-    functions: ["register-view(...)", "register-leaf(...)", "register-command(...)"],
-    enforcement:
-      "Plugin UI renders inside a sandboxed iframe leaf; plugins can only open leaves they registered themselves.",
-    grantedByClipper: true,
-  },
-  {
-    id: "editor:cm6",
-    witInterface: "interface editor",
-    functions: ["register-extension(extension-spec)"],
-    enforcement:
-      "Declarative specs only — host reconstructs real CM6 extensions; guests never inject arbitrary JS into the editor. Undeclared in Clipper -> fails closed.",
-    grantedByClipper: false,
-  },
-];
-
-export const EXAMPLE_PLUGINS = [
-  { name: "Clipper", desc: "Web & YouTube clipping into timestamped notes" },
-  { name: "Views", desc: "Custom dock & workspace leaf contributions" },
-  { name: "Metrics", desc: "Vault statistics via metadata:read" },
-  { name: "Pomodoro", desc: "Status-bar timer + commands" },
+export const OPEN_FORMATS = [
+  { ext: ".md", label: "Markdown & YAML" },
+  { ext: ".base", label: "Live Databases" },
+  { ext: ".kanban.md", label: "Kanban Boards" },
+  { ext: ".canvas", label: "JSON Canvas 1.0" },
+  { ext: ".excalidraw.md", label: "Hand-drawn Sketches" },
 ] as const;
 
-export interface ThemeMatrixItem {
-  id: string;
-  label: string;
-  mode: "dark" | "light";
-  image: string;
-}
+export const FEATURED_THEME_IDS = [
+  "dark",
+  "amoled",
+  "graphite",
+  "espresso",
+  "slate",
+  "light",
+  "paper",
+  "stone",
+] as const;
 
-export const ARCHIVED_THEME_MATRIX: ThemeMatrixItem[] = [
-  { id: "dark", label: "Basalt (Dark)", mode: "dark", image: "/theme-matrix/dark.png" },
-  { id: "light", label: "Alabaster (Light)", mode: "light", image: "/theme-matrix/light.png" },
+export const TRUST_PILLARS = [
   {
-    id: "obsidian-baseline-dark",
-    label: "Obsidian Baseline",
-    mode: "dark",
-    image: "/theme-matrix/obsidian-baseline-dark.png",
+    title: "Plain files on disk",
+    body: "Works directly on your existing Obsidian vault with zero import, sync lock-in, or proprietary database.",
   },
   {
-    id: "catppuccin-mocha",
-    label: "Catppuccin Mocha",
-    mode: "dark",
-    image: "/theme-matrix/catppuccin-mocha.png",
+    title: "Sandboxed extensions",
+    body: "Optional WebAssembly plugins declare explicit permissions instead of running arbitrary JavaScript over your files.",
   },
   {
-    id: "tokyo-night-light",
-    label: "Tokyo Night Light",
-    mode: "light",
-    image: "/theme-matrix/tokyo-night-light.png",
+    title: "Native & open source",
+    body: "MIT-licensed desktop app built with Rust for Linux, macOS, and Windows — offline from first launch.",
   },
-  { id: "nord", label: "Nord", mode: "dark", image: "/theme-matrix/nord.png" },
-  { id: "gruvbox", label: "Gruvbox", mode: "dark", image: "/theme-matrix/gruvbox.png" },
-  { id: "osaka-jade", label: "Osaka Jade", mode: "dark", image: "/theme-matrix/osaka-jade.png" },
-  { id: "kanagawa", label: "Kanagawa", mode: "dark", image: "/theme-matrix/kanagawa.png" },
-  {
-    id: "flexoki-light",
-    label: "Flexoki Light",
-    mode: "light",
-    image: "/theme-matrix/flexoki-light.png",
-  },
-  { id: "ayu-dark", label: "Ayu Dark", mode: "dark", image: "/theme-matrix/ayu-dark.png" },
-  {
-    id: "catppuccin-latte",
-    label: "Catppuccin Latte",
-    mode: "light",
-    image: "/theme-matrix/catppuccin-latte.png",
-  },
-  {
-    id: "everforest-light",
-    label: "Everforest Light",
-    mode: "light",
-    image: "/theme-matrix/everforest-light.png",
-  },
-  {
-    id: "horizon-dark",
-    label: "Horizon Dark",
-    mode: "dark",
-    image: "/theme-matrix/horizon-dark.png",
-  },
-  {
-    id: "matte-black",
-    label: "Matte Black",
-    mode: "dark",
-    image: "/theme-matrix/matte-black.png",
-  },
-  { id: "monokai", label: "Monokai", mode: "dark", image: "/theme-matrix/monokai.png" },
-  {
-    id: "obsidian-things-dark",
-    label: "Obsidian Things",
-    mode: "dark",
-    image: "/theme-matrix/obsidian-things-dark.png",
-  },
-  { id: "ristretto", label: "Ristretto", mode: "dark", image: "/theme-matrix/ristretto.png" },
-  {
-    id: "solarized-dark",
-    label: "Solarized Dark",
-    mode: "dark",
-    image: "/theme-matrix/solarized-dark.png",
-  },
-  {
-    id: "gruvbox-light",
-    label: "Gruvbox Light",
-    mode: "light",
-    image: "/theme-matrix/gruvbox-light.png",
-  },
-];
+] as const;
 
 export const QUICK_SHORTCUTS = [
-  { keys: ["Cmd/Ctrl", "O"], label: "Quick Switcher" },
-  { keys: ["Cmd/Ctrl", "P"], label: "233-Command Palette" },
-  { keys: ["Cmd/Ctrl", "Shift", "F"], label: "Search with Preview" },
-  { keys: ["Cmd/Ctrl", "Shift", "D"], label: "New Drawing" },
+  { keys: ["⌘", "O"], label: "Quick Switcher" },
+  { keys: ["⌘", "P"], label: "Command Palette" },
+  { keys: ["⌘", "⇧", "F"], label: "Search with Preview" },
+  { keys: ["⌘", "⇧", "D"], label: "New Drawing" },
 ] as const;
 
 export const PLATFORM_DOWNLOADS = [

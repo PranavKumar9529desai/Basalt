@@ -3,17 +3,22 @@ import BasaltMark from "./BasaltMark.astro";
 import { NAV_ITEMS, SITE } from "../../data/site";
 ---
 
-<header class="web-nav">
+<header class="web-nav" data-web-nav>
   <div class="web-container web-nav__inner">
     <a class="web-nav__brand" href="#top" aria-label="Basalt home">
       <BasaltMark size={20} />
       <span class="web-nav__wordmark">{SITE.name}</span>
     </a>
 
-    <nav class="web-nav__links" aria-label="Primary sections">
+    <nav class="web-nav__links" aria-label="Primary navigation">
       {
         NAV_ITEMS.map((item) => (
-          <a class="web-nav__link" href={item.href}>
+          <a
+            class="web-nav__link"
+            href={item.href}
+            target={item.external ? "_blank" : undefined}
+            rel={item.external ? "noreferrer" : undefined}
+          >
             {item.label}
           </a>
         ))
@@ -21,17 +26,9 @@ import { NAV_ITEMS, SITE } from "../../data/site";
     </nav>
 
     <div class="web-nav__actions">
-      <a class="web-nav__ext" href={SITE.docsUrl} target="_blank" rel="noreferrer">Docs</a>
-      <a class="web-nav__ext" href={SITE.githubUrl} target="_blank" rel="noreferrer">GitHub</a>
-      <button
-        type="button"
-        class="web-nav__cmdk"
-        data-cmdk-open
-        aria-label="Open command palette"
-        aria-haspopup="dialog"
-      >
-        <span class="web-mono">⌘K</span>
-      </button>
+      <a class="web-nav__ext" href={SITE.githubUrl} target="_blank" rel="noreferrer">
+        GitHub
+      </a>
       <a class="web-btn web-btn--primary web-nav__cta" href="#download">Download</a>
     </div>
   </div>

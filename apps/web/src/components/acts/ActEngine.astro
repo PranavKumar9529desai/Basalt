@@ -1,321 +1,101 @@
 ---
 import "../../styles/act-engine.css";
-import {
-  ENGINE_OPERATIONS,
-  ENGINE_STRATA,
-  TELEMETRY_LEDGER,
-} from "../../data/acts";
+import { OPEN_FORMATS, SPEED_METRICS } from "../../data/acts";
 import { SITE } from "../../data/site";
 
-const initialOp = ENGINE_OPERATIONS[0];
-const initialLayers = new Set<number>(initialOp.activeLayers);
-
-const STRATA_Y = [78, 246, 414, 582] as const;
-const MOBILE_NODE_X = [48, 136, 224, 312] as const;
-
-const DESKTOP_ROUTES = {
-  keystroke: "M68 78 V246 H44 L28 262 V566 L44 582 H68",
-  "open-note": "M68 78 V582",
-  "dql-query": "M68 78 V414",
-  "graph-step": "M68 78 V414",
-} as const;
-
-const MOBILE_ROUTES = {
-  keystroke: "M48 46 H136 L160 24 H288 L312 46",
-  "open-note": "M48 46 H312",
-  "dql-query": "M48 46 H224",
-  "graph-step": "M48 46 H224",
-} as const;
-
-const diamond = (cx: number, cy: number, radius: number) =>
-  `${cx},${cy - radius} ${cx + radius},${cy} ${cx},${cy + radius} ${
-    cx - radius
-  },${cy}`;
+function parseMetricValue(raw: string): {
+  prefix: string;
+  target: number | null;
+  decimals: number;
+} {
+  const match = raw.match(/^([^0-9]*)([0-9]+(?:\.[0-9]+)?)$/);
+  if (!match) return { prefix: "", target: null, decimals: 0 };
+  const [, prefix, numeric] = match;
+  const decimalIdx = numeric.indexOf(".");
+  const decimals = decimalIdx >= 0 ? numeric.length - decimalIdx - 1 : 0;
+  return { prefix, target: Number(numeric), decimals };
+}
 ---
 
 <section
-  id="engine"
-  class="web-act act-engine"
-  aria-labelledby="engine-heading"
-  data-engine-root
+  id="speed"
+  class="web-section act-speed"
+  aria-labelledby="speed-heading"
+  data-speed-root
 >
   <div class="web-container">
-    <header class="engine-header">
-      <p class="web-eyebrow">ACT III · ARCHITECTURE &amp; MEASURED REALITY</p>
-      <h2 id="engine-heading" class="web-section-title">Built for 25,000 notes.</h2>
+    <header class="speed-header" data-speed-header>
+      <h2 id="speed-heading" class="web-section-title">
+        Fast at 25 notes.<br />Still fast at 25,000.
+      </h2>
       <p class="web-lead">
-        Parsing, indexing, search, DQL queries, task scanning, and graph force layout run in 19 native Rust crates — keeping the UI thread calm instead of fighting JavaScript.
+        Indexing, search, queries, and graph layout run natively in Rust — so your workspace stays quiet while your vault grows.
       </p>
     </header>
 
-    <div class="engine-console">
-      <div class="engine-controls">
-        <div
-          class="engine-ops"
-          role="tablist"
-          aria-label="Engine operation"
-          data-engine-ops
-        >
-          {ENGINE_OPERATIONS.map((op, index) => (
-            <button
-              type="button"
-              role="tab"
-              id={`engine-op-${op.id}`}
-              class={`engine-op${index === 0 ? " is-active" : ""}`}
-              aria-selected={index === 0 ? "true" : "false"}
-              aria-controls="engine-panel"
-              tabindex={index === 0 ? 0 : -1}
-              data-engine-op={op.id}
-            >
-              <span class="engine-op__label">{op.label}</span>
-              <span class="engine-op__latency">{op.latency}</span>
-            </button>
-          ))}
-        </div>
+    <div class="speed-metrics-wrap">
+      <div class="speed-rule speed-rule--primary" aria-hidden="true" data-speed-rule="primary"></div>
 
-        <div
-          class="engine-readout"
-          id="engine-panel"
-          role="tabpanel"
-          aria-labelledby={`engine-op-${initialOp.id}`}
-          aria-live="polite"
-          aria-atomic="true"
-        >
-          <div class="engine-readout__lead">
-            <span class="engine-readout__kicker">Live trace</span>
-            <span class="engine-readout__label" data-engine-live-label>
-              {initialOp.label}
-            </span>
-            <span class="engine-readout__latency" data-engine-live-latency>
-              {initialOp.latency}
-            </span>
-          </div>
-          <p class="engine-readout__summary" data-engine-live-summary>
-            {initialOp.summary}
-          </p>
-        </div>
-      </div>
-
-      <div class="engine-cutaway">
-        <div class="engine-bus" aria-hidden="true">
-          <svg
-            class="engine-bus__svg engine-bus__svg--desktop"
-            viewBox="0 0 136 660"
-            width="136"
-            height="660"
-            data-engine-bus="desktop"
-            aria-hidden="true"
-            focusable="false"
-          >
-            <path class="engine-bus__track" d="M68 78 V582" />
-            <path
-              class="engine-bus__track"
-              d="M68 246 H44 L28 262 V566 L44 582 H68"
-            />
-            {STRATA_Y.map((y) => (
-              <line
-                class="engine-bus__track"
-                x1="76"
-                y1={y}
-                x2="136"
-                y2={y}
-              />
-            ))}
-
-            {ENGINE_OPERATIONS.map((op) => (
-              <path
-                class={`engine-route${
-                  op.id === initialOp.id ? " is-active" : ""
-                }`}
-                d={DESKTOP_ROUTES[op.id]}
-                data-engine-route={op.id}
-              />
-            ))}
-
-            <path
-              class="engine-pulse"
-              d={DESKTOP_ROUTES[initialOp.id]}
-              data-engine-pulse
-              pathLength="100"
-            />
-
-            {STRATA_Y.map((y, index) => (
-              <polygon
-                class={`engine-node${
-                  initialLayers.has(index) ? " is-active" : ""
-                }`}
-                data-engine-node={index}
-                points={diamond(68, y, 7)}
-              />
-            ))}
-          </svg>
-
-          <svg
-            class="engine-bus__svg engine-bus__svg--mobile"
-            viewBox="0 0 360 96"
-            width="360"
-            height="96"
-            data-engine-bus="mobile"
-            aria-hidden="true"
-            focusable="false"
-          >
-            <path class="engine-bus__track" d="M48 46 H312" />
-            <path
-              class="engine-bus__track"
-              d="M136 46 L160 24 H288 L312 46"
-            />
-            {MOBILE_NODE_X.map((x) => (
-              <line
-                class="engine-bus__track"
-                x1={x}
-                y1="53"
-                x2={x}
-                y2="70"
-              />
-            ))}
-
-            {ENGINE_OPERATIONS.map((op) => (
-              <path
-                class={`engine-route${
-                  op.id === initialOp.id ? " is-active" : ""
-                }`}
-                d={MOBILE_ROUTES[op.id]}
-                data-engine-route={op.id}
-              />
-            ))}
-
-            <path
-              class="engine-pulse"
-              d={MOBILE_ROUTES[initialOp.id]}
-              data-engine-pulse
-              pathLength="100"
-            />
-
-            {MOBILE_NODE_X.map((x, index) => (
-              <polygon
-                class={`engine-node${
-                  initialLayers.has(index) ? " is-active" : ""
-                }`}
-                data-engine-node={index}
-                points={diamond(x, 46, 6)}
-              />
-            ))}
-
-            {ENGINE_STRATA.map((stratum, index) => (
-              <text
-                class="engine-bus__label"
-                x={MOBILE_NODE_X[index]}
-                y="86"
-              >
-                {stratum.index}
-              </text>
-            ))}
-          </svg>
-        </div>
-
-        <ol class="engine-strata">
-          {ENGINE_STRATA.map((stratum, index) => (
-            <li
-              class={`engine-stratum${
-                initialLayers.has(index) ? " is-active" : ""
-              }`}
-              data-engine-layer={index}
-            >
-              <div class="engine-stratum__meta">
-                <span class="engine-stratum__index">{stratum.index}</span>
-                <span class="engine-stratum__tag">{stratum.tag}</span>
-              </div>
-              <h3 class="engine-stratum__name">{stratum.name}</h3>
-              <p class="engine-stratum__detail">{stratum.detail}</p>
-              <a
-                class="engine-stratum__adr"
-                href={stratum.adrHref}
-                target="_blank"
-                rel="noreferrer"
-              >
-                {stratum.adrLabel}
-                <span class="engine-stratum__adr-arrow" aria-hidden="true"
-                  >↗</span
+      <ul class="speed-metrics" role="list" data-speed-metrics>
+        {SPEED_METRICS.map((metric) => {
+          const parsed = parseMetricValue(metric.value);
+          return (
+            <li class="speed-metric" data-speed-metric>
+              <div class="speed-metric__figure">
+                <span class="speed-sr-only">
+                  {metric.value}
+                  {metric.unit ? ` ${metric.unit}` : ""}
+                </span>
+                <span
+                  class="speed-metric__value"
+                  aria-hidden="true"
+                  data-speed-counter
+                  data-target={parsed.target !== null ? String(parsed.target) : ""}
+                  data-prefix={parsed.prefix}
+                  data-decimals={String(parsed.decimals)}
+                  data-final={metric.value}
                 >
-              </a>
+                  {metric.value}
+                </span>
+                {metric.unit && (
+                  <span class="speed-metric__unit" aria-hidden="true">
+                    {metric.unit}
+                  </span>
+                )}
+              </div>
+              <h3 class="speed-metric__label">{metric.label}</h3>
+              <p class="speed-metric__detail">{metric.detail}</p>
             </li>
-          ))}
-        </ol>
-      </div>
+          );
+        })}
+      </ul>
     </div>
 
-    <figure class="engine-ledger">
-      <figcaption class="engine-ledger__head">
-        <span class="engine-ledger__eyebrow"
-          >25k-NOTE TELEMETRY LEDGER</span
-        >
-        <span class="engine-ledger__hint web-mono"
-          >Verbatim 25k-note scorecard figures</span
-        >
-      </figcaption>
-      <div class="engine-ledger__scroll">
-        <table class="engine-ledger__table">
-          <thead>
-            <tr>
-              <th scope="col">Surface</th>
-              <th scope="col">Figure</th>
-              <th scope="col">Status</th>
-              <th scope="col">Context</th>
-            </tr>
-          </thead>
-          <tbody>
-            {TELEMETRY_LEDGER.map((entry) => (
-              <tr>
-                <th scope="row" class="engine-ledger__surface">
-                  {entry.surface}
-                </th>
-                <td class="engine-ledger__figure">
-                  <a
-                    href={SITE.benchmarksUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    {entry.figure}
-                  </a>
-                </td>
-                <td class="engine-ledger__status">
-                  <span class={`engine-badge engine-badge--${entry.status}`}>
-                    {entry.status}
-                  </span>
-                </td>
-                <td class="engine-ledger__context">{entry.context}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </figure>
+    <div class="speed-formats" data-speed-formats>
+      <div class="speed-rule speed-rule--formats" aria-hidden="true" data-speed-rule="formats"></div>
 
-    <footer class="engine-credibility">
-      <p class="engine-credibility__note">
-        No head-to-head Obsidian benchmark archive is committed yet, so no multiplier claim is printed here. Every figure above links to dated 25k-note scorecards, including recorded trade-offs and open gates.
-      </p>
-      <div class="engine-credibility__links">
+      <div class="speed-formats__header">
+        <p class="speed-formats__title">Your vault stays plain files</p>
         <a
-          class="engine-credibility__link"
+          class="web-link-quiet speed-formats__link"
           href={SITE.benchmarksUrl}
           target="_blank"
           rel="noreferrer"
         >
-          Read benchmarks archive
-          <span aria-hidden="true">→</span>
-        </a>
-        <a
-          class="engine-credibility__link"
-          href={SITE.architectureUrl}
-          target="_blank"
-          rel="noreferrer"
-        >
-          System ownership map
-          <span aria-hidden="true">→</span>
+          Read 25k-note benchmarks &amp; architecture
+          <span class="web-link-quiet__arrow" aria-hidden="true">→</span>
         </a>
       </div>
-    </footer>
+
+      <ul class="speed-formats__list" role="list" aria-label="Open plain-file formats">
+        {OPEN_FORMATS.map((format) => (
+          <li class="speed-formats__item" data-speed-format>
+            <span class="speed-formats__ext">{format.ext}</span>
+            <span class="speed-formats__name">{format.label}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
   </div>
 </section>
 

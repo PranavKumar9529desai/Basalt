@@ -1,9 +1,9 @@
-// Owned by Worker B: Act II ScrollTrigger pin, GSAP Flip active seam, and On Disk X-Ray.
+// Section 2 (#workspace): Flip tab underline, silky lens X-Ray split, scroll-scrubbed stage arrival.
 import {
-  BASALT_EASE,
   BASALT_UI_EASE,
   ensureGsapPlugins,
   prefersReducedMotion,
+  scheduleScrollRefresh,
 } from "../lib/motion";
 
 type ViewMode = "rendered" | "split" | "disk";
@@ -12,227 +12,345 @@ function isViewMode(value: string | undefined): value is ViewMode {
   return value === "rendered" || value === "split" || value === "disk";
 }
 
-function initWorkspaceTour(): void {
+function initWorkspace(): void {
   const section = document.querySelector<HTMLElement>("#workspace");
   if (!section) return;
 
+  const tabsWrap = section.querySelector<HTMLElement>("[data-ws-tabs]");
+  const stageWrap = section.querySelector<HTMLElement>("[data-ws-stage-wrap]");
   const stage = section.querySelector<HTMLElement>("[data-ws-stage]");
-  const rail = section.querySelector<HTMLElement>("[data-ws-rail]");
-  const windowEl = section.querySelector<HTMLElement>("[data-ws-window]");
-  const viewport = section.querySelector<HTMLElement>("[data-ws-viewport]");
-  if (!stage || !rail || !windowEl || !viewport) return;
+  const captionCopy = section.querySelector<HTMLElement>("[data-ws-caption-copy]");
+  const headlineEl = captionCopy?.querySelector<HTMLElement>("[data-ws-headline]") ?? null;
+  const descEl = captionCopy?.querySelector<HTMLElement>("[data-ws-desc]") ?? null;
+  const replacesEl = captionCopy?.querySelector<HTMLElement>("[data-ws-replaces]") ?? null;
+  const docsLinkEl = section.querySelector<HTMLAnchorElement>("[data-ws-docs-link]");
+  const handleEl = section.querySelector<HTMLElement>("[data-ws-split-handle]");
+  const tabIndicator = section.querySelector<HTMLElement>("[data-ws-indicator]");
+  const modeThumb = section.querySelector<HTMLElement>("[data-ws-mode-thumb]");
 
-  const beats = Array.from(rail.querySelectorAll<HTMLButtonElement>("[data-ws-beat]"));
-  if (beats.length === 0) return;
-
-  const modeButtons = Array.from(
-    windowEl.querySelectorAll<HTMLButtonElement>("[data-ws-mode]"),
-  );
-  const handleEl = viewport.querySelector<HTMLElement>("[data-ws-split-handle]");
-  const indicator = rail.querySelector<HTMLElement>("[data-ws-indicator]");
-  const filepathEl = windowEl.querySelector<HTMLElement>("[data-ws-filepath]");
-  const formatEl = windowEl.querySelector<HTMLElement>("[data-ws-format]");
-  const diskLabelEl = windowEl.querySelector<HTMLElement>("[data-ws-disk-label]");
-  const docsLinkEl = windowEl.querySelector<HTMLAnchorElement>("[data-ws-docs-link]");
-  if (!handleEl) return;
+  if (!tabsWrap || !stageWrap || !stage || !handleEl) return;
   const handle = handleEl;
 
+  const tabs = Array.from(tabsWrap.querySelectorAll<HTMLButtonElement>("[data-ws-tab]"));
+  const modeButtons = Array.from(stage.querySelectorAll<HTMLButtonElement>("[data-ws-mode]"));
+  if (tabs.length === 0) return;
+
   const shots = new Map<number, HTMLImageElement>();
-  viewport.querySelectorAll<HTMLImageElement>("[data-ws-shot]").forEach((shot) => {
+  stage.querySelectorAll<HTMLImageElement>("[data-ws-shot]").forEach((shot) => {
     const index = Number(shot.dataset.wsShot);
     if (Number.isFinite(index)) shots.set(index, shot);
   });
 
   const diskLayers = new Map<number, HTMLElement>();
-  viewport.querySelectorAll<HTMLElement>("[data-ws-disk-layer]").forEach((layer) => {
+  stage.querySelectorAll<HTMLElement>("[data-ws-disk-layer]").forEach((layer) => {
     const index = Number(layer.dataset.wsDiskLayer);
     if (Number.isFinite(index)) diskLayers.set(index, layer);
   });
 
-  const { gsap, ScrollTrigger, Flip } = ensureGsapPlugins();
+  const { gsap, Flip } = ensureGsapPlugins();
 
   let activeIndex = 0;
   let activeMode: ViewMode = "rendered";
-  let splitPercent = 52;
+  let splitPercent = 50;
   let dragging = false;
   let activePointerId: number | null = null;
-  let clickLock: { targetIndex: number; until: number } | null = null;
-  let pinnedTrigger: InstanceType<typeof ScrollTrigger> | null = null;
+  const lensState = { split: 100 };
+  let lensTween: gsap.core.Tween | null = null;
 
-  function syncBeatMetadata(index: number): void {
-    const beat = beats[index];
-    if (!beat) return;
-
-    if (filepathEl) filepathEl.textContent = beat.dataset.wsBeatFilepath ?? "";
-    if (formatEl) formatEl.textContent = beat.dataset.wsBeatFormat ?? "";
-    if (diskLabelEl) diskLabelEl.textContent = beat.dataset.wsBeatDiskLabel ?? "";
-    if (docsLinkEl) docsLinkEl.setAttribute("href", beat.dataset.wsBeatDocs ?? "#");
-    if (beat.id) viewport?.setAttribute("aria-labelledby", beat.id);
+  function setVisualSplit(percent: number): void {
+    const clamped = Math.max(0, Math.min(100, percent));
+    lensState.split = clamped;
+    stage?.style.setProperty("--ws-split", `${clamped}%`);
   }
 
-  function settleLayerSet(layers: Map<number, HTMLElement>, active: number): void {
+  function settleLayers(layers: Map<number, HTMLElement>, active: number): void {
     for (const [index, layer] of layers) {
-      layer.style.clipPath = "";
-      layer.style.opacity = "";
-      layer.style.zIndex = "";
+      gsap.killTweensOf(layer);
+      gsap.set(layer, { clearProps: "opacity,transform,zIndex" });
       layer.classList.toggle("is-active", index === active);
       layer.classList.remove("is-incoming");
     }
   }
 
-  function animateWipe(
+  function crossfadeLayer(
     layers: Map<number, HTMLElement>,
     previous: number,
     next: number,
     animate: boolean,
+    withScale: boolean,
   ): void {
     const nextLayer = layers.get(next);
     if (!nextLayer) return;
 
     if (!animate || previous === next) {
-      gsap.killTweensOf(Array.from(layers.values()));
-      settleLayerSet(layers, next);
+      settleLayers(layers, next);
       return;
     }
 
-    gsap.killTweensOf(Array.from(layers.values()));
-    settleLayerSet(layers, previous);
-
     const fromLayer = layers.get(previous);
+    for (const [index, layer] of layers) {
+      gsap.killTweensOf(layer);
+      if (index !== previous && index !== next) {
+        gsap.set(layer, { clearProps: "opacity,transform,zIndex" });
+        layer.classList.remove("is-active", "is-incoming");
+      }
+    }
+
+    if (fromLayer) {
+      fromLayer.classList.add("is-active");
+      fromLayer.classList.remove("is-incoming");
+      gsap.set(fromLayer, { opacity: 1, zIndex: 1 });
+    }
+
     nextLayer.classList.remove("is-active");
     nextLayer.classList.add("is-incoming");
-    gsap.set(nextLayer, { clipPath: "inset(0 0 100% 0)", opacity: 1 });
+    gsap.set(nextLayer, {
+      opacity: 0,
+      scale: withScale ? 1.015 : 1,
+      zIndex: 2,
+    });
+
     gsap.to(nextLayer, {
-      clipPath: "inset(0 0 0% 0)",
-      duration: 0.36,
-      ease: BASALT_EASE,
+      opacity: 1,
+      scale: 1,
+      duration: 0.48,
+      ease: BASALT_UI_EASE,
       onComplete: () => {
         nextLayer.classList.add("is-active");
         nextLayer.classList.remove("is-incoming");
-        gsap.set(nextLayer, { clearProps: "clipPath,opacity,zIndex" });
-        fromLayer?.classList.remove("is-active");
+        gsap.set(nextLayer, { clearProps: "opacity,transform,zIndex" });
+        if (fromLayer && fromLayer !== nextLayer) {
+          fromLayer.classList.remove("is-active");
+          gsap.set(fromLayer, { clearProps: "opacity,transform,zIndex" });
+        }
       },
     });
   }
 
-  function moveIndicator(next: number, animate: boolean): void {
-    if (!indicator) return;
-    const targetSeam = beats[next]?.querySelector<HTMLElement>("[data-ws-seam]");
-    if (!targetSeam) return;
+  function moveTabIndicator(next: number, animate: boolean): void {
+    if (!tabIndicator) return;
+    const targetTab = tabs[next];
+    if (!targetTab) return;
 
-    const alreadyThere = indicator.parentElement === targetSeam;
+    const alreadyThere = tabIndicator.parentElement === targetTab;
     const allow = animate && !prefersReducedMotion();
 
-    gsap.killTweensOf(indicator);
-    gsap.set(indicator, { clearProps: "transform" });
-
-    if (!allow) {
-      if (!alreadyThere) targetSeam.appendChild(indicator);
+    gsap.killTweensOf(tabIndicator);
+    if (!allow || alreadyThere) {
+      if (!alreadyThere) targetTab.appendChild(tabIndicator);
+      gsap.set(tabIndicator, { clearProps: "transform,width" });
       return;
     }
-    if (alreadyThere) return;
 
-    const state = Flip.getState(indicator);
-    targetSeam.appendChild(indicator);
-    Flip.from(state, { duration: 0.32, ease: BASALT_UI_EASE });
-  }
-
-  function applyActiveBeat(index: number): void {
-    beats.forEach((beat, i) => {
-      const active = i === index;
-      beat.classList.toggle("is-active", active);
-      beat.setAttribute("aria-selected", active ? "true" : "false");
-      beat.tabIndex = active ? 0 : -1;
-      const summaryWrap = beat.querySelector<HTMLElement>(".ws-beat__summary-wrap");
-      if (summaryWrap) summaryWrap.setAttribute("aria-hidden", active ? "false" : "true");
+    const state = Flip.getState(tabIndicator);
+    targetTab.appendChild(tabIndicator);
+    Flip.from(state, {
+      duration: 0.36,
+      ease: BASALT_UI_EASE,
+      scale: true,
     });
-    syncBeatMetadata(index);
   }
 
-  function selectBeat(index: number, options: { animate?: boolean } = {}): void {
-    const next = Math.max(0, Math.min(beats.length - 1, index));
+  function updateCaption(index: number, animate: boolean): void {
+    const tab = tabs[index];
+    if (!tab) return;
+
+    const applyText = () => {
+      if (headlineEl) headlineEl.textContent = tab.dataset.wsHeadline ?? "";
+      if (descEl) descEl.textContent = tab.dataset.wsDesc ?? "";
+      if (replacesEl) replacesEl.textContent = tab.dataset.wsReplaces ?? "";
+      if (docsLinkEl) docsLinkEl.setAttribute("href", tab.dataset.wsDocs ?? "#");
+    };
+
+    if (!captionCopy || !animate || prefersReducedMotion()) {
+      if (captionCopy) {
+        gsap.killTweensOf(captionCopy);
+        gsap.set(captionCopy, { clearProps: "opacity,transform" });
+      }
+      applyText();
+      return;
+    }
+
+    gsap.killTweensOf(captionCopy);
+    applyText();
+    gsap.fromTo(
+      captionCopy,
+      { opacity: 0, y: 8 },
+      {
+        opacity: 1,
+        y: 0,
+        duration: 0.34,
+        ease: BASALT_UI_EASE,
+        clearProps: "transform",
+      },
+    );
+  }
+
+  function selectFeature(index: number, options: { animate?: boolean; focus?: boolean } = {}): void {
+    const next = Math.max(0, Math.min(tabs.length - 1, index));
     const previous = activeIndex;
     const animate = options.animate !== false && previous !== next;
 
     activeIndex = next;
-    applyActiveBeat(next);
 
-    if (!animate) {
-      settleLayerSet(shots, next);
-      settleLayerSet(diskLayers, next);
-      moveIndicator(next, false);
+    tabs.forEach((tab, i) => {
+      const active = i === next;
+      tab.classList.toggle("is-active", active);
+      tab.setAttribute("aria-selected", active ? "true" : "false");
+      tab.tabIndex = active ? 0 : -1;
+    });
+
+    const activeTab = tabs[next];
+    if (activeTab?.id) {
+      stage?.setAttribute("aria-labelledby", activeTab.id);
+    }
+
+    if (options.focus && activeTab) {
+      activeTab.focus();
+    } else if (activeTab && tabsWrap && tabsWrap.scrollWidth > tabsWrap.clientWidth) {
+      activeTab.scrollIntoView({ behavior: "smooth", inline: "nearest", block: "nearest" });
+    }
+
+    const allowAnimation = animate && !prefersReducedMotion();
+    moveTabIndicator(next, allowAnimation);
+    updateCaption(next, allowAnimation);
+    crossfadeLayer(shots, previous, next, allowAnimation, true);
+    crossfadeLayer(diskLayers, previous, next, allowAnimation, false);
+  }
+
+  function moveModeThumb(targetBtn: HTMLButtonElement | undefined, animate: boolean): void {
+    if (!modeThumb || !targetBtn) return;
+    const alreadyThere = modeThumb.parentElement === targetBtn;
+    const allow = animate && !prefersReducedMotion();
+
+    gsap.killTweensOf(modeThumb);
+    if (!allow || alreadyThere) {
+      if (!alreadyThere) targetBtn.insertBefore(modeThumb, targetBtn.firstChild);
+      gsap.set(modeThumb, { clearProps: "transform,width,height" });
       return;
     }
 
-    const allowAnimation = !prefersReducedMotion();
-    animateWipe(shots, previous, next, allowAnimation);
-    animateWipe(diskLayers, previous, next, allowAnimation);
-    moveIndicator(next, allowAnimation);
+    const state = Flip.getState(modeThumb);
+    targetBtn.insertBefore(modeThumb, targetBtn.firstChild);
+    Flip.from(state, {
+      duration: 0.28,
+      ease: BASALT_UI_EASE,
+      scale: false,
+    });
+  }
+
+  function setMode(mode: ViewMode, options: { animate?: boolean } = {}): void {
+    const previousMode = activeMode;
+    activeMode = mode;
+    stage?.setAttribute("data-mode", mode);
+
+    let activeBtn: HTMLButtonElement | undefined;
+    for (const button of modeButtons) {
+      const isTarget = button.dataset.wsMode === mode;
+      button.classList.toggle("is-active", isTarget);
+      button.setAttribute("aria-pressed", isTarget ? "true" : "false");
+      if (isTarget) activeBtn = button;
+    }
+
+    const animate = options.animate !== false && previousMode !== mode && !prefersReducedMotion();
+    moveModeThumb(activeBtn, animate);
+
+    const diskEl = stage?.querySelector<HTMLElement>("[data-ws-disk]");
+    if (diskEl) diskEl.setAttribute("aria-hidden", mode === "rendered" ? "true" : "false");
+
+    const targetSplit = mode === "rendered" ? 100 : mode === "disk" ? 0 : splitPercent;
+    if (lensTween) {
+      lensTween.kill();
+      lensTween = null;
+    }
+
+    gsap.killTweensOf(handle);
+
+    if (mode === "split") {
+      handle.hidden = false;
+      handle.setAttribute("aria-valuenow", String(Math.round(splitPercent)));
+      if (animate) {
+        gsap.fromTo(
+          handle,
+          { opacity: 0 },
+          { opacity: 1, duration: 0.26, ease: BASALT_UI_EASE, clearProps: "opacity" },
+        );
+      } else {
+        gsap.set(handle, { clearProps: "opacity" });
+      }
+    } else {
+      handle.hidden = true;
+    }
+
+    if (!animate) {
+      setVisualSplit(targetSplit);
+      return;
+    }
+
+    lensTween = gsap.to(lensState, {
+      split: targetSplit,
+      duration: 0.44,
+      ease: BASALT_UI_EASE,
+      onUpdate: () => setVisualSplit(lensState.split),
+      onComplete: () => {
+        lensTween = null;
+        setVisualSplit(targetSplit);
+      },
+    });
   }
 
   function updateSplit(value: number): void {
     if (!Number.isFinite(value)) return;
-    splitPercent = Math.max(0, Math.min(100, value));
-    viewport?.style.setProperty("--ws-split", `${splitPercent}%`);
+    splitPercent = Math.max(8, Math.min(92, value));
+    if (lensTween) {
+      lensTween.kill();
+      lensTween = null;
+    }
+    setVisualSplit(splitPercent);
     handle.setAttribute("aria-valuenow", String(Math.round(splitPercent)));
   }
 
-  function setMode(mode: ViewMode): void {
-    activeMode = mode;
-    viewport?.setAttribute("data-mode", mode);
-    for (const button of modeButtons) {
-      const active = button.dataset.wsMode === mode;
-      button.classList.toggle("is-active", active);
-      button.setAttribute("aria-pressed", active ? "true" : "false");
+  function updateSplitFromClientX(clientX: number): void {
+    const rect = stage?.getBoundingClientRect();
+    if (!rect || rect.width <= 0) return;
+    updateSplit(((clientX - rect.left) / rect.width) * 100);
+  }
+
+  function endDrag(event: PointerEvent): void {
+    if (!dragging) return;
+    if (activePointerId !== null && event.pointerId !== activePointerId) return;
+    dragging = false;
+    stage?.classList.remove("is-dragging");
+    if (activePointerId !== null && handle.hasPointerCapture(activePointerId)) {
+      handle.releasePointerCapture(activePointerId);
     }
-    handle.hidden = mode !== "split";
-    if (mode === "split") {
-      handle.setAttribute("aria-valuenow", String(Math.round(splitPercent)));
-    }
+    activePointerId = null;
   }
 
-  function jumpToBeatBand(index: number): void {
-    if (!pinnedTrigger || !pinnedTrigger.isActive) return;
-    const span = pinnedTrigger.end - pinnedTrigger.start;
-    if (!Number.isFinite(span) || span <= 0) return;
-
-    const targetProgress = (index + 0.5) / beats.length;
-    const targetY = pinnedTrigger.start + span * targetProgress;
-    clickLock = { targetIndex: index, until: performance.now() + 1400 };
-    window.scrollTo({ top: targetY, behavior: "smooth" });
-  }
-
-  function activateBeat(index: number, shouldFocus: boolean): void {
-    const next = Math.max(0, Math.min(beats.length - 1, index));
-    selectBeat(next);
-    if (shouldFocus) beats[next]?.focus();
-    jumpToBeatBand(next);
-  }
-
-  beats.forEach((beat, index) => {
-    beat.addEventListener("click", () => activateBeat(index, false));
-    beat.addEventListener("keydown", (event) => {
+  tabs.forEach((tab, index) => {
+    tab.addEventListener("click", () => selectFeature(index));
+    tab.addEventListener("keydown", (event) => {
       let target: number | null = null;
       switch (event.key) {
-        case "ArrowDown":
         case "ArrowRight":
-          target = (index + 1) % beats.length;
+        case "ArrowDown":
+          target = (index + 1) % tabs.length;
           break;
-        case "ArrowUp":
         case "ArrowLeft":
-          target = (index - 1 + beats.length) % beats.length;
+        case "ArrowUp":
+          target = (index - 1 + tabs.length) % tabs.length;
           break;
         case "Home":
           target = 0;
           break;
         case "End":
-          target = beats.length - 1;
+          target = tabs.length - 1;
           break;
         default:
           return;
       }
       event.preventDefault();
-      activateBeat(target, true);
+      selectFeature(target, { focus: true });
     });
   });
 
@@ -243,27 +361,12 @@ function initWorkspaceTour(): void {
     });
   }
 
-  function updateSplitFromClientX(clientX: number): void {
-    const rect = viewport?.getBoundingClientRect();
-    if (!rect || rect.width <= 0) return;
-    updateSplit(((clientX - rect.left) / rect.width) * 100);
-  }
-
-  function endDrag(event: PointerEvent): void {
-    if (!dragging) return;
-    if (activePointerId !== null && event.pointerId !== activePointerId) return;
-    dragging = false;
-    if (activePointerId !== null && handle.hasPointerCapture(activePointerId)) {
-      handle.releasePointerCapture(activePointerId);
-    }
-    activePointerId = null;
-  }
-
   handle.addEventListener("pointerdown", (event) => {
     if (event.button !== 0 && event.pointerType === "mouse") return;
     event.preventDefault();
     dragging = true;
     activePointerId = event.pointerId;
+    stage.classList.add("is-dragging");
     try {
       handle.setPointerCapture(event.pointerId);
     } catch {
@@ -292,10 +395,10 @@ function initWorkspaceTour(): void {
         next += step;
         break;
       case "Home":
-        next = 0;
+        next = 8;
         break;
       case "End":
-        next = 100;
+        next = 92;
         break;
       case "PageUp":
         next += 10;
@@ -310,51 +413,37 @@ function initWorkspaceTour(): void {
     updateSplit(next);
   });
 
-  const cancelClickLock = () => {
-    clickLock = null;
-  };
-  window.addEventListener("wheel", cancelClickLock, { passive: true });
-  window.addEventListener("touchstart", cancelClickLock, { passive: true });
-  window.addEventListener("pointerdown", cancelClickLock, { passive: true });
-  window.addEventListener("keydown", cancelClickLock);
+  // Initial state
+  selectFeature(0, { animate: false });
+  setMode("rendered", { animate: false });
 
-  applyActiveBeat(0);
-  settleLayerSet(shots, 0);
-  settleLayerSet(diskLayers, 0);
-  updateSplit(splitPercent);
-  setMode(activeMode);
-  moveIndicator(0, false);
-
+  // Butter-smooth scroll-scrubbed stage arrival (no pin, no opacity: 0 hide)
   const mm = gsap.matchMedia();
-  mm.add("(min-width: 1024px) and (prefers-reduced-motion: no-preference)", () => {
-    const trigger = ScrollTrigger.create({
-      trigger: stage,
-      start: "top 86px",
-      end: "+=220%",
-      pin: true,
-      anticipatePin: 1,
-      onUpdate: (self) => {
-        if (clickLock) {
-          if (performance.now() < clickLock.until) return;
-          clickLock = null;
-        }
-        const next = Math.min(beats.length - 1, Math.floor(self.progress * beats.length));
-        if (next !== activeIndex) selectBeat(next);
+  mm.add("(prefers-reduced-motion: no-preference)", () => {
+    const tween = gsap.fromTo(
+      stageWrap,
+      { y: 36, scale: 0.96 },
+      {
+        y: 0,
+        scale: 1,
+        ease: "none",
+        scrollTrigger: {
+          trigger: stageWrap,
+          start: "top 92%",
+          end: "top 32%",
+          scrub: 0.5,
+        },
       },
-    });
-
-    pinnedTrigger = trigger;
-    const initial = Math.min(
-      beats.length - 1,
-      Math.floor(trigger.progress * beats.length),
     );
-    if (initial !== activeIndex) selectBeat(initial, { animate: false });
 
     return () => {
-      if (pinnedTrigger === trigger) pinnedTrigger = null;
-      clickLock = null;
+      tween.scrollTrigger?.kill();
+      tween.kill();
+      gsap.set(stageWrap, { clearProps: "transform" });
     };
   });
+
+  scheduleScrollRefresh();
 }
 
-initWorkspaceTour();
+initWorkspace();

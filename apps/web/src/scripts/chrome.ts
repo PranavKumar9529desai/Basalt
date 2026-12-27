@@ -14,11 +14,11 @@ interface CommandItem {
 function buildCommands(close: () => void, setStatus: (msg: string) => void): CommandItem[] {
   const navCommands: CommandItem[] = [
     {
-      id: "jump-hero",
+      id: "jump-top",
       group: "Navigate",
-      label: "Act I · Top & Statement",
+      label: "Top",
       meta: "#top",
-      keywords: "hero top statement intro",
+      keywords: "hero top home intro",
       run: () => {
         close();
         document.getElementById("top")?.scrollIntoView({ behavior: "smooth" });
@@ -27,42 +27,31 @@ function buildCommands(close: () => void, setStatus: (msg: string) => void): Com
     {
       id: "jump-workspace",
       group: "Navigate",
-      label: "Act II · One Window, Zero Plugin Stack",
+      label: "Workspace — Write, Bases, Kanban, Calendar, Search, Graph",
       meta: "#workspace",
-      keywords: "workspace tour editor bases kanban calendar search x-ray markdown",
+      keywords: "workspace write bases kanban calendar search graph markdown x-ray",
       run: () => {
         close();
         document.getElementById("workspace")?.scrollIntoView({ behavior: "smooth" });
       },
     },
     {
-      id: "jump-engine",
+      id: "jump-speed",
       group: "Navigate",
-      label: "Act III · Rust Engine Cutaway & 25k Telemetry",
-      meta: "#engine",
-      keywords: "rust crates engine benchmarks telemetry tti tantivy nucleo rayon",
+      label: "Built for 25,000 Notes",
+      meta: "#speed",
+      keywords: "speed fast rust 25000 performance local plain files",
       run: () => {
         close();
-        document.getElementById("engine")?.scrollIntoView({ behavior: "smooth" });
-      },
-    },
-    {
-      id: "jump-plugins",
-      group: "Navigate",
-      label: "Act IV · WASM WIT Plugin Sandbox",
-      meta: "#plugins",
-      keywords: "wasm wasmtime wit capabilities plugins clipper security",
-      run: () => {
-        close();
-        document.getElementById("plugins")?.scrollIntoView({ behavior: "smooth" });
+        document.getElementById("speed")?.scrollIntoView({ behavior: "smooth" });
       },
     },
     {
       id: "jump-themes",
       group: "Navigate",
-      label: "Act IV · OKLCH Theme Engine & Matrix",
+      label: "Themes",
       meta: "#themes",
-      keywords: "themes oklch apca contrast dark light palette",
+      keywords: "themes dark light palette basalt alabaster paper",
       run: () => {
         close();
         document.getElementById("themes")?.scrollIntoView({ behavior: "smooth" });
@@ -71,7 +60,7 @@ function buildCommands(close: () => void, setStatus: (msg: string) => void): Com
     {
       id: "jump-download",
       group: "Navigate",
-      label: "Act V · Download & Install from Source",
+      label: "Download Basalt",
       meta: "#download",
       keywords: "download install linux macos windows source release",
       run: () => {
@@ -90,7 +79,7 @@ function buildCommands(close: () => void, setStatus: (msg: string) => void): Com
       keywords: "copy bun run install local source build",
       run: () => {
         navigator.clipboard?.writeText(SITE.installCommand).catch(() => {});
-        setStatus("Copied: bun run install:local");
+        setStatus(`Copied: ${SITE.installCommand}`);
         window.setTimeout(close, 500);
       },
     },
@@ -98,7 +87,7 @@ function buildCommands(close: () => void, setStatus: (msg: string) => void): Com
       id: "open-docs",
       group: "Actions",
       label: "Open Documentation",
-      meta: "basalt-docs",
+      meta: "Docs",
       keywords: "docs guide reference intro",
       run: () => {
         close();
@@ -131,9 +120,9 @@ function buildCommands(close: () => void, setStatus: (msg: string) => void): Com
 
   const themeCommands: CommandItem[] = themes.map((t) => ({
     id: `theme-${t.id}`,
-    group: "Switch Live Theme",
-    label: `Theme: ${t.label}`,
-    meta: `${t.mode} · ${t.id}`,
+    group: "Switch Theme",
+    label: t.label,
+    meta: t.mode,
     keywords: `theme color palette ${t.id} ${t.label} ${t.mode}`,
     run: () => {
       applyTheme(t.id as ThemeId, {
@@ -148,7 +137,20 @@ function buildCommands(close: () => void, setStatus: (msg: string) => void): Com
   return [...navCommands, ...actionCommands, ...themeCommands];
 }
 
+function initNavScrollState(): void {
+  const nav = document.querySelector<HTMLElement>("[data-web-nav]");
+  if (!nav) return;
+
+  const update = () => {
+    nav.dataset.scrolled = window.scrollY > 18 ? "true" : "false";
+  };
+  update();
+  window.addEventListener("scroll", update, { passive: true });
+}
+
 export function initChrome(): void {
+  initNavScrollState();
+
   const root = document.querySelector<HTMLElement>("[data-cmdk]");
   const input = root?.querySelector<HTMLInputElement>("[data-cmdk-input]");
   const resultsEl = root?.querySelector<HTMLElement>("[data-cmdk-results]");

@@ -1,44 +1,46 @@
 import { PLATFORM_DOWNLOADS } from "../data/acts";
 import { SITE } from "../data/site";
-import { BASALT_EASE, BASALT_UI_EASE, ensureGsapPlugins } from "../lib/motion";
+import {
+  BASALT_EASE,
+  ensureGsapPlugins,
+  scheduleScrollRefresh,
+} from "../lib/motion";
 import { detectVisitorOS } from "../lib/theme";
 
 function initDownloadControls(): void {
   const os = detectVisitorOS();
-  const platform = PLATFORM_DOWNLOADS.find((item) => item.id === os) ?? PLATFORM_DOWNLOADS[0];
+  const platform =
+    PLATFORM_DOWNLOADS.find((item) => item.id === os) ?? PLATFORM_DOWNLOADS[0];
 
-  document.querySelectorAll<HTMLElement>("[data-os-download-label]").forEach((label) => {
-    label.textContent = `Download for ${platform.label}`;
-  });
+  document
+    .querySelectorAll<HTMLElement>("[data-os-download-label]")
+    .forEach((label) => {
+      label.textContent = `Download for ${platform.label}`;
+    });
 
-  document.querySelectorAll<HTMLElement>("[data-detected-os-label]").forEach((label) => {
-    label.textContent = platform.label;
-  });
+  document
+    .querySelectorAll<HTMLAnchorElement>("[data-os-download-primary]")
+    .forEach((anchor) => {
+      anchor.href = platform.href;
+    });
 
-  document.querySelectorAll<HTMLElement>("[data-detected-os-name]").forEach((label) => {
-    label.textContent = `Download for ${platform.label}`;
-  });
+  document
+    .querySelectorAll<HTMLElement>("[data-platform-link]")
+    .forEach((link) => {
+      const detected = link.dataset.platformLink === platform.id;
+      link.dataset.detected = detected ? "true" : "false";
+      if (detected) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    });
 
-  document.querySelectorAll<HTMLElement>("[data-detected-os-detail]").forEach((detail) => {
-    detail.textContent = platform.detail;
-  });
-
-  document.querySelectorAll<HTMLAnchorElement>("[data-os-download-primary]").forEach((anchor) => {
-    anchor.href = platform.href;
-  });
-
-  document.querySelectorAll<HTMLElement>("[data-platform-card]").forEach((card) => {
-    const detected = card.dataset.platformCard === platform.id;
-    card.dataset.detected = detected ? "true" : "false";
-    if (detected) card.setAttribute("aria-current", "true");
-    else card.removeAttribute("aria-current");
-  });
-
-  const copyButton = document.querySelector<HTMLButtonElement>("[data-copy-install]");
+  const copyButton = document.querySelector<HTMLButtonElement>(
+    "[data-copy-install]",
+  );
   if (!copyButton) return;
 
   const copyLabel =
-    copyButton.querySelector<HTMLElement>("[data-copy-install-label]") ?? copyButton;
+    copyButton.querySelector<HTMLElement>("[data-copy-install-label]") ??
+    copyButton;
   let resetTimer: number | undefined;
 
   const showCopied = () => {
@@ -68,29 +70,59 @@ function initMotion(): void {
 
   mm.add("(prefers-reduced-motion: no-preference)", () => {
     const title = document.querySelector<HTMLElement>(".act-hero__title");
-    const eyebrow = document.querySelector<HTMLElement>(".act-hero__eyebrow");
-    const subtitle = document.querySelector<HTMLElement>(".act-hero__subtitle");
-    const actions = document.querySelector<HTMLElement>(".act-hero__actions");
-    const facts = document.querySelector<HTMLElement>(".act-hero__facts");
-    const stage = document.querySelector<HTMLElement>(".act-hero__stage");
-
-    const rest = [eyebrow, subtitle, actions, facts, stage].filter(
-      (element): element is HTMLElement => element instanceof HTMLElement,
+    const fadeItems = gsap.utils.toArray<HTMLElement>("[data-hero-fade]");
+    const stage = document.querySelector<HTMLElement>("[data-hero-stage]");
+    const trustPillars =
+      gsap.utils.toArray<HTMLElement>("[data-trust-pillar]");
+    const downloadCta = document.querySelector<HTMLElement>(
+      "[data-download-cta]",
     );
 
+    const activeTweens: gsap.core.Animation[] = [];
     let split: ReturnType<typeof SplitText.create> | null = null;
     let introStarted = false;
 
-    const revealRest = () => {
-      if (rest.length === 0) return;
-      gsap.from(rest, {
-        y: 16,
-        opacity: 0,
-        duration: 0.5,
-        stagger: 0.06,
-        ease: BASALT_UI_EASE,
-        clearProps: "opacity,transform",
-      });
+    const runHeroIntro = (lines?: Element[]) => {
+      const tl = gsap.timeline({ defaults: { ease: BASALT_EASE } });
+
+      if (lines && lines.length > 0) {
+        tl.from(lines, {
+          yPercent: 105,
+          duration: 0.7,
+          stagger: 0.08,
+          clearProps: "transform",
+        });
+      }
+
+      if (fadeItems.length > 0) {
+        tl.from(
+          fadeItems,
+          {
+            y: 22,
+            opacity: 0,
+            duration: 0.65,
+            stagger: 0.08,
+            clearProps: "opacity,transform",
+          },
+          lines && lines.length > 0 ? 0.14 : 0,
+        );
+      }
+
+      if (stage) {
+        tl.from(
+          stage,
+          {
+            y: 28,
+            scale: 0.96,
+            opacity: 0,
+            duration: 0.85,
+            clearProps: "opacity,transform",
+          },
+          lines && lines.length > 0 ? 0.22 : 0.08,
+        );
+      }
+
+      activeTweens.push(tl);
     };
 
     if (title) {
@@ -101,79 +133,158 @@ function initMotion(): void {
         onSplit: (self) => {
           if (introStarted) return;
           introStarted = true;
-          if (self.lines.length === 0) {
-            revealRest();
-            return;
-          }
-          return gsap.from(self.lines, {
-            yPercent: 110,
-            duration: 0.45,
-            stagger: 0.06,
-            ease: BASALT_EASE,
-            onComplete: revealRest,
-          });
+          runHeroIntro(self.lines);
         },
       });
     } else {
-      revealRest();
+      runHeroIntro();
     }
 
-    const downloadBlock = document.querySelector<HTMLElement>("[data-download-block]");
-    let downloadTween: gsap.core.Tween | null = null;
-    if (downloadBlock) {
-      downloadTween = gsap.fromTo(
-        downloadBlock,
-        { y: 18, opacity: 0 },
-        {
-          y: 0,
-          opacity: 1,
-          duration: 0.42,
-          ease: BASALT_UI_EASE,
-          scrollTrigger: {
-            trigger: downloadBlock,
-            start: "top 85%",
-            once: true,
+    const jumpedToDownload = () =>
+      window.location.hash === "#download";
+
+    const revealElementsImmediately = (targets: HTMLElement[]) => {
+      if (targets.length === 0) return;
+      gsap.set(targets, { y: 0, opacity: 1, clearProps: "opacity,transform" });
+    };
+
+    const isInOrAboveViewport = (el: HTMLElement) =>
+      el.getBoundingClientRect().top < window.innerHeight * 0.94;
+
+    if (trustPillars.length > 0) {
+      const trustTrigger = trustPillars[0].closest<HTMLElement>(".act-trust") ?? trustPillars[0];
+      if (jumpedToDownload() || isInOrAboveViewport(trustTrigger)) {
+        revealElementsImmediately(trustPillars);
+      } else {
+        const tween = gsap.fromTo(
+          trustPillars,
+          { y: 24, opacity: 0 },
+          {
+            y: 0,
+            opacity: 1,
+            duration: 0.65,
+            stagger: 0.1,
+            ease: BASALT_EASE,
+            clearProps: "opacity,transform",
+            scrollTrigger: {
+              trigger: trustTrigger,
+              start: "top 88%",
+              once: true,
+            },
           },
-        },
-      );
+        );
+        activeTweens.push(tween);
+      }
     }
 
-    return () => {
-      if (split) split.revert();
-      if (downloadTween) {
-        downloadTween.scrollTrigger?.kill();
-        downloadTween.kill();
+    if (downloadCta) {
+      if (jumpedToDownload() || isInOrAboveViewport(downloadCta)) {
+        revealElementsImmediately([downloadCta]);
+      } else {
+        const tween = gsap.fromTo(
+          downloadCta,
+          { y: 24, opacity: 0 },
+          {
+            y: 0,
+            opacity: 1,
+            duration: 0.72,
+            ease: BASALT_EASE,
+            clearProps: "opacity,transform",
+            scrollTrigger: {
+              trigger: downloadCta,
+              start: "top 88%",
+              once: true,
+            },
+          },
+        );
+        activeTweens.push(tween);
       }
+    }
+
+    const onHashChange = () => {
+      if (!jumpedToDownload()) return;
+      activeTweens.forEach((anim) => {
+        if (anim.scrollTrigger) {
+          anim.scrollTrigger.kill();
+          anim.kill();
+        }
+      });
+      revealElementsImmediately(trustPillars);
+      if (downloadCta) revealElementsImmediately([downloadCta]);
     };
-  });
 
-  mm.add("(prefers-reduced-motion: no-preference) and (min-width: 900px)", () => {
-    const frame = document.querySelector<HTMLElement>("[data-hero-frame]");
-    const hero = document.querySelector<HTMLElement>(".act-hero");
-    if (!frame || !hero) return;
-
-    const tween = gsap.fromTo(
-      frame,
-      { rotateX: 5.5, scale: 0.98, transformOrigin: "50% 0%" },
-      {
-        rotateX: 0,
-        scale: 1,
-        ease: "none",
-        scrollTrigger: {
-          trigger: hero,
-          start: "top top",
-          end: "bottom top",
-          scrub: 0.4,
-          pin: false,
-        },
-      },
-    );
+    window.addEventListener("hashchange", onHashChange);
+    scheduleScrollRefresh();
 
     return () => {
-      tween.scrollTrigger?.kill();
-      tween.kill();
+      window.removeEventListener("hashchange", onHashChange);
+      if (split) split.revert();
+      activeTweens.forEach((anim) => {
+        anim.scrollTrigger?.kill();
+        anim.kill();
+      });
     };
   });
+
+  mm.add(
+    "(prefers-reduced-motion: no-preference) and (min-width: 760px)",
+    () => {
+      const hero = document.querySelector<HTMLElement>(".act-hero");
+      const frame = document.querySelector<HTMLElement>("[data-hero-frame]");
+      const header = document.querySelector<HTMLElement>("[data-hero-header]");
+      if (!hero) return;
+
+      const scrubbed: gsap.core.Tween[] = [];
+
+      if (frame) {
+        const frameTween = gsap.fromTo(
+          frame,
+          { scale: 0.94, y: 24, rotateX: 8, transformOrigin: "50% 15%" },
+          {
+            scale: 1,
+            y: 0,
+            rotateX: 0,
+            ease: "none",
+            scrollTrigger: {
+              trigger: hero,
+              start: "top top",
+              end: "45% top",
+              scrub: 0.6,
+            },
+          },
+        );
+        scrubbed.push(frameTween);
+      }
+
+      if (header) {
+        const headerTween = gsap.fromTo(
+          header,
+          { y: 0, opacity: 1 },
+          {
+            y: -24,
+            opacity: 0.4,
+            ease: "none",
+            scrollTrigger: {
+              trigger: hero,
+              start: "top top",
+              end: "55% top",
+              scrub: 0.6,
+            },
+          },
+        );
+        scrubbed.push(headerTween);
+      }
+
+      scheduleScrollRefresh();
+
+      return () => {
+        scrubbed.forEach((tween) => {
+          tween.scrollTrigger?.kill();
+          tween.kill();
+        });
+      };
+    },
+  );
 }
 
 function init(): void {
