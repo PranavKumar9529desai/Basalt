@@ -2,21 +2,18 @@ import { themes as manifestThemes } from "@workspace/theme/manifest";
 import type { ThemeMeta } from "@workspace/theme/manifest";
 import {
   createThemePickerNavigation,
-  mountThemeCarousel,
-  type ThemeCarouselHandle,
+  mountThemeDock,
+  orderThemesByPolarity,
+  type ThemeDockHandle,
   type ThemePickerNavigationHandle,
 } from "@workspace/ui/components/theme-preview";
 import {
   mountVanillaDialog,
   type VanillaDialog,
 } from "@workspace/ui/components/ui/vanilla-primitive";
-import {
-  DIALOG_CONTENT_CLASS,
-  DIALOG_OVERLAY_CLASS,
-} from "@workspace/ui/lib/dialogClasses";
-import { cn } from "@workspace/ui/lib/utils";
 
 import { THEME_PICKER_MODAL_ID } from "../lib/theme-transition";
+import "./theme-dock.css";
 
 export interface ThemePickerModalOptions {
   isOpen: boolean;
@@ -32,12 +29,11 @@ export interface ThemePickerModalHandle {
   destroy(): void;
 }
 
-const CONTENT_CLASS = cn(
-  DIALOG_CONTENT_CLASS,
-  "flex h-full max-h-full w-full max-w-none items-center justify-center gap-0 overflow-hidden rounded-none border-0 bg-transparent p-6 shadow-none select-none duration-200 sm:max-w-none",
-);
+const CONTENT_CLASS =
+  "fixed inset-0 flex items-end justify-center pb-7 px-4 bg-transparent border-0 shadow-none pointer-events-none outline-hidden select-none";
 
-const OVERLAY_CLASS = cn(DIALOG_OVERLAY_CLASS, "backdrop-blur-md");
+const OVERLAY_CLASS =
+  "data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:fill-mode-both bg-transparent duration-100 fixed inset-0 isolate";
 
 function resolveActiveIndex(
   themes: readonly ThemeMeta[],
@@ -49,35 +45,34 @@ function resolveActiveIndex(
 }
 
 /**
- * Native Omarchy-inspired 3D coverflow theme picker modal (T5, ADR-0151).
- * Keyboard navigation, carousel, and dialog lifecycle live outside React.
+ * Unobstructed live-canvas floating theme dock modal (ADR-0151).
+ * Orders themes by polarity (dark then light) so arrow navigation and the
+ * swatch strip share one order, optically centered over the main workspace.
  */
 export function mountThemePickerModal(
   initial: ThemePickerModalOptions,
 ): ThemePickerModalHandle {
+  let orderedThemes: ThemeMeta[] = orderThemesByPolarity(
+    initial.themes ?? manifestThemes,
+  ).ordered;
   let current: ThemePickerModalOptions = {
     ...initial,
-    themes: initial.themes ? [...initial.themes] : manifestThemes,
+    themes: orderedThemes,
   };
   let destroyed = false;
-  let activeIndex = resolveActiveIndex(
-    current.themes ?? manifestThemes,
-    current.initialThemeId,
-  );
-  let carousel: ThemeCarouselHandle | null = null;
+  let activeIndex = resolveActiveIndex(orderedThemes, current.initialThemeId);
+  let dock: ThemeDockHandle | null = null;
+  let positioner: HTMLDivElement | null = null;
   let navigation: ThemePickerNavigationHandle | null = null;
   let titleEl: HTMLHeadingElement | null = null;
-
-  const themeList = (): readonly ThemeMeta[] =>
-    current.themes ?? manifestThemes;
+  let resizeCleanup: (() => void) | null = null;
 
   const emitSelect = (index: number): void => {
-    const list = themeList();
-    if (index < 0 || index >= list.length) return;
+    if (index < 0 || index >= orderedThemes.length) return;
     activeIndex = index;
-    carousel?.update({ activeIndex });
+    dock?.update({ activeIndex });
     navigation?.update({ activeIndex });
-    const target = list[index];
+    const target = orderedThemes[index];
     if (target) current.onSelectTheme?.(target.id);
   };
 
@@ -85,20 +80,49 @@ export function mountThemePickerModal(
     theme?: ThemeMeta,
     origin?: { x: number; y: number },
   ): void => {
-    const list = themeList();
-    const target = theme ?? list[activeIndex];
+    const target = theme ?? orderedThemes[activeIndex];
     if (!target) return;
     current.onSelectTheme?.(target.id);
     current.onCommit?.(origin);
   };
 
-  const teardownCarousel = (): void => {
-    carousel?.destroy();
-    carousel = null;
+  const alignPositioner = (): void => {
+    if (!positioner || !dock || typeof window === "undefined") return;
+    const rootEl = document.querySelector<HTMLElement>(
+      ".workspace-split.mod-root",
+    );
+    if (!rootEl) {
+      positioner.style.transform = "";
+      return;
+    }
+    const rect = rootEl.getBoundingClientRect();
+    if (rect.width <= 0) {
+      positioner.style.transform = "";
+      return;
+    }
+    const rawOffset = Math.round(
+      rect.left + rect.width / 2 - window.innerWidth / 2,
+    );
+    const dockWidth = dock.element.getBoundingClientRect().width;
+    const maxOffset = Math.max(
+      0,
+      Math.floor((window.innerWidth - dockWidth) / 2) - 16,
+    );
+    const offset = Math.max(-maxOffset, Math.min(maxOffset, rawOffset));
+    positioner.style.transform = offset !== 0 ? `translateX(${offset}px)` : "";
+  };
+
+  const teardownDock = (): void => {
+    resizeCleanup?.();
+    resizeCleanup = null;
+    dock?.destroy();
+    dock = null;
+    positioner?.remove();
+    positioner = null;
   };
 
   const teardownContent = (): void => {
-    teardownCarousel();
+    teardownDock();
     titleEl = null;
   };
 
@@ -106,25 +130,29 @@ export function mountThemePickerModal(
     teardownContent();
     content.replaceChildren();
     content.style.viewTransitionName = "none";
-    content.style.alignItems = "center";
-    content.style.justifyContent = "center";
 
     titleEl = document.createElement("h2");
     titleEl.className = "sr-only";
     titleEl.setAttribute("data-slot", "dialog-title");
     titleEl.textContent = "Choose theme";
 
-    const center = document.createElement("div");
-    center.className =
-      "w-full max-w-6xl flex items-center justify-center";
-    content.append(titleEl, center);
+    positioner = document.createElement("div");
+    positioner.className = "pointer-events-none";
+    content.append(titleEl, positioner);
 
-    carousel = mountThemeCarousel(center, {
-      themes: [...themeList()],
+    dock = mountThemeDock(positioner, {
+      themes: orderedThemes,
       activeIndex,
       onSelectIndex: emitSelect,
       onConfirm: confirmTheme,
     });
+
+    alignPositioner();
+    if (typeof window !== "undefined") {
+      window.addEventListener("resize", alignPositioner);
+      resizeCleanup = () =>
+        window.removeEventListener("resize", alignPositioner);
+    }
   };
 
   let dialog!: VanillaDialog;
@@ -153,7 +181,7 @@ export function mountThemePickerModal(
   });
 
   navigation = createThemePickerNavigation({
-    themes: themeList(),
+    themes: orderedThemes,
     activeIndex,
     enabled: current.isOpen,
     wrap: true,
@@ -167,9 +195,10 @@ export function mountThemePickerModal(
     if (destroyed || nextOpen === open) return;
     open = nextOpen;
     if (nextOpen) {
-      activeIndex = resolveActiveIndex(themeList(), current.initialThemeId);
+      activeIndex = resolveActiveIndex(orderedThemes, current.initialThemeId);
       dialog.setOpen(true);
-      carousel?.update({ activeIndex });
+      dock?.update({ activeIndex });
+      alignPositioner();
     } else {
       dialog.setOpen(false);
     }
@@ -184,31 +213,40 @@ export function mountThemePickerModal(
       const previousInitial = current.initialThemeId;
       const themesChanged =
         next.themes !== undefined && next.themes !== current.themes;
+      if (themesChanged) {
+        orderedThemes = orderThemesByPolarity(
+          next.themes ?? manifestThemes,
+        ).ordered;
+      }
       current = {
         ...current,
         ...next,
-        ...(themesChanged ? { themes: [...(next.themes ?? [])] } : {}),
+        themes: orderedThemes,
       };
       if (themesChanged) {
-        activeIndex = Math.min(activeIndex, Math.max(0, themeList().length - 1));
+        activeIndex = Math.min(
+          activeIndex,
+          Math.max(0, orderedThemes.length - 1),
+        );
       }
       if (
         current.isOpen &&
         next.initialThemeId !== undefined &&
         next.initialThemeId !== previousInitial
       ) {
-        const found = resolveActiveIndex(themeList(), next.initialThemeId);
+        const found = resolveActiveIndex(orderedThemes, next.initialThemeId);
         if (found >= 0) activeIndex = found;
       }
       if (next.isOpen !== undefined) syncOpen(next.isOpen);
-      carousel?.update({
-        themes: [...themeList()],
+      dock?.update({
+        themes: orderedThemes,
         activeIndex,
         onSelectIndex: emitSelect,
         onConfirm: confirmTheme,
       });
+      if (themesChanged) alignPositioner();
       navigation?.update({
-        themes: themeList(),
+        themes: orderedThemes,
         activeIndex,
         enabled: current.isOpen,
         onSelectIndex: emitSelect,

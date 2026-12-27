@@ -6,6 +6,8 @@
  */
 import { createIconSvg } from "@workspace/icons";
 import { expectSuccess, type EndpointTables } from "@workspace/platform";
+import { themes, type ThemeId } from "@workspace/theme/manifest";
+import { mountThemeSpecimenGrid } from "@workspace/ui/components/theme-preview";
 import {
   mountVanillaButton,
   mountVanillaSwitch,
@@ -89,24 +91,99 @@ export function mountAppearanceSection(
   const root = document.createElement("div");
   root.className = "space-y-8";
 
-  const specs =
-    options.specs ??
-    (options.settingsData && options.themePreview
-      ? createAppearanceSpecs({
-          getTheme: () =>
-            options.settingsData?.getRaw("theme") as string | undefined,
-          openThemePreview: (id) => options.themePreview?.getState().open(id),
-        })
-      : createAppearanceSpecs());
+  const valuesSig = options.values ?? options.settingsData?.values;
+  const writeSetting =
+    options.onWrite ??
+    (options.settingsData
+      ? (key: string, value: unknown) => options.settingsData?.write(key, value)
+      : undefined);
+
+  const SPECIMEN_KEYWORDS = [
+    "theme",
+    "appearance",
+    "palette",
+    "dark",
+    "light",
+  ];
+  const matchesSpecimenQuery = (rawQuery: string): boolean => {
+    const q = rawQuery.trim().toLowerCase();
+    if (!q) return true;
+    if (SPECIMEN_KEYWORDS.some((kw) => kw.includes(q) || q.includes(kw))) {
+      return true;
+    }
+    return themes.some(
+      (t) =>
+        t.label.toLowerCase().includes(q) ||
+        t.id.toLowerCase().includes(q) ||
+        (t.description?.toLowerCase().includes(q) ?? false),
+    );
+  };
+
+  const resolveSelectedTheme = (): string => {
+    const raw =
+      (valuesSig?.get().theme as string | undefined) ??
+      (options.settingsData?.getRaw("theme") as string | undefined);
+    return typeof raw === "string" && raw.length > 0 ? raw : "dark";
+  };
+
+  const themeSection = document.createElement("div");
+  themeSection.className = "space-y-3";
+
+  const themeHeader = document.createElement("div");
+  themeHeader.className = "flex items-start justify-between gap-4";
+
+  const themeHeadingWrap = document.createElement("div");
+  themeHeadingWrap.className = "min-w-0";
+  const themeTitle = document.createElement("h3");
+  themeTitle.className =
+    "sat-type-body font-medium text-[var(--sat-text-primary)]";
+  themeTitle.textContent = "Theme";
+  const themeSubtitle = document.createElement("p");
+  themeSubtitle.className =
+    "sat-type-compact text-[var(--sat-text-muted)] mt-0.5";
+  themeSubtitle.textContent =
+    "Choose a palette, or preview live over your workspace.";
+  themeHeadingWrap.append(themeTitle, themeSubtitle);
+
+  const previewLiveBtn = mountVanillaButton({
+    type: "button",
+    ariaLabel: "Open theme picker",
+    className:
+      "inline-flex shrink-0 items-center justify-center rounded-[6px] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] px-2.5 py-1 sat-type-compact font-medium text-[var(--sat-text-secondary)] hover:bg-[var(--sat-wash-hover)] hover:text-[var(--sat-text-primary)] cursor-pointer",
+    onClick: () => {
+      options.themePreview
+        ?.getState()
+        .open(resolveSelectedTheme() as ThemeId);
+    },
+  });
+  previewLiveBtn.element.textContent = "Preview live";
+  disposables.add(() => previewLiveBtn.destroy());
+
+  themeHeader.append(themeHeadingWrap, previewLiveBtn.element);
+  themeSection.appendChild(themeHeader);
+
+  const specimenGrid = mountThemeSpecimenGrid(themeSection, {
+    themes,
+    selectedThemeId: resolveSelectedTheme(),
+    onSelectTheme: (themeId) => {
+      writeSetting?.("theme", themeId);
+    },
+  });
+  disposables.add(() => specimenGrid.destroy());
+  root.appendChild(themeSection);
+
+  const specimenEffect = effect(() => {
+    specimenGrid.update({ selectedThemeId: resolveSelectedTheme() });
+    themeSection.hidden = !matchesSpecimenQuery(querySig.get());
+  });
+  disposables.add(() => specimenEffect.dispose());
+
+  const specs = options.specs ?? createAppearanceSpecs();
   const fields = mountSettingsFields({
     specs,
     query: querySig,
-    values: options.values ?? options.settingsData?.values,
-    onWrite:
-      options.onWrite ??
-      (options.settingsData
-        ? (key, value) => options.settingsData?.write(key, value)
-        : undefined),
+    values: valuesSig,
+    onWrite: writeSetting,
     loadFonts,
     getEndpoints,
     container: options.container,

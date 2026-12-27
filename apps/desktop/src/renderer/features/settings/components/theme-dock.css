@@ -1,0 +1,50 @@
+@keyframes sat-theme-dock-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes sat-theme-dock-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0) scale(0.985);
+  }
+}
+
+@keyframes sat-theme-dock-hold {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+#basalt-theme-picker-modal[data-open] [data-theme-dock] {
+  animation: sat-theme-dock-in 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+#basalt-theme-picker-modal[data-closed] {
+  animation: sat-theme-dock-hold 130ms linear both;
+}
+
+#basalt-theme-picker-modal[data-closed] [data-theme-dock] {
+  animation: sat-theme-dock-out 130ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #basalt-theme-picker-modal[data-open] [data-theme-dock],
+  #basalt-theme-picker-modal[data-closed],
+  #basalt-theme-picker-modal[data-closed] [data-theme-dock] {
+    animation: none !important;
+  }
+}

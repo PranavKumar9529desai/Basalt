@@ -292,7 +292,13 @@ describe("settings BasaltView integration", () => {
 
     sectionButton(container, "appearance")!.click();
     await vi.waitFor(() => expect(heading(container)).toBe("Appearance"));
-    expect(container.textContent).toContain("Base color scheme");
+    expect(
+      container.querySelector("[data-theme-specimen-grid]"),
+    ).not.toBeNull();
+    expect(
+      container.querySelector('button[aria-label="Open theme picker"]'),
+    ).not.toBeNull();
+    expect(container.textContent).not.toContain("Base color scheme");
     expect(
       container.querySelector('[data-setting-key="gpuPreference"]'),
     ).toBeNull();

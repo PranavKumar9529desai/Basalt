@@ -84,11 +84,15 @@ describe("theme transition", () => {
     expect(document.documentElement.dataset.themeMode).toBe("light");
   });
 
-  it("commits the theme synchronously without DOM cloning when startViewTransition is unsupported", () => {
+  it("commits the theme directly without clip-path view transitions, DOM cloning, or circular ripple", () => {
     const root = appendRoot();
     const modal = document.createElement("div");
     modal.id = THEME_PICKER_MODAL_ID;
     root.appendChild(modal);
+
+    const startViewTransitionSpy = vi.fn();
+    const testDoc = document as unknown as TestViewTransitionDoc;
+    testDoc.startViewTransition = startViewTransitionSpy;
 
     try {
       const { open, setCandidate, commit } =
@@ -98,22 +102,21 @@ describe("theme transition", () => {
 
       commit({ x: 200, y: 150 });
 
-      // Zero DOM clone allocated
+      expect(startViewTransitionSpy).not.toHaveBeenCalled();
       expect(document.getElementById("basalt-theme-reveal-clone")).toBeNull();
-      expect(modal.style.display).toBe("none");
+      expect(document.getElementById("basalt-theme-ripple-overlay")).toBeNull();
       expect(useLiveThemePreviewStore.getState().isOpen).toBe(false);
-
-      // Commits synchronously
       expect(setSetting).toHaveBeenCalledWith("theme", "catppuccin-mocha");
       expect(document.documentElement.getAttribute("data-theme")).toBe(
         "catppuccin-mocha",
       );
     } finally {
+      testDoc.startViewTransition = undefined;
       root.remove();
     }
   });
 
-  it("delegates to document.startViewTransition and animates root when supported", async () => {
+  it("runThemeTransition delegates to document.startViewTransition and animates root when supported", async () => {
     const root = appendRoot();
     const modal = document.createElement("div");
     modal.id = THEME_PICKER_MODAL_ID;
@@ -133,17 +136,13 @@ describe("theme transition", () => {
     const mockAnimate = vi.fn().mockReturnValue({ onfinish: null });
     const originalAnimate = document.documentElement.animate;
     document.documentElement.animate = mockAnimate;
+    const onComplete = vi.fn();
 
     try {
-      const { open, setCandidate, commit } =
-        useLiveThemePreviewStore.getState();
-      open("dark" as ThemeId);
-      setCandidate("catppuccin-mocha" as ThemeId);
-
-      commit({ x: 200, y: 150 });
+      runThemeTransition("catppuccin-mocha" as ThemeId, "circle", { x: 200, y: 150 }, onComplete);
 
       expect(startViewTransitionSpy).toHaveBeenCalled();
-      expect(setSetting).toHaveBeenCalledWith("theme", "catppuccin-mocha");
+      expect(onComplete).toHaveBeenCalledTimes(1);
       expect(document.getElementById("basalt-theme-reveal-clone")).toBeNull();
 
       transitionReadyResolve();
@@ -167,8 +166,7 @@ describe("theme transition", () => {
     }
   });
 
-  it("uses linear easing when native view transition selects the star reveal shape", async () => {
-    transitionShape = "star";
+  it("runThemeTransition uses linear easing when native view transition selects the star reveal shape", async () => {
     const root = appendRoot();
 
     const { promise: readyPromise, resolve: transitionReadyResolve } =
@@ -185,11 +183,10 @@ describe("theme transition", () => {
     const mockAnimate = vi.fn().mockReturnValue({ onfinish: null });
     const originalAnimate = document.documentElement.animate;
     document.documentElement.animate = mockAnimate;
+    const onComplete = vi.fn();
 
     try {
-      const { open, commit } = useLiveThemePreviewStore.getState();
-      open("dark" as ThemeId);
-      commit({ x: 300, y: 200 });
+      runThemeTransition("dark" as ThemeId, "star", { x: 300, y: 200 }, onComplete);
 
       expect(startViewTransitionSpy).toHaveBeenCalled();
       transitionReadyResolve();
@@ -211,7 +208,6 @@ describe("theme transition", () => {
       testDoc.startViewTransition = undefined;
       document.documentElement.animate = originalAnimate;
       root.remove();
-      transitionShape = "circle";
     }
   });
 

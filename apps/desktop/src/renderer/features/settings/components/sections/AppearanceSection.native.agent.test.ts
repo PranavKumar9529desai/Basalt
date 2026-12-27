@@ -135,26 +135,38 @@ describe("native AppearanceSection proof slice", () => {
       expect(appliedCss).toContain("/* compact.css:true */");
     });
 
+    // Specimen Grid theme selection and Preview live trigger through agent surface.
+    const paperTile = agent.snapshot().find(
+      (item) => item.component === "button" && item.label === "Paper",
+    );
+    expect(paperTile).toBeDefined();
+    const paperAct = await agent.act({
+      steps: [{ ref: paperTile!.ref, action: "press" }],
+    });
+    expect(paperAct.ok, JSON.stringify(paperAct)).toBe(true);
+    expect(writes).toContainEqual(["theme", "paper"]);
+
+    const previewLiveBtn = agent.snapshot().find(
+      (item) => item.component === "button" && item.label === "Open theme picker",
+    );
+    expect(previewLiveBtn).toBeDefined();
+
     // Select dropdown update through agent surface.
-    const themeSelect = agent.snapshot().find(
-      (item) => item.component === "select" && item.label === "Base color scheme",
+    const contrastSelect = agent.snapshot().find(
+      (item) => item.component === "select" && item.label === "Text contrast",
     );
-    expect(themeSelect).toBeDefined();
+    expect(contrastSelect).toBeDefined();
     await agent.act({
-      steps: [{ ref: themeSelect!.ref, action: "setOpen", args: [true] }],
+      steps: [{ ref: contrastSelect!.ref, action: "setOpen", args: [true] }],
     });
-    const openThemeSelect = agent.snapshot().find(
-      (item) => item.component === "select" && item.label === "Base color scheme",
+    const openContrastSelect = agent.snapshot().find(
+      (item) => item.component === "select" && item.label === "Text contrast",
     );
-    const targetTheme =
-      openThemeSelect?.items?.find((item) => item.value !== "dark")?.value ??
-      openThemeSelect?.items?.[0]?.value ??
-      "light";
-    const themeAct = await agent.act({
-      steps: [{ ref: openThemeSelect!.ref, action: "setValue", args: [targetTheme] }],
+    const contrastAct = await agent.act({
+      steps: [{ ref: openContrastSelect!.ref, action: "setValue", args: ["0.5"] }],
     });
-    expect(themeAct.ok, JSON.stringify(themeAct)).toBe(true);
-    expect(writes).toContainEqual(["theme", targetTheme]);
+    expect(contrastAct.ok, JSON.stringify(contrastAct)).toBe(true);
+    expect(writes).toContainEqual(["themeContrast", "0.5"]);
 
     // Filtering hides non-matching snippet rows without remounting matches.
     query.set("serif");

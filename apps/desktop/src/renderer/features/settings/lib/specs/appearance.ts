@@ -1,5 +1,3 @@
-import type { ThemeId } from "@workspace/theme/manifest";
-import { themes } from "@workspace/theme/manifest";
 import {
   EDITOR_FONT_SIZE_BOUNDS,
   ZOOM_BOUNDS,
@@ -13,13 +11,6 @@ import type { SettingItemSpec, SettingOption } from "../../types";
  * `settings/appearance-effects.ts` (mounted in the shell) — these specs
  * only describe the controls.
  */
-function themeChoices(): SettingOption[] {
-  return themes.map((t) => ({
-    label: t.label,
-    value: t.id,
-  }));
-}
-
 const ACCENT_PRESETS: readonly SettingOption[] = Object.freeze([
   { label: "Purple", value: "#7c3aed" },
   { label: "Blue", value: "#2563eb" },
@@ -28,39 +19,7 @@ const ACCENT_PRESETS: readonly SettingOption[] = Object.freeze([
   { label: "Rose", value: "#e11d48" },
 ]);
 
-export interface AppearanceSpecsHost {
-  getTheme(): string | undefined;
-  openThemePreview(theme: ThemeId): void;
-}
-
 export const APPEARANCE_SPECS: readonly SettingItemSpec[] = Object.freeze([
-    {
-      name: "Theme picker",
-      description: "Browse every palette as a full preview, then apply it.",
-      type: "action",
-      actionLabel: "Open picker",
-      keywords: ["theme", "picker", "coverflow", "carousel", "preview"],
-      onAction: () => {},
-    },
-    {
-      key: "theme",
-      name: "Base color scheme",
-      description:
-        "Choose between built-in light and dark themes, or open the 3D Coverflow theme picker.",
-      type: "dropdown",
-      get options(): SettingOption[] {
-        return themeChoices();
-      },
-      keywords: [
-        "theme",
-        "color scheme",
-        "dark",
-        "light",
-        "carousel",
-        "coverflow",
-        "picker",
-      ],
-    },
     {
       key: "themeContrast",
       name: "Text contrast",
@@ -73,31 +32,17 @@ export const APPEARANCE_SPECS: readonly SettingItemSpec[] = Object.freeze([
         { label: "Highest", value: "1" },
         { label: "Lower", value: "-0.5" },
       ],
-      keywords: ["contrast", "readability", "accessibility", "apca", "text"],
-    },
-    {
-      key: "themeTransitionShape",
-      name: "Theme transition animation",
-      description:
-        "Geometric reveal shape when switching themes (Magic UI style).",
-      type: "dropdown",
-      options: [
-        { label: "Circle", value: "circle" },
-        { label: "Square", value: "square" },
-        { label: "Diamond", value: "diamond" },
-        { label: "Hexagon", value: "hexagon" },
-        { label: "Star", value: "star" },
-        { label: "Rectangle", value: "rectangle" },
-        { label: "Triangle", value: "triangle" },
-      ],
       keywords: [
+        "contrast",
+        "readability",
+        "accessibility",
+        "apca",
+        "text",
         "theme",
-        "animation",
-        "transition",
-        "shape",
-        "ripple",
-        "reveal",
-        "magicui",
+        "palette",
+        "dark",
+        "light",
+        "color scheme",
       ],
     },
     {
@@ -185,20 +130,8 @@ export const APPEARANCE_SPECS: readonly SettingItemSpec[] = Object.freeze([
     },
 ]);
 
-export function createAppearanceSpecs(
-  host?: AppearanceSpecsHost,
-): SettingItemSpec[] {
-  return APPEARANCE_SPECS.map((spec) =>
-    spec.name === "Theme picker"
-      ? {
-          ...spec,
-          onAction: () => {
-            const current = host?.getTheme() as ThemeId | undefined;
-            host?.openThemePreview(current ?? "dark");
-          },
-        }
-      : { ...spec },
-  );
+export function createAppearanceSpecs(): SettingItemSpec[] {
+  return APPEARANCE_SPECS.map((spec) => ({ ...spec }));
 }
 
 /** Static specs for search indexing and tests (drawer open is host-wired). */

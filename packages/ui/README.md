@@ -101,7 +101,7 @@ mounts. Neither is exported by `package.json`.
 | `sash/` | `sashBorder` helpers backed by `sash.css` and `--sat-sash-*` tokens |
 | `searchable-picker/` | `reorderIds` + shared picker types |
 | `tabs/` | `TabData`/type contracts, tab styles, and reflow geometry helpers; the tab strip DOM is owned by `features/workspace` |
-| `theme-preview/` | `mountThemePreviewCard`, `mountThemeCarousel`, `createThemePickerNavigation` (+ handle/option types) |
+| `theme-preview/` | `mountThemeDock`, `mountThemeSpecimenGrid`, `createThemePickerNavigation`, `orderThemesByPolarity`, `deriveThemeSpecimenColors`, `themeSwatchSlices` (+ handle/option/swatch types) |
 | `window-controls/` | `mountWindowControls` (+ handle/option types) |
 
 Deep-imported non-folder modules exposed by `package.json`:

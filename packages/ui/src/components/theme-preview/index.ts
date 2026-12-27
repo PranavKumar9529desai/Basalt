@@ -1,13 +1,23 @@
-export { mountThemePreviewCard } from "./ThemePreviewCard.native";
+export {
+  deriveThemeSpecimenColors,
+  orderThemesByPolarity,
+  themeSwatchSlices,
+} from "./themeSwatch";
 export type {
-  ThemePreviewCardHandle,
-  ThemePreviewCardOptions,
-} from "./ThemePreviewCard.native";
-export { mountThemeCarousel } from "./ThemeCarousel.native";
+  ThemePolarityGroups,
+  ThemeSpecimenColors,
+  ThemeSwatchSlice,
+} from "./themeSwatch";
+export { mountThemeDock } from "./ThemeDock.native";
 export type {
-  ThemeCarouselHandle,
-  ThemeCarouselOptions,
-} from "./ThemeCarousel.native";
+  ThemeDockHandle,
+  ThemeDockOptions,
+} from "./ThemeDock.native";
+export { mountThemeSpecimenGrid } from "./ThemeSpecimenGrid.native";
+export type {
+  ThemeSpecimenGridHandle,
+  ThemeSpecimenGridOptions,
+} from "./ThemeSpecimenGrid.native";
 export { createThemePickerNavigation } from "./useThemePickerNavigation.native";
 export type {
   ThemePickerNavigationHandle,

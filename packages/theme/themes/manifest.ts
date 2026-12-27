@@ -4,7 +4,7 @@ export type ThemeMode = "dark" | "light";
 export interface ThemeSeed { hue: number; chroma: number; surfaceHue?: number; surfaceChroma?: number; surfaceProfile?: "default" | "oled"; syntaxWarmth?: number }
 export interface ThemeMeta { id: ThemeId; label: string; mode: ThemeMode; description?: string; seed?: ThemeSeed; }
 export const themes: ThemeMeta[] = [
-  { id: "amoled", label: "AMOLED", mode: "dark", description: "True OLED black chrome with near-black canvas and vivid violet accents.", seed: { hue: 299, chroma: 0.171, surfaceHue: 299, surfaceChroma: 0, surfaceProfile: "oled", syntaxWarmth: -0.2 } },
+  { id: "amoled", label: "Amoled", mode: "dark", description: "True OLED black chrome with near-black canvas and vivid violet accents.", seed: { hue: 299, chroma: 0.171, surfaceHue: 299, surfaceChroma: 0, surfaceProfile: "oled", syntaxWarmth: -0.2 } },
   { id: "dark", label: "Basalt", mode: "dark", description: "Cool volcanic obsidian neutrals paired with a restrained magma ember accent.", seed: { hue: 42, chroma: 0.165, surfaceHue: 265, surfaceChroma: 0.005, syntaxWarmth: 0.25 } },
   { id: "espresso", label: "Espresso", mode: "dark", description: "Warm dark walnut charcoal with soft amber accents for low-glare night writing.", seed: { hue: 72, chroma: 0.14, surfaceHue: 55, surfaceChroma: 0.009, syntaxWarmth: 0.7 } },
   { id: "graphite", label: "Graphite", mode: "dark", description: "Pure achromatic monochrome dark for zero-distraction focus.", seed: { hue: 255, chroma: 0.015, surfaceHue: 260, surfaceChroma: 0, syntaxWarmth: 0 } },

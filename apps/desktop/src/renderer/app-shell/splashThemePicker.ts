@@ -1,5 +1,6 @@
 import { createIconSvg } from "@workspace/icons";
 import { themes, type ThemeId, type ThemeMeta } from "@workspace/theme/manifest";
+import { themeSwatchSlices } from "@workspace/ui/components/theme-preview";
 import { applyThemeAttributes } from "@workspace/ui/lib/theme";
 import {
   mountVanillaButton,
@@ -19,52 +20,6 @@ export interface SplashThemePickerHandle {
   update(next: { committedThemeId: ThemeId }): void;
   isOpen(): boolean;
   destroy(): void;
-}
-
-/**
- * Derive a 4-slice miniature workspace swatch (chrome, canvas, accent, ink)
- * matching the reference theme picker strip using each theme's manifest seed.
- */
-function themeSwatchSlices(meta: ThemeMeta): Array<{ color: string; flex: string }> {
-  const seed = meta.seed;
-  if (!seed) {
-    return [
-      { color: "var(--sat-surface-2)", flex: "22" },
-      { color: "var(--sat-surface-1)", flex: "60" },
-      { color: "var(--sat-accent-primary)", flex: "12" },
-      { color: "var(--sat-text-primary)", flex: "6" },
-    ];
-  }
-  const sHue = seed.surfaceHue ?? seed.hue;
-  const sChroma = seed.surfaceChroma ?? 0.005;
-  if (meta.mode === "dark") {
-    const chrome =
-      seed.surfaceProfile === "oled"
-        ? `oklch(0.05 ${sChroma} ${sHue})`
-        : `oklch(0.14 ${sChroma} ${sHue})`;
-    const canvas =
-      seed.surfaceProfile === "oled"
-        ? `oklch(0.12 ${sChroma} ${sHue})`
-        : `oklch(0.22 ${sChroma} ${sHue})`;
-    const accent = `oklch(0.72 ${seed.chroma} ${seed.hue})`;
-    const ink = `oklch(0.84 ${Math.min(sChroma * 2, 0.03)} ${sHue})`;
-    return [
-      { color: chrome, flex: "22" },
-      { color: canvas, flex: "60" },
-      { color: accent, flex: "12" },
-      { color: ink, flex: "6" },
-    ];
-  }
-  const chrome = `oklch(0.91 ${sChroma} ${sHue})`;
-  const canvas = `oklch(0.985 ${sChroma} ${sHue})`;
-  const accent = `oklch(0.56 ${seed.chroma} ${seed.hue})`;
-  const ink = `oklch(0.32 ${Math.min(sChroma * 2, 0.03)} ${sHue})`;
-  return [
-    { color: chrome, flex: "22" },
-    { color: canvas, flex: "60" },
-    { color: accent, flex: "12" },
-    { color: ink, flex: "6" },
-  ];
 }
 
 function createPalettePill(meta: ThemeMeta): HTMLSpanElement {

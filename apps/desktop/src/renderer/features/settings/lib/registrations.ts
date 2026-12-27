@@ -66,7 +66,7 @@ register({
   group: "options",
   icon: "palette",
   order: 1,
-  description: "Colors, typography, interface scaling, and CSS snippets.",
+  description: "Themes, colors, typography, interface scaling, and CSS snippets.",
   mount: (container, ctx) =>
     mountAppearanceSection(container, {
       query: ctx.query,
@@ -74,10 +74,7 @@ register({
       getEndpoints: ctx.getEndpoints,
       settingsData,
       themePreview,
-      specs: createAppearanceSpecs({
-        getTheme: () => settingsData.getRaw("theme") as string | undefined,
-        openThemePreview: (id) => themePreview.getState().open(id),
-      }),
+      specs: createAppearanceSpecs(),
     }),
 });
 

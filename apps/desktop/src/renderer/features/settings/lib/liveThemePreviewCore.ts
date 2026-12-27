@@ -80,18 +80,16 @@ export function createLiveThemePreviewStore(
       const { isOpen } = get();
       if (!isOpen) return;
       set({ candidateThemeId: id });
+      deps.effects.applyTheme(id);
     },
 
-    commit: (origin?: RevealOrigin) => {
+    commit: (_origin?: RevealOrigin) => {
       const { candidateThemeId, initialThemeId } = get();
       if (!candidateThemeId || !initialThemeId) return;
 
-      const shape = deps.getTransitionShape() || "circle";
-      deps.effects.runTransition(candidateThemeId, shape, origin, () => {
-        deps.setTheme(candidateThemeId);
-        deps.effects.applyTheme(candidateThemeId);
-        deps.effects.refreshEditorCaches();
-      });
+      deps.setTheme(candidateThemeId);
+      deps.effects.applyTheme(candidateThemeId);
+      deps.effects.refreshEditorCaches();
       set({ isOpen: false, initialThemeId: null, candidateThemeId: null });
     },
 
