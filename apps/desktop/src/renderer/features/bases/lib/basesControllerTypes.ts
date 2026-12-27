@@ -80,7 +80,11 @@ export interface BasesController {
     eventOrMode?: MouseEvent | "current" | "tab" | "split",
   ) => void;
   onRowClick: (row: BaseRow, event?: MouseEvent) => void;
-  onToggleTableRowSelection: (key: string, shiftKey: boolean) => void;
+  onToggleTableRowSelection: (
+    key: string,
+    shiftKey: boolean,
+    fallbackAnchor?: string | null,
+  ) => void;
   onDropToGroup: (rowId: string, groupValue: BaseCellValue | null) => void;
   onSortChange: (nextSort: BaseSort[]) => void;
   onResizeColumn: (columnId: string, width: number, commit?: boolean) => void;

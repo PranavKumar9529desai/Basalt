@@ -9,7 +9,7 @@ import { requireBasesEndpoints } from "./basesHost";
 import { computeGridTemplateColumns } from "./formatCell";
 import { notifyBasesBenchReady } from "./benchHook";
 import { orderColumnsByIds } from "./columnDrag";
-import { rowKey } from "./rowIdentity";
+import { rowKey, toggleRowSelection } from "./rowIdentity";
 import { openBasesNote, openBasesRow } from "./noteActions";
 import {
   createBaseTableController,
@@ -61,6 +61,7 @@ export function createBasesController(
   let columnSizeOverrides: Record<string, number> = {};
   let previewColumnIds: string[] | null = null;
   let tableSelectedPaths: string[] = [];
+  let selectionAnchorPath: string | null = null;
   let search = "";
   let searchTimer: ReturnType<typeof setTimeout> | null = null;
   let skeletonTimer: ReturnType<typeof setTimeout> | null = null;
@@ -279,6 +280,7 @@ export function createBasesController(
     const value = typeof next === "function" ? next(tableSelectedPaths) : next;
     if (value === tableSelectedPaths) return;
     tableSelectedPaths = value;
+    if (value.length === 0) selectionAnchorPath = null;
     notify();
   };
 
@@ -313,22 +315,16 @@ export function createBasesController(
     openBasesRow(row, event);
   };
 
-  const onToggleTableRowSelection = (key: string, shiftKey: boolean) => {
-    const displayRows = table.getSnapshot().result?.rows ?? [];
+  const onToggleTableRowSelection = (
+    key: string,
+    shiftKey: boolean,
+    fallbackAnchor?: string | null,
+  ) => {
+    const keys = (table.getSnapshot().result?.rows ?? []).map((r) => rowKey(r));
     setTableSelectedPaths((prev) => {
-      if (shiftKey && prev.length > 0) {
-        const last = prev[prev.length - 1]!;
-        const keys = displayRows.map((row) => rowKey(row));
-        const a = keys.indexOf(last);
-        const b = keys.indexOf(key);
-        if (a >= 0 && b >= 0) {
-          const slice = keys.slice(Math.min(a, b), Math.max(a, b) + 1);
-          return Array.from(new Set([...prev, ...slice]));
-        }
-      }
-      return prev.includes(key)
-        ? prev.filter((item) => item !== key)
-        : [...prev, key];
+      const next = toggleRowSelection(prev, selectionAnchorPath, key, shiftKey, keys, fallbackAnchor);
+      selectionAnchorPath = next.anchor;
+      return next.selected;
     });
   };
 

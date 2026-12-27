@@ -276,4 +276,63 @@ describe("table grid standard selection and multi-row editing", () => {
     expect(onClearRowSelection).toHaveBeenCalledTimes(1);
     handle.destroy();
   });
+
+  it("moves horizontally across editable cells on Tab and Shift+Tab, skipping read-only columns", () => {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const data = rows();
+    const editor = {
+      apply: vi.fn(async () => ({ applied: [], rejected: [] })),
+      mutate: vi.fn(async () => null),
+      options: () => ({ editorKind: "text" as const, values: [], freeText: true }),
+    };
+    const handle = mountBaseTableGrid(
+      container,
+      {
+        rows: data,
+        groups: [],
+        columns: COLUMNS, // col 0: file.name (read-only), col 1: description (editable), col 2: status (editable)
+        gridTemplateColumns: "120px 160px 120px",
+        identityProperty: "description",
+        onRowClick: vi.fn(),
+        onRefresh: vi.fn(async () => {}),
+        editor,
+      },
+      container,
+    );
+
+    // Start editing row 0, col 1 (description)
+    const descCellA = container.querySelector<HTMLElement>(
+      '[data-table-row="notes/a.md"] [data-cell="description"]',
+    )!;
+    descCellA.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    expect(handle.getEditingCell()).toEqual({ rowIndex: 0, colIndex: 1 });
+
+    // Tab moves horizontally to row 0, col 2 (status)
+    const input1 = container.querySelector<HTMLInputElement>("input")!;
+    input1.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true }),
+    );
+    expect(handle.getEditingCell()).toEqual({ rowIndex: 0, colIndex: 2 });
+
+    // Tab wraps to next row, skipping read-only col 0, landing on row 1, col 1
+    const input2 = container.querySelector<HTMLInputElement>("input")!;
+    input2.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true }),
+    );
+    expect(handle.getEditingCell()).toEqual({ rowIndex: 1, colIndex: 1 });
+
+    // Shift+Tab moves back across row boundary, skipping read-only col 0, landing on row 0, col 2
+    const input3 = container.querySelector<HTMLInputElement>("input")!;
+    input3.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "Tab",
+        shiftKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    expect(handle.getEditingCell()).toEqual({ rowIndex: 0, colIndex: 2 });
+    handle.destroy();
+  });
 });

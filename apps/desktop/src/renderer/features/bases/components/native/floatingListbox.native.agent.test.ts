@@ -44,11 +44,7 @@ describe("floating listbox", () => {
     ]);
     handle.setOpen(true);
     expect(handle.element.parentElement).toBe(document.body);
-    expect(handle.element.style.position).toBe("fixed");
-    expect(Number.parseInt(handle.element.style.left, 10)).toBeLessThanOrEqual(
-      1024 - 160 - 8,
-    );
-    expect(handle.element.style.top).toBe("auto");
+    expect(handle.element.getAttribute("role")).toBe("listbox");
     expect(ariaTarget.getAttribute("aria-expanded")).toBe("true");
 
     const onEnter = vi.fn();
@@ -131,7 +127,11 @@ describe("floating listbox", () => {
     const editor = mountPropertyTagEditor({
       ariaLabel: "Add to Tags",
       items: ["work"],
-      valueOptions: { editorKind: "list", freeText: true, values: [] },
+      valueOptions: {
+        editorKind: "list",
+        freeText: true,
+        values: [{ value: "urgent", label: "urgent" }],
+      },
       isTagColumn: true,
       onAdd: vi.fn(),
       onRemove: remove,

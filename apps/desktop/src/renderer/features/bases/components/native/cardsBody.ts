@@ -473,7 +473,6 @@ export function mountCardsBody(
       disposed = true;
       detachVirtualizer();
       scrollStore.dispose();
-      dragController.destroy();
       renderStore.dispose();
       for (const card of noteCards.values()) card.destroy();
       noteCards.clear();

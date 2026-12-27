@@ -54,3 +54,36 @@ export function pathForRowKey(
 ): string {
   return rows.find((row) => rowKey(row) === key)?.path ?? pathFromRowId(key);
 }
+
+/** Resolve next selected row keys and persistent range anchor for Ctrl/Shift clicks. */
+export function toggleRowSelection(
+  prev: readonly string[],
+  anchor: string | null,
+  key: string,
+  shiftKey: boolean,
+  allKeys: readonly string[],
+  fallbackAnchor?: string | null,
+): { selected: string[]; anchor: string | null } {
+  if (shiftKey) {
+    const resolvedAnchor =
+      anchor ?? fallbackAnchor ?? prev[prev.length - 1] ?? null;
+    if (resolvedAnchor) {
+      const a = allKeys.indexOf(resolvedAnchor);
+      const b = allKeys.indexOf(key);
+      if (a >= 0 && b >= 0) {
+        return {
+          selected: allKeys.slice(Math.min(a, b), Math.max(a, b) + 1),
+          anchor: resolvedAnchor,
+        };
+      }
+    }
+  }
+  if (prev.includes(key)) {
+    const selected = prev.filter((item) => item !== key);
+    return {
+      selected,
+      anchor: anchor === key ? (selected[selected.length - 1] ?? null) : anchor,
+    };
+  }
+  return { selected: [...prev, key], anchor: key };
+}

@@ -56,12 +56,9 @@ export interface BaseTableGridInput {
   onOpenPath?: (path: string, event?: MouseEvent) => void;
   editor?: Pick<PropertyEditorActions, "apply" | "mutate" | "options">;
   onVisibleRangeChange?: (startIndex: number, endIndex: number) => void;
-  ensureRange?: (
-    startIndex: number,
-    endIndex: number,
-  ) => Promise<EnsureRangeResult>;
+  ensureRange?: (startIndex: number, endIndex: number) => Promise<EnsureRangeResult>;
   onNotice?: (message: string) => void;
-  onToggleRowSelection?: (path: string, shiftKey: boolean) => void;
+  onToggleRowSelection?: (path: string, shiftKey: boolean, fallbackAnchor?: string | null) => void;
   onDropToGroup?: (rowId: string, groupValue: BaseCellValue | null) => void;
   onRefresh: () => Promise<void>;
 }
@@ -264,11 +261,10 @@ export function mountBaseTableGrid(
       focusCell,
       editingCell,
       flatTotal,
+      colCount: displayColumns().length,
       rowAtFlat,
       canEditCoord,
-      onEnsureRange: (flatIndex) => {
-        void props.ensureRange?.(flatIndex, flatIndex);
-      },
+      onEnsureRange: (flatIndex) => void props.ensureRange?.(flatIndex, flatIndex),
       scrollToFlatIndex,
       renderRows,
     });

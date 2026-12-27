@@ -235,6 +235,7 @@ export interface TableGridTabMoveArgs {
   readonly focusCell: Signal<CellCoord | null>;
   readonly editingCell: Signal<CellCoord | null>;
   readonly flatTotal: number;
+  readonly colCount: number;
   readonly rowAtFlat: (flatIndex: number) => BaseRow | undefined;
   readonly canEditCoord: (coord: CellCoord) => boolean;
   readonly onEnsureRange?: (flatIndex: number) => void;
@@ -247,20 +248,27 @@ export function moveTableGridEditTab(
   args: TableGridTabMoveArgs,
 ): void {
   const current = args.editingCell.get();
-  if (!current || args.flatTotal === 0) return;
-  const nextRow = Math.min(
-    Math.max(current.rowIndex + direction, 0),
-    args.flatTotal - 1,
-  );
-  if (nextRow === current.rowIndex) {
-    args.editingCell.set(null);
-    return;
+  if (!current || args.flatTotal === 0 || args.colCount === 0) return;
+  const totalCells = args.flatTotal * args.colCount;
+  let linear = current.rowIndex * args.colCount + current.colIndex + direction;
+  while (linear >= 0 && linear < totalCells) {
+    const rowIndex = Math.floor(linear / args.colCount);
+    const colIndex = linear % args.colCount;
+    if (!args.rowAtFlat(rowIndex)) {
+      args.onEnsureRange?.(rowIndex);
+      break;
+    }
+    const coord: CellCoord = { rowIndex, colIndex };
+    if (args.canEditCoord(coord)) {
+      args.anchorCell.set(coord);
+      args.focusCell.set(coord);
+      args.editingCell.set(coord);
+      args.scrollToFlatIndex(rowIndex);
+      args.renderRows();
+      return;
+    }
+    linear += direction;
   }
-  if (!args.rowAtFlat(nextRow)) args.onEnsureRange?.(nextRow);
-  const coord: CellCoord = { rowIndex: nextRow, colIndex: current.colIndex };
-  args.anchorCell.set(coord);
-  args.focusCell.set(coord);
-  args.editingCell.set(args.canEditCoord(coord) ? coord : null);
-  args.scrollToFlatIndex(nextRow);
+  args.editingCell.set(null);
   args.renderRows();
 }

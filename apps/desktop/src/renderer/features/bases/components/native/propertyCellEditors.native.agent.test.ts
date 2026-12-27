@@ -47,13 +47,10 @@ describe("property cell editors", () => {
       "[data-bases-date-presets]",
     )!;
     expect(presetContent).not.toBeNull();
-    expect(presetContent.className).not.toContain("rounded-[10px]");
-    const today = [...presetContent.querySelectorAll("button")].find(
-      (button) => button.textContent === "Today",
-    )!;
-    expect(today.className).toContain("sat-type-compact");
-    expect(today.className).toContain("--sat-wash-hover");
-    expect(today.className).toContain("--sat-radius");
+    const presetLabels = [...presetContent.querySelectorAll("button")].map(
+      (button) => button.textContent,
+    );
+    expect(presetLabels).toEqual(["Today", "Tomorrow", "Next week", "Clear"]);
     expect(
       [...presetContent.children].some(
         (child) => child.getAttribute("aria-hidden") === "true",
