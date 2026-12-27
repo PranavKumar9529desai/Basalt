@@ -4,55 +4,56 @@ sidebar_position: 3
 
 # Task Board
 
-The Task Board provides a Kanban-style visual interface for tasks across your vault. It lets you organize, triage, and progress tasks across columns using intuitive drag-and-drop interactions while keeping your Markdown notes as the true source of record.
+:::warning Not shipped in this build
+Basalt does **not** currently ship a dedicated Task Board view. There is no `Tasks: Open board view` command, no task-board dock view, no board columns/filter bar, and no `tasksBoardColumns` setting. A task board is described as planned/deferred work in ADR-040; older references to it should not be treated as current behavior.
+:::
 
-## Opening the Task Board
+If you need a visual board today, use one of the shipped alternatives below.
 
-You can open the Task Board via:
+## Alternative 1: A Bases Task Board
 
-- The command palette (`Ctrl+P` / `Cmd+P`): search for `Tasks: Open board view`.
-- The left-hand ribbon icon or side dock view.
+[Bases](../bases.md) can use inline tasks as rows (`source: tasks`) and render a `kanban` view grouped by a task property:
 
-## Columns & Status Mapping
+```yaml
+source: tasks
+views:
+  - name: Task board
+    type: kanban
+    filters:
+      and:
+        - 'status != "done"'
+    groupBy:
+      property: status
+      direction: ASC
+    order:
+      - description
+      - status
+      - priority
+      - due
+      - file.name
+```
 
-By default, the board displays four workflow columns corresponding to Basalt's task statuses:
+- Each card is a task row from your vault; opening a row lands on its task line.
+- Dragging a card to another column changes the grouped property on that task (for example `status`), provided the property is writable in the Bases catalog.
+- Task properties supported by the Bases mutator include `description`, `status`, `priority`, `due`, `scheduled`, `start`, `created`, `recurrence` and `tags`.
+- Filters, sorting, grouping, search, summaries and view configuration are the same Bases controls described in the [Bases guide](../bases.md).
 
-| Column          | Checkbox State | Description                             |
-| :-------------- | :------------- | :-------------------------------------- |
-| **To Do**       | `- [ ]`        | Backlog and tasks waiting to be started |
-| **In Progress** | `- [/]`        | Tasks currently being worked on         |
-| **On Hold**     | `- [?]`        | Paused or blocked tasks                 |
-| **Done**        | `- [x]`        | Completed tasks                         |
+Board behavior follows Bases rules: the board shows the loaded result window (`limit` and view paging apply), and automatic date stamping settings are not wired in the task runtime yet (see [Task Settings](./settings.md)).
 
-You can customize which columns appear and their sequence in [Task Settings](./settings.md).
+## Alternative 2: Markdown Kanban Boards
 
-## Drag-and-Drop Synchronization
+[Kanban Boards](../kanban.md) are native `.kanban.md` board notes. Their cards are Markdown checklist lines inside lanes (`##` headings), so they can hold task-style signifiers and tags and appear to the task scanner, but lanes are independent of the task status field. Moving a card between lanes edits the Kanban board file; it does not rewrite a task's checkbox status.
 
-When you drag a task card from one column to another:
+## Alternative 3: Interactive Task Query Blocks
 
-1. **Immediate File Update**: Basalt locates the exact line and character span in the source Markdown file.
-2. **Bracket Rewrite**: The checkbox symbol is updated (for example, `[ ]` becomes `[/]`).
-3. **Automated Date Management**:
-   - Moving to **Done** automatically adds the completion signifier `✅ YYYY-MM-DD` (if configured in settings).
-   - Moving out of **Done** back to **To Do** or **In Progress** automatically strips the completion date.
-   - Moving to **Cancelled** (if configured as a column) appends `❌ YYYY-MM-DD`.
-4. **Preserved Signifiers**: All other text, priority badges, tags, and custom notes remain intact.
+A `tasks` query block can group and toggle tasks directly in a note without leaving Markdown:
 
-## Task Card Information
+````markdown
+```tasks
+not done
+group by status
+sort by urgency
+```
+````
 
-Each card on the board shows:
-
-- **Checkbox**: Clickable toggle to quickly complete a task.
-- **Description**: Formatted task text with links and inline code rendered.
-- **Priority Indicator**: Visual colored pill indicating Highest (`🔺`), High (`⏫`), Medium (`🔼`), Low (`🔽`), or Lowest (`⏬`).
-- **Due Date Badge**: Color-coded proximity warning (red for overdue, orange for due today, subtle for upcoming).
-- **Origin Note Link**: Direct link to jump into the note and line where the task is written.
-- **Tags**: Clickable tags to filter tasks.
-
-## Filtering the Board
-
-At the top of the board, a quick filter bar allows you to:
-
-- Filter cards by keyword or tag (`#work`, `#bug`).
-- Filter by priority tier.
-- Hide completed tasks or toggle display of past items.
+See [Querying Tasks](./querying.md) for the supported filters, sorting, grouping and live interactions.
