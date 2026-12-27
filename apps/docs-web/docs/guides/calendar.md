@@ -1,5 +1,5 @@
 ---
-sidebar_position: 6
+sidebar_position: 10
 title: Calendar & Daily Notes
 description: Two separate surfaces — the Full event Calendar stored in Markdown calendar notes, and the daily-note calendar dock with periodic notes.
 ---
@@ -8,14 +8,14 @@ description: Two separate surfaces — the Full event Calendar stored in Markdow
 
 Basalt has two related but separate calendar surfaces:
 
-- The **Full event Calendar** is a note view for a Markdown calendar note. It shows Month, Week, Day and Events views with real timed and all-day events, week numbers, drag-and-drop editing, completion and search. This is the analog of Obsidian's community **Calendar** + **Full Calendar** plugin stack.
-- The **daily calendar dock** is a compact monthly activity grid in a side dock. It navigates **Daily Notes** (and weekly notes through week numbers); it does not display event notes.
+- The **Full event Calendar** is a native pane view for a Markdown calendar note. It provides Month, Week, Day and Events views with timed and all-day events, week numbers, drag-and-drop editing, completion, search and keyboard shortcuts.
+- The **daily calendar dock** is a compact monthly activity grid in the right dock. It opens/creates daily and weekly notes; it does not display event calendars.
 
 ---
 
-## Full event Calendar
+## Full Event Calendar
 
-A calendar is an ordinary Markdown note with a `calendar-plugin: calendar` marker in frontmatter and one fenced `ics` block holding a `VCALENDAR` document:
+A calendar is an ordinary Markdown note with a `calendar-plugin: calendar` marker in frontmatter and one fenced `ics` block containing a `VCALENDAR` document:
 
 ````markdown
 ---
@@ -42,41 +42,49 @@ END:VCALENDAR
 Because the note stays Markdown:
 
 - Global search indexes event summaries, descriptions and locations, backlinks work, and the calendar participates in normal note management.
-- Run `Create New Calendar` from the command palette to create an untitled calendar note.
-- Unknown ICS lines such as `RRULE`, `ATTENDEE` or `VTIMEZONE` are preserved on round-trip. Basalt does not currently provide a standalone `.ics` file import dialog — events live in the note's fenced block.
+- Run **Create New Calendar** (`calendar:new`) to create an untitled calendar note (under `Calendars/` by default).
+- Unknown ICS lines and properties such as `RRULE`, `ATTENDEE`, `VTIMEZONE`, `VALARM` and custom properties are preserved when the note is saved. The leaf saves through the document authority with CAS checks; an external change while editing shows a **Keep mine / Reload** conflict banner.
 - Styling and linked-note metadata use `X-BASALT-COLOR` and `X-BASALT-NOTE` properties.
+- Classification is marker-authoritative: a plain note opens as Markdown even if it contains a fenced `ics` block, and a malformed marker note soft-fails to Markdown instead of discarding content.
+- Events are stored with local (floating) times; the calendar does not time-zone-convert timestamps. Events missing a `UID` or `DTSTART` are skipped on parse.
 
-### Views and navigation
+### Views and Navigation
 
-The calendar leaf header has four view tabs and period navigation:
+The calendar header has four view tabs and period navigation:
 
 | Control | Action |
 | :--- | :--- |
 | **Month** | Month grid |
 | **Week** | Timed week grid |
 | **Day** | Timed single-day grid |
-| **Events** | List of upcoming events |
+| **Events** | List view for the current period (`listWeek`) |
 | **Previous / Today / Next** | Move the visible period; **Today** jumps back |
 | **Filter** | Search events by title, description, location and linked note |
-| **Hide completed** | Hide events marked done |
-| **New** | Create an event on the selected date |
+| **Done** toggle | Hide events marked done (button aria-label "Hide completed events") |
+| **New** | Create an event, prefilled from the current period |
 
-Week numbers appear along the left edge. Click a date or drag across a range in the grid to create a new event prefilled with that date or span. Drag and resize existing events directly in the calendar.
+Week numbers are always shown in the Full event Calendar. Click a date cell or drag across a range in the grid to create an event prefilled with that date/range. Drag or resize existing events directly in the calendar; changes are saved to the calendar note.
 
-### Event fields and done state
+### Event Fields and Done State
 
 The event modal edits:
 
-- **Title**, **Starts** and **Ends** (timed or **All day**)
-- **Color** (accent, teal, rose, amber, violet)
-- **Priority** (none, high, medium, low)
-- **Location**, **Linked note** (with **Open**), and **Description**
+- **Title**, **Starts**, **Ends** (native date or date-time inputs depending on **All day**), and **All day**
+- **Color**: Accent, Teal, Rose, Amber, Violet
+- **Priority**: None, High, Medium, Low
+- **Location**
+- **Linked note** — in Edit mode a non-empty linked note shows an **Open** button that closes the dialog and opens the note
+- **Description**
 
-Completed events are stored with an ICS `STATUS:COMPLETED` property. In edit mode the modal toggles **Mark done / Mark not done**; the header's **Hide completed** toggle filters them out. Deleting an event removes its `VEVENT` block from the note.
+In Edit mode the modal also shows **Mark done / Mark not done**, **Delete**, and **Save**; in Create mode it shows **Create**. Done toggles the event status between `STATUS:COMPLETED` and `STATUS:CONFIRMED`. Deleting removes that `VEVENT` from the note. The title and required fields are validated by the controls (Create/Save is disabled while the title is blank).
 
-### Keyboard shortcuts
+:::note Recurrence and imports
+`RRULE` lines are preserved in the file, but the calendar does not expand recurring events into repeated occurrences — only the parsed `VEVENT` instances are displayed. `.ics` files are treated as vault assets; there is no standalone `.ics` file import dialog in the current UI. Create or edit events in a Markdown calendar note instead.
+:::
 
-With focus on the calendar leaf:
+### Keyboard Shortcuts
+
+With focus on the calendar leaf (and no dialog open or text field focused):
 
 | Key | Action |
 | :--- | :--- |
@@ -87,39 +95,57 @@ With focus on the calendar leaf:
 | `/` | Focus the event filter |
 | `h` | Toggle hiding completed events |
 
+Shortcuts are ignored while the event dialog is open, while typing in an editable target, or when Ctrl/Cmd/Alt is held.
+
 ---
 
-## Daily notes and the daily calendar dock
+## Daily Notes and the Daily Calendar Dock
 
-The **daily calendar dock** is opened from the command palette with `Open Calendar view` (or the side-dock calendar control). It is a compact monthly grid bound to your daily notes folder:
+The **daily calendar dock** opens in the right dock with **Open Calendar view** (`dock:open-calendar`) or the side-dock calendar control. It is a compact monthly grid bound to your daily notes folder:
 
-- Clicking a day opens its daily note, or creates it from your configured filename format and template.
-- Dots beneath a day mark days with written content (word count) and days with unfinished tasks.
-- Week numbers appear as buttons when enabled; clicking one opens or creates that week's periodic note.
-- Previous/next arrows change the displayed month without changing notes.
+- Clicking a day opens its daily note, or creates it from the daily notes settings (folder, date format, template).
+- Dots beneath a day appear for an existing daily note: green when the note has written content (word count > 0), amber when it has unfinished tasks.
+- Week number buttons appear when week numbers are enabled; clicking one opens or creates the weekly note for that week using the weekly periodic-note settings.
+- Previous/next arrows change the displayed month without changing notes. The grid refreshes when relevant notes in the daily notes folder change.
 
-### Daily notes settings
+### Daily Notes Settings
 
-| Setting | Default | Description |
-| :--- | :--- | :--- |
-| **Daily Notes Folder** | `Daily` | Directory where new daily notes are stored |
-| **Date Format** | `YYYY-MM-DD` | Filename pattern, e.g. `YYYY-MM-DD` or `YYYY/MM/[Daily-]YYYY-MM-DD` |
-| **Daily Note Template** | blank | Template note used to seed new daily notes |
+| Setting | Key | Default | Description |
+| :--- | :--- | :--- | :--- |
+| **Daily notes folder** | `dailyNotesFolder` | `Daily` | Directory where new daily notes are created |
+| **Date format** | `dailyNoteDateFormat` | `YYYY-MM-DD` | Filename pattern (Moment-style tokens; `/` creates subfolders) |
+| **Template** | `dailyNoteTemplate` | blank | Template note used to seed new daily notes (name in template folder or vault-relative path) |
 
-Calendar display settings in **Settings → Calendar**:
+### Calendar Display Settings
 
-- **First Day of Week**: `auto` (system locale), Monday or Sunday.
-- **Show Week Numbers**: displays week numbers in the daily calendar dock. The Full event Calendar always shows week numbers.
+| Setting | Key | Default | Description |
+| :--- | :--- | :--- | :--- |
+| **Calendar week starts on** | `calendarWeekStart` | `auto` | `auto` (system locale), Sunday (`0`), Monday (`1`), or Saturday (`6`). Drives week boundaries in the dock grid and weekly template day placeholders |
+| **Show week numbers** | `calendarShowWeekNumbers` | `true` | Shows ISO week number buttons in the daily calendar dock. The Full event Calendar always shows week numbers |
 
-### Periodic notes
+### Periodic Notes
 
-Daily, weekly, monthly, quarterly and yearly notes each have their own folder, filename format, optional template and enabled flag. Templates support periodic date placeholders, so the same template expands differently per cadence.
+Daily, weekly, monthly, quarterly and yearly notes each have their own folder, filename format, optional template and enabled flag. Weekly/monthly/quarterly/yearly defaults:
+
+| Cadence | Enabled key | Folder key / default | Format key / default | Template key |
+| :--- | :--- | :--- | :--- | :--- |
+| Weekly | `weeklyNotesEnabled` | `weeklyNotesFolder` / `Weekly` | `weeklyNoteFormat` / `gggg-[W]ww` | `weeklyNoteTemplate` |
+| Monthly | `monthlyNotesEnabled` | `monthlyNotesFolder` / `Monthly` | `monthlyNoteFormat` / `YYYY-MM` | `monthlyNoteTemplate` |
+| Quarterly | `quarterlyNotesEnabled` | `quarterlyNotesFolder` / `Quarterly` | `quarterlyNoteFormat` / `YYYY-[Q]Q` | `quarterlyNoteTemplate` |
+| Yearly | `yearlyNotesEnabled` | `yearlyNotesFolder` / `Yearly` | `yearlyNoteFormat` / `YYYY` | `yearlyNoteTemplate` |
+
+Daily and periodic templates support `{{title}}`, `{{date}}`, `{{time}}` and their formatted variants; periodic templates additionally support weekday placeholders `{{monday}}` … `{{sunday}}` resolved relative to the note's anchor date and `calendarWeekStart`. See [Templates](./templates.md#daily-and-periodic-notes) for variable details.
 
 | Command | Action |
 | :--- | :--- |
-| `Open today's daily note` | Open or create today's daily note |
-| `Open weekly note` | Open or create this week's note |
-| `Open monthly note` | Open or create this month's note |
-| `Open quarterly note` | Open or create this quarter's note |
-| `Open yearly note` | Open or create this year's note |
-| `Open next periodic note` / `Open previous periodic note` | Step chronologically from the active periodic note |
+| **Open today's daily note** (`dailies:open-today`) | Open or create today's daily note |
+| **Calendar: Open today's note** (`calendar:open-today`) | Same daily-note action, under the Calendar command category |
+| **Open weekly note** (`periodic:open-weekly`) | Open or create this week's weekly note |
+| **Open monthly note** (`periodic:open-monthly`) | Open or create this month's monthly note |
+| **Open quarterly note** (`periodic:open-quarterly`) | Open or create this quarter's quarterly note |
+| **Open yearly note** (`periodic:open-yearly`) | Open or create this year's yearly note |
+| **Open next periodic note** (`periodic:next-note`) / **Open previous periodic note** (`periodic:prev-note`) | From an active periodic note, jump to the next/previous existing note or step one cadence and create it |
+
+## Related
+
+- [Templates](./templates.md) — template variables, periodic notes and insertion behavior

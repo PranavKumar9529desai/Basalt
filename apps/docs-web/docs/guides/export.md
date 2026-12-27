@@ -1,44 +1,67 @@
 ---
-sidebar_position: 9
+sidebar_position: 19
 ---
 
 # Export & PDF
 
-Basalt includes built-in document export capabilities to generate publication-ready PDF files or send notes directly to your printer.
+Basalt's note export produces a PDF through the system print pipeline. It does
+not write a PDF file directly: it renders the note with the reading-mode
+renderer off-screen, applies page CSS, and calls the browser's print dialog,
+where you choose **Save as PDF** (or a printer).
 
 ---
 
-## Single Renderer Snapshot (ADR-024)
+## Exporting a note
 
-In traditional editors, PDF export often uses a separate rendering pipeline from the live editor, resulting in broken margins, missing diagram fonts, or misaligned math equations.
+1. Open the Markdown note you want to export.
+2. Press `Cmd/Ctrl+Shift+P` or run **Export as PDF** (`export:note`) from the
+   command palette. The command is available when a Markdown note editor is
+   active.
+3. Set the options in the **Export as PDF** dialog.
+4. Click **Export**. Basalt builds the print render, sets the document title and
+   opens the system print dialog.
 
-Basalt exports a **direct snapshot of Reading Mode**:
+The export dialog offers:
 
-- **Math**: KaTeX formulas render with vector clarity.
-- **Diagrams**: Mermaid sequence, flowchart, and class diagrams render at native resolution.
-- **Code**: Syntax-highlighted code blocks maintain theme token styling.
-- **Embeds**: Internal note embeds and local vault images are fully resolved.
-- **Callouts & Tables**: Custom styling and borders are preserved exactly as seen on screen.
-
----
-
-## Exporting to PDF
-
-1. Open the note you wish to export.
-2. Open the command palette (`Ctrl+P` / `Cmd+P`) and select `Export: Export note to PDF` (or right-click the note tab and select **Export to PDF**).
-3. Choose your layout preferences:
-   - **Page Size**: A4, US Letter, Legal.
-   - **Orientation**: Portrait or Landscape.
-   - **Margins**: Default, Narrow, or Custom.
-   - **Include Frontmatter**: Toggle whether YAML metadata headers appear at the top.
-   - **Page Numbers**: Add standard page footers (`Page X of Y`).
-4. Click **Export** to select the target file path.
+| Option | Behavior |
+| :--- | :--- |
+| **File name** | Defaults to the note name. Illegal filename characters are stripped when the print title is applied; a blank name becomes `Untitled`. |
+| **Page Size** | `A4`, `Letter` or `Legal`. |
+| **Orientation** | `Portrait` or `Landscape`. |
+| **Font Size** | Slider from `10` to `20` px; default `14` px. |
+| **App color theme** | On by default. When off, print styles force black text, white backgrounds and neutral borders/shadows. |
+| **Frontmatter properties** | Shown only when the note starts with frontmatter; on by default. |
+| **Images** | Shown only when the note contains Markdown image syntax or any `![[...]]` embed; on by default. |
+| **Tables** | Shown only when the note contains a Markdown table; on by default. |
+| **Code blocks** | Shown only when the note contains a fenced code block; on by default. |
 
 ---
 
-## Print Stylesheet (`@media print`)
+## How the print render works
 
-Basalt uses clean print stylesheets designed for ink efficiency:
+Export reuses the reading-mode CodeMirror stack in a hidden, read-only,
+document-scoped render container. That means the rendered content matches
+Reading View rather than re-parsing Markdown with a second renderer:
 
-- Background colors default to clean white, while preserving typography hierarchy and table borders.
-- Page breaks avoid splitting inside headings, code blocks, or image figures (`break-inside: avoid`).
+- math, Mermaid diagrams, DQL results, callouts, tables, syntax-highlighted code
+  blocks and frontmatter properties render through their normal widgets;
+- relative links, embeds and media resolve against the source note's path, not
+  whichever note happens to be active;
+- note embeds render their full content when printing: embed chrome is hidden
+  and the inline 4000 px clip is lifted. Basalt waits for note embeds to reach a
+  settled state (up to a 4 second timeout), then waits 500 ms for other block
+  widgets before opening the print dialog.
+
+The print stylesheet sets `@page` margins to `20mm 18mm 25mm 18mm` (left/right
+18 mm, top 20 mm, bottom 25 mm) and prints only the export container. The rest
+of the app is hidden with `@media print`.
+
+### Current scope and limits
+
+- There is no direct PDF file writer, target-path picker, custom-margin field,
+  page-number footer, header/footer option or "page break" control. Those come
+  from the system print dialog and the fixed print stylesheet.
+- Page breaks are whatever the browser's print layout produces.
+- Drawings have their own vector/raster export in the drawing pane — see
+  [Drawing](./drawing.md). Bases export their current query result as CSV; see
+  [Bases](./bases.md).

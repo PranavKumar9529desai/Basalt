@@ -4,54 +4,39 @@ sidebar_position: 5
 
 # Task Settings
 
-Basalt gives you fine-grained control over task discovery, automated dates, status cycling, and presentation. Settings are persisted locally and take effect immediately across all notes and views.
+Task settings are declared as **flat, vault-scoped keys** in Basalt's settings schema (for example `tasksGlobalFilter`, not `tasks.globalFilter`) and appear under **Settings → Tasks**. They are stored in vault settings and read live.
 
-## Accessing Task Settings
-
-Open **Settings** via the bottom-left gear icon or press `Ctrl+,` / `Cmd+,`, then select the **Tasks** category.
+Some task settings are fully wired in the current runtime, while others are declared in the schema/UI but not yet consumed by the task runtime. The table below reflects current code behavior.
 
 ## Configuration Options
 
-### Global Filter
+| UI name | Setting key | Default | Current behavior |
+| :--- | :--- | :--- | :--- |
+| Global filter | `tasksGlobalFilter` | `""` | **Declared, not enforced.** Task indexing, `tasks` blocks and `TASK` queries do not currently apply this filter. Use query filters in `tasks`/DQL blocks instead. |
+| Default priority | `tasksDefaultPriority` | `"none"` | **Declared, not applied.** The task modal starts new tasks at `None` and does not read this setting. |
+| Auto-add done date | `tasksDoneDateAutoAdd` | `true` | **Declared, not wired.** Marking a task done does not automatically append `✅ YYYY-MM-DD`. |
+| Auto-add cancelled date | `tasksCancelledDateAutoAdd` | `true` | **Declared, not wired.** Marking a task cancelled does not automatically append `❌ YYYY-MM-DD`. |
+| Auto-add created date | `tasksCreatedDateAutoAdd` | `false` | **Declared, not wired.** Creating a task does not automatically append `➕ YYYY-MM-DD`. |
+| Status cycle sequence | `tasksStatusSequence` | `"in_progress,done"` | **Wired for task-query row toggles.** Options: `"in_progress,done"` (`[ ] → [/] → [x] → [ ]`) or `"done"` (`[ ] → [x] → [ ]`). |
+| New task position | `tasksNewTaskPosition` | `"above"` | **Declared, not applied.** The create modal inserts at the cursor today. |
+| Remove scheduled date on recurrence | `tasksRemoveScheduledOnRecurrence` | `false` | **Declared, not wired.** Spawned recurring tasks currently keep their `⏳` scheduled date. |
 
-- **Key**: `tasks.globalFilter`
-- **Default**: `""` (empty)
-- **Description**: Optional string or tag (e.g., `#task`). When set, only checklist items containing this exact marker will be indexed and surfaced by task queries and boards. Unmarked checklist items remain plain Markdown lists.
+## Status Cycle Behavior
 
-### Automated Date Management
+- The **cycle** is `[todo, ...configured sequence]`. With the default `"in_progress,done"`: `todo → in_progress → done → todo`. With `"done"`: `todo → done → todo`. Statuses outside the configured cycle (such as `on_hold` or `cancelled`) move into the first entry of the cycle on the next toggle.
+- `tasksStatusSequence` is passed by the app shell to `toggle_task` when toggling from a live `tasks` query block (row checkbox or row menu **Toggle task**). The backend also accepts a `status_sequence` argument for other callers.
+- **Editor-side** interactions are separate and do not consult this setting:
+  - clicking a task checkbox in the editor cycles `todo → in_progress → done → todo` (the built-in editor cycle); `Ctrl/Cmd+click` fast-toggles done/todo;
+  - `Ctrl/Cmd+Enter` and `Tasks: Toggle done` fast-toggle touched lines between done and todo;
+  - `Tasks: Cycle task status` uses the built-in editor cycle.
 
-| Setting                     | Default | Behavior                                                                                             |
-| :-------------------------- | :------ | :--------------------------------------------------------------------------------------------------- |
-| **Auto-add Done Date**      | `true`  | Appends `✅ YYYY-MM-DD` when a task status changes to `done` (`[x]`).                                |
-| **Auto-add Cancelled Date** | `true`  | Appends `❌ YYYY-MM-DD` when a task status changes to `cancelled` (`[-]`).                           |
-| **Auto-add Created Date**   | `false` | Automatically appends `➕ YYYY-MM-DD` whenever a new task is created via the task modal or shortcut. |
+## Settings That Do Not Exist
 
-### Status Cycling Sequence
+There is **no** `tasksBoardColumns` setting (or board column order setting) in the settings schema, and no Task Board view is shipped in this build. See [Task Board](./board.md) for the current alternatives.
 
-- **Key**: `tasks.statusSequence`
-- **Default**: `['in_progress', 'done']`
-- **Description**: Defines the sequence of states when pressing the toggle shortcut (`Mod+Enter` / clicking a checkbox). By default, clicking an empty box cycles:
-  1. `[ ]` (To Do)
-  2. `[/]` (In Progress)
-  3. `[x]` (Done)
-  4. Returns to `[ ]` (To Do)
+## Related
 
-You can customize this sequence to skip `in_progress` or include `on_hold` (`?`).
-
-### Recurrence Options
-
-- **Key**: `tasks.removeScheduledOnRecurrence`
-- **Default**: `false`
-- **Description**: When enabled, the scheduled date (`⏳`) is omitted from the newly spawned task instance upon recurring completion, keeping only the updated due date (`📅`).
-
-### Board Columns
-
-- **Key**: `tasks.boardColumns`
-- **Default**: `["todo", "in_progress", "on_hold", "done"]`
-- **Description**: Controls which status columns appear in the [Task Board](./board.md) and their left-to-right order.
-
-### Priority Defaults
-
-- **Key**: `tasks.defaultPriority`
-- **Default**: `"none"`
-- **Description**: Sets the default priority level assigned to newly created tasks when no explicit priority is chosen.
+- [Task Format](./format.md) — signifiers and recurrence grammar
+- [Task Modal](./modal.md) — what the create/edit dialog changes
+- [Task Board](./board.md) — current status and alternatives
+- [Settings Reference](../../reference/settings.md) — broader settings catalog

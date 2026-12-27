@@ -4,65 +4,73 @@ sidebar_position: 1
 
 # Task Format
 
-Basalt tasks live directly inside your Markdown files as standard checklist items enhanced with structured signifiers. Everything is parsed by a high-performance zero-AST Rust scanner during indexing—meaning zero overhead and full compatibility with existing Obsidian Tasks / Dataview vaults.
+Basalt tasks live directly inside your Markdown files as Markdown checklist items with optional inline signifiers. The Rust scanner extracts task lines during indexing while leaving the Markdown readable and editable as ordinary text.
 
 ## Basic Syntax
 
-A task begins as a standard Markdown list item with a checklist bracket:
+A task is a block-level list item whose marker is `-`, `*`, or an ordered marker like `1.`, followed by a checkbox token and content:
 
 ```markdown
 - [ ] Write documentation
-- [ ] Review PR #42
+* [/] Review PR #42
+1. [x] Ship the release
 ```
 
-When you add signifiers (dates, priority, recurrence, tags), Basalt parses them inline into structured metadata while leaving your note human-readable:
+Indented tasks and tasks inside blockquotes are recognized:
+
+```markdown
+  - [ ] Nested task
+> - [ ] Quoted task
+```
+
+The `+` list marker is not recognized as a task checkbox, and an inline `- [x]` in the middle of a sentence is not a task.
+
+Adding signifiers keeps the line human-readable:
 
 ```markdown
 - [ ] Ship v1.0 release 🔺 📅 2026-10-15 🛫 2026-10-01 🔁 every month ➕ 2026-09-01 #release
 ```
 
-## Structure of a Task Line
+## Task Line Structure
 
-A task line consists of five components:
+A task line has:
 
-1. **List Marker**: `- `, `* `, or a numbered prefix like `1. `
-2. **Checkbox Bracket**: `[ ]`, `[/]`, `[?]`, `[x]`, or `[-]`
-3. **Description**: The human-readable text of the task before or around signifiers.
-4. **Signifiers**: Inline emoji tokens indicating priority, dates, recurrence, dependencies, and identifiers.
-5. **Tags**: Standard `#tag` tokens embedded anywhere in the task description.
+1. Optional indentation or blockquote prefix.
+2. List marker (`-`, `*`, or `N.`).
+3. Checkbox bracket with one status character.
+4. Description text.
+5. Optional signifiers and `#tags`, in any order. Prose may appear before, between, or after signifiers.
 
-:::tip Order Doesn't Matter
-Signifiers can appear in any order on the line. Basalt parses them greedily and preserves your formatting. If multiple identical signifiers appear, the first one takes precedence.
-:::
+Signifiers may be glued to their value or separated by a space. When the same signifier type appears more than once, the **first** occurrence wins and later duplicates are ignored for metadata while remaining in the line text. Reading a note never rewrites it; when Basalt edits a task line it serializes signifiers in the canonical order shown below.
 
 ## Checkbox Statuses
 
-Basalt recognizes five distinct task statuses based on the character inside the bracket:
+| Markdown | Status | Meaning |
+| :--- | :--- | :--- |
+| `- [ ]` | `todo` | Open task (default) |
+| `- [/]` | `in_progress` | Active or underway |
+| `- [?]` | `on_hold` | Paused / waiting |
+| `- [x]` or `- [X]` | `done` | Completed |
+| `- [-]` | `cancelled` | Dropped / obsolete |
 
-| Markdown           | Status        | Category  | Description                                                                |
-| :----------------- | :------------ | :-------- | :------------------------------------------------------------------------- |
-| `- [ ]`            | `todo`        | Open      | Default open task awaiting action                                          |
-| `- [/]`            | `in_progress` | Open      | Currently active or underway                                               |
-| `- [?]`            | `on_hold`     | Open      | Paused or waiting on external input                                        |
-| `- [x]` or `- [X]` | `done`        | Completed | Finished task; automatically appends `✅ YYYY-MM-DD` if enabled            |
-| `- [-]`            | `cancelled`   | Completed | Dropped or obsolete task; automatically appends `❌ YYYY-MM-DD` if enabled |
+Any other character inside the bracket is treated as `todo`. The status character is stored in the task's first bracket position.
 
-Any unfamiliar character inside brackets (for example `- [z]`) is safely treated as an open `todo` task.
+:::note Date stamping
+The parser recognizes `✅ YYYY-MM-DD` and `❌ YYYY-MM-DD` as done/cancelled date signifiers, but the auto-add date settings are currently declared in settings without runtime wiring — toggling or creating a task does not automatically stamp done, cancelled or created dates today. See [Task Settings](./settings.md).
+:::
 
 ## Priorities
 
-Priority levels are indicated by an inline emoji:
+| Signifier | Priority | Urgency contribution |
+| :--- | :--- | :--- |
+| `🔺` | Highest | 25 |
+| `⏫` | High | 20 |
+| `🔼` | Medium | 15 |
+| _(none)_ | None | 10 |
+| `🔽` | Low | 5 |
+| `⏬` | Lowest | 0 |
 
-| Signifier | Priority Level    | Score Boost | UI Badge     |
-| :-------- | :---------------- | :---------- | :----------- |
-| `🔺`      | **Highest**       | +25         | Red badge    |
-| `⏫`      | **High**          | +15         | Orange badge |
-| `🔼`      | **Medium**        | +5          | Yellow badge |
-| _(none)_  | **None** (Normal) | 0           | Default text |
-| `🔽`      | **Low**           | -5          | Blue badge   |
-| `⏬`      | **Lowest**        | -15         | Muted badge  |
-
-Example:
+The urgency score used by task queries combines this priority contribution with due-date proximity, scheduled-date proximity and a small recurrence bonus. See [Querying Tasks](./querying.md#sorting-tasks).
 
 ```markdown
 - [ ] Fix critical security bug 🔺
@@ -71,18 +79,16 @@ Example:
 
 ## Dates
 
-Dates use standard ISO format (`YYYY-MM-DD`) preceded by their signifier emoji:
+Dates use strict ISO 8601 format (`YYYY-MM-DD`) and must be valid calendar dates. Both `📅 2026-10-15` and glued forms such as `📅2026-10-15` are accepted.
 
-| Signifier       | Meaning            | Description                            |
-| :-------------- | :----------------- | :------------------------------------- |
-| `📅 YYYY-MM-DD` | **Due Date**       | When the task must be completed        |
-| `🛫 YYYY-MM-DD` | **Start Date**     | Earliest date work should begin        |
-| `⏳ YYYY-MM-DD` | **Scheduled Date** | The date allocated to work on the task |
-| `➕ YYYY-MM-DD` | **Created Date**   | When the task was initially created    |
-| `✅ YYYY-MM-DD` | **Done Date**      | When the task was marked completed     |
-| `❌ YYYY-MM-DD` | **Cancelled Date** | When the task was cancelled            |
-
-Example:
+| Signifier | Field | Meaning |
+| :--- | :--- | :--- |
+| `📅 YYYY-MM-DD` | `due` | Deadline |
+| `🛫 YYYY-MM-DD` | `start` | Earliest date work should begin |
+| `⏳ YYYY-MM-DD` | `scheduled` | Date allocated to work |
+| `➕ YYYY-MM-DD` | `created` | When the task was created |
+| `✅ YYYY-MM-DD` | done date | When the task was completed |
+| `❌ YYYY-MM-DD` | cancelled date | When the task was cancelled |
 
 ```markdown
 - [ ] Prepare quarterly budget 📅 2026-11-01 🛫 2026-10-20 ⏳ 2026-10-25
@@ -90,37 +96,47 @@ Example:
 
 ## Recurrence Rules
 
-Repeating tasks use the `🔁` signifier followed by natural English recurrence rules starting with `every`:
+Recurrence uses `🔁` followed by an English rule beginning with `every`. Supported rules are:
+
+- `every day`, `every week`, `every month`, `every year`
+- `every N days`, `every N weeks`, `every N months`, `every N years` (for example `every 2 weeks`, `every 3 months`)
+- `every <weekday>` (for example `every Tuesday`) — accepted as a weekly rule; the engine advances by 7 days from the anchor rather than snapping to the named weekday
+
+The optional `when done` suffix is recognized at the end of the rule:
 
 ```markdown
-- [ ] Weekly sprint planning 🔁 every week on Monday 📅 2026-10-05
-- [ ] Daily standup 🔁 every weekday ⏳ 2026-10-06
-- [ ] Monthly account audit 🔁 every month on the 1st 📅 2026-11-01
-```
-
-### Recurrence from Completion
-
-By default, recurrence advances from the previous target date. You can add `when done` to calculate the next date from when you actually finished the task:
-
-```markdown
+- [ ] Weekly review 🔁 every week 📅 2026-10-05
 - [ ] Deep clean coffee machine 🔁 every 3 weeks when done 📅 2026-10-01
 ```
 
-## Task IDs & Dependencies
+:::note Recurrence limits
+More elaborate Obsidian Tasks rules (such as `every weekday`, `every week on Monday`, or `every month on the 1st`) are retained as rule text on the line and displayed, but the recurrence calculator does not parse them and will not advance or spawn the next occurrence. Advancing happens when a recurring task is completed through the task-query toggle path (`toggle_task`), which inserts the next `todo` occurrence directly below with updated due date and cleared done/cancelled dates. The editor's checkbox/toggle commands rewrite the current line in place and do not spawn a new line. The scheduled date is currently preserved on the spawned occurrence regardless of the remove-scheduled setting.
+:::
 
-To track relationships between tasks:
+## Task IDs, Dependencies & On-Completion
 
-- `🆔 <id>` assigns a unique identifier to a task.
-- `⛔ <id>` declares that this task depends on another task being completed first.
+- `🆔 <id>` assigns an identifier to a task (single value; first wins).
+- `⛔ <id>` declares a dependency; the signifier is repeatable, so a task can list multiple dependencies.
+- `🏁 <value>` records an on-completion marker (for example `🏁 keep` or `🏁 delete`).
 
 ```markdown
 - [ ] Order motherboard 🆔 mb-101
 - [ ] Assemble workstation ⛔ mb-101 📅 2026-10-12
 ```
 
+`🆔`, `⛔` and `🏁` are parsed, preserved on edits and queryable (presence checks and dependency/blocked filters); Basalt does not currently execute an automatic action from `🏁` when a task is completed.
+
+## Canonical Serialization
+
+When Basalt writes a task line (task modal, command edits, Bases cell edits or `toggle_task`), signifiers are emitted in a stable order:
+
+`description`, `priority`, `created`, `due`, `scheduled`, `start`, `done`, `cancelled`, `recurrence`, `id`, `depends_on`, `on_completion`, `tags`
+
+Indentation and blockquote prefixes are preserved when editing a line in place.
+
 ## Next Steps
 
 - Learn how to query and surface tasks with [Querying Tasks](./querying.md)
-- Manage tasks visually in the [Task Board](./board.md)
-- Quick editing with the [Task Modal](./modal.md)
+- Edit tasks without remembering emoji syntax with the [Task Modal](./modal.md)
+- Configure task behavior in [Task Settings](./settings.md)
 - Complete emoji syntax in the [Task Signifiers Reference](../../reference/task-signifiers.md)
