@@ -22,30 +22,63 @@ export interface SplashThemePickerHandle {
 }
 
 /**
- * Derive a single signature OKLCH surface swatch color directly from a theme's
- * manifest seed so swatches stay calm and work in every theme without hex literals.
+ * Derive a 4-slice miniature workspace swatch (chrome, canvas, accent, ink)
+ * matching the reference theme picker strip using each theme's manifest seed.
  */
-function themeSwatchColor(meta: ThemeMeta): string {
+function themeSwatchSlices(meta: ThemeMeta): Array<{ color: string; flex: string }> {
   const seed = meta.seed;
   if (!seed) {
-    return "var(--sat-surface-3)";
+    return [
+      { color: "var(--sat-surface-2)", flex: "22" },
+      { color: "var(--sat-surface-1)", flex: "60" },
+      { color: "var(--sat-accent-primary)", flex: "12" },
+      { color: "var(--sat-text-primary)", flex: "6" },
+    ];
   }
   const sHue = seed.surfaceHue ?? seed.hue;
   const sChroma = seed.surfaceChroma ?? 0.005;
   if (meta.mode === "dark") {
-    return seed.surfaceProfile === "oled"
-      ? `oklch(0.11 ${sChroma} ${sHue})`
-      : `oklch(0.22 ${sChroma} ${sHue})`;
+    const chrome =
+      seed.surfaceProfile === "oled"
+        ? `oklch(0.05 ${sChroma} ${sHue})`
+        : `oklch(0.14 ${sChroma} ${sHue})`;
+    const canvas =
+      seed.surfaceProfile === "oled"
+        ? `oklch(0.12 ${sChroma} ${sHue})`
+        : `oklch(0.22 ${sChroma} ${sHue})`;
+    const accent = `oklch(0.72 ${seed.chroma} ${seed.hue})`;
+    const ink = `oklch(0.84 ${Math.min(sChroma * 2, 0.03)} ${sHue})`;
+    return [
+      { color: chrome, flex: "22" },
+      { color: canvas, flex: "60" },
+      { color: accent, flex: "12" },
+      { color: ink, flex: "6" },
+    ];
   }
-  return `oklch(0.94 ${sChroma} ${sHue})`;
+  const chrome = `oklch(0.91 ${sChroma} ${sHue})`;
+  const canvas = `oklch(0.985 ${sChroma} ${sHue})`;
+  const accent = `oklch(0.56 ${seed.chroma} ${seed.hue})`;
+  const ink = `oklch(0.32 ${Math.min(sChroma * 2, 0.03)} ${sHue})`;
+  return [
+    { color: chrome, flex: "22" },
+    { color: canvas, flex: "60" },
+    { color: accent, flex: "12" },
+    { color: ink, flex: "6" },
+  ];
 }
 
 function createPalettePill(meta: ThemeMeta): HTMLSpanElement {
   const pill = document.createElement("span");
   pill.setAttribute("aria-hidden", "true");
   pill.className =
-    "inline-block size-3.5 shrink-0 rounded-[4px] border border-[var(--sat-layout-border)]";
-  pill.style.backgroundColor = themeSwatchColor(meta);
+    "inline-flex h-3 w-10 shrink-0 overflow-hidden rounded-[4px] border border-[var(--sat-layout-border)]";
+  for (const slice of themeSwatchSlices(meta)) {
+    const seg = document.createElement("span");
+    seg.className = "h-full";
+    seg.style.flex = slice.flex;
+    seg.style.backgroundColor = slice.color;
+    pill.appendChild(seg);
+  }
   return pill;
 }
 
@@ -308,18 +341,25 @@ export function mountSplashThemePicker(
     contentEl.replaceChildren();
 
     const inputWrap = document.createElement("div");
-    inputWrap.className = "p-1.5 pb-1";
+    inputWrap.className =
+      "flex items-center gap-2 border-b border-[var(--sat-layout-border-subtle)] px-2.5 py-2";
+    const searchIcon = createIconSvg("search", { size: 14 });
+    if (searchIcon) {
+      searchIcon.setAttribute("aria-hidden", "true");
+      searchIcon.classList.add("shrink-0", "text-[var(--sat-text-muted)]");
+      inputWrap.appendChild(searchIcon);
+    }
 
     const input = mountVanillaInput({
       type: "text",
       value: query,
       ariaLabel: "Search themes",
       attributes: {
-        placeholder: "Search themes…",
+        placeholder: "Search themes",
         "aria-controls": listId,
       },
       className:
-        "h-8 w-full rounded-[var(--sat-radius-sm)] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] px-2.5 sat-type-compact text-[var(--sat-text-primary)] placeholder:text-[var(--sat-text-muted)] focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-[var(--sat-control-focus-ring)]",
+        "h-6 w-full min-w-0 border-0 bg-transparent p-0 sat-type-compact text-[var(--sat-text-primary)] placeholder:text-[var(--sat-text-muted)] shadow-none outline-hidden focus-visible:outline-hidden focus-visible:ring-0",
       onValueChange: (val) => {
         query = val;
         input.update({ value: val });
