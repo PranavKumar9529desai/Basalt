@@ -43,9 +43,10 @@ function initDownloadControls(): void {
     copyButton;
   let resetTimer: number | undefined;
 
-  const showCopied = () => {
-    copyLabel.textContent = "Copied";
-    copyButton.dataset.copied = "true";
+  const setFeedback = (text: string, copied: boolean) => {
+    copyLabel.textContent = text;
+    if (copied) copyButton.dataset.copied = "true";
+    else delete copyButton.dataset.copied;
     if (resetTimer !== undefined) window.clearTimeout(resetTimer);
     resetTimer = window.setTimeout(() => {
       copyLabel.textContent = "Copy";
@@ -54,13 +55,30 @@ function initDownloadControls(): void {
     }, 1800);
   };
 
+  const fallbackSelectCommand = () => {
+    const codeEl = copyButton
+      .closest(".act-download__install")
+      ?.querySelector<HTMLElement>("code");
+    if (codeEl && window.getSelection) {
+      const range = document.createRange();
+      range.selectNodeContents(codeEl);
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+    }
+    setFeedback("Press ⌘C", false);
+  };
+
   copyButton.addEventListener("click", () => {
     const command = SITE.installCommand;
     if (navigator.clipboard?.writeText) {
-      navigator.clipboard.writeText(command).then(showCopied).catch(showCopied);
+      navigator.clipboard
+        .writeText(command)
+        .then(() => setFeedback("Copied", true))
+        .catch(fallbackSelectCommand);
       return;
     }
-    showCopied();
+    fallbackSelectCommand();
   });
 }
 

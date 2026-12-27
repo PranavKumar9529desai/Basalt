@@ -9,7 +9,6 @@
   --web-hairline: var(--sat-layout-border);
   --web-hairline-subtle: var(--sat-layout-border-subtle);
   --web-specular: color-mix(in oklch, var(--sat-text-primary) 12%, transparent);
-  --web-ember-line: color-mix(in oklch, var(--sat-accent-primary) 72%, transparent);
 }
 
 :root[data-theme-mode="dark"] {

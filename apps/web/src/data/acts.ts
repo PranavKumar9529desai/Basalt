@@ -187,8 +187,8 @@ export const SPEED_METRICS: SpeedMetric[] = [
   {
     value: "10.9",
     unit: "ms",
-    label: "Cold note open",
-    detail: "Measured on 25,000-note vaults using a native Rust core instead of JS plugins.",
+    label: "Binary note load",
+    detail: "10.88–10.95 ms mean for a 1.59 MB note bundle across our 25k-note archive.",
   },
   {
     value: "0",

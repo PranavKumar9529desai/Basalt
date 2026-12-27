@@ -333,7 +333,6 @@
   width: 1px;
   transform: translateX(-50%);
   background: var(--sat-accent-primary);
-  box-shadow: 0 0 12px color-mix(in oklch, var(--sat-accent-primary) 35%, transparent);
 }
 
 .ws-split-handle__grip {

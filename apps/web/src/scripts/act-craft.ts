@@ -9,17 +9,6 @@ import {
   scheduleScrollRefresh,
 } from "../lib/motion";
 
-const THEME_FEEL: Partial<Record<ThemeId, string>> = {
-  dark: "Cool obsidian neutrals",
-  amoled: "True OLED black & violet",
-  graphite: "Monochrome focus dark",
-  espresso: "Warm walnut & soft amber",
-  slate: "Nordic blue-slate & cyan",
-  light: "Crisp gallery-white sheet",
-  paper: "Warm archival book paper",
-  stone: "Low-glare stone & sage",
-};
-
 function setupThemes(): void {
   const { gsap, Flip } = ensureGsapPlugins();
   const section = document.querySelector<HTMLElement>("#themes");
@@ -145,9 +134,7 @@ function setupThemes(): void {
       if (metaEl) metaEl.textContent = `${meta.label} · ${modeLabel}`;
       if (activeNameEl) activeNameEl.textContent = meta.label;
       if (feelEl) {
-        const feelCopy =
-          nextActive?.dataset.themeFeelCopy || THEME_FEEL[meta.id] || meta.description || "";
-        feelEl.textContent = feelCopy;
+        feelEl.textContent = nextActive?.dataset.themeFeelCopy || meta.description || "";
       }
     }
 
@@ -194,7 +181,7 @@ function setupThemes(): void {
     .catch(() => {});
 
   // Scroll-scrubbed gentle elevation of the writing canvas (no opacity: 0 trap).
-  if (canvas && !prefersReducedMotion()) {
+  if (canvas) {
     const mm = gsap.matchMedia();
     mm.add("(prefers-reduced-motion: no-preference)", () => {
       gsap.fromTo(

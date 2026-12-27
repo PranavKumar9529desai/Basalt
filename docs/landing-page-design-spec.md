@@ -42,12 +42,12 @@ Aligned with `.agents/skills/basalt-design-engineer/SKILL.md`:
 - Borderless horizontal 6-tab bar (`Write` · `Bases` · `Kanban` · `Calendar` · `Search` · `Graph`) with a `2px` `--sat-accent-primary` active underline glided by **GSAP `Flip`**.
 - Fluid caption row with active headline, description, replaced-plugins note, and `Read guide →` link.
 - Unencumbered full-width stage displaying fresh `1502×814` captures from a clean 10-file showcase vault (`workspace.png`, `bases.png`, `kanban.png`, `calendar.png`, `search.png`, `graph.png`).
-- Quiet frosted floating pill tucked in the bottom-right corner (`App` | `Split` | `Plain file`) smoothly animating a draggable vertical X-Ray lens revealing the exact plain `.md`, `.base`, `.kanban.md`, or `.calendar.md` file on disk.
+- Quiet frosted floating pill tucked in the bottom-right corner (`App` | `Split` | `Plain file`) smoothly animating a draggable vertical X-Ray lens revealing the plain `.md`, `.base`, `.kanban.md`, or `.calendar.md` file on disk (plus vault layout/link structure for Search and Graph).
 
 ### Section 3 — Built for 25,000 Notes (`ActEngine.astro`, `#speed`)
 - Editorial speed & ownership spread with zero card boxes:
   - Headline: *"Fast at 25 notes. Still fast at 25,000."*
-  - Three monumental hairline-divided figures: **`<16 ms`** typing budget · **`10.9 ms`** cold note open · **`0`** lock-in or accounts.
+  - Three monumental hairline-divided figures: **`<16 ms`** typing budget · **`10.9 ms`** binary note load (`10.88–10.95 ms` mean for a `1.59 MB` `open_note_bundle` in the 25k-note archive) · **`0`** lock-in or accounts.
   - Borderless open-formats ownership strip (`.md`, `.base`, `.kanban.md`, `.canvas`, `.excalidraw.md`) + quiet link to the repo's 25k-note benchmarks archive.
 - **GSAP motion:** Horizontal hairline draw-in (`scaleX`), staggered typographic rise, and smooth numeric count-up (`10.9 ms`, `<16 ms`).
 
