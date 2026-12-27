@@ -4,78 +4,138 @@ sidebar_position: 1
 
 # Task Signifiers Reference
 
-This reference lists all inline signifier tokens recognized by Basalt's task scanner (`basalt-task` and `basalt-parser`).
+Reference for the task-line grammar implemented by the canonical task scanner (`basalt-parser::task_scan`), the shared task types (`basalt-types`), and the line parser/serializer (`basalt-task`).
 
-## Checkbox Markers
+---
 
-| Marker            | Character | Status Enum              | Wire Name     | Semantics           |
-| :---------------- | :-------- | :----------------------- | :------------ | :------------------ |
-| `- [ ]`           | `' '`     | `TaskStatus::Todo`       | `todo`        | Open task (default) |
-| `- [/]`           | `'/'`     | `TaskStatus::InProgress` | `in_progress` | Work in progress    |
-| `- [?]`           | `'?'`     | `TaskStatus::OnHold`     | `on_hold`     | Paused / waiting    |
-| `- [x]` / `- [X]` | `'x'`     | `TaskStatus::Done`       | `done`        | Completed task      |
-| `- [-]`           | `'-'`     | `TaskStatus::Cancelled`  | `cancelled`   | Dropped / abandoned |
+## Task Line Recognition
 
-_Note: Any non-standard character (e.g. `[>]`, `[!]`) is treated as `todo`._
+A line is a task only when it has a valid list marker followed by a checkbox at the start of the content:
+
+- Marker: `-`, `*`, or a numbered marker `N.` (for example `1. `).
+- Prefix before the marker may contain indentation and blockquote markers (`> `, `>> `).
+- Exactly one space separates the list marker from `[`; `-  [ ]` and `1) [ ]` are not tasks.
+- The checkbox is `[`, one status character, `]`. Unknown status characters map to `todo`.
+- Inline checkbox text such as `foo - [ ] bar` or `[x] no marker` is not a task.
+
+The scanner skips fenced code blocks and frontmatter. Tasks carry their 1-based line number and the nearest preceding ATX heading as their `section`. Nested-task completion is derived into `fully_completed` (`completed` plus every more-indented descendant complete).
+
+---
+
+## Checkbox Statuses
+
+| Marker | Status | Wire name | Meaning |
+| :--- | :--- | :--- | :--- |
+| `- [ ]` | `Todo` | `todo` | Open task (default) |
+| `- [/]` | `InProgress` | `in_progress` | Work in progress |
+| `- [?]` | `OnHold` | `on_hold` | Paused / waiting |
+| `- [x]` / `- [X]` | `Done` | `done` | Completed |
+| `- [-]` | `Cancelled` | `cancelled` | Dropped / abandoned |
+
+Any other status character is parsed as `todo`. `NonTask` exists in the query engine's status model but is not emitted by task scanning.
+
+### Status cycling
+
+The default cycle is **`[ ]` → `[/]` → `[x]` → `[ ]`** (the vault setting `tasksStatusSequence` defaults to the comma-separated string `"in_progress,done"`; `"done"` cycles `[ ]` ↔ `[x]`). A status outside the configured cycle starts at the cycle's first status when toggled.
+
+---
 
 ## Priority Signifiers
 
-| Emoji       | Level       | Numeric Rank | Urgency Score Weight |
-| :---------- | :---------- | :----------- | :------------------- |
-| `🔺`        | **Highest** | 0            | +25 points           |
-| `⏫`        | **High**    | 1            | +15 points           |
-| `🔼`        | **Medium**  | 2            | +5 points            |
-| _(omitted)_ | **None**    | 3            | 0 points             |
-| `🔽`        | **Low**     | 4            | -5 points            |
-| `⏬`        | **Lowest**  | 5            | -15 points           |
+Priority is first-wins on a task line: only the first priority emoji is used.
+
+| Emoji | Level | Numeric rank | Urgency contribution |
+| :--- | :--- | :---: | :---: |
+| `🔺` | `highest` | 0 | +25 (`(5 - 0) * 5`) |
+| `⏫` | `high` | 1 | +20 (`(5 - 1) * 5`) |
+| `🔼` | `medium` | 2 | +15 (`(5 - 2) * 5`) |
+| _(omitted)_ | `none` | 3 | +10 (`(5 - 3) * 5`) |
+| `🔽` | `low` | 4 | +5 (`(5 - 4) * 5`) |
+| `⏬` | `lowest` | 5 | 0 (`(5 - 5) * 5`) |
+
+A glued suffix after a priority emoji (for example `🔺v2`) keeps the suffix as part of the description.
+
+---
 
 ## Date Signifiers
 
-Dates must strictly follow the ISO 8601 format: `YYYY-MM-DD`.
+Dates must be calendar-valid ISO `YYYY-MM-DD` (`chrono::NaiveDate`). Both glued (`📅2026-01-01`) and space-separated (`📅 2026-01-01`) values are accepted. Invalid or non-ISO values are not dates and remain in the description.
 
-| Emoji | Name               | Field       | Meaning                            |
-| :---- | :----------------- | :---------- | :--------------------------------- |
-| `📅`  | **Due Date**       | `due`       | Deadline for the task              |
-| `🛫`  | **Start Date**     | `start`     | Earliest time work can begin       |
-| `⏳`  | **Scheduled Date** | `scheduled` | Day allocated to execute the work  |
-| `➕`  | **Created Date**   | `created`   | Date the task was created          |
-| `✅`  | **Done Date**      | `done`      | Date the task was marked completed |
-| `❌`  | **Cancelled Date** | `cancelled` | Date the task was marked cancelled |
+| Emoji | Field | Meaning |
+| :--- | :--- | :--- |
+| `📅` | `due` | Deadline |
+| `🛫` | `start` | Earliest start |
+| `⏳` | `scheduled` | Scheduled work day |
+| `➕` | `created` | Creation date |
+| `✅` | `done` | Completion date |
+| `❌` | `cancelled` | Cancellation date |
 
-## Recurrence Signifiers
+Each date kind is first-wins: a second `📅` does not replace the first. Duplicate signifier values are consumed and dropped from the description.
 
-The recurrence signifier starts with `🔁` followed by natural language intervals beginning with `every`:
+---
 
-| Expression                  | Pattern                           |
-| :-------------------------- | :-------------------------------- |
-| `🔁 every day`              | Repeats daily                     |
-| `🔁 every weekday`          | Repeats Monday through Friday     |
-| `🔁 every week on Monday`   | Repeats weekly on a specified day |
-| `🔁 every 2 weeks`          | Bi-weekly interval                |
-| `🔁 every month on the 1st` | Monthly on a fixed date           |
-| `🔁 every 3 months`         | Quarterly interval                |
-| `🔁 every year`             | Annual interval                   |
+## Recurrence
 
-### `when done` Modifier
+`🔁` starts the recurrence rule. The rule text runs until the next signifier token (or end of line) and is stored verbatim **minus** a trailing `when done` suffix, which is stored separately as `recurrence_when_done`.
 
-Appended at the end of the rule:
+Supported rule shapes accepted by the recurrence engine (`parse_recurrence_rule`):
 
-```markdown
-🔁 every 2 weeks when done
-```
+| Rule | Meaning |
+| :--- | :--- |
+| `every day` / `every week` / `every month` / `every year` | Step 1 of that unit |
+| `every N days` / `weeks` / `months` / `years` | Step `N` |
+| `every <weekday>` | Weekly step 1 (`Monday` … `Sunday`, case-insensitive) |
 
-Calculates next occurrence from the date marked complete rather than the prior target date.
+Notes and limits:
+
+- `when done` makes the next occurrence anchor to **today** rather than the task's due date (or today when the task has no due date).
+- Without `when done`, the next occurrence is calculated from the due date; if there is no due date, today is used as the base.
+- Month and year additions clamp to the target month's last day (Jan 31 + 1 month → Feb 28; Feb 29 + 1 year → Feb 28 non-leap).
+- More elaborate prose such as `every weekday`, `every week on Monday`, or `every month on the 1st` is stored in the rule text but is **not** parsed by `parse_recurrence_rule`, so it yields no next occurrence.
+- The signifier parser does not validate the rule text; recognition and next-date calculation happen in the recurrence engine.
+
+---
 
 ## Relationship & Workflow Signifiers
 
-| Signifier | Syntax                  | Field           | Description            |
-| :-------- | :---------------------- | :-------------- | :--------------------- |
-| `🆔`      | `🆔 <slug>`             | `id`            | Unique task identifier |
-| `⛔`      | `⛔ <slug>`             | `depends_on`    | Prerequisite task ID   |
-| `🏁`      | `🏁 delete` / `🏁 keep` | `on_completion` | Post-completion action |
+| Emoji | Syntax | Field | Behavior |
+| :--- | :--- | :--- | :--- |
+| `🆔` | `🆔 <id>` | `id` | First-wins single token; value may be glued or separated |
+| `⛔` | `⛔ <id>` | `depends_on` | Repeatable; each occurrence adds one dependency ID |
+| `🏁` | `🏁 <value>` | `on_completion` | First-wins single token; stored verbatim |
 
-## Parser Rules
+`🏁` values are commonly `keep` or `delete`, but the parser does not validate the value — it stores whatever token follows the signifier. The same parser also carries tags (`#tag`) without the leading `#`; tag boundaries follow the shared vault tag rules, so punctuation after the tag name remains in the description.
 
-1. **Greedy left-to-right matching**: Signifiers are extracted and separated from the main task title automatically.
-2. **First-wins collision**: If duplicate signifiers of the same category exist on a single line (e.g. two due dates `📅 2026-10-01 📅 2026-10-05`), the first occurrence takes precedence.
-3. **Leading/trailing whitespace**: Cleaned automatically without distorting surrounding Markdown list indentation.
+---
+
+## Urgency Scoring
+
+Urgency is computed from the parsed task and the current local date (`calculate_urgency`):
+
+| Component | Contribution |
+| :--- | :--- |
+| Priority | `(5 - rank) * 5` → 0–25 |
+| Due date | Overdue: `20 + min(days_overdue, 30)` → 20–50; due today: +15; due in 1–3 days: +10; due in 4–7 days: +5; later/none: 0 |
+| Scheduled date | +5 when `scheduled <= today` |
+| Recurrence | +2 when a recurrence rule is present |
+
+The priority contribution is positive for every level (including `none` at +10 and `low` at +5); there are no negative weights.
+
+---
+
+## Description & Canonical Serialization
+
+The description contains every non-signifier word in source order, whitespace-collapsed to single spaces. Prose before **and after** signifiers is preserved (`Ship 🔺 v2 now` → description `Ship v2 now`). Signifier values are removed from the description; glued leftovers after a priority or tag boundary are kept.
+
+The serializer writes a canonical layout:
+
+`marker, description, priority, ➕ created, 📅 due, ⏳ scheduled, 🛫 start, ✅ done, ❌ cancelled, 🔁 recurrence, 🆔 id, ⛔ dependencies, 🏁 on-completion, #tags`
+
+Indentation from the original line is preserved when re-serializing a parsed task.
+
+---
+
+## Related Reference
+
+- [Task Queries](./task-queries.md) — ` ```tasks ` query blocks and their field/filter/sort grammar.
+- [Settings Reference](./settings.md) — task-related vault settings and their defaults.
