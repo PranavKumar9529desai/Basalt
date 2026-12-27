@@ -22,7 +22,7 @@ Click any line below to inspect live preview — syntax reveals **only at the cu
 
 - Instant search across 25,000+ notes powered by \`redb\`
 - Opens existing \`.obsidian\` vaults without modifying them
-- [ ] Link connected thoughts with [[Knowledge Graph]]
+- Link connected thoughts with [[Knowledge Graph]]
 
 > Everything you write stays readable Markdown on disk, styled with OKLCH surface tokens and bundled variable typography.
 
@@ -34,7 +34,7 @@ await workspace.search("architecture");
 
 ## Built for Speed
 
-Explore [[Math & Mermaid]], [[Tables]], and [[Dataview]] in the file explorer on the left, or press \`Ctrl/⌘ + O\` whenever you are ready to open your own folder.
+Explore [[Math & Mermaid]], [[Tables]], and [[Dataview]] in the explorer, or press \`Ctrl/⌘ + O\` to open your own folder.
 `,
     initialCursorToken: "**only at the cursor**",
   },
@@ -151,14 +151,14 @@ GFM tables support left, centered, and right-aligned numeric columns alongside *
     title: "Dataview",
     doc: `# Dataview (DQL)
 
-Query notes natively with \`TABLE\`, \`LIST\`, and \`TASK\` blocks — powered by Basalt's Rust index with rich typed cells (links, tags, numbers, dates, and checkboxes).
+Query notes natively with \`TABLE\`, \`LIST\`, and \`TASK\` blocks — powered by Basalt's Rust index.
 
 ## TABLE — Workspace Guides
 
 \`\`\`dataview
-TABLE area AS "Area", tags AS "Tags", budget_ms AS "Budget (ms)", updated AS "Updated", ready AS "Ready"
+TABLE area AS "Area", tags AS "Tags", updated AS "Updated", ready AS "Ready"
 FROM "Guides"
-SORT budget_ms ASC
+SORT file.name ASC
 \`\`\`
 
 ## LIST — Quick Navigation
@@ -166,7 +166,7 @@ SORT budget_ms ASC
 \`\`\`dataview
 LIST
 FROM "Guides"
-SORT file.name ASC
+LIMIT 3
 \`\`\`
 
 ## TASK — Open Items
@@ -218,12 +218,10 @@ export async function runPreviewDqlQuery(query: string): Promise<QueryResult> {
       columns: [{ name: "File", type: "link" }],
       rows: [
         [{ type: "link", name: "Welcome", path: "Welcome" }],
-        [{ type: "link", name: "Markdown", path: "Markdown" }],
         [{ type: "link", name: "Math & Mermaid", path: "Math & Mermaid" }],
         [{ type: "link", name: "Tables", path: "Tables" }],
-        [{ type: "link", name: "Shortcuts", path: "Shortcuts" }],
       ],
-      total: 5,
+      total: 3,
     };
   }
 
@@ -292,17 +290,7 @@ export async function runPreviewDqlQuery(query: string): Promise<QueryResult> {
         { type: "date", value: "2026-12-27" },
         { type: "checkbox", value: true },
       ],
-      [
-        { type: "link", name: "Shortcuts", path: "Shortcuts" },
-        { type: "text", value: "Keyboard Flow" },
-        {
-          type: "list",
-          items: [{ type: "text", value: "#keymap" }],
-        },
-        { type: "date", value: "2026-12-27" },
-        { type: "checkbox", value: true },
-      ],
     ],
-    total: 4,
+    total: 3,
   };
 }

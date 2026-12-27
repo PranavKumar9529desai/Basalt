@@ -95,7 +95,7 @@ export function mountNativeVaultSplash(
     "flex h-full max-h-full w-full max-w-[384px] shrink-0 flex-col justify-between overflow-y-auto px-8 py-10 min-[860px]:w-[420px] min-[860px]:max-w-[420px] min-[860px]:px-12";
 
   const mainGroup = document.createElement("div");
-  mainGroup.className = "my-auto flex flex-col py-6";
+  mainGroup.className = "my-auto flex flex-col pt-2 pb-12";
 
   const header = document.createElement("div");
   header.className = "mb-8 flex items-center gap-3.5";

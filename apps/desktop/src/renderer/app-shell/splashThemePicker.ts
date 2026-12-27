@@ -376,7 +376,7 @@ export function mountSplashThemePicker(
     listEl.setAttribute("id", listId);
     listEl.setAttribute("role", "listbox");
     listEl.setAttribute("aria-label", "Themes");
-    listEl.className = "max-h-[200px] overflow-y-auto p-1";
+    listEl.className = "max-h-[168px] overflow-y-auto p-1";
 
     contentEl.append(inputWrap, listEl);
     renderList();

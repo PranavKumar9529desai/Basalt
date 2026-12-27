@@ -95,6 +95,13 @@ function buildSampleEditorState(
         ".cm-focused": {
           outline: "none",
         },
+        ".cm-mermaid-container .cm-mermaid-svg > div": {
+          opacity: "0",
+          transition: "opacity 150ms ease",
+        },
+        ".cm-mermaid-container:hover .cm-mermaid-svg > div": {
+          opacity: "1",
+        },
       }),
     ],
   });
