@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer, webFrame } from 'electron';
+import { contextBridge, ipcRenderer, webFrame, webUtils } from 'electron';
 
 /**
  * The only renderer-facing host surface: `window.basalt`.
@@ -25,6 +25,7 @@ const bridge = {
     webFrame.setZoomFactor(factor);
   },
   getZoomFactor: (): number => webFrame.getZoomFactor(),
+  getPathForFile: (file: File): string => webUtils.getPathForFile(file),
 };
 
 contextBridge.exposeInMainWorld('basalt', bridge);

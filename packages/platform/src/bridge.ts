@@ -25,6 +25,7 @@ declare global {
       getWordSuggestions?: (word: string) => string[];
       setZoomFactor?: (factor: number) => void;
       getZoomFactor?: () => number;
+      getPathForFile?: (file: File) => string;
     };
   }
 }

@@ -3,7 +3,10 @@ import type { CommandContributionHost, KeybindingService, ScopeManager } from "@
 import { createEndpointTables, expectSuccess, listen as platformListen, type DirectTransport, type EndpointTables } from "@workspace/platform";
 import { SETTINGS_DEFAULTS } from "../../../../../packages/platform/src/generated/settings-schema.generated";
 import { DisposableStore, signal, type ReadonlySignal } from "@workspace/utils/pure";
-import type { BootResult } from "../features/vault";
+import { defaultThemeId, themes, type ThemeId } from "@workspace/theme/manifest";
+import { applyThemeAttributes } from "@workspace/ui/lib/theme";
+import { applyContrastLevel } from "../features/settings/runtime";
+import type { BootResult, VaultRegistryEntry } from "../features/vault";
 import { EventBus } from "../shared/app/EventBus";
 import { SettingsClient } from "../shared/app/SettingsClient";
 import type { IngressListen } from "../shared/app/eventIngress";
@@ -21,7 +24,7 @@ import type { HostContributionServices } from "./contributions";
 import { scheduleDeferredPreloads } from "./deferred";
 import { createWorkspaceFrameElements, recordBootTtiPaint } from "./hostDom";
 import { createHostChromeController, type HostChromeController } from "./hostChrome";
-import { createHostSplashController } from "./hostSplash";
+import { createHostSplashController, mountHostSplash } from "./hostSplash";
 import { startThemeSync } from "../shared/session/themeSync";
 import { executeHostVaultSwitch, type BasaltHostOptions, type BasaltHostState, type VaultSwitchSnapshot } from "./hostSwitch";
 import {
@@ -98,9 +101,8 @@ export class BasaltHost implements ActiveBasaltHost {
   private workspaceHostEl: HTMLDivElement | null = null;
   private readonly chrome: HostChromeController = createHostChromeController();
   private readonly splashState = {
-    isIndexing: false,
-    status: null as string | null,
-    isCreateOpen: false,
+    isIndexing: false, status: null as string | null, isCreateOpen: false,
+    importObsidian: true, recentVaults: [] as VaultRegistryEntry[],
   };
   private contributionsRan = false;
   private ttiCleanup: (() => void) | null = null;
@@ -456,29 +458,26 @@ export class BasaltHost implements ActiveBasaltHost {
   private async enterSplash(): Promise<void> {
     this.stateSignal.set("splash");
     if (!this.rootEl || this.disposed) return;
-    const controller = createHostSplashController({
+    mountHostSplash({
+      rootEl: this.rootEl,
       state: this.splashState,
       endpoints: this.endpoints,
-      syncView: () =>
-        this.chrome.updateSplash({
-          isIndexing: this.splashState.isIndexing,
-          status: this.splashState.status,
-        }),
+      chrome: this.chrome,
+      resolveThemeId: () => {
+        const raw = this.settings.getAll().theme;
+        return typeof raw === "string" && themes.some((t) => t.id === raw) ? (raw as ThemeId) : defaultThemeId;
+      },
+      previewTheme: (themeId) => {
+        if (typeof document === "undefined") return;
+        applyThemeAttributes(document.documentElement, themeId);
+        applyContrastLevel(themeId, Number(this.settings.getAll().themeContrast ?? 0));
+      },
+      commitTheme: (themeId) => void this.settings.set("theme", themeId),
       isSplashActive: () => this.stateSignal.get() === "splash",
       switchVault: (path) => this.switchVault(path),
-      createNewVault: (parentPath, name) =>
-        this.createNewVault(parentPath, name),
-    });
-    this.chrome.mountSplash({
-      rootEl: this.rootEl,
-      isIndexing: this.splashState.isIndexing,
-      status: this.splashState.status,
-      onOpenVault: () => {
-        void controller.openVault();
-      },
-      onCreateVault: () => {
-        void this.openCreateVaultDialog(controller);
-      },
+      createNewVault: (parentPath, name) => this.createNewVault(parentPath, name),
+      openCreateDialog: (controller) => void this.openCreateVaultDialog(controller),
+      onImportWarning: (message) => this.vaultMod?.notifyEditorStatus(message),
     });
   }
 

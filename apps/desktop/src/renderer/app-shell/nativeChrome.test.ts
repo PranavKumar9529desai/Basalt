@@ -12,6 +12,7 @@ import {
 import { createWorkspaceEventSink, ViewRegistry } from "../shared/app";
 import { createVaultPresentation } from "../shared/app/vaultPresentation";
 import { mountNativeVaultSplash } from "./hostChrome";
+import { createHostSplashController } from "./hostSplash";
 import { LeafHeaderHost } from "./leafHeaderHost";
 import { mountVaultProfile } from "./vaultProfileController";
 
@@ -34,17 +35,29 @@ describe("Native shell chrome controllers", () => {
     const agent = createAgent({ allow: () => true });
     const onOpenVault = vi.fn();
     const onCreateVault = vi.fn();
+    const onImportObsidianChange = vi.fn();
     const splash = mountNativeVaultSplash({
       isIndexing: false,
       status: null,
+      recentVaults: [],
+      importObsidian: true,
       onOpenVault,
       onCreateVault,
+      onImportObsidianChange,
     });
     document.body.appendChild(splash.element);
     await Promise.resolve();
 
+    // First-run: Recent section is hidden and Try Sample Vault is absent.
+    expect(
+      splash.element
+        .querySelector("[data-splash-recent]")
+        ?.classList.contains("hidden"),
+    ).toBe(true);
+    expect(splash.element.textContent).not.toContain("Try Sample Vault");
+
     const snapshot = agent.snapshot();
-    const openEntry = snapshot.find((e) => e.label === "Open Existing Vault");
+    const openEntry = snapshot.find((e) => e.label === "Open Vault");
     const createEntry = snapshot.find((e) => e.label === "Create New Vault");
     expect(openEntry?.component).toBe("button");
     expect(createEntry?.component).toBe("button");
@@ -61,11 +74,29 @@ describe("Native shell chrome controllers", () => {
     expect(createRes.ok).toBe(true);
     expect(onCreateVault).toHaveBeenCalledTimes(1);
 
+    // Keyboard shortcuts work when idle.
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "o", ctrlKey: true, bubbles: true }),
+    );
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "n", ctrlKey: true, bubbles: true }),
+    );
+    expect(onOpenVault).toHaveBeenCalledTimes(2);
+    expect(onCreateVault).toHaveBeenCalledTimes(2);
+
+    // Default-checked Obsidian import checkbox toggles cleanly.
+    const checkboxBtn = splash.element.querySelector<HTMLButtonElement>(
+      '[data-splash-obsidian-import] button[role="checkbox"]',
+    );
+    expect(checkboxBtn?.getAttribute("aria-checked")).toBe("true");
+    checkboxBtn?.click();
+    expect(onImportObsidianChange).toHaveBeenCalledWith(false);
+
     splash.update({ isIndexing: true, status: "Indexing vault…" });
     expect(splash.element.textContent).toContain("Indexing vault…");
     expect(
       splash.element.querySelector<HTMLButtonElement>(
-        'button[aria-label="Open Existing Vault"]',
+        'button[aria-label="Open Vault"]',
       )?.disabled,
     ).toBe(true);
 
@@ -76,6 +107,184 @@ describe("Native shell chrome controllers", () => {
     expect(
       document.body.querySelector("[data-basalt-vault-splash]"),
     ).toBeNull();
+  });
+
+  it("renders Recent vaults with quick-jump shortcuts, remove action, and collapses when empty", async () => {
+    const onOpenRecentVault = vi.fn();
+    const onRemoveRecentVault = vi.fn();
+    const splash = mountNativeVaultSplash({
+      isIndexing: false,
+      status: null,
+      recentVaults: [
+        { id: "v1", name: "Alpha", path: "/vaults/alpha", last_opened: 200 },
+        { id: "v2", name: "Beta", path: "/vaults/beta", last_opened: 100 },
+      ],
+      onOpenVault: vi.fn(),
+      onCreateVault: vi.fn(),
+      onOpenRecentVault,
+      onRemoveRecentVault,
+    });
+    document.body.appendChild(splash.element);
+
+    const recentSection = splash.element.querySelector("[data-splash-recent]");
+    expect(recentSection?.classList.contains("hidden")).toBe(false);
+    expect(recentSection?.textContent).toContain("Alpha");
+    expect(recentSection?.textContent).toContain("/vaults/beta");
+
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "1", ctrlKey: true, bubbles: true }),
+    );
+    expect(onOpenRecentVault).toHaveBeenCalledWith("/vaults/alpha");
+
+    const removeBtn = splash.element.querySelector<HTMLButtonElement>(
+      'button[aria-label="Remove Alpha from recent"]',
+    );
+    expect(removeBtn).not.toBeNull();
+    removeBtn!.click();
+    expect(onRemoveRecentVault).toHaveBeenCalledWith("v1");
+
+    splash.update({ recentVaults: [] });
+    expect(recentSection?.classList.contains("hidden")).toBe(true);
+    splash.destroy();
+  });
+
+  it("supports searchable Choose theme picker with live preview, commit, and Escape revert", async () => {
+    const onCommitTheme = vi.fn();
+    const onPreviewTheme = vi.fn();
+    const splash = mountNativeVaultSplash({
+      isIndexing: false,
+      status: null,
+      committedThemeId: "dark",
+      onOpenVault: vi.fn(),
+      onCreateVault: vi.fn(),
+      onCommitTheme,
+      onPreviewTheme,
+    });
+    document.body.appendChild(splash.element);
+
+    const trigger = splash.element.querySelector<HTMLButtonElement>(
+      '[data-splash-theme-picker] button',
+    );
+    expect(trigger).not.toBeNull();
+    trigger!.click();
+    await Promise.resolve();
+
+    const popover = document.body.querySelector<HTMLElement>(
+      "[data-splash-theme-popover]",
+    );
+    expect(popover).not.toBeNull();
+
+    const searchInput = popover!.querySelector<HTMLInputElement>("input");
+    expect(searchInput).not.toBeNull();
+
+    // Filter to a non-matching query shows empty state.
+    searchInput!.value = "zzzz-nonexistent";
+    searchInput!.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(popover!.textContent).toContain("No matching themes");
+
+    // Filter to Paper, preview, then Escape reverts without committing.
+    searchInput!.value = "paper";
+    searchInput!.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(onPreviewTheme).toHaveBeenCalledWith("paper");
+    popover!.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    );
+    expect(onCommitTheme).not.toHaveBeenCalled();
+    expect(onPreviewTheme).toHaveBeenLastCalledWith("dark");
+
+    // Reopen, filter to Alabaster, and commit with Enter.
+    trigger!.click();
+    await Promise.resolve();
+    const popover2 = document.body.querySelector<HTMLElement>(
+      "[data-splash-theme-popover]",
+    );
+    const search2 = popover2!.querySelector<HTMLInputElement>("input")!;
+    search2.value = "alabaster";
+    search2.dispatchEvent(new Event("input", { bubbles: true }));
+    popover2!.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+    );
+    expect(onCommitTheme).toHaveBeenCalledWith("light");
+
+    splash.destroy();
+  });
+
+  it("runs post-open Obsidian import (Option A) only when checked and handles errors non-fatally", async () => {
+    const planMock = vi.fn(async () => ({
+      ok: true as const,
+      value: { state: "pending" as const, generation: 7 },
+    }));
+    const applyMock = vi.fn(async () => ({
+      ok: true as const,
+      value: { applied: [] },
+    }));
+    const switchVault = vi.fn(async () => ({}));
+    const state = {
+      isIndexing: false,
+      status: null as string | null,
+      isCreateOpen: false,
+      importObsidian: true,
+      recentVaults: [],
+    };
+    const controller = createHostSplashController({
+      state,
+      endpoints: {
+        queries: {
+          plan_obsidian_import: planMock,
+          apply_obsidian_import: applyMock,
+          list_vaults: vi.fn(async () => ({ ok: true as const, value: [] })),
+          remove_vault: vi.fn(async () => ({ ok: true as const, value: true })),
+        },
+        hostCommands: {
+          open_vault_dialog: vi.fn(async () => ({
+            ok: true as const,
+            value: "/vaults/my-obsidian-vault",
+          })),
+        },
+      } as never,
+      syncView: vi.fn(),
+      isSplashActive: () => false,
+      switchVault,
+      createNewVault: vi.fn(),
+    });
+
+    await controller.openVault();
+    expect(switchVault).toHaveBeenCalledWith("/vaults/my-obsidian-vault");
+    expect(planMock).toHaveBeenCalledWith({ force: false });
+    expect(applyMock).toHaveBeenCalledWith({
+      expected_generation: 7,
+      force: false,
+    });
+
+    // When unchecked, skip import completely.
+    planMock.mockClear();
+    applyMock.mockClear();
+    controller.setImportObsidian(false);
+    await controller.openVaultPath("/vaults/plain");
+    expect(planMock).not.toHaveBeenCalled();
+    expect(applyMock).not.toHaveBeenCalled();
+
+    // Non-fatal import error does not reject openVaultPath.
+    const warn = vi.fn();
+    controller.setImportObsidian(true);
+    planMock.mockRejectedValueOnce(new Error("boom"));
+    const c2 = createHostSplashController({
+      state: { ...state, importObsidian: true },
+      endpoints: {
+        queries: {
+          plan_obsidian_import: planMock,
+          apply_obsidian_import: applyMock,
+        },
+        hostCommands: {},
+      } as never,
+      syncView: vi.fn(),
+      isSplashActive: () => false,
+      switchVault,
+      createNewVault: vi.fn(),
+      onImportWarning: warn,
+    });
+    await expect(c2.openVaultPath("/vaults/flaky")).resolves.toBeUndefined();
+    expect(warn).toHaveBeenCalledTimes(1);
   });
 
   it("mounts native LeafHeader with breadcrumbs, inline rename, mode toggle, and actions menu", async () => {

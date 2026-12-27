@@ -45,6 +45,7 @@ const EXPECTED_VALUE_EXPORTS = [
   "contextMenuExtension",
   "createEditorExtensionGroups",
   "createEditorExtensions",
+  "createStandaloneLivePreviewExtensions",
   "editorSettingsCompartment",
   "editorSettingsExtensions",
   "extractContextMenuState",

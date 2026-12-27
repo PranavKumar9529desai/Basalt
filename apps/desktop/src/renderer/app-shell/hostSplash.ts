@@ -1,17 +1,55 @@
 import { expectSuccess, type EndpointTables } from "@workspace/platform";
+import type { VaultRegistryEntry } from "../features/vault/types";
 
 export interface SplashMutableState {
   isIndexing: boolean;
   status: string | null;
   isCreateOpen: boolean;
+  importObsidian: boolean;
+  recentVaults: VaultRegistryEntry[];
 }
 
 export interface HostSplashController {
   readonly endpoints: EndpointTables;
   openVault(): Promise<void>;
+  openVaultPath(path: string): Promise<void>;
   createVault(parentPath: string, name: string): Promise<boolean>;
   pickParentPath(): Promise<string | null>;
   getDefaultParentPath(): Promise<string | null>;
+  setImportObsidian(enabled: boolean): void;
+  refreshRecentVaults(): Promise<VaultRegistryEntry[]>;
+  removeRecentVault(id: string): Promise<void>;
+}
+
+/**
+ * Run the existing non-destructive Obsidian import seam (Option A) after a
+ * vault finishes opening; silently no-ops when nothing is pending and reports
+ * failures via `onImportWarning`.
+ */
+async function runPostOpenObsidianImport(
+  endpoints: EndpointTables,
+  onWarning?: (message: string) => void,
+): Promise<void> {
+  try {
+    const status = expectSuccess(
+      await endpoints.queries.plan_obsidian_import({ force: false }),
+    );
+    if (status.state !== "pending") return;
+    expectSuccess(
+      await endpoints.queries.apply_obsidian_import({
+        expected_generation: status.generation,
+        force: false,
+      }),
+    );
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
+    console.warn("[BasaltHost] Non-fatal Obsidian import error:", err);
+    onWarning?.(`Vault opened, but Obsidian import was skipped: ${detail}`);
+  }
+}
+
+function sortRecentVaults(entries: readonly VaultRegistryEntry[]): VaultRegistryEntry[] {
+  return [...entries].sort((a, b) => Number(b.last_opened) - Number(a.last_opened));
 }
 
 /** Build the imperative splash actions shared by native VaultSplash and CreateVaultDialog. */
@@ -22,31 +60,71 @@ export function createHostSplashController(params: {
   readonly isSplashActive: () => boolean;
   readonly switchVault: (path: string) => Promise<unknown>;
   readonly createNewVault: (parentPath: string, name: string) => Promise<void>;
+  readonly onImportWarning?: (message: string) => void;
 }): HostSplashController {
   const { state, syncView } = params;
   const update = (patch: Partial<SplashMutableState>) => {
     Object.assign(state, patch);
     syncView();
   };
+
+  const openVaultPath = async (path: string): Promise<void> => {
+    if (state.isIndexing) return;
+    update({ isIndexing: true, status: "Indexing vault…" });
+    let opened = false;
+    try {
+      await params.switchVault(path);
+      opened = true;
+      update({ status: null });
+    } catch (err) {
+      update({
+        status: err instanceof Error ? err.message : "Failed to open vault",
+      });
+    } finally {
+      if (params.isSplashActive()) {
+        update({ isIndexing: false });
+      } else {
+        state.isIndexing = false;
+      }
+    }
+    if (opened && state.importObsidian) {
+      await runPostOpenObsidianImport(params.endpoints, params.onImportWarning);
+    }
+  };
+
+  const refreshRecentVaults = async (): Promise<VaultRegistryEntry[]> => {
+    try {
+      const list = expectSuccess(await params.endpoints.queries.list_vaults());
+      if (!Array.isArray(list)) return state.recentVaults;
+      const sorted = sortRecentVaults(
+        list.map((vault) => ({
+          ...vault,
+          last_opened: Number(vault.last_opened),
+        })),
+      );
+      if (params.isSplashActive()) {
+        update({ recentVaults: sorted });
+      } else {
+        state.recentVaults = sorted;
+      }
+      return sorted;
+    } catch (err) {
+      console.warn("[HostSplash] Failed to list vaults:", err);
+      return state.recentVaults;
+    }
+  };
+
   return {
     endpoints: params.endpoints,
     async openVault() {
+      if (state.isIndexing) return;
       const chosen = expectSuccess(
         await params.endpoints.hostCommands.open_vault_dialog(),
       );
       if (!chosen) return;
-      update({ isIndexing: true, status: "Indexing vault…" });
-      try {
-        await params.switchVault(chosen);
-        update({ status: null });
-      } catch (err) {
-        update({
-          status: err instanceof Error ? err.message : "Failed to open vault",
-        });
-      } finally {
-        update({ isIndexing: false });
-      }
+      await openVaultPath(chosen);
     },
+    openVaultPath,
     async createVault(parentPath, name) {
       update({
         isIndexing: true,
@@ -80,5 +158,79 @@ export function createHostSplashController(params: {
         return null;
       }
     },
+    setImportObsidian(enabled) {
+      update({ importObsidian: enabled });
+    },
+    refreshRecentVaults,
+    async removeRecentVault(id) {
+      try {
+        expectSuccess(await params.endpoints.queries.remove_vault({ id }));
+      } catch (err) {
+        console.warn("[HostSplash] Failed to remove vault:", err);
+        update({
+          status:
+            err instanceof Error ? err.message : "Failed to remove recent vault",
+        });
+        return;
+      }
+      await refreshRecentVaults();
+    },
   };
+}
+
+/**
+ * Mount the adaptive welcome splash on `chrome` using the host's settings and
+ * theme sync callbacks, then refresh recent vaults asynchronously.
+ */
+export function mountHostSplash(params: {
+  readonly rootEl: HTMLElement;
+  readonly state: SplashMutableState;
+  readonly endpoints: EndpointTables;
+  readonly chrome: {
+    mountSplash(opts: Parameters<import("./hostChrome").HostChromeController["mountSplash"]>[0]): void;
+    updateSplash(next: import("./splashView").SplashUpdatePayload): void;
+  };
+  readonly resolveThemeId: () => import("@workspace/theme/manifest").ThemeId;
+  readonly previewTheme: (themeId: import("@workspace/theme/manifest").ThemeId) => void;
+  readonly commitTheme: (themeId: import("@workspace/theme/manifest").ThemeId) => void;
+  readonly isSplashActive: () => boolean;
+  readonly switchVault: (path: string) => Promise<unknown>;
+  readonly createNewVault: (parentPath: string, name: string) => Promise<void>;
+  readonly openCreateDialog: (controller: HostSplashController) => void;
+  readonly onImportWarning?: (message: string) => void;
+}): HostSplashController {
+  const controller = createHostSplashController({
+    state: params.state,
+    endpoints: params.endpoints,
+    syncView: () =>
+      params.chrome.updateSplash({
+        isIndexing: params.state.isIndexing,
+        status: params.state.status,
+        recentVaults: params.state.recentVaults,
+        importObsidian: params.state.importObsidian,
+        committedThemeId: params.resolveThemeId(),
+      }),
+    isSplashActive: params.isSplashActive,
+    switchVault: params.switchVault,
+    createNewVault: params.createNewVault,
+    onImportWarning: params.onImportWarning,
+  });
+  params.chrome.mountSplash({
+    rootEl: params.rootEl,
+    isIndexing: params.state.isIndexing,
+    status: params.state.status,
+    recentVaults: params.state.recentVaults,
+    importObsidian: params.state.importObsidian,
+    committedThemeId: params.resolveThemeId(),
+    onOpenVault: () => void controller.openVault(),
+    onCreateVault: () => params.openCreateDialog(controller),
+    onOpenRecentVault: (path) => void controller.openVaultPath(path),
+    onRemoveRecentVault: (id) => void controller.removeRecentVault(id),
+    onDropVaultPath: (path) => void controller.openVaultPath(path),
+    onImportObsidianChange: (enabled) => controller.setImportObsidian(enabled),
+    onPreviewTheme: params.previewTheme,
+    onCommitTheme: params.commitTheme,
+  });
+  void controller.refreshRecentVaults();
+  return controller;
 }

@@ -38,6 +38,7 @@ export {
   readingExtensions,
   readingModeExtras,
 } from "./editor";
+export { createStandaloneLivePreviewExtensions } from "./preview/standalone-live-preview";
 export { openFind } from "./search/find-commands";
 export type { EditorCapabilities } from "./capabilities";
 export type {
