@@ -90,24 +90,19 @@ Every capability must be listed in the plugin's `manifest.json`. Calls are
 checked against that grant at the host boundary; a call the plugin did not
 declare is rejected or ignored with a warning.
 
-| Capability | Grants |
-| :--- | :--- |
-| `vault:read` | Read a note, list notes under a folder, check whether a vault path exists. |
-| `vault:write` | Write, create, delete and rename notes through the vault write lane. |
-| `metadata:read` | Frontmatter fields, all tags, backlinks and outgoing links. |
-| `editor:cm6` | Register declarative CM6 editor extensions (`keymap` and `block-widget`). |
-| `ui:register` | Commands, ribbon icons, status-bar items, notices, prompts, modals, dock views and custom leaves. |
-| `net:http` | Make host-mediated HTTP requests. |
-| `storage:kv` | Per-plugin persistent key-value storage under the plugin id. |
-| `search:query` | Query the vault search index and receive matching paths. |
+The authoritative capability-to-host-function mapping is in the
+[Plugin manifest reference](../reference/plugin-manifest.md). Capabilities
+cover vault read/write, metadata reads, declarative CM6 editor extensions, UI
+registration (commands, ribbon/status-bar items, dock views, custom leaves,
+`open-leaf` and `prompt`), host-mediated HTTP, per-plugin KV storage and
+search queries.
 
-`events` and `logging` are available without a capability entry.
-
-For fallible calls (vault reads and writes, HTTP, search, prompt, open-leaf),
-a missing capability returns an error to the plugin. Infallible calls degrade:
-they log a warning and return an empty value, `false` or no-op. Missing
-`ui:register` on `prompt` and `open-leaf` returns an error. A plugin cannot
-open a leaf type it did not register itself.
+`events` and `logging` are available without a capability entry. Commands,
+notices and modals executed through the UI bridge are not gated by
+`ui:register`, while `open-leaf` and `prompt` return an error without it; a
+plugin cannot open a leaf type it did not register itself. Fallible calls
+return an error when a capability is missing, and infallible calls log a
+warning and degrade to an empty value, `false` or no-op.
 
 ### Contributions
 

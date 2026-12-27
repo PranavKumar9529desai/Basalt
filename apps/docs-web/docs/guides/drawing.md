@@ -51,7 +51,7 @@ The gear button at the top-right of the drawing pane opens **Drawing settings**:
   text and saving writes it verbatim.
 - **Zoom to fit** — fit all elements in the viewport (canvas mode only).
 - **Export → SVG** / **PNG** — download the current drawing with the live theme
-  surface color baked in as a solid background (`background: "theme"`).
+  surface color baked in as a solid background.
 - **Library → Load from URL** — prompts for an `.excalidrawlib` URL, fetches it
   and merges its items into the Excalidraw library.
 

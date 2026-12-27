@@ -219,18 +219,20 @@ Validation is fail-closed per plugin:
 | `vault:write` | `vault::write-note`, `vault::create-note`, `vault::delete-note`, `vault::rename-note` |
 | `metadata:read` | All `metadata` calls: frontmatter, tags, backlinks, outgoing links |
 | `editor:cm6` | `editor::register-extension` |
-| `ui:register` | All UI registrations, `open-leaf`, `prompt`, ribbon, status bar, notices and modals |
+| `ui:register` | `ui::register-view`, `register-leaf`, `register-command`, `register-command-with-icon`, `open-leaf`, `prompt`, `add-ribbon-icon`, `add-status-bar` |
 | `net:http` | `net::http-request` |
 | `storage:kv` | `storage::get`, `set`, `delete`, `keys` |
 | `search:query` | `search::query` |
 
-`events` and `logging` are not capability-gated.
+`events` and `logging` are not capability-gated. `ui::execute-command`,
+`show-notice` and `show-modal` pass through to the app registry/UI without a
+`ui:register` check.
 
 Fallible calls (`result<T, string>`) return an error when the capability is
 missing. Infallible calls log a warning and degrade: list/exists calls return
 empty or `false`, metadata lists return empty, storage returns nothing or
-no-ops, search returns no results, and UI registrations or display calls are
-ignored. `open-leaf` and `prompt` return an error without `ui:register`, and
+no-ops, search returns no results, and UI registrations are ignored.
+`open-leaf` and `prompt` return an error without `ui:register`, and
 `open-leaf` only opens a leaf type that the calling plugin registered itself.
 
 ---

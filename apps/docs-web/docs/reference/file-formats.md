@@ -221,7 +221,7 @@ At vault open, Basalt reads `.obsidian/plugins/attachment-management/data.json` 
 
 ### Legacy bookmarks
 
-When the redb bookmark table is empty, Basalt imports legacy bookmarks **once** from `.obsidian/bookmarks.json` first, falling back to `.basalt/bookmarks.json` when the Obsidian file is absent. The source file is preserved untouched; malformed entries produce warnings; if redb already has bookmarks, the legacy files are ignored. Imported bookmark documents keep nested groups and opaque fields.
+When the redb bookmark table is empty, Basalt imports legacy bookmarks **once** from `.obsidian/bookmarks.json` first, falling back to `.basalt/bookmarks.json` when the Obsidian file is absent, malformed or unreadable. The source file is preserved untouched; malformed entries produce warnings; if redb already has bookmarks, the legacy files are ignored. Imported bookmark documents keep nested groups and opaque fields.
 
 ### Unsupported interop
 

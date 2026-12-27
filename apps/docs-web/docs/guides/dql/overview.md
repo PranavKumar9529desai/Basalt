@@ -26,7 +26,7 @@ The block renders the query result inline in the editor and reading view. In liv
 
 | Form | Output |
 | :--- | :--- |
-| `TABLE [WITHOUT ID] expr [AS alias], ...` | Structured table. The note link is the first column unless `WITHOUT ID` is given. |
+| `TABLE [WITHOUT ID] expr [AS alias], ...` | Structured table. With no field list, emits one `File` column unless `WITHOUT ID` is given; explicit fields emit only those fields, in order. |
 | `LIST [WITHOUT ID] [expr]` | Bullet list of notes, optionally with an evaluated expression per item. |
 | `TASK` | Checklist task rows. Use the [tasks query block](../tasks/querying.md) for the richer task query language. |
 | `CALENDAR [expr]` | Counts matching notes by date expression (default `file.day`) into `day` and `count` rows. |

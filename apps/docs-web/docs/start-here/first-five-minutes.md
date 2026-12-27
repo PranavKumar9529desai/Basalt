@@ -58,7 +58,7 @@ formatting also includes Italic (`Cmd/Ctrl+I`) and Strikethrough
 4. **Search the vault.** `Cmd/Ctrl+Shift+F` opens the full-text Search view
    with a rendered preview pane and Find & Replace. See
    [Search](../guides/search.md) for modifiers such as `"exact phrase"`,
-   `-exclude`, `tag:#work` and `path:Projects/`.
+   `-exclude`, `tag:#work` and kind scopes like `:m`.
 5. **Embed a live query.** Put a fenced `dataview` or `dql` block in a note to
    render a table from notes whose frontmatter matches:
 

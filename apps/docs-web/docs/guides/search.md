@@ -51,7 +51,8 @@ open **Search** in the left dock from the ribbon or command palette.
 
 Search indexes Markdown notes and leaf types with typed matches: drawings
 (text extraction), canvas, Kanban, calendar, PDF and Office text, and plugin
-leaves. Result rows show a type badge such as `BASE`, `CANVAS`, or `PDF`.
+leaves. Result rows show a type badge such as `CANVAS` or `PDF`; `.base` files
+are openable and linkable but are not full-text indexed.
 Clicking a match opens the note at its line, heading, block, card, or other
 typed anchor.
 

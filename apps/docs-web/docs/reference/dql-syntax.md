@@ -154,7 +154,7 @@ Field resolution recognizes `today`, `now`, `yesterday`, `tomorrow`, `sow` / `st
 | Comparison | `=`, `==`, `!=`, `<`, `<=`, `>`, `>=` | `=` and `==` are equivalent |
 | Membership | `in` | Left value is contained by the right collection/value |
 | Arithmetic | `+`, `-`, `*`, `/`, `%`, unary `-` | `+` also concatenates strings/lists and merges objects, adds dates+durations and durations; `*` repeats text and scales durations (length cap 100,000); date subtraction yields a duration |
-| Boolean | `AND`, `OR`, `NOT`, `!`, `&`, `|` | `NOT` applies to the following comparison; `!` binds to the following atom |
+| Boolean | `AND`, `OR`, `NOT`, `!`, `&`, `\|` | `NOT` applies to the following comparison; `!` binds to the following atom |
 
 Typed comparisons place `Null` lowest; values of different types compare by type name. Unsupported operations generally produce `Null` rather than aborting the query.
 

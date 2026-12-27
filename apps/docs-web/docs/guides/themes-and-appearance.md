@@ -152,9 +152,9 @@ Themes reach drawing panes without hardcoded colors:
   the root `data-theme-mode` attribute so Excalidraw switches its own dark/light
   rendering with the theme.
 - Embedded drawing previews use the same theme surface.
-- SVG and PNG exports can include either a transparent background or a
-  theme-matched solid background, with dark-mode color mapping matching
-  Excalidraw. See [Drawing](./drawing.md) for export options.
+- SVG and PNG exports bake the current theme surface as a solid background,
+  with dark-mode color mapping matching Excalidraw. See [Drawing](./drawing.md)
+  for export options.
 - PDF export bakes the current theme surface and syntax colors through the
   reading renderer; see [Export & PDF](./export.md).
 
