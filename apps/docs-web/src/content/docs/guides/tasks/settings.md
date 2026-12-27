@@ -3,7 +3,7 @@ title: "Task Settings"
 description: "Task settings declared as flat vault-scoped keys — which options are wired in the current runtime and which are declared only."
 section: guides
 archetype: guide
-order: 5
+order: 8
 group: "Querying & Automation"
 ---
 Task settings are declared as **flat, vault-scoped keys** in Basalt's settings schema (for example `tasksGlobalFilter`, not `tasks.globalFilter`) and appear under **Settings → Tasks**. They are stored in vault settings and read live.

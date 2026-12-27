@@ -1,10 +1,12 @@
 ---
+import { highlightBasalt } from "../../lib/shiki-theme.mjs";
+
 interface Props {
   source: string;
   preview: string;
   previewTitle?: string;
   sourceTitle?: string;
-  language?: string;
+  language?: "markdown" | "html" | "css" | "json" | "bash" | "typescript" | "javascript" | "yaml" | "text";
   caption?: string;
 }
 const {
@@ -15,6 +17,7 @@ const {
   language = "markdown",
   caption,
 } = Astro.props;
+const highlightedSource = await highlightBasalt(source, language);
 ---
 
 <figure class="preview-source" data-preview-source>
@@ -45,7 +48,7 @@ const {
     <div class="preview-source__rendered" set:html={preview} />
   </div>
   <div class="preview-source__panel preview-source__panel--source" data-preview-source-panel="source" hidden>
-    <pre><code>{source}</code></pre>
+    <Fragment set:html={highlightedSource} />
   </div>
   {caption && <figcaption class="preview-source__caption">{caption}</figcaption>}
 </figure>

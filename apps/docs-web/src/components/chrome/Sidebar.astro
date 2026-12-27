@@ -7,26 +7,73 @@ interface Props {
   currentSlug: string;
 }
 const { nav, activeSection, currentSlug } = Astro.props;
-const section = nav.find((item) => item.id === activeSection) ?? nav[0];
 const headingFor = (title: string, entryId: string) =>
   entryId === "intro" ? "Overview" : title;
 ---
 
 <aside class="docs-sidebar" id="docs-sidebar" data-docs-sidebar aria-label="Documentation navigation">
   <div class="sidebar__inner">
-    <div class="sidebar__heading">
-      <span class="sidebar__eyebrow sat-type-label">{sectionLabel(section.id)}</span>
-      <span class="sidebar__count sat-type-micro">{section.entries.length} pages</span>
+    <div class="sidebar__sections" role="tablist" aria-label="Documentation sections">
+      {
+        nav.map((item) => (
+          <button
+            type="button"
+            class="sidebar__section-tab"
+            id={`sidebar-tab-${item.id}`}
+            role="tab"
+            aria-selected={item.id === activeSection ? "true" : "false"}
+            aria-controls={`sidebar-panel-${item.id}`}
+            data-sidebar-section-tab={item.id}
+          >
+            {sectionLabel(item.id)}
+          </button>
+        ))
+      }
     </div>
 
     {
-      section.groups ? (
-        <nav class="sidebar__nav" aria-label={`${section.label} pages`}>
-          {section.groups.map((group) => (
-            <div class="nav-group">
-              <div class="nav-group__label sat-type-label">{group.label}</div>
+      nav.map((section) => (
+        <div
+          class="sidebar__panel"
+          id={`sidebar-panel-${section.id}`}
+          role="tabpanel"
+          aria-labelledby={`sidebar-tab-${section.id}`}
+          data-sidebar-section-panel={section.id}
+          hidden={section.id !== activeSection}
+        >
+          <div class="sidebar__heading">
+            <span class="sidebar__eyebrow sat-type-label">{sectionLabel(section.id)}</span>
+          </div>
+
+          {section.groups ? (
+            <nav class="sidebar__nav" aria-label={`${section.label} pages`}>
+              {section.groups.map((group) => (
+                <div class="nav-group">
+                  <div class="nav-group__label sat-type-label">{group.label}</div>
+                  <ul class="nav-list">
+                    {group.entries.map((entry) => {
+                      const slug = docSlug(entry);
+                      const active = slug === currentSlug;
+                      return (
+                        <li>
+                          <a
+                            class:list={["sidebar-link", { "is-active": active }]}
+                            href={docUrl(entry)}
+                            aria-current={active ? "page" : undefined}
+                          >
+                            <span>{entry.data.title}</span>
+                          </a>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              ))}
+            </nav>
+          ) : (
+            <nav class="sidebar__nav" aria-label={`${section.label} pages`}>
               <ul class="nav-list">
-                {group.entries.map((entry) => {
+                {section.entries.map((entry) => {
                   const slug = docSlug(entry);
                   const active = slug === currentSlug;
                   return (
@@ -36,36 +83,16 @@ const headingFor = (title: string, entryId: string) =>
                         href={docUrl(entry)}
                         aria-current={active ? "page" : undefined}
                       >
-                        <span>{entry.data.title}</span>
+                        <span>{headingFor(entry.data.title, entry.id)}</span>
                       </a>
                     </li>
                   );
                 })}
               </ul>
-            </div>
-          ))}
-        </nav>
-      ) : (
-        <nav class="sidebar__nav" aria-label={`${section.label} pages`}>
-          <ul class="nav-list">
-            {section.entries.map((entry) => {
-              const slug = docSlug(entry);
-              const active = slug === currentSlug;
-              return (
-                <li>
-                  <a
-                    class:list={["sidebar-link", { "is-active": active }]}
-                    href={docUrl(entry)}
-                    aria-current={active ? "page" : undefined}
-                  >
-                    <span>{headingFor(entry.data.title, entry.id)}</span>
-                  </a>
-                </li>
-              );
-            })}
-          </ul>
-        </nav>
-      )
+            </nav>
+          )}
+        </div>
+      ))
     }
 
     <div class="sidebar__foot">

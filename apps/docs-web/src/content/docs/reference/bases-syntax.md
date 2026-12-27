@@ -3,7 +3,7 @@ title: "Bases Syntax Reference"
 description: "Reference for the .base YAML configuration file consumed by crates/basalt-bases — filters, formulas, summaries, views and validation."
 section: reference
 archetype: reference
-order: 7
+order: 4
 group: "Reference"
 ---
 Reference for the `.base` YAML configuration file consumed by `crates/basalt-bases` and the native Bases views. A `.base` file is a plain YAML document in the vault; it is not a Markdown note and is not indexed into the graph or full-text search (it is openable, linkable, and appears in the switcher). See [Bases guide](/docs/guides/bases) for workflow narrative.

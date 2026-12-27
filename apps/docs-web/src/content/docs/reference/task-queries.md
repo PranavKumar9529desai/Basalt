@@ -1,9 +1,9 @@
 ---
 title: "Task Queries Reference"
-description: "Reference for the line-based task query language used inside a fenced `tasks` block — filters, sorting, grouping, limits and layout."
+description: "Reference for the line-based task query language used inside a fenced tasks block — filters, sorting, grouping, limits and layout."
 section: reference
 archetype: reference
-order: 2
+order: 6
 group: "Reference"
 ---
 Reference for the line-based task query language used inside a fenced ` ```tasks ` block. The frontend parser (`packages/editor/src/block-widgets/task-query-parser/`) produces a typed `TaskQuery` plus display options; the Rust engine (`crates/basalt-tables/src/task_query/`) executes the filters, sorting, and top-K limit over indexed task rows.

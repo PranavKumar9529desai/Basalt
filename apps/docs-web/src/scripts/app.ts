@@ -50,6 +50,7 @@ interface PaletteItem {
   group: string;
   label: string;
   sub?: string;
+  eyebrow?: string;
   url?: string;
   icon?: string;
   active?: boolean;
@@ -214,6 +215,18 @@ function setDrawer(open: boolean) {
   });
 }
 
+function selectSidebarSection(id: string) {
+  document.querySelectorAll<HTMLButtonElement>("[data-sidebar-section-tab]").forEach((tab) => {
+    const active = tab.dataset.sidebarSectionTab === id;
+    tab.setAttribute("aria-selected", String(active));
+    tab.tabIndex = active ? 0 : -1;
+  });
+  document.querySelectorAll<HTMLElement>("[data-sidebar-section-panel]").forEach((panel) => {
+    panel.hidden = panel.dataset.sidebarSectionPanel !== id;
+  });
+  document.querySelector<HTMLElement>(".docs-sidebar")?.scrollTo({ top: 0 });
+}
+
 /* ------------------------------------------------------------------ */
 /* Toast + clipboard                                                   */
 /* ------------------------------------------------------------------ */
@@ -251,7 +264,11 @@ async function copyText(text: string): Promise<boolean> {
     area.className = "clipboard-proxy";
     document.body.appendChild(area);
     area.select();
-    const ok = document.execCommand("copy");
+    const legacyDocument = document as unknown as {
+      execCommand?: (commandId: string) => boolean;
+    };
+    const ok =
+      typeof legacyDocument.execCommand === "function" && legacyDocument.execCommand("copy");
     area.remove();
     return ok;
   } catch {
@@ -458,6 +475,7 @@ function localSearch(meta: DocsMeta, query: string): PaletteItem[] {
       group: "Pages",
       label: page.title,
       sub: page.description,
+      eyebrow: page.sectionLabel,
       url: page.url,
       icon: ICON_PAGE,
     });
@@ -478,6 +496,7 @@ function localSearch(meta: DocsMeta, query: string): PaletteItem[] {
       group: "Sections",
       label: heading.text,
       sub: page.title,
+      eyebrow: page.sectionLabel,
       url: `${page.url}#${heading.slug}`,
       icon: ICON_HASH,
     });
@@ -500,6 +519,7 @@ function localSearch(meta: DocsMeta, query: string): PaletteItem[] {
       group: "Commands",
       label: command.name,
       sub: `${command.id}${command.shortcut && command.shortcut !== "—" ? ` · ${command.shortcut}` : ""}`,
+      eyebrow: "Reference",
       url: command.url,
       icon: ICON_COMMAND,
     });
@@ -522,6 +542,7 @@ function localSearch(meta: DocsMeta, query: string): PaletteItem[] {
       group: "Settings",
       label: setting.key,
       sub: setting.description,
+      eyebrow: "Reference",
       url: setting.url,
       icon: ICON_SETTING,
     });
@@ -574,6 +595,7 @@ async function pagefindSearch(meta: DocsMeta, query: string): Promise<PaletteIte
         group: "Pages",
         label: page.title,
         sub: page.description,
+        eyebrow: page.sectionLabel,
         url: page.url,
         icon: ICON_PAGE,
       });
@@ -708,11 +730,11 @@ function renderPaletteItems(items: PaletteItem[]) {
       check.setAttribute("aria-label", "Active theme");
       check.innerHTML = ICON_CHECK;
       button.appendChild(check);
-    } else {
-      const kind = document.createElement("span");
-      kind.className = "cmdk__item-kind sat-type-micro";
-      kind.textContent = item.kind;
-      button.appendChild(kind);
+    } else if (item.eyebrow) {
+      const eyebrow = document.createElement("span");
+      eyebrow.className = "cmdk__item-eyebrow";
+      eyebrow.textContent = item.eyebrow;
+      button.appendChild(eyebrow);
     }
 
     groupEl.appendChild(button);
@@ -899,6 +921,15 @@ function scheduleHoverPeek(link: HTMLAnchorElement) {
   }, 180);
 }
 
+function peekableLink(target: Element | null): HTMLAnchorElement | null {
+  const link = target?.closest<HTMLAnchorElement>(".prose a[href^='/docs/']");
+  if (!link) return null;
+  if (link.classList.contains("heading-anchor")) return null;
+  if (link.hasAttribute("data-no-peek")) return null;
+  if (link.closest(".card-grid, .page-nav, [data-no-peek]")) return null;
+  return link;
+}
+
 /* ------------------------------------------------------------------ */
 /* Page enhancements                                                   */
 /* ------------------------------------------------------------------ */
@@ -907,7 +938,7 @@ let pageAbort: AbortController | null = null;
 
 function enhanceCodeBlocks() {
   document.querySelectorAll<HTMLPreElement>(".prose pre").forEach((pre) => {
-    if (pre.closest(".code-block")) return;
+    if (pre.closest(".code-block") || pre.closest("[data-preview-source]")) return;
     const code = pre.querySelector("code");
     if (!code) return;
     const language = pre.dataset.language || "text";
@@ -1230,6 +1261,7 @@ function initPage() {
     if (active) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   });
+  selectSidebarSection(section);
 
   enhanceCodeBlocks();
   enhanceHeadingAnchors();
@@ -1297,6 +1329,12 @@ function bindGlobalEvents() {
     const drawerToggle = target.closest<HTMLButtonElement>("[data-drawer-toggle]");
     if (drawerToggle) {
       setDrawer(!document.body.classList.contains("drawer-open"));
+      return;
+    }
+
+    const sidebarSectionTab = target.closest<HTMLElement>("[data-sidebar-section-tab]");
+    if (sidebarSectionTab?.dataset.sidebarSectionTab) {
+      selectSidebarSection(sidebarSectionTab.dataset.sidebarSectionTab);
       return;
     }
     if (target.closest("[data-drawer-close]")) {
@@ -1479,15 +1517,15 @@ function bindGlobalEvents() {
 
   document.addEventListener("mouseover", (event) => {
     const target = event.target instanceof Element ? event.target : null;
-    const link = target?.closest<HTMLAnchorElement>(".prose a[href^='/docs/']");
-    if (!link || link.classList.contains("heading-anchor")) return;
+    const link = peekableLink(target);
+    if (!link) return;
     if (peekTarget === link) return;
     scheduleHoverPeek(link);
   });
 
   document.addEventListener("mouseout", (event) => {
     const target = event.target instanceof Element ? event.target : null;
-    const link = target?.closest<HTMLAnchorElement>(".prose a[href^='/docs/']");
+    const link = peekableLink(target);
     if (!link) return;
     const related = event.relatedTarget instanceof Node ? event.relatedTarget : null;
     if (related && link.contains(related)) return;

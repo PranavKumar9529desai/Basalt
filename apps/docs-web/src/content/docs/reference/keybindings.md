@@ -3,7 +3,7 @@ title: "Keybindings Reference"
 description: "Reference for Basalt's keybinding engine (packages/keybindings/src/): hotkey syntax, when clauses, resolution order, modal scopes, and per-vault overrides."
 section: reference
 archetype: reference
-order: 6
+order: 2
 group: "Reference"
 ---
 Default shortcuts for every command are listed in the [Commands Reference](/docs/reference/commands).

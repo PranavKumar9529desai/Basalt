@@ -3,7 +3,7 @@ title: "Commands Reference"
 description: "Complete catalog of the 233 commands declared in packages/commands/src/commands.json."
 section: reference
 archetype: reference
-order: 4
+order: 1
 group: "Reference"
 ---
 Every declared command must have exactly one handler in the first-party command registry. The manifest supplies each command's ID, display name, category, and icon; it does **not** contain descriptions, so this page lists only verified metadata and default shortcuts.

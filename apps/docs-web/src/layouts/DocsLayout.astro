@@ -14,6 +14,7 @@ import CommandPalette from "../components/chrome/CommandPalette.astro";
 import {
   docSlug,
   docUrl,
+  plainInlineText,
   sectionLabel,
   type DocEntry,
   type Heading,
@@ -40,6 +41,7 @@ const eyebrow =
 const isMdx = /^\s*import\s/m.test(entry.body ?? "");
 const editUrl = `https://github.com/PranavKumar9529desai/Basalt/edit/main/apps/docs-web/src/content/docs/${entry.id}.${isMdx ? "mdx" : "md"}`;
 const pageTitle = `${entry.data.title} · Basalt Docs`;
+const description = plainInlineText(entry.data.description);
 ---
 
 <!doctype html>
@@ -48,10 +50,10 @@ const pageTitle = `${entry.data.title} · Basalt Docs`;
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{pageTitle}</title>
-    <meta name="description" content={entry.data.description} />
+    <meta name="description" content={description} />
     <meta name="color-scheme" content="dark light" />
     <meta property="og:title" content={pageTitle} />
-    <meta property="og:description" content={entry.data.description} />
+    <meta property="og:description" content={description} />
     <meta property="og:type" content="article" />
     <meta name="generator" content={Astro.generator} />
     <link rel="icon" href="/img/favicon.ico" />
@@ -108,45 +110,45 @@ const pageTitle = `${entry.data.title} · Basalt Docs`;
           <header class="page-head">
             <div class="page-head__top">
               <div class="page-head__eyebrow sat-type-label">{eyebrow}</div>
-              <div class="page-head__actions" data-pagefind-ignore>
-                <button
-                  type="button"
-                  class="page-action"
-                  data-copy-page
-                  data-copy-url={`/docs/${currentSlug}.md`}
-                >
-                  <svg viewBox="0 0 16 16" width="13" height="13" fill="none" aria-hidden="true">
-                    <rect
-                      x="5.2"
-                      y="5.2"
-                      width="8"
-                      height="8"
-                      rx="1.6"
-                      stroke="currentColor"
-                      stroke-width="1.3"></rect>
-                    <path
-                      d="M10.8 5V4.2c0-.8-.6-1.4-1.4-1.4H4.2c-.8 0-1.4.6-1.4 1.4v5.2c0 .8.6 1.4 1.4 1.4H5"
-                      stroke="currentColor"
-                      stroke-width="1.3"
-                      stroke-linecap="round"></path>
-                  </svg>
-                  <span data-copy-page-label>Copy page</span>
-                </button>
-                <a class="page-action" href={editUrl} target="_blank" rel="noreferrer">
-                  <svg viewBox="0 0 16 16" width="13" height="13" fill="none" aria-hidden="true">
-                    <path
-                      d="m10.9 2.9 2.2 2.2-7.2 7.2-2.8.6.6-2.8 7.2-7.2Z"
-                      stroke="currentColor"
-                      stroke-width="1.3"
-                      stroke-linejoin="round"></path>
-                    <path d="m9.4 4.4 2.2 2.2" stroke="currentColor" stroke-width="1.3"></path>
-                  </svg>
-                  Edit on GitHub
-                </a>
-              </div>
             </div>
             <h1 class="page-title" data-pagefind-meta="title">{entry.data.title}</h1>
-            <p class="page-lead">{entry.data.description}</p>
+            <p class="page-lead">{description}</p>
+            <div class="page-head__actions" data-pagefind-ignore>
+              <button
+                type="button"
+                class="page-action"
+                data-copy-page
+                data-copy-url={`/docs/${currentSlug}.md`}
+              >
+                <svg viewBox="0 0 16 16" width="13" height="13" fill="none" aria-hidden="true">
+                  <rect
+                    x="5.2"
+                    y="5.2"
+                    width="8"
+                    height="8"
+                    rx="1.6"
+                    stroke="currentColor"
+                    stroke-width="1.3"></rect>
+                  <path
+                    d="M10.8 5V4.2c0-.8-.6-1.4-1.4-1.4H4.2c-.8 0-1.4.6-1.4 1.4v5.2c0 .8.6 1.4 1.4 1.4H5"
+                    stroke="currentColor"
+                    stroke-width="1.3"
+                    stroke-linecap="round"></path>
+                </svg>
+                <span data-copy-page-label>Copy page</span>
+              </button>
+              <a class="page-action" href={editUrl} target="_blank" rel="noreferrer">
+                <svg viewBox="0 0 16 16" width="13" height="13" fill="none" aria-hidden="true">
+                  <path
+                    d="m10.9 2.9 2.2 2.2-7.2 7.2-2.8.6.6-2.8 7.2-7.2Z"
+                    stroke="currentColor"
+                    stroke-width="1.3"
+                    stroke-linejoin="round"></path>
+                  <path d="m9.4 4.4 2.2 2.2" stroke="currentColor" stroke-width="1.3"></path>
+                </svg>
+                Edit on GitHub
+              </a>
+            </div>
           </header>
 
           <div class="page-divider" aria-hidden="true"></div>

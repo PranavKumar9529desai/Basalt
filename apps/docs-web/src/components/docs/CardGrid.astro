@@ -9,12 +9,21 @@ interface Props {
   cards: Card[];
 }
 const { cards } = Astro.props;
+const inlineParts = (text: string) =>
+  text
+    .split(/(`[^`]+`)/g)
+    .filter(Boolean)
+    .map((part) =>
+      part.startsWith("`") && part.endsWith("`") && part.length > 2
+        ? { code: part.slice(1, -1) }
+        : { text: part },
+    );
 ---
 
 <div class="card-grid">
   {
     cards.map((card) => (
-      <a class="hub-card" href={card.href}>
+      <a class="hub-card" href={card.href} data-no-peek>
         <span class="hub-card__top">
           {card.eyebrow && <span class="hub-card__eyebrow sat-type-label">{card.eyebrow}</span>}
           <svg
@@ -35,7 +44,11 @@ const { cards } = Astro.props;
           </svg>
         </span>
         <span class="hub-card__title">{card.title}</span>
-        <span class="hub-card__desc">{card.description}</span>
+        <span class="hub-card__desc">
+          {inlineParts(card.description).map((part) =>
+            part.code !== undefined ? <code>{part.code}</code> : part.text,
+          )}
+        </span>
       </a>
     ))
   }

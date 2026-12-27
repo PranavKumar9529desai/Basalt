@@ -3,7 +3,7 @@ title: "DQL Syntax Reference"
 description: "Reference for Basalt's Dataview Query Language parser (crates/basalt-parser/src/query/) and execution engine (crates/basalt-tables/)."
 section: reference
 archetype: reference
-order: 3
+order: 5
 group: "Reference"
 ---
 DQL runs inside a fenced `dataview` or `dql` code block. Bases filters and formulas use the same expression grammar (see [Bases Syntax](/docs/reference/bases-syntax)).

@@ -16,7 +16,7 @@ const markerId = `arch-arrow-${variant}`;
   <div class="arch-diagram__canvas">
     {
       variant === "layers" && (
-        <svg viewBox="0 0 760 482" role="img" aria-label={labels.layers}>
+        <svg viewBox="0 0 760 488" role="img" aria-label={labels.layers}>
           <defs>
             <marker
               id={markerId}
@@ -102,10 +102,12 @@ const markerId = `arch-arrow-${variant}`;
             marker-end={`url(#${markerId})`}
           />
 
-          <rect x="30" y="414" width="700" height="52" rx="10" class="arch-box arch-box--core" />
+          <rect x="612" y="427" width="118" height="26" rx="13" class="arch-pill" />
+          <text x="671" y="444" text-anchor="middle" class="arch-pill-text">canonical truth</text>
+          <rect x="30" y="414" width="560" height="52" rx="10" class="arch-box arch-box--core" />
           <text x="48" y="438" class="arch-mono arch-title-text">Rust core — native engine via Node-API</text>
           <text x="48" y="456" class="arch-body-text">
-            vault truth · Tantivy search · DQL / Bases / tasks · graph sessions · write lane · redb
+            vault truth · Tantivy search · DQL / Bases / tasks · graph · write lane · redb
           </text>
         </svg>
       )

@@ -127,40 +127,40 @@ const groups = [
           groups.map((group) => (
             <div class="theme-popover__group">
               <div class="theme-popover__label sat-type-label">{group.label}</div>
-              {group.themes.map((theme) => (
-                <button
-                  type="button"
-                  class="theme-option"
-                  data-theme-option={theme.id}
-                  role="menuitemradio"
-                  aria-checked="false"
-                >
-                  <span class="theme-option__swatch" data-theme={theme.id} aria-hidden="true">
-                    <span class="theme-option__swatch-side" />
-                    <span class="theme-option__swatch-sheet" />
-                  </span>
-                  <span class="theme-option__text">
-                    <span class="theme-option__label">
-                      {theme.label}
-                      <span class="theme-option__id sat-type-micro">{theme.id}</span>
+              <div class="theme-popover__grid">
+                {group.themes.map((theme) => (
+                  <button
+                    type="button"
+                    class="theme-option"
+                    data-theme-option={theme.id}
+                    role="menuitemradio"
+                    aria-checked="false"
+                    title={theme.description ?? theme.label}
+                  >
+                    <span class="theme-option__swatch" data-theme={theme.id} aria-hidden="true">
+                      <span class="theme-option__swatch-side" />
+                      <span class="theme-option__swatch-sheet" />
                     </span>
-                    {theme.description && (
-                      <span class="theme-option__desc">{theme.description}</span>
-                    )}
-                  </span>
-                  <span class="theme-option__check" aria-hidden="true">
-                    <svg viewBox="0 0 16 16" width="14" height="14" fill="none">
-                      <path
-                        d="M3.2 8.4 6.4 11.4 12.8 4.8"
-                        stroke="currentColor"
-                        stroke-width="1.8"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                      />
-                    </svg>
-                  </span>
-                </button>
-              ))}
+                    <span class="theme-option__text">
+                      <span class="theme-option__label">{theme.label}</span>
+                      {theme.description && (
+                        <span class="theme-option__desc">{theme.description}</span>
+                      )}
+                    </span>
+                    <span class="theme-option__check" aria-hidden="true">
+                      <svg viewBox="0 0 16 16" width="14" height="14" fill="none">
+                        <path
+                          d="M3.2 8.4 6.4 11.4 12.8 4.8"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                        />
+                      </svg>
+                    </span>
+                  </button>
+                ))}
+              </div>
             </div>
           ))
         }

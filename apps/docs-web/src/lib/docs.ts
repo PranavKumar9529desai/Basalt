@@ -164,6 +164,10 @@ export function extractHeadings(source: string): Heading[] {
   return headings;
 }
 
+export function plainInlineText(source: string): string {
+  return source.replace(/`([^`]+)`/g, "$1").replace(/\s+/g, " ").trim();
+}
+
 export function extractPlainText(source: string): string {
   let body = stripFrontmatter(source);
   body = body.replace(/^import\s.+$/gm, "");
@@ -355,7 +359,7 @@ export async function getDocsMeta(): Promise<DocsMetaFile> {
       url: docUrl(entry),
       slug: docSlug(entry),
       title: entry.data.title,
-      description: entry.data.description,
+      description: plainInlineText(entry.data.description),
       section: entry.data.section,
       sectionLabel: sectionLabel(entry.data.section),
       archetype: entry.data.archetype,

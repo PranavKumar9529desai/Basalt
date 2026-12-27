@@ -3,7 +3,7 @@ title: "Task Modal"
 description: "The Task Modal is a native dialog for creating a task or editing an existing task line with structured fields, so you do not need to type emoji signifiers by hand."
 section: guides
 archetype: guide
-order: 4
+order: 5
 group: "Querying & Automation"
 ---
 

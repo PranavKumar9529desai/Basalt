@@ -3,7 +3,7 @@ title: "Settings Reference"
 description: "Reference for all 85 keys in Basalt's canonical settings schema, with types, defaults, descriptions, scope and persistence details."
 section: reference
 archetype: reference
-order: 5
+order: 3
 group: "Reference"
 ---
 Reference for all 85 keys in Basalt's canonical settings schema (`crates/basalt-types/src/settings.rs`, generated into `packages/platform/src/generated/settings-schema.generated.ts`). Keys use the exact camelCase spellings below; there are no dotted keys such as `tasks.globalFilter`.

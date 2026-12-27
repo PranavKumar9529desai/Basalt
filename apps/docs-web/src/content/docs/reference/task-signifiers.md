@@ -3,7 +3,7 @@ title: "Task Signifiers Reference"
 description: "Reference for the task-line grammar: checkboxes, statuses, dates, priorities, recurrence, IDs, dependencies and completion markers."
 section: reference
 archetype: reference
-order: 1
+order: 7
 group: "Reference"
 ---
 Reference for the task-line grammar implemented by the canonical task scanner (`basalt-parser::task_scan`), the shared task types (`basalt-types`), and the line parser/serializer (`basalt-task`).

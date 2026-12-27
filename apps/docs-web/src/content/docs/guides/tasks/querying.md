@@ -3,7 +3,7 @@ title: "Querying Tasks"
 description: "Native task queries over indexed task metadata: query filters, sorting, grouping, limits and interactive row actions."
 section: guides
 archetype: guide
-order: 2
+order: 7
 group: "Querying & Automation"
 ---
 Basalt provides native task queries over the indexed task metadata. Use the dedicated `tasks` block for structured task lists, or the [DQL engine](/docs/guides/dql/overview) for full dataview-style queries.
