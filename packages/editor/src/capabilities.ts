@@ -71,6 +71,7 @@ interface Tracker {
   listener: (rect: DOMRect | null) => void;
   last: DOMRect | null;
   emitted: boolean;
+  retries: number;
 }
 
 const trackersByView = new WeakMap<EditorView, Set<Tracker>>();
@@ -85,7 +86,23 @@ function sameRect(a: DOMRect | null, b: DOMRect | null): boolean {
   );
 }
 
-function measureTracker(view: EditorView, tracker: Tracker): void {
+function isTrackerActive(view: EditorView, tracker: Tracker): boolean {
+  return trackersByView.get(view)?.has(tracker) ?? false;
+}
+
+function emitRect(
+  tracker: Tracker,
+  next: DOMRect | null,
+): void {
+  if (tracker.emitted && sameRect(tracker.last, next)) return;
+  tracker.emitted = true;
+  tracker.last = next;
+  tracker.listener(next);
+}
+
+/** Returns false when layout is not ready yet; the caller retries on the
+ *  next frame instead of publishing a transient `null`. */
+function measureTracker(view: EditorView, tracker: Tracker): boolean {
   const range = tracker.read();
   let next: DOMRect | null = null;
   if (range) {
@@ -94,11 +111,10 @@ function measureTracker(view: EditorView, tracker: Tracker): void {
     const to = Math.max(from, Math.min(range.to, length));
     const start = view.coordsAtPos(from, range.assoc ?? 1);
     const end = to === from ? start : view.coordsAtPos(to, -1);
-    if (start && end) {
-      const top = Math.min(start.top, end.top);
-      const bottom = Math.max(start.bottom, end.bottom);
-      next = new DOMRect(start.left, top, Math.max(0, end.right - start.left), bottom - top);
-    }
+    if (!start || !end) return false;
+    const top = Math.min(start.top, end.top);
+    const bottom = Math.max(start.bottom, end.bottom);
+    next = new DOMRect(start.left, top, Math.max(0, end.right - start.left), bottom - top);
   }
   // `coordsAtPos` extrapolates for positions inside the document but outside
   // the rendered viewport, so a scrolled-away anchor would otherwise publish a
@@ -113,17 +129,40 @@ function measureTracker(view: EditorView, tracker: Tracker): void {
       next.left <= viewport.right;
     if (!visible) next = null;
   }
-  if (tracker.emitted && sameRect(tracker.last, next)) return;
-  tracker.emitted = true;
-  tracker.last = next;
-  tracker.listener(next);
+  emitRect(tracker, next);
+  return true;
+}
+
+function onNextFrame(view: EditorView, callback: () => void): void {
+  const win = view.dom.ownerDocument.defaultView;
+  if (win && typeof win.requestAnimationFrame === "function") {
+    win.requestAnimationFrame(callback);
+  } else {
+    setTimeout(callback, 0);
+  }
+}
+
+/** Measure one tracker, retrying a short bounded number of frames when the
+ *  first pass lands before layout exists; after that publish `null`. */
+function runTrackerMeasure(view: EditorView, tracker: Tracker): void {
+  if (!isTrackerActive(view, tracker)) return;
+  if (measureTracker(view, tracker)) return;
+  if (tracker.retries < 2) {
+    tracker.retries += 1;
+    onNextFrame(view, () => {
+      if (!isTrackerActive(view, tracker)) return;
+      view.requestMeasure({ read: () => runTrackerMeasure(view, tracker) });
+    });
+    return;
+  }
+  emitRect(tracker, null);
 }
 
 function measureAll(view: EditorView): void {
   const trackers = trackersByView.get(view);
   if (!trackers) return;
   // Snapshot: a listener may unsubscribe itself while the loop runs.
-  for (const tracker of Array.from(trackers)) measureTracker(view, tracker);
+  for (const tracker of Array.from(trackers)) runTrackerMeasure(view, tracker);
 }
 
 /** Schedules the measure pass `trackRange` subscribers depend on. Scroll and
@@ -201,10 +240,21 @@ export function createEditorCapabilities(view: EditorView): EditorCapabilities {
         listener,
         last: null,
         emitted: false,
+        retries: 0,
       };
       trackers.add(tracker);
       noteMeasure("capabilities");
-      view.requestMeasure({ read: () => measureTracker(view, tracker) });
+      view.requestMeasure({ read: () => runTrackerMeasure(view, tracker) });
+      // The initial request is often queued from inside a plugin update. Once
+      // that update has finished (this microtask), flush CodeMirror's pending
+      // measure and read layout directly if the rAF measure has not delivered
+      // yet — a backgrounded window can throttle animation frames, leaving the
+      // step's overlay waiting on paint.
+      queueMicrotask(() => {
+        if (!isTrackerActive(view, tracker)) return;
+        if (tracker.emitted && tracker.last !== null) return;
+        measureTracker(view, tracker);
+      });
       return () => {
         trackers.delete(tracker);
       };

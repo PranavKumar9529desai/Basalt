@@ -1,0 +1,58 @@
+/* Shared prompt grid (composer grid step + context-menu table flyout). */
+.prompt-grid {
+  box-sizing: border-box;
+  display: flex;
+  width: 240px;
+  max-width: calc(100vw - 24px);
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  user-select: none;
+}
+
+.prompt-grid-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: var(--sat-type-compact);
+  font-weight: 500;
+  line-height: var(--sat-type-leading-tight);
+}
+
+.prompt-grid-title {
+  color: var(--sat-text-muted);
+}
+
+.prompt-grid-dimension {
+  color: var(--sat-text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.prompt-grid-matrix {
+  display: grid;
+  grid-template-columns: repeat(var(--prompt-grid-columns, 8), minmax(0, 1fr));
+  gap: 3px;
+  outline: none;
+}
+
+.prompt-grid-cell {
+  box-sizing: border-box;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  padding: 0;
+  border: 1px solid var(--sat-layout-border);
+  border-radius: var(--sat-radius-sm);
+  background: transparent;
+  cursor: pointer;
+  transition: background-color 80ms ease, box-shadow 80ms ease;
+}
+
+.prompt-grid-cell[data-selected="true"] {
+  background: var(--sat-wash-accent);
+}
+
+.prompt-grid-cell[data-active="true"] {
+  background: var(--sat-editor-selection);
+  box-shadow: inset 0 0 0 1px var(--sat-accent-fill);
+}

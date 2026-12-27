@@ -72,11 +72,11 @@ const slash = (from: number, to: number) => ({ kind: "slash" as const, token: { 
 const menu = { kind: "menu" as const };
 
 describe("insert catalogue", () => {
-  it("has unique ids, one Task entry in both groups, and the six menu rows", () => {
+  it("has unique ids, one Task entry in Basic, and the six menu rows", () => {
     const ids = INSERT_CATALOGUE.map((entry) => entry.id);
     expect(new Set(ids).size).toBe(ids.length);
     const task = INSERT_CATALOGUE.find((entry) => entry.id === "task-list")!;
-    expect(task.groups).toEqual(["basic", "common"]);
+    expect(task.groups).toEqual(["basic"]);
     expect(insertMenuEntries().map((entry) => entry.id)).toEqual([
       "footnote",
       "table",
@@ -282,7 +282,8 @@ describe("slash menu (presenter)", () => {
     expect(menu()).not.toBeNull();
     expect(cells()).toBe(17);
     // Image needs host capabilities; this harness has no insert host facet.
-    expect(labels()).toEqual(["Task list", "Table"]);
+    // Task list lives in Basic only, so Common carries Table alone.
+    expect(labels()).toEqual(["Table"]);
     const titles = [
       ...menu()!.querySelectorAll(".basalt-insert-section-title"),
     ].map((node) => node.textContent);
@@ -342,7 +343,11 @@ describe("slash menu (presenter)", () => {
     const { view, published } = await focused("");
     type(view, "/");
     const rows = [...menu()!.querySelectorAll<HTMLElement>(".basalt-insert-row")];
-    rows.find((row) => row.querySelector(".basalt-insert-label")?.textContent === "Table")!.click();
+    const tableRow = rows.find(
+      (row) => row.querySelector(".basalt-insert-label")?.textContent === "Table",
+    )!;
+    expect(tableRow.querySelector(".basalt-insert-hint")).toBeNull();
+    tableRow.click();
     expect(published.at(-1)?.request.step.title).toBe("Insert table");
     expect(view.state.doc.toString()).toBe("/");
     view.destroy();

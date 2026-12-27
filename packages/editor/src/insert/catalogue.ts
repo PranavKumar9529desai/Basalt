@@ -92,7 +92,7 @@ export const INSERT_CATALOGUE: readonly InsertEntry[] = [
     label: "Task list",
     aliases: ["todo", "checkbox", "checklist", "task"],
     icon: "list-todo",
-    groups: ["basic", "common"],
+    groups: ["basic"],
     hint: "- [ ]",
     recipe: () => ({ kind: "block", text: "- [ ] ", caretOffset: 6 }),
   },
@@ -178,7 +178,7 @@ export const INSERT_CATALOGUE: readonly InsertEntry[] = [
     aliases: ["grid", "rich text table", "spreadsheet"],
     icon: "table",
     groups: ["common"],
-    menu: { order: 2 }, hint: "| |",
+    menu: { order: 2 },
     prompt: {
       surface: "grid",
       title: "Insert table",

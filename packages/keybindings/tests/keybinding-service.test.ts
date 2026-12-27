@@ -553,6 +553,44 @@ describe("KeybindingService — modal scopes", () => {
     }
   });
 
+  it("binds modal-scope key handlers and removes them on dispose", () => {
+    const commands = createCommandService();
+    const service = new KeybindingService({ commands });
+    const onRight = vi.fn(() => true);
+    const scope = service.pushModalScope("composer", undefined, {
+      ArrowRight: onRight,
+    });
+    try {
+      const event = new KeyboardEvent("keydown", {
+        key: "ArrowRight",
+        bubbles: true,
+        cancelable: true,
+      });
+      expect(service.handleKeydown(event)).toBe(true);
+      expect(onRight).toHaveBeenCalledTimes(1);
+      expect(event.defaultPrevented).toBe(true);
+
+      const left = new KeyboardEvent("keydown", {
+        key: "ArrowLeft",
+        bubbles: true,
+        cancelable: true,
+      });
+      expect(service.handleKeydown(left)).toBe(false);
+      scope.dispose();
+      const afterDispose = new KeyboardEvent("keydown", {
+        key: "ArrowRight",
+        bubbles: true,
+        cancelable: true,
+      });
+      expect(service.handleKeydown(afterDispose)).toBe(false);
+      expect(onRight).toHaveBeenCalledTimes(1);
+    } finally {
+      scope.dispose();
+      service.dispose();
+      commands.dispose();
+    }
+  });
+
   it("clears modalOpen and scope depth on vault switch reset", () => {
     const commands = createCommandService();
     const service = new KeybindingService({ commands });

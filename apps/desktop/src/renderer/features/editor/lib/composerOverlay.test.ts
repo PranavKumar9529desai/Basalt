@@ -15,13 +15,16 @@ import {
   dismissComposerStep,
   formatIsoDate,
   getComposerStep,
+  handleComposerStepKey,
   hoverComposerStep,
   moveComposerStep,
   parseIsoDate,
   setComposerMonth,
   shiftIsoDate,
   showComposerStep,
+  subscribeComposerStep,
 } from "./composerOverlay";
+import { mountPromptGrid } from "../components/promptGrid";
 
 interface RectProbe {
   listener: ((rect: DOMRect | null) => void) | null;
@@ -117,6 +120,21 @@ describe("composer step store", () => {
     expect(getComposerStep()!.date).toBe(shiftIsoDate(start, 7));
     commitComposerStep();
     expect(resolve).toHaveBeenCalledWith(shiftIsoDate(start, 7));
+  });
+
+  it("routes calendar arrows by day/week and commits with Tab", () => {
+    const resolve = vi.fn();
+    const { request: step } = request(calendarStep);
+    showComposerStep(step, resolve);
+    const start = getComposerStep()!.date;
+
+    expect(handleComposerStepKey("ArrowRight")).toBe(true);
+    expect(getComposerStep()!.date).toBe(shiftIsoDate(start, 1));
+    expect(handleComposerStepKey("ArrowDown")).toBe(true);
+    expect(getComposerStep()!.date).toBe(shiftIsoDate(start, 8));
+    expect(handleComposerStepKey("Tab")).toBe(true);
+    expect(resolve).toHaveBeenCalledWith(shiftIsoDate(start, 8));
+    expect(handleComposerStepKey("Enter")).toBe(false);
   });
 
   it("keeps the highlighted day visible when the month changes", () => {
@@ -266,5 +284,106 @@ describe("grid steps (insert prompt host)", () => {
     chooseComposerStep("2x4");
     expect(resolve).toHaveBeenCalledWith("2x4");
     expect(getComposerStep()).toBeNull();
+  });
+
+  it("routes overlay arrows and Enter to the grid", () => {
+    const resolve = vi.fn();
+    showComposerStep(request(gridStep).request, resolve);
+    expect(handleComposerStepKey("ArrowRight")).toBe(true);
+    expect(selectedId()).toBe("4x3");
+    expect(handleComposerStepKey("ArrowDown")).toBe(true);
+    expect(selectedId()).toBe("4x4");
+    expect(handleComposerStepKey("Enter")).toBe(true);
+    expect(resolve).toHaveBeenCalledWith("4x4");
+    expect(handleComposerStepKey("ArrowDown")).toBe(false);
+  });
+
+  it("does not publish when hovering the highlighted cell again", () => {
+    showComposerStep(request(gridStep).request, vi.fn());
+    const listener = vi.fn();
+    const unsubscribe = subscribeComposerStep(listener);
+    try {
+      expect(getComposerStep()!.highlight).toBe(18);
+      hoverComposerStep(18);
+      expect(listener).not.toHaveBeenCalled();
+      hoverComposerStep(19);
+      expect(listener).toHaveBeenCalledTimes(1);
+    } finally {
+      unsubscribe();
+    }
+  });
+});
+
+describe("shared prompt grid", () => {
+  const options = tableSizeOptions();
+  const cells = (element: HTMLElement) =>
+    [...element.querySelectorAll<HTMLElement>(".prompt-grid-cell")];
+
+  it("renders the selected rectangle and live dimension label", () => {
+    const grid = mountPromptGrid({
+      title: "Insert table",
+      options,
+      columns: 8,
+      value: "3x3",
+      onPick: vi.fn(),
+    });
+    const rendered = cells(grid.element);
+    expect(rendered).toHaveLength(80);
+    expect(grid.element.querySelector(".prompt-grid-dimension")?.textContent).toBe(
+      "3 x 3",
+    );
+    expect(rendered.filter((cell) => cell.dataset.selected === "true")).toHaveLength(
+      9,
+    );
+    expect(
+      rendered.find((cell) => cell.dataset.active === "true")?.getAttribute("aria-label"),
+    ).toBe("3 x 3");
+  });
+
+  it("follows pointer hover, picks on click, and handles local keys", () => {
+    const onPick = vi.fn();
+    const onHighlight = vi.fn();
+    const grid = mountPromptGrid({
+      title: "Insert table",
+      options,
+      columns: 8,
+      value: "3x3",
+      onPick,
+      onHighlight,
+    });
+    const rendered = cells(grid.element);
+    rendered[25]!.dispatchEvent(new Event("pointerenter"));
+    expect(grid.getHighlight()).toBe(25);
+    expect(
+      rendered.find((cell) => cell.dataset.active === "true")?.getAttribute("aria-label"),
+    ).toBe("2 x 4");
+    expect(rendered.filter((cell) => cell.dataset.selected === "true")).toHaveLength(
+      8,
+    );
+    expect(onHighlight).toHaveBeenLastCalledWith(25);
+
+    const right = new KeyboardEvent("keydown", {
+      key: "ArrowRight",
+      bubbles: true,
+      cancelable: true,
+    });
+    grid.listbox.dispatchEvent(right);
+    expect(right.defaultPrevented).toBe(true);
+    expect(grid.getHighlight()).toBe(26);
+
+    const enter = new KeyboardEvent("keydown", {
+      key: "Enter",
+      bubbles: true,
+      cancelable: true,
+    });
+    grid.listbox.dispatchEvent(enter);
+    expect(onPick).toHaveBeenCalledWith("3x4");
+
+    rendered[25]!.click();
+    expect(onPick).toHaveBeenLastCalledWith("2x4");
+    grid.setHighlight(-4);
+    expect(grid.getHighlight()).toBe(0);
+    grid.setHighlight(999);
+    expect(grid.getHighlight()).toBe(79);
   });
 });

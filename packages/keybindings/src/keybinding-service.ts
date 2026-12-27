@@ -287,9 +287,19 @@ export class KeybindingService {
    * overlapping modals. Disposing one modal leaves siblings and their scopes
    * untouched; the context clears only after the last modal scope pops.
    */
-  pushModalScope(name = "modal", onEscape?: ScopeKeyHandler): IDisposable {
+  pushModalScope(
+    name = "modal",
+    onEscape?: ScopeKeyHandler,
+    keys?: Readonly<Record<string, ScopeKeyHandler>>,
+  ): IDisposable {
     const scope = this.pushScope(undefined, name, true);
-    const offEscape = onEscape ? scope.register("Escape", onEscape) : null;
+    const offBindings: Array<() => void> = [];
+    if (onEscape) offBindings.push(scope.register("Escape", onEscape));
+    if (keys) {
+      for (const [key, handler] of Object.entries(keys)) {
+        offBindings.push(scope.register(key, handler));
+      }
+    }
     this.modalScopeDepth += 1;
     if (this.modalScopeDepth === 1) {
       this.setContext(ContextKey.ModalOpen, true);
@@ -299,7 +309,7 @@ export class KeybindingService {
       dispose: () => {
         if (disposed) return;
         disposed = true;
-        offEscape?.();
+        for (const off of offBindings) off();
         this.popScope(scope);
         if (this.modalScopeDepth === 0) return;
         this.modalScopeDepth -= 1;

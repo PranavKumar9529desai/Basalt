@@ -12,8 +12,8 @@
   overscroll-behavior: contain;
   padding: 6px;
   border: 1px solid var(--sat-layout-border);
-  border-radius: var(--sat-radius-md);
-  background: var(--sat-surface-2);
+  border-radius: var(--sat-radius-menu);
+  background: var(--sat-editor-popover-bg);
   color: var(--sat-text-primary);
   box-shadow: var(--sat-shadow-lg);
   outline: none;
@@ -36,7 +36,7 @@
 .context-menu-row:hover,
 .context-menu-row:focus,
 .context-menu-row[aria-expanded="true"] {
-  background: var(--sat-surface-3);
+  background: var(--sat-wash-active);
 }
 
 .context-menu-row[aria-disabled="true"] {
@@ -104,46 +104,8 @@
   background: var(--sat-layout-border);
 }
 
-.context-menu-grid-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 8px 12px 4px;
-  font-size: var(--sat-type-compact);
-  font-weight: 500;
-}
-
-.context-menu-grid-title {
-  color: var(--sat-text-muted);
-}
-
-.context-menu-grid-dimension {
-  color: var(--sat-text-primary);
-  font-variant-numeric: tabular-nums;
-}
-
-.context-menu-grid {
-  display: grid;
-  gap: 4px;
-  padding: 4px 8px 8px;
-}
-
-.context-menu-grid-cell {
-  width: 28px;
-  height: 28px;
-  border: 1px solid var(--sat-layout-border);
-  cursor: pointer;
-}
-
-.context-menu-grid-cell[data-selected="true"] {
-  background: var(--sat-editor-selection);
-}
-
-.context-menu-grid-cell[data-active="true"] {
-  background: var(--sat-editor-accent);
-}
-
-.context-menu-grid-cell:hover {
-  outline: 1px solid var(--sat-text-primary);
+.context-menu.context-menu-picker {
+  min-width: 0;
+  padding: 0;
+  overflow: visible;
 }

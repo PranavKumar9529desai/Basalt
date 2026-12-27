@@ -2,7 +2,7 @@ import { COMMANDS, type MenuItemNode } from "@workspace/commands";
 import { HIGHLIGHT_COLORS } from "@workspace/editor";
 import { createIconSvg, resolveIconName } from "@workspace/ui/components/icons";
 import { placePanel } from "../lib/contextMenuPlacement";
-import { createTableSizePicker } from "./tableSizePicker";
+import { mountPromptGrid } from "./promptGrid";
 
 /** Rows the editor builds itself (spelling suggestions, embed actions). */
 export interface ContextMenuDomAction {
@@ -238,13 +238,15 @@ export function mountContextMenu({
 
         if (picker) {
           const commandId = (node as Extract<MenuItemNode, { type: "command" }>).command.id;
+          submenu.classList.add("context-menu-picker");
           submenu.append(
-            createTableSizePicker({
+            mountPromptGrid({
+              title: "Insert table",
               options: picker.options,
               columns: picker.columns,
               value: picker.value,
               onPick: (optionId) => run(commandId, optionId),
-            }),
+            }).element,
           );
         }
         row.append(submenu);

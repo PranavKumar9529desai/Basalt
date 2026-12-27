@@ -410,13 +410,13 @@ const insertMenuTheme = EditorView.baseTheme({
     minWidth: "240px",
     maxWidth: "280px",
     padding: "4px",
-    borderRadius: "var(--sat-radius-md)",
+    borderRadius: "var(--sat-radius-menu)",
     border: "1px solid var(--sat-layout-border)",
     backgroundColor: "var(--sat-editor-popover-bg)",
     color: "var(--sat-text-primary)",
     boxShadow: "var(--sat-shadow-lg)",
     fontFamily: "var(--sat-font-sans, system-ui, sans-serif)",
-    fontSize: "var(--sat-type-compact)",
+    fontSize: "var(--sat-type-body)",
     animation: "basalt-insert-in 100ms cubic-bezier(0.2, 0, 0, 1) both",
   },
   "@media (prefers-reduced-motion: reduce)": {
@@ -437,7 +437,7 @@ const insertMenuTheme = EditorView.baseTheme({
     alignItems: "center",
     justifyContent: "space-between",
     gap: "8px",
-    padding: "4px 6px 3px",
+    padding: "4px 8px 3px",
     fontSize: "var(--sat-type-label)",
     letterSpacing: "var(--sat-type-label-tracking)",
     color: "var(--sat-text-muted)",
@@ -470,7 +470,7 @@ const insertMenuTheme = EditorView.baseTheme({
     transition: "background-color 100ms ease, color 100ms ease",
   },
   ".basalt-insert-cell.is-selected": {
-    backgroundColor: "color-mix(in oklch, var(--sat-text-primary) 7%, transparent)",
+    backgroundColor: "var(--sat-wash-active)",
     color: "var(--sat-text-primary)",
   },
   ".basalt-insert-rows": {
@@ -489,7 +489,7 @@ const insertMenuTheme = EditorView.baseTheme({
     transition: "background-color 100ms ease, color 100ms ease",
   },
   ".basalt-insert-row.is-selected": {
-    backgroundColor: "color-mix(in oklch, var(--sat-text-primary) 7%, transparent)",
+    backgroundColor: "var(--sat-wash-active)",
     color: "var(--sat-text-primary)",
   },
   ".basalt-insert-glyph": {
@@ -508,13 +508,14 @@ const insertMenuTheme = EditorView.baseTheme({
     display: "block",
   },
   ".basalt-insert-label": {
+    fontSize: "var(--sat-type-body)",
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
   },
   ".basalt-insert-hint": {
     marginLeft: "auto",
-    color: "var(--sat-text-faint)",
+    color: "var(--sat-text-muted)",
     fontFamily: "var(--sat-font-mono, monospace)",
     fontSize: "var(--sat-type-label)",
     letterSpacing: "var(--sat-type-label-tracking)",

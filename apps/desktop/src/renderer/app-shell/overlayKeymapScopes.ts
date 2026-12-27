@@ -6,8 +6,10 @@ import type { IDisposable } from "@workspace/utils/pure";
  * an overlay enters the stack and `close`/`clear`/`dispose` when it leaves, so
  * sibling modals ref-count modal context without clobbering each other.
  */
+export type OverlayKeyHandlers = Readonly<Record<string, ScopeKeyHandler>>;
+
 export interface OverlayKeymapScopes {
-  open(id: string, kind: string, onEscape?: ScopeKeyHandler): void;
+  open(id: string, kind: string, onEscape?: ScopeKeyHandler, keys?: OverlayKeyHandlers): void;
   close(id: string): void;
   clear(): void;
   dispose(): void;
@@ -26,10 +28,10 @@ export function createOverlayKeymapScopes(
   };
 
   return {
-    open(id, kind, onEscape) {
+    open(id, kind, onEscape, keys) {
       if (!keymap) return;
       close(id);
-      scopes.set(id, keymap.pushModalScope(`overlay:${kind}`, onEscape));
+      scopes.set(id, keymap.pushModalScope(`overlay:${kind}`, onEscape, keys));
     },
     close,
     clear() {

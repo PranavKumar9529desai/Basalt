@@ -1,5 +1,6 @@
 import { Emitter } from "@workspace/ui";
 import type { ComposerResolve, ComposerStepRequest } from "@workspace/editor";
+import { moveComposerGridHighlight } from "./composerGrid";
 
 // Composer overlay state. Owned by the editor feature: the CM6 composer
 // extension emits one step at a time, the controller records it here, and the
@@ -132,13 +133,13 @@ export function createComposerOverlayStore(): ComposerOverlayStore {
       if (count === 0) return;
       if (current.request.step.surface === "grid") {
         const columns = Math.max(1, current.request.step.gridColumns ?? 8);
-        const index = Math.min(count - 1, Math.max(0, current.highlight + delta));
-        const column = index % columns;
-        const currentColumn = current.highlight % columns;
-        const next =
-          Math.abs(delta) === columns && column !== currentColumn
-            ? current.highlight
-            : index;
+        const next = moveComposerGridHighlight(
+          current.highlight,
+          delta,
+          columns,
+          count,
+        );
+        if (next === current.highlight) return;
         current = { ...current, highlight: next };
         publish();
         return;
@@ -152,6 +153,7 @@ export function createComposerOverlayStore(): ComposerOverlayStore {
     hover(index) {
       if (disposed || !current || current.request.step.surface !== "grid") return;
       if (index < 0 || index >= current.request.step.options.length) return;
+      if (index === current.highlight) return;
       current = { ...current, highlight: index };
       publish();
     },
@@ -294,6 +296,43 @@ export function commitComposerStep(): void {
  *  commits a day the user cannot see. */
 export function setComposerMonth(month: Date): void {
   activeComposerStore?.setMonth(month);
+}
+
+/**
+ * Apply one overlay keyboard key (arrow movement, Enter/Tab commit) to the
+ * active step. The host registers this in the overlay's isolated key scope so
+ * keystrokes stay in the composer while the editor keeps focus.
+ */
+export function handleComposerStepKey(input: KeyboardEvent | string): boolean {
+  const key = typeof input === "string" ? input : input.key;
+  const pending = getComposerStep();
+  if (!pending) return false;
+  const surface = pending.request.step.surface;
+  const columns = Math.max(1, pending.request.step.gridColumns ?? 8);
+  switch (key) {
+    case "ArrowLeft":
+      moveComposerStep(-1);
+      return true;
+    case "ArrowRight":
+      moveComposerStep(1);
+      return true;
+    case "ArrowUp":
+      moveComposerStep(
+        surface === "calendar" ? -7 : surface === "grid" ? -columns : -1,
+      );
+      return true;
+    case "ArrowDown":
+      moveComposerStep(
+        surface === "calendar" ? 7 : surface === "grid" ? columns : 1,
+      );
+      return true;
+    case "Enter":
+    case "Tab":
+      commitComposerStep();
+      return true;
+    default:
+      return false;
+  }
 }
 
 export function subscribeComposerStep(listener: () => void): () => void {

@@ -1,5 +1,5 @@
 import { DisposableStore } from "@workspace/utils/pure";
-import type { KeybindingService } from "@workspace/keybindings/pure";
+import type { KeybindingService, ScopeKeyHandler } from "@workspace/keybindings/pure";
 import {
   mountVanillaButton,
   type VanillaButtonOptions,
@@ -141,6 +141,8 @@ export interface OverlayStackEntry {
   readonly dismissible?: boolean;
   /** Optional custom close callback invoked on Escape. */
   readonly onEscape?: () => void;
+  /** Optional modal-scope key handlers (e.g. composer arrows/Enter). */
+  readonly keys?: Readonly<Record<string, ScopeKeyHandler>>;
 }
 
 export interface ConnectVaultHudsOptions {
@@ -356,7 +358,7 @@ export class OverlayHost {
       this.keymapScopes.open(entry.id, entry.kind, (event) => {
         if (shouldDeferEscapeToNestedSdkPopup(event)) return false;
         return this.handleTopOverlayEscape();
-      });
+      }, entry.keys);
     }
     if (wasEmpty && this.stack.length > 0) {
       this.attachEscapeListener();

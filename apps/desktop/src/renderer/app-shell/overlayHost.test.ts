@@ -131,6 +131,41 @@ describe("OverlayHost", () => {
     host.dispose();
   });
 
+  it("forwards overlay key handlers into the modal keymap scope", () => {
+    const commands = createCommandService();
+    const keymap = createKeybindingService({ commands });
+    const host = new OverlayHost(document.body, { keymap });
+    const onArrow = vi.fn(() => true);
+    host.openOverlay({
+      id: "composer",
+      kind: "composer",
+      keys: { ArrowRight: onArrow },
+    });
+    try {
+      const event = new KeyboardEvent("keydown", {
+        key: "ArrowRight",
+        bubbles: true,
+        cancelable: true,
+      });
+      expect(keymap.handleKeydown(event)).toBe(true);
+      expect(onArrow).toHaveBeenCalledTimes(1);
+      expect(event.defaultPrevented).toBe(true);
+
+      host.closeOverlay("composer");
+      const afterClose = new KeyboardEvent("keydown", {
+        key: "ArrowRight",
+        bubbles: true,
+        cancelable: true,
+      });
+      expect(keymap.handleKeydown(afterClose)).toBe(false);
+      expect(afterClose.defaultPrevented).toBe(false);
+    } finally {
+      host.dispose();
+      keymap.dispose();
+      commands.dispose();
+    }
+  });
+
   it("captures/restores focus and closes stacked overlays LIFO on Escape", () => {
     const trigger = document.createElement("button");
     trigger.textContent = "Launch";

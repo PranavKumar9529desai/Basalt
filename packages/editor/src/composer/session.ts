@@ -5,11 +5,6 @@ import {
 } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import { composerFlow, TASK_METADATA_FLOW_ID } from "./flows";
-import {
-  dropPromptResolver,
-  registerPromptResolver,
-  type PromptResolver,
-} from "./prompt";
 import type {
   ComposerAnchor,
   ComposerCloseReason,
@@ -41,6 +36,29 @@ export interface ComposerSession {
   /** Generic prompt session (ADR-0141): the step is fixed data, not derived
    *  from a flow, and the continuation lives in the prompt resolver registry. */
   readonly prompt?: boolean;
+}
+
+/** Continuation for a generic prompt session (ADR-0141): a closure held for
+ *  the session's lifetime, kept outside the serializable session state. */
+export type PromptResolver = (value: string | null) => void;
+
+const promptResolvers = new Map<number, PromptResolver>();
+
+export function registerPromptResolver(
+  sessionId: number,
+  resolver: PromptResolver,
+): void {
+  promptResolvers.set(sessionId, resolver);
+}
+
+export function takePromptResolver(sessionId: number): PromptResolver | null {
+  const resolver = promptResolvers.get(sessionId) ?? null;
+  promptResolvers.delete(sessionId);
+  return resolver;
+}
+
+export function dropPromptResolver(sessionId: number): void {
+  promptResolvers.delete(sessionId);
 }
 
 export interface ComposerState {
@@ -315,4 +333,3 @@ export function openPromptSession(
   return true;
 }
 
-export type { PromptResolver };

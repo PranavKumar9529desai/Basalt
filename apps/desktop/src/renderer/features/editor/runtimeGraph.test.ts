@@ -49,6 +49,7 @@ const INDEX_ALLOWLIST = [
   "getComposerStep",
   "getEditorControllerRegistry",
   "getPendingPasteAs",
+  "handleComposerStepKey",
   "initFrontmatterWasm",
   "installEditorControllerRegistry",
   "installPluginRuntime",

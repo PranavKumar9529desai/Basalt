@@ -11,13 +11,14 @@ import {
 import { highlightColorTrigger } from "./highlight-trigger";
 import { composerFlow } from "./flows";
 import { applyWrite, type WriteSpec } from "../write";
-import { dropPromptResolver, takePromptResolver } from "./prompt";
 import {
   closeComposerSessionEffect,
   composerAnswerEffect,
   composerSessionField,
+  dropPromptResolver,
   openComposerSession,
   releaseComposerSlot,
+  takePromptResolver,
   type ComposerSession,
 } from "./session";
 import type { ComposerHost } from "./types";

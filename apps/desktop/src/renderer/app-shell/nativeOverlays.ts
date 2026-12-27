@@ -6,11 +6,13 @@
 import { mountConfirmDialog, type ConfirmDialogHandle } from "@workspace/ui/components/confirm-dialog";
 import { mountImageLightbox, type ImageLightboxHandle } from "@workspace/ui/components/lightbox";
 import type { KeybindingService } from "@workspace/keybindings/pure";
+import type { OverlayKeyHandlers } from "./overlayKeymapScopes";
 import { DisposableStore } from "@workspace/utils/pure";
 import type { EditorViewServices } from "../features/editor/types";
 import {
   dismissComposerStep,
   getComposerStep,
+  handleComposerStepKey,
   mountCommandPalette,
   mountComposerOverlay,
   mountPasteAsPicker,
@@ -75,19 +77,16 @@ export function mountNativeOverlays(
   const presentation = app.presentation;
   const store = new DisposableStore();
 
-  const overlayHandles = new Map<OverlayKind, { open: boolean; onEscape?: () => void }>();
-  const syncOverlay = (kind: OverlayKind, open: boolean, onEscape?: () => void): void => {
+  const overlayHandles = new Map<OverlayKind, { open: boolean; onEscape?: () => void; keys?: OverlayKeyHandlers }>();
+  const syncOverlay = (kind: OverlayKind, open: boolean, onEscape?: () => void, keys?: OverlayKeyHandlers): void => {
     const previous = overlayHandles.get(kind);
     if (previous?.open === open) {
       if (open && onEscape) previous.onEscape = onEscape;
       return;
     }
-    overlayHandles.set(kind, { open, onEscape });
-    if (open) {
-      overlayHost.openOverlay({ id: kind, kind, onEscape });
-    } else {
-      overlayHost.closeOverlay(kind);
-    }
+    overlayHandles.set(kind, { open, onEscape, keys });
+    if (open) overlayHost.openOverlay({ id: kind, kind, onEscape, ...(keys ? { keys } : {}) });
+    else overlayHost.closeOverlay(kind);
   };
   const watchOverlay = (
     kind: OverlayKind,
@@ -274,11 +273,11 @@ export function mountNativeOverlays(
   // Composer overlay
   const composerOverlay = mountComposerOverlay();
   store.add(() => composerOverlay.destroy());
-  const syncComposer = () => {
-    syncOverlay("composer", Boolean(getComposerStep()), () =>
-      dismissComposerStep(),
-    );
+  const composerKeys = {
+    ArrowLeft: handleComposerStepKey, ArrowRight: handleComposerStepKey, ArrowUp: handleComposerStepKey,
+    ArrowDown: handleComposerStepKey, Enter: handleComposerStepKey, Tab: handleComposerStepKey,
   };
+  const syncComposer = () => syncOverlay("composer", Boolean(getComposerStep()), dismissComposerStep, composerKeys);
   store.add(subscribeComposerStep(syncComposer));
   syncComposer();
 

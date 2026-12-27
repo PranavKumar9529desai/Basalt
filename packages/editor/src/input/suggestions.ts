@@ -50,10 +50,10 @@ const SUGGESTIONS_SCOPE = `.cm-tooltip.cm-tooltip-autocomplete.${SUGGESTIONS_TOO
 // as the insert and context menus.
 export const SUGGESTIONS_THEME = EditorView.baseTheme({
   [SUGGESTIONS_SCOPE]: {
-    backgroundColor: "var(--sat-surface-2)",
+    backgroundColor: "var(--sat-editor-popover-bg)",
     color: "var(--sat-text-primary)",
     border: "1px solid var(--sat-layout-border)",
-    borderRadius: "var(--sat-radius-md)",
+    borderRadius: "var(--sat-radius-menu)",
     boxShadow: "var(--sat-shadow-lg)",
     padding: "6px",
     fontFamily: "var(--sat-font-sans)",
@@ -79,7 +79,7 @@ export const SUGGESTIONS_THEME = EditorView.baseTheme({
     position: "relative",
   },
   [`${SUGGESTIONS_SCOPE} > ul > li[aria-selected]`]: {
-    backgroundColor: "var(--sat-surface-3)",
+    backgroundColor: "var(--sat-wash-active)",
     color: "var(--sat-text-primary)",
   },
   [`${SUGGESTIONS_SCOPE} .cm-completionIcon`]: {

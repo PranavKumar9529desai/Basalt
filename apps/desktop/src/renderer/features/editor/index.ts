@@ -28,6 +28,7 @@ export {
 export {
   getComposerStep,
   dismissComposerStep,
+  handleComposerStepKey,
   subscribeComposerStep,
 } from "./lib/composerOverlay";
 export {
