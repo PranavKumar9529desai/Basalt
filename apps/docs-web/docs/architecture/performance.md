@@ -5,15 +5,15 @@ sidebar_position: 6
 # Performance Architecture
 
 The binding performance targets and current measured system design are
-maintained in [`ARCHITECTURE.md`](../../../../ARCHITECTURE.md),
-[`docs/conventions/performance-work.md`](../../../../docs/conventions/performance-work.md),
-and [`scripts/bench/README.md`](../../../../scripts/bench/README.md). Claims
+maintained in [`ARCHITECTURE.md`](https://github.com/PranavKumar9529desai/Basalt/blob/main/ARCHITECTURE.md),
+[`docs/conventions/performance-work.md`](https://github.com/PranavKumar9529desai/Basalt/blob/main/docs/conventions/performance-work.md),
+and [`scripts/bench/README.md`](https://github.com/PranavKumar9529desai/Basalt/blob/main/scripts/bench/README.md). Claims
 must come from the committed benchmark records under `docs/benchmarks/`, not
 from this summary page.
 
 ## Standing design constraints
 
-- **Targets:** sub-16ms typing, <800ms TTI, <150ms search on 25k-note vaults.
+- **Targets:** sub-16ms typing, &lt;800ms TTI, &lt;150ms search on 25k-note vaults.
   Performance claims are evaluated at ≥25k notes only; small-vault numbers are
   not evidence.
 - **Two-tier boot:** warm boot hydrates the disposable redb `VaultDb` cache and

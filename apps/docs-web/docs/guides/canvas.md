@@ -6,7 +6,9 @@ sidebar_position: 5
 
 Canvas provides an infinite 2D spatial workspace for thinking visually, mapping ideas, outlining projects, and laying out research materials side-by-side.
 
-Basalt uses the open **`.canvas` JSON specification**, guaranteeing 100% bi-directional compatibility with Obsidian Canvas files.
+Basalt reads and writes the open **`.canvas` JSON Canvas 1.0** format, designed for
+bidirectional compatibility with Obsidian Canvas files. Unknown node types
+round-trip verbatim, so foreign documents do not lose data.
 
 ---
 
@@ -49,15 +51,6 @@ Surround related cards with a labeled boundary box. Groups can have custom color
 - **Labels**: Double-click any connection line to attach an explanatory label.
 - **Directionality**: Customize arrowheads (none, forward, bidirectional).
 - **Colors**: Assign custom colors to connection lines to distinguish relationship types.
-
----
-
-## Freehand Drawing & Ink (ADR-028)
-
-Basalt integrates vector drawing capabilities directly onto the infinite canvas:
-
-- Switch to the **Pen** tool in the canvas toolbar to sketch diagrams, circle concepts, or write freehand annotations.
-- Vector strokes are saved natively without degrading zoom fidelity or bloating file sizes.
 
 ---
 

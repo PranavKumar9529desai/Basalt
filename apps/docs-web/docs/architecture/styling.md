@@ -4,9 +4,9 @@ sidebar_position: 5
 
 # Styling and Design Tokens
 
-Binding rules are in [`CONVENTIONS.md`](../../../../CONVENTIONS.md) §5 and the
+Binding rules are in [`CONVENTIONS.md`](https://github.com/PranavKumar9529desai/Basalt/blob/main/CONVENTIONS.md) §5 and the
 interactive/agent primitive rules are in `docs/conventions/frontend.md`; the
-always-loaded map is [`ARCHITECTURE.md`](../../../../ARCHITECTURE.md) §6.
+always-loaded map is [`ARCHITECTURE.md`](https://github.com/PranavKumar9529desai/Basalt/blob/main/ARCHITECTURE.md) §6.
 
 ## Tokens and typography
 

@@ -4,7 +4,7 @@ sidebar_position: 3
 
 # Workbench Lexicon
 
-The canonical vocabulary is [`GLOSSARY.md`](../../../../GLOSSARY.md). This page
+The canonical vocabulary is [`GLOSSARY.md`](https://github.com/PranavKumar9529desai/Basalt/blob/main/GLOSSARY.md). This page
 is only a quick orientation to the workspace terms.
 
 | Term | Meaning | Current code |
@@ -25,7 +25,7 @@ contract in `apps/plugins/sdk/wit/plugin.wit` (single source for host + SDK).
 Host capabilities are declared in the plugin manifest and enforced by the
 wasmtime host in `apps/plugins/host`; app-facing port implementations live in
 `crates/basalt-napi/src/core/plugins/ports/`. See
-[`ARCHITECTURE.md`](../../../../ARCHITECTURE.md) §8 and the plugin READMEs for
+[`ARCHITECTURE.md`](https://github.com/PranavKumar9529desai/Basalt/blob/main/ARCHITECTURE.md) §8 and the plugin READMEs for
 current details.
 
 ## Benchmark terms

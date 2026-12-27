@@ -1,45 +1,82 @@
 <p align="center">
-  <img src="assets/branding/basalt-banner.png" alt="Basalt — local-first, Obsidian-compatible Markdown workspace" width="100%">
+  <img src="assets/branding/basalt-banner.png" alt="Basalt — Obsidian-first, local-first Markdown workspace" width="100%">
 </p>
 
 <p align="center">
   <a href="https://github.com/PranavKumar9529desai/Basalt/actions/workflows/ci.yml"><img src="https://github.com/PranavKumar9529desai/Basalt/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://github.com/PranavKumar9529desai/Basalt/releases/latest"><img src="https://img.shields.io/github/v/release/PranavKumar9529desai/Basalt" alt="Latest release"></a>
-  <a href="https://github.com/PranavKumar9529desai/Basalt/stargazers"><img src="https://img.shields.io/github/stars/PranavKumar9529desai/Basalt?style=flat-square" alt="Stars"></a>
+  <a href="https://github.com/PranavKumar9529desai/Basalt/stargazers"><img src="https://img.shields.io/github/stars/PranavKumar9529desai/Basalt" alt="Stars"></a>
   <img src="https://img.shields.io/badge/platforms-Linux%20%7C%20macOS%20%7C%20Windows-informational" alt="Platforms">
+  <img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT">
 </p>
 
 <p align="center">
-  <strong>Local-first, Obsidian-compatible Markdown workspace. Native Rust speed.</strong>
+  <strong>Your Obsidian vault. Without the plugin stack.</strong><br>
+  Obsidian-first, local-first Markdown workspace — powered by a native Rust engine.
 </p>
 
-Basalt is a desktop knowledge workspace for people whose notes have outgrown a
-text editor. Your vault is a plain folder of **Markdown files on disk** — no
-account, no sync service, no cloud. It speaks **Obsidian's file format and
-workflows** so you can open your existing vault, and the expensive work —
-parsing, indexing, search, queries, graph layout — runs in native **Rust**, not
-in the renderer's JavaScript. Basalt is an independent project, not affiliated
-with or endorsed by Obsidian.
+<p align="center">
+  <a href="https://github.com/PranavKumar9529desai/Basalt/releases/latest"><strong>Download latest release</strong></a> ·
+  <a href="https://basalt-docs-83p.pages.dev"><strong>Read the docs</strong></a> ·
+  <a href="#install">Install from source</a>
+</p>
 
-**Status:** pre-1.0, actively developed. Latest published release is
-[v0.9.0](https://github.com/PranavKumar9529desai/Basalt/releases/latest); `main`
-may be ahead of it. Build from source to run the newest code.
+Basalt is a desktop knowledge workspace built for Obsidian vaults. Open your folder as-is — plain Markdown, `[[wikilinks]]`, YAML frontmatter, `.canvas`, `.kanban.md`, `.excalidraw.md`, `.base` — and get the workflows people usually assemble from a stack of community plugins: drawing, DQL queries, Bases, Kanban, tasks, calendar, templates, tags, folder browsing, preview search and graph are built in.
+
+**Status:** pre-1.0, actively developed. The latest published release is [v0.9.0](https://github.com/PranavKumar9529desai/Basalt/releases/latest); `main` may be ahead of it.
 
 ## Table of contents
 
+- [Obsidian-first](#obsidian-first)
+- [What you would otherwise install](#what-you-would-otherwise-install)
 - [See it in action](#see-it-in-action)
-- [Why Basalt](#why-basalt)
-- [Obsidian compatibility](#obsidian-compatibility)
-- [Native, no-plugin features](#native-no-plugin-features)
-- [What's inside](#whats-inside)
+- [Also built in](#also-built-in)
+- [Why it runs fast](#why-it-runs-fast)
+- [Plugins without the trust fall](#plugins-without-the-trust-fall)
+- [Performance, measured](#performance-measured)
+- [Compatibility and honest limits](#compatibility-and-honest-limits)
 - [Install](#install)
 - [First five minutes](#first-five-minutes)
-- [Performance, measured](#performance-measured)
-- [For contributors](#for-contributors)
-- [Documentation map](#documentation-map)
+- [Documentation and contributing](#documentation-and-contributing)
 - [Community](#community)
 - [Acknowledgements](#acknowledgements)
 - [License](#license)
+
+---
+
+## Obsidian-first
+
+**Obsidian-first, not merely Obsidian-compatible.** Basalt is built around your existing Obsidian vault: its folder layout, Markdown files, `[[wikilinks]]`, frontmatter, attachments, `.canvas`, `.kanban.md`, `.excalidraw.md` and `.base` documents are the primary input — not an afterthought or an import step.
+
+No account, no sync service, no cloud, no conversion. Your vault stays a plain folder of files on disk. Basalt is an independent project, not affiliated with or endorsed by Obsidian.
+
+- **Open your vault, keep your files.** Read and write Obsidian's open formats directly; deleting Basalt leaves a normal Markdown folder behind.
+- **The plugin stack is native.** The features people install eight or ten community plugins to get are built into the app, not running as extra JavaScript on your hot path.
+- **The engine is Rust.** Parsing, indexing, search, queries, task scanning, graph layout and vault state live in 19 Rust crates instead of the renderer's JavaScript thread.
+- **The claims are checkable.** Dated 25k-note benchmarks, reproducible screenshots and ADRs live in this repo; where something is a target or still open, it is labelled as such.
+
+---
+
+## What you would otherwise install
+
+Obsidian core already includes Canvas, Bases, Templates, Daily Notes, Bookmarks, Graph and Workspaces. This table compares the **complete workflow people assemble** — core plus the community plugins commonly added for it. Where Obsidian has a core feature, the delta is native Rust integration, format parity and depth, not existence.
+
+| Workflow | Obsidian today | Basalt — built in |
+| :--- | :--- | :--- |
+| Hand-drawn diagrams | ❌ Install the **Excalidraw** community plugin | ✅ **Drawing** — `.excalidraw` / `.excalidraw.md`, theme-matched canvas, text extracted for search, note transclusion |
+| Cross-note queries | ❌ Install **Dataview** for DQL | ✅ **DQL** — `TABLE` / `LIST` / `TASK`, `FROM` / `WHERE` / `FLATTEN` / `GROUP BY` / `SORT`, aggregates; Rust source push-down, projection analysis and top-K heaps |
+| Database views | Core **Bases**; extra views and editing usually need plugins | ✅ **Bases** — Table / Cards / List / Kanban views, filters, formulas, summaries, grouping, inline property editing; Rust-owned typed config patches preserve unknown keys and order |
+| Kanban boards | ❌ Install the **Kanban** community plugin | ✅ **Kanban** — Obsidian-format `.kanban.md` (`kanban-plugin: board`), drag-and-drop, Markdown toggle, task signifiers |
+| Tasks & projects | ❌ Install the **Tasks** community plugin | ✅ **Tasks** — statuses, priorities, due/scheduled/start dates, recurrence, dependencies, interactive task query blocks, board view and task modal |
+| Event calendar | ❌ Install the **Calendar** + **Full Calendar** community plugins for a month/week/day event calendar | ✅ **Full Calendar** — Month / Week / Day / Events views, week numbers, drag-and-drop events, done toggle, search, linked notes; ICS-compatible `VEVENT`s stored inside Markdown notes |
+| Daily notes & journals | Core **Daily Notes**; ❌ **Calendar** + **Periodic Notes** plugins add the monthly calendar dock and weekly/monthly/quarterly/yearly notes | ✅ **Daily notes + daily calendar dock** — monthly activity/task-marker dock, daily / weekly / monthly / quarterly / yearly notes and templates |
+| Templates | Core **Templates**; **Templater** adds scripting | ✅ **Templates** — `{{title}}`, `{{date}}`, `{{date:format}}`, `{{time}}`, template folder, periodic-note templates |
+| Formatting on selection | Formatting hotkeys; ❌ **Editing Toolbar** adds a selection popup | ✅ **Floating toolbar** — bold, italic, strikethrough, inline code, colored highlights, link and heading actions (enable in Settings → Editor) |
+| Tag management | Core tags; ❌ **Tag Wrangler** adds bulk rename/delete | ✅ **Tags** — canonical tag model, previewed rename/delete with undo, hierarchical tag queries, untagged hygiene |
+| Folder browsing | Core **File Explorer** | ✅ **Folder view** — Cards and List layouts, rich previews, breadcrumb history, drag into folders or manual order |
+| Search with preview | Core **Search**; enhanced search and preview usually need plugins | ✅ **Search** — Tantivy BM25 + Nucleo fuzzy matching, rendered preview pane, cross-leaf hit highlighting (Markdown, Canvas, drawings, Kanban, PDF, Office, plugin leaves), Find & Replace |
+
+`❌` marks a workflow that needs a community plugin or extra install; `✅` marks what ships in Basalt. Basalt does not run arbitrary Obsidian community plugins — its plugin system is sandboxed WASM ([below](#plugins-without-the-trust-fall)). Templater parity covers template variables and date formatting, not arbitrary JavaScript Templater scripts.
 
 ---
 
@@ -47,127 +84,115 @@ may be ahead of it. Build from source to run the newest code.
 
 | Editor & workspace | Knowledge graph |
 | :---: | :---: |
-| <img src="docs/screenshots/workspace.png" alt="Basalt split workspace with frontmatter properties and live preview"> | <img src="docs/screenshots/graph.png" alt="Basalt WebGL knowledge graph with filter controls"> |
-| *Frontmatter properties and live preview in a split workspace* | *Thousands of notes laid out in WebGL2, with live filters* |
+| <img src="docs/screenshots/workspace.png" alt="Basalt split workspace with frontmatter properties and live preview"> | <img src="docs/screenshots/graph.png" alt="Basalt WebGL2 knowledge graph with filter controls"> |
+| *Frontmatter properties and live preview in a split workspace* | *Notes laid out in WebGL2 with live filters* |
+
+| Search with rendered preview | Bases — table view |
+| :---: | :---: |
+| <img src="docs/screenshots/search.png" alt="Basalt search modal with query results and a rendered note preview beside them"> | <img src="docs/screenshots/bases.png" alt="Basalt Bases table view with properties, filters and summaries"> |
+| *Full-text hits on the left, a full reading-mode preview on the right* | *Native `.base` table over Markdown/YAML — no database file* |
+
+| Kanban board | Full event Calendar |
+| :---: | :---: |
+| <img src="docs/screenshots/kanban.png" alt="Basalt native Kanban board stored as a Markdown file"> | <img src="docs/screenshots/calendar.png" alt="Basalt full event Calendar with Month, Week, Day and Events tabs, week numbers and sample events"> |
+| *`.kanban.md` board with Obsidian-format files* | *Native event Calendar: Month / Week / Day / Events views, week numbers, Done and New* |
 
 <details>
-<summary><strong>Theme gallery</strong> — the same vault, different themes</summary>
+<summary><strong>Theme gallery</strong> — 39 themes, same vault, one attribute change</summary>
 
 | Catppuccin Mocha | Tokyo Night | Obsidian Baseline |
 | :---: | :---: | :---: |
 | <img src="docs/theme-matrix/catppuccin-mocha.png" alt="Catppuccin Mocha theme"> | <img src="docs/theme-matrix/tokyo-night-light.png" alt="Tokyo Night Light theme"> | <img src="docs/theme-matrix/obsidian-baseline-dark.png" alt="Obsidian baseline dark theme"> |
 
-Full matrix: [`docs/theme-matrix/`](docs/theme-matrix).
+Full matrix: [`docs/theme-matrix/`](docs/theme-matrix). Themes are generated from an OKLCH seed engine with build-time contrast and surface-depth gates ([theme docs](packages/theme/README.md)).
 
 </details>
 
-The screenshots above are reproducible from a dev instance with
-[`scripts/agent/scenarios/readme-shots.ts`](scripts/agent/scenarios/readme-shots.ts)
-and [`theme-matrix.ts`](scripts/agent/scenarios/theme-matrix.ts).
+Screenshots are reproducible from an isolated dev instance with [`readme-shots.ts`](scripts/agent/scenarios/readme-shots.ts) and [`readme-tour-shots.ts`](scripts/agent/scenarios/readme-tour-shots.ts).
 
 ---
 
-## Why Basalt
+## Also built in
 
-- **Local-first by design.** Your vault is a folder of files on disk. No
-  account, no sync service, no cloud dependency. Delete the app and your notes
-  are still just Markdown.
-- **Fast on big vaults.** Parsing, indexing, search, query execution, task
-  grammar and graph layout run in native Rust, not in JavaScript on the UI
-  thread. The expensive work that makes large Obsidian vaults lag is kept off
-  the hot path. See [Performance, measured](#performance-measured).
-- **Obsidian-compatible.** Keeps Obsidian's open file format and workflows;
-  opens your existing vault. See [Obsidian compatibility](#obsidian-compatibility).
-- **No-plugin features.** Excalidraw drawings, Dataview-syntax queries, Kanban,
-  calendar and daily notes are built in and native — nothing to install, no JS
-  plugin on the hot path. See [Native, no-plugin features](#native-no-plugin-features).
-- **Extensible.** Sandboxed WASM plugins with capability manifests — a plugin
-  only gets what it declares. See [`apps/plugins/README.md`](apps/plugins/README.md).
-- **Inspectable.** The editor exposes an agent tool layer and reproducible
-  25,000-note benchmark suites, so performance claims can be checked rather
-  than trusted.
-
-**Not a fit if** you need real-time team collaboration, hosted sync, mobile
-apps, or full compatibility with every Obsidian community plugin and theme.
+| Area | What you get |
+| :--- | :--- |
+| **Editor & writing** | One CodeMirror 6 renderer for live preview, reading, source, search preview and PDF export. Single-pass syntax work, frontmatter Properties, tables, callouts, footnotes, math, Mermaid, note embeds, Find & Replace, spellcheck. |
+| **Graph** | Rust force layout + WebGL2 GPU renderer; global and local graphs, tag/property/folder filters, color groups, orphans, directional arrows, drag physics. Designed for 25k-node vaults (ADR-0148; final verification archive pending). |
+| **Workspace** | Recursive splits, tabs, stacked tabs, side docks, workspace presets (default / writing / review / split), 233-command palette, Quick Switcher, bookmarks, recents, file recovery. |
+| **Themes & input** | 39 themes from an OKLCH seed engine with contrast and depth gates; live switching with no remount; theme-matched drawing canvas; Markdown/HTML/asset/widget paste pipeline; reusable property and attachment policies. |
+| **Verification tooling** | Reproducible benchmark surfaces, paired scorecards and an agent inspection layer built into dev/bench builds — the evidence behind the claims here. |
 
 ---
 
-## Obsidian compatibility
+## Why it runs fast
 
-Basalt is an independent, local-first Markdown workspace that keeps
-**Obsidian's file format and workflows**. It is not Obsidian, not affiliated
-with Obsidian, and does not claim every Obsidian plugin works.
+| Layer | How Basalt does it |
+| :--- | :--- |
+| **Editor** | One Lezer grammar and one CM6 renderer for live, reading, source, search preview and PDF. A window-scoped single-walk decoration pipeline caches sets and maps ordinary edits through `ChangeDesc`; viewport-bounded parsing and idle catch-up keep per-keystroke work independent of note length ([ADR-0026](docs/adr/editor/0026-syntax-registry.md), [ADR-0120](docs/adr/editor/0120-two-tier-live-preview-and-fold-floor.md), [ADR-0122](docs/adr/editor/0122-cached-preview-decorations.md), [ADR-0123](docs/adr/editor/0123-viewport-bounded-syntax-parse.md)). |
+| **Data & wire** | Native Rust domain crates behind Node-API. The v5 direct wire sends binary note bundles, a versioned columnar `VaultTreeIndex`, and fences events with `(coreInstanceId, vaultEpoch)` ([ADR-0153](docs/adr/vault-runtime/0153-v5-direct-wire-lifecycle-and-columnar-tree.md)). |
+| **Search & queries** | Tantivy BM25 full-text + Nucleo fuzzy matching; DQL and Bases execute in Rust with source push-down, projection analysis, Schwartzian sorting and bounded top-K heaps ([ADR-0006](docs/adr/search/0006-search-engine.md), [ADR-0020](docs/adr/native-features/0020-dql-engine.md)). |
+| **Graph** | Native Rayon force simulation in the core process with a WebGL2 renderer; layout and filtering stay off the main thread ([ADR-0148](docs/adr/spatial-views/0148-native-graph-session.md)). |
+| **State & persistence** | Plain Markdown on disk is truth. redb `WorkspaceDb` owns vault state; the renderer pulls on read and keeps no generic mirror stores ([ADR-0152](docs/adr/cache-storage/0152-workspacedb-persistence-authority.md)). |
 
-**Specifically compatible** (read in this repo):
-
-- plain Markdown notes, `[[wikilinks]]`, `[[note|aliases]]`, embeds, `#tags`,
-  YAML frontmatter;
-- JSON Canvas `.canvas` files — "100% bi-directional compatibility with Obsidian
-  Canvas files";
-- Kanban-format `.kanban.md` boards — `kanban-plugin: basic`, "100%
-  interoperability with the Obsidian Kanban plugin";
-- `.excalidraw` (and `.excalidraw.md`) drawings;
-- **Dataview**-syntax queries — Basalt's native DQL is "compatible with Obsidian
-  Dataview syntax", ` ```dataview ` / ` ```dql ` fences, `TABLE` / `LIST` /
-  `TASK`, `FROM` / `WHERE` / `FLATTEN` / `GROUP BY` / `SORT`, aggregates, and
-  `.base` views;
-- `.obsidian/bookmarks.json` and `.obsidian/hotkeys.json` alongside Basalt's own
-  `.basalt/*`, where supported.
-
-**Not claimed:** full Obsidian plugin ecosystem, every community plugin, every
-theme, or every sync feature. Basalt has its own sandboxed WASM plugin system.
-
-**Why speed differs.** Indexing, search and query execution run in native Rust
-(Tantivy BM25 over memory-mapped indexes) instead of in renderer JavaScript,
-which is the structural reason large-vault indexing and search can outpace
-Obsidian. Basalt's own measured numbers are in
-[Performance, measured](#performance-measured). **No measured Obsidian
-head-to-head benchmark is committed in this repo yet**, so no "N× faster than
-Obsidian" figure is printed here.
+System ownership map: [`ARCHITECTURE.md`](ARCHITECTURE.md) · decisions: [`docs/adr/`](docs/adr/README.md) · vocabulary: [`GLOSSARY.md`](GLOSSARY.md).
 
 ---
 
-## Native, no-plugin features
+## Plugins without the trust fall
 
-Built in — no separate plugin install, no JS on the hot path:
+Obsidian community plugins are arbitrary JavaScript. Basalt's plugin system uses a versioned **WIT component model** with a capability manifest: a guest declares exactly what it needs (`vault:read`, `vault:write`, `storage:kv`, `net:http`, `ui:register`, …) and the host enforces it at the seam.
 
-| Feature | What it gives you | Guide |
-| --- | --- | --- |
-| **Excalidraw drawing** | Native drawings saved as `.excalidraw` / `.excalidraw.md`, theme-matched canvas, text extraction for search, <kbd>Cmd/Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd> for a new drawing | [Drawing](apps/desktop/src/renderer/features/drawing/README.md) · [Canvas](apps/docs-web/docs/guides/canvas.md) |
-| **Dataview / DQL** | Native query engine compatible with Obsidian Dataview syntax; `TABLE` / `LIST` / `TASK`, aggregates, `.base` views; Rust, sub-5 ms on 25k+ notes | [DQL overview](apps/docs-web/docs/guides/dql/overview.md) · [Syntax](apps/docs-web/docs/reference/dql-syntax.md) |
-| **Kanban** | Native boards, Obsidian-format `.kanban.md`, drag-and-drop, view toggle, `kanban-plugin: basic` | [Kanban](apps/docs-web/docs/guides/kanban.md) |
-| **Calendar** | Native calendar view, activity dots, scheduled-task markers, `.ics` import | [Calendar](apps/docs-web/docs/guides/calendar.md) |
-| **Daily notes** | Native daily notes; `Open today's daily note`; configurable folder, `YYYY-MM-DD` format, daily-note template; calendar integration | [Calendar & daily notes](apps/docs-web/docs/guides/calendar.md) |
-| **Tasks** | Checkboxes, priorities, dates, recurrence, task queries with interactive rows | [Tasks](apps/docs-web/docs/guides/tasks/format.md) · [Query syntax](apps/docs-web/docs/reference/task-queries.md) |
-| **Graph** | Force-directed wikilink/tag graph in WebGL2, backlinks, outgoing links | [Graph](apps/docs-web/docs/guides/graph.md) |
+- Sandboxed `wasm32-wasip2` guests in **wasmtime** with epoch interruption and per-store memory limits.
+- Capability-gated host functions and sandboxed iframe UI for plugin leaves.
+- Example guests in [`apps/plugins/examples/`](apps/plugins/examples): Clipper (web/YouTube clipping), Views, Metrics, Pomodoro, Leaf Lab.
+- Discovery only under `<vault>/.basalt/plugins/<id>/`; version and capability mismatches fail closed.
+
+This is a different tradeoff from Obsidian's catalogue: safer by construction, with a smaller plugin ecosystem today. Read the [plugin SDK and host guide](apps/plugins/README.md).
 
 ---
 
-## What's inside
+## Performance, measured
 
-| Area | What it gives you | Guide |
-| --- | --- | --- |
-| **Editor** | CodeMirror 6 live preview and reading mode, frontmatter widgets, block widgets, folding, spellcheck, task keys | [Architecture map](ARCHITECTURE.md) · [Editor architecture](apps/docs-web/docs/architecture/layers.md) |
-| **Tasks** | Checkbox signifiers, priorities, dates, recurrence, task queries | [Tasks](apps/docs-web/docs/guides/tasks/format.md) · [Query syntax](apps/docs-web/docs/reference/task-queries.md) |
-| **DQL & Bases** | Native Dataview Query Language + `.base` views | [DQL syntax](apps/docs-web/docs/reference/dql-syntax.md) |
-| **Graph** | Force-directed wikilink/tag graph, WebGL2, backlinks, outgoing links | [Graph](apps/docs-web/docs/guides/graph.md) |
-| **Canvas & Drawing** | JSON Canvas 1.0 boards + native Excalidraw, searchable | [Canvas](apps/docs-web/docs/guides/canvas.md) |
-| **Kanban & Calendar** | Obsidian-format boards + native calendar/daily notes, `.ics` import | [Kanban](apps/docs-web/docs/guides/kanban.md) · [Calendar](apps/docs-web/docs/guides/calendar.md) |
-| **Search** | Tantivy BM25 full-text + fuzzy filename, frontmatter-aware | [Search](apps/docs-web/docs/guides/search.md) |
-| **Assets & export** | Attachments, lightbox, media policy, templates, PDF export | [Templates](apps/docs-web/docs/guides/templates.md) · [Export](apps/docs-web/docs/guides/export.md) |
-| **Workspace** | Panes, tab strips, side docks, layout normalizer | [Glossary](GLOSSARY.md) |
-| **Plugins** | Sandboxed WASM component-model guests, capability manifests, wasmtime host | [Plugins](apps/plugins/README.md) |
-| **Themes & commands** | Token-driven theming, one command registry, one keybinding grammar | [Styling](apps/docs-web/docs/architecture/styling.md) · [Commands](apps/docs-web/docs/reference/commands.md) |
+**The bar:** sub-16 ms typing feel, TTI under 800 ms and fast search on 25,000 notes — checked against dated archives rather than a stopwatch in a small vault. The harness records every surface (editor typing, note open, search, graph, canvas, drawing, theme and memory), with paired scorecards, falsification probes and claimed evidence tags ([methodology](docs/conventions/performance-work.md)).
 
-A complete feature index is in the [documentation site](apps/docs-web/docs/intro.md).
+| Surface (25k notes) | Archived evidence |
+| :--- | :--- |
+| **TTI (webview)** | Stage 4 final run: `602.8–688.9 ms`, inside the `<800 ms` target. Latest post-remediation run: mixed `680.4–1020.8 ms` (one off-workspace vsync wait) — quoted verbatim, not cherry-picked. |
+| **Binary note open** | `open_note_bundle` 1.59 MB mean `10.88–10.95 ms` in the latest archive. |
+| **Tree decode + install** | `refreshVaultTree()` mean `51.35–51.94 ms`; post-GC heap delta `+2.537 MiB` after one refresh. |
+| **Editor typing** | Latest archive: dispatch p95 improved on 7/9 rows against the prior run, while structural-cost cells worsened on 8/45 — a recorded **trade**, not an improvement claim. Some gates remain open. |
+| **Graph** | Phase-1 release bench: `13.57–13.95 ms/step` at 25k nodes (~180k edges); ADR-0148 final verification archive is pending. |
+| **DQL** | Guide targets at 25k: `≤5 ms` scan/filter, `≤4 ms` sort+limit, `≤15 ms` flatten/group. |
+
+**No measured Obsidian head-to-head benchmark is committed in this repo yet**, so no “N× faster than Obsidian” number is printed here. The structural reasons are above; the raw snapshots and their honest trade-offs are in [`docs/benchmarks/README.md`](docs/benchmarks/README.md).
+
+---
+
+## Compatibility and honest limits
+
+**Reads and writes:**
+
+- Markdown notes, `[[wikilinks]]`, `[[note|aliases]]`, embeds, `#tags`, YAML frontmatter;
+- JSON Canvas 1.0 `.canvas` files — bidirectional compatibility with Obsidian Canvas;
+- Obsidian Kanban `.kanban.md` boards (`kanban-plugin: board` / `list` / `table`);
+- Excalidraw `.excalidraw` / `.excalidraw.md` drawings;
+- Dataview-syntax code fences (`dataview` / `dql`) and `.base` documents;
+- `.obsidian/bookmarks.json` and `.obsidian/hotkeys.json` where supported, alongside Basalt's own `.basalt/*`.
+
+**Not claimed:**
+
+- Full compatibility with every Obsidian community plugin or theme — arbitrary Obsidian JS plugins do not run. Basalt has its own sandboxed WASM plugin host.
+- Templater's arbitrary JavaScript templating; native templates cover variables and date formatting.
+- Real-time collaboration, hosted sync or mobile apps. Basalt is a desktop app for Linux, macOS and Windows.
+- A measured Obsidian head-to-head performance win — not yet archived.
+
+Obsidian is a separate product; Basalt is not affiliated with, endorsed by, or a clone of Obsidian.
 
 ---
 
 ## Install
 
-**Prebuilt** Linux, macOS and Windows assets are attached to each
-[GitHub release](https://github.com/PranavKumar9529desai/Basalt/releases/latest),
-produced by [`release.yml`](.github/workflows/release.yml) when a `v*` tag is pushed.
+**Prebuilt** Linux, macOS and Windows assets are attached to each [GitHub release](https://github.com/PranavKumar9529desai/Basalt/releases/latest), produced by [`release.yml`](.github/workflows/release.yml) when a `v*` tag is pushed.
 
 **From source** — one supported path:
 
@@ -175,28 +200,20 @@ produced by [`release.yml`](.github/workflows/release.yml) when a `v*` tag is pu
 bun run install:local
 ```
 
-It rebuilds the native addon, renderer and host in production mode, repackages
-the installable tree, and installs **only the tree it just produced** — to
-`~/.local/lib/basalt/app`, with a launcher at `~/.local/bin/basalt`. The command
-gates on the authoritative typecheck and on generated inputs being current.
-Bench and debug builds are for measurement only; they never produce an installed
-binary.
+It rebuilds the native addon, renderer and host in production mode, packages the installable tree, and installs only the tree it just produced — to `~/.local/lib/basalt/app`, with a launcher at `~/.local/bin/basalt`. The command gates on the authoritative typecheck and on generated inputs being current.
 
-Prerequisites: **Bun** (CI pins 1.4.2), a **stable Rust toolchain**, a **C
-toolchain** for the Node-API addon, and on Linux **fontconfig/freetype headers**
-plus `patchelf` when packaging an AppImage. The full gate chain and artifact
-layout are in [`docs/conventions/release-path.md`](docs/conventions/release-path.md).
+Prerequisites: **Bun** (CI pins 1.4.2), a **stable Rust toolchain**, a **C toolchain** for the Node-API addon, and on Linux **fontconfig/freetype headers** plus **`patchelf`** when packaging an AppImage. The full gate chain and artifact layout are in [`docs/conventions/release-path.md`](docs/conventions/release-path.md).
+
+For development: `bun install`, then `bun run dev` for the Electron harness.
 
 ---
 
 ## First five minutes
 
-1. Launch `basalt` (or run `bun run dev` for the development harness).
-2. Open a folder as a vault, or create a note with <kbd>Cmd/Ctrl</kbd>+<kbd>N</kbd>.
-3. Press <kbd>Cmd/Ctrl</kbd>+<kbd>P</kbd> for the command palette — every command
-   and setting is reachable from there.
-4. Link notes with `[[wikilinks]]`; open graph, backlinks and outgoing-links to
-   see connections.
+1. Launch `basalt`, then open an existing folder as a vault — or create a note with <kbd>Cmd/Ctrl</kbd>+<kbd>N</kbd>.
+2. Press <kbd>Cmd/Ctrl</kbd>+<kbd>O</kbd> for Quick Switcher or <kbd>Cmd/Ctrl</kbd>+<kbd>P</kbd> for the command palette — every command and setting is reachable from there.
+3. Press <kbd>Cmd/Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> for full-text search with the rendered preview pane; <kbd>Cmd/Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd> for a new drawing.
+4. Link notes with `[[wikilinks]]`; open Graph, Backlinks or Tags from the side dock.
 5. Put a query in a code fence to get a live table or task list:
 
 ````markdown
@@ -208,96 +225,29 @@ SORT file.name
 ```
 ````
 
-Default keys: <kbd>Cmd/Ctrl</kbd>+<kbd>P</kbd> palette,
-<kbd>Cmd/Ctrl</kbd>+<kbd>N</kbd> new file,
-<kbd>Cmd/Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd> new drawing,
-<kbd>Esc</kbd> close modal. The full set lives in
-[`default-keybindings.ts`](packages/commands/src/default-keybindings.ts) and the
-command catalog in [`commands.json`](packages/commands/src/commands.json).
+Try a `.base` with `bases: create`, a `.kanban.md` board, or a task query with a `tasks` code fence. The full default key map is in [`default-keybindings.ts`](packages/commands/src/default-keybindings.ts); the command catalog is [`commands.json`](packages/commands/src/commands.json).
 
 ---
 
-## Performance, measured
+## Documentation and contributing
 
-Basalt's bar: **sub-16 ms typing, <800 ms TTI, <150 ms search on 5k notes**.
-Every change that can move it is compared against a committed **25,000-note**
-snapshot, with attribution and structural counters rather than a stopwatch in a
-small vault. Archived runs include a **10/10-surface** 25k pass, a
-25k editor-isolation runner, and TTI on a 954-note vault; **some latency gates
-remain open and are reported as such** in the archive.
+- **User guides:** [DQL](apps/docs-web/docs/guides/dql/overview.md) · [Bases](apps/docs-web/docs/guides/bases.md) · [Search](apps/docs-web/docs/guides/search.md) · [Tasks](apps/docs-web/docs/guides/tasks/format.md) · [Kanban](apps/docs-web/docs/guides/kanban.md) · [Calendar](apps/docs-web/docs/guides/calendar.md) · [Templates](apps/docs-web/docs/guides/templates.md) · [Graph](apps/docs-web/docs/guides/graph.md) · [Canvas](apps/docs-web/docs/guides/canvas.md) · [Drawing](apps/docs-web/docs/guides/drawing.md) · [Folder view](apps/docs-web/docs/guides/folder-view.md) · [Export](apps/docs-web/docs/guides/export.md)
+- **Reference:** [DQL syntax](apps/docs-web/docs/reference/dql-syntax.md) · [Task queries](apps/docs-web/docs/reference/task-queries.md) · [Commands](apps/docs-web/docs/reference/commands.md) · [Settings](apps/docs-web/docs/reference/settings.md)
+- **Architecture:** [`ARCHITECTURE.md`](ARCHITECTURE.md) · [`docs/adr/`](docs/adr/README.md) · [`CONVENTIONS.md`](CONVENTIONS.md) · [`GLOSSARY.md`](GLOSSARY.md) · [Plugins](apps/plugins/README.md) · [Benchmarks](docs/benchmarks/README.md)
 
-**Indexing & search speed.** Parsing, indexing, full-text search (Tantivy BM25
-over memory-mapped indexes), DQL and graph layout run in native Rust, off the UI
-thread, with batched IPC and virtualized lists. That is the structural reason
-large-vault indexing and search can outpace Obsidian. **Honest scope:** the
-committed benchmarks are Basalt's own numbers; **no measured Obsidian head-to-head
-is in this repo yet**, and no absolute "no lag" claim is made.
-
-See [`docs/benchmarks/README.md`](docs/benchmarks/README.md) for the snapshot
-index, the [one-command isolation runner](docs/benchmarks/editor-isolation-run.md),
-and [`docs/conventions/performance-work.md`](docs/conventions/performance-work.md)
-for the rules governing falsification probes and claims. Performance claims can
-be checked rather than trusted.
-
----
-
-## For contributors
-
-**How it fits together.** The always-loaded system map is
-[`ARCHITECTURE.md`](ARCHITECTURE.md) (boot/vault lifecycle, `BasaltHost`,
-vault runtime / `App` hub, imperative workspace, data flow, persistence
-tiers, Rust invariants). Dependencies point down only; no cycles.
-
-```
-apps/desktop/src/renderer/
-├── main.ts      pure-TS entry; boot and navigation are state-driven (no router)
-├── app-shell/   BasaltHost, vault-runtime wiring, imperative chrome, registrations
-├── shared/      cross-feature orchestration + headless App hub (shared/app)
-├── features/    one folder per domain; runtime.ts + index.ts are its public surface
-└── (packages/ sit at the repo root: app-api, ui, editor, platform, icons, utils, …)
-
-crates/              Rust domain engines (parser, vault, search, tables, graph, task, ...)
-crates/basalt-napi   Node-API host binding; endpoint manifest + command router
-apps/plugins/        WASM SDK, wasmtime host, template, examples
-```
-
-Editor, search and indexing stay in Rust; the renderer pulls through the
-generated endpoint tables/hub, virtualizes long lists and loads heavy leaf
-runtimes dynamically. Architectural decisions are recorded in
-[`docs/adr/`](docs/adr/README.md); reserved vocabulary in
-[`GLOSSARY.md`](GLOSSARY.md); binding rules in [`CONVENTIONS.md`](CONVENTIONS.md).
-
-**Contributing.** PRs are welcome. Contributor rules, verification branches and
-the finish contract for delegated work are in [`AGENTS.md`](AGENTS.md). Run
-`bun install`, `bun run lint`, `cd apps/desktop && bun run typecheck`, and
-`bun run test:bounded -- <paths>` for touched test files. CI owns the one
-authoritative full suite (see
-[`docs/conventions/testing.md`](docs/conventions/testing.md#140-verification-branches)).
-Ask questions in [GitHub Issues](https://github.com/PranavKumar9529desai/Basalt/issues).
-No `Co-Authored-By` or auto-generated trailers in commit messages.
+PRs are welcome; bugs, feature requests and questions go to [GitHub Issues](https://github.com/PranavKumar9529desai/Basalt/issues). Contributor rules, verification branches and the finish contract are in [`AGENTS.md`](AGENTS.md).
 
 ```sh
-bun install                          # workspace deps
-bun run lint                         # oxlint + architecture, budget, doc and token gates
-bun run test:bounded -- <paths>      # agent changes: exactly the touched test files
-bun run test:affected                # impacted suites in your push range
-bun run --cwd apps/desktop typecheck # TypeScript check (tsrs, ~2s)
-bun run dev                          # Electron dev harness
-bun run agent:doctor                 # is the app inspection tool layer usable?
+bun install                              # workspace deps
+bun run lint                             # oxlint + architecture, budget, doc and token gates
+bun run test:bounded -- <paths>          # exactly the touched test files
+bun run test:affected                    # impacted suites in your push range
+bun run --cwd apps/desktop typecheck     # TypeScript check
+bun run dev                              # Electron dev harness
+bun run agent:doctor                     # is the app inspection tool layer usable?
 ```
 
----
-
-## Documentation map
-
-[Guides](apps/docs-web/docs/guides) ·
-[Reference](apps/docs-web/docs/reference) ·
-[Architecture](ARCHITECTURE.md) ·
-[ADR index](docs/adr/README.md) ·
-[Glossary](GLOSSARY.md) ·
-[Benchmarks](docs/benchmarks/README.md) ·
-[Release path](docs/conventions/release-path.md) ·
-[Issues](https://github.com/PranavKumar9529desai/Basalt/issues)
+CI owns the one authoritative full suite (see [`docs/conventions/testing.md`](docs/conventions/testing.md#140-verification-branches)). No `Co-Authored-By` or auto-generated trailers in commit messages.
 
 ---
 
@@ -305,7 +255,7 @@ bun run agent:doctor                 # is the app inspection tool layer usable?
 
 - [GitHub Issues](https://github.com/PranavKumar9529desai/Basalt/issues) — bugs, feature requests, questions
 - [Releases](https://github.com/PranavKumar9529desai/Basalt/releases) — changelog and downloads
-- [Contributing](#for-contributors) — [`AGENTS.md`](AGENTS.md)
+- [Contributing](#documentation-and-contributing) — [`AGENTS.md`](AGENTS.md)
 
 ---
 
@@ -313,28 +263,16 @@ bun run agent:doctor                 # is the app inspection tool layer usable?
 
 Basalt is built on open-source work, including
 [Excalidraw](https://excalidraw.com), [CodeMirror 6](https://codemirror.net),
-[Tantivy](https://github.com/quickwit-oss/tantivy),
-[Electron](https://www.electronjs.org), [React](https://react.dev),
-[wasmtime](https://wasmtime.dev), [napi-rs](https://napi.rs) and
-[TypeScript](https://www.typescriptlang.org). See
-[`apps/plugins/README.md`](apps/plugins/README.md).
+[Tantivy](https://github.com/quickwit-oss/tantivy), [Nucleo](https://github.com/helix-editor/nucleo),
+[Electron](https://www.electronjs.org), [React](https://react.dev) (quarantined vendor islands only),
+[wasmtime](https://wasmtime.dev), [napi-rs](https://napi.rs), [FullCalendar](https://fullcalendar.io),
+[XYFlow](https://reactflow.dev) and [TypeScript](https://www.typescriptlang.org). See
+[`apps/plugins/README.md`](apps/plugins/README.md) and [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
-Basalt keeps **Obsidian's open Markdown/Canvas file format** and is inspired by
-Obsidian's local-first workflow. **Obsidian is a separate product; Basalt is not
-affiliated with, endorsed by, or a clone of Obsidian.** Obsidian-format interop
-is called out specifically above; nothing here implies full parity.
+Basalt keeps **Obsidian's open Markdown/Canvas file format** and is inspired by Obsidian's local-first workflow. **Obsidian is a separate product; Basalt is not affiliated with, endorsed by, or a clone of Obsidian.** Obsidian-format interoperability is called out specifically above; nothing here implies full parity.
 
 ---
 
 ## License
 
-<!-- TODO(license): no LICENSE file is tracked at the repo root and root
-     package.json has no `license` field (apps/desktop/package.json says MIT).
-     Add a root LICENSE (SPDX id) + package `license` fields, then replace this
-     section with the real license name + owner. GitHub best practices:
-     https://docs.github.com/en/repositories/creating-and-managing-repositories/best-practices-for-repositories -->
-
-**License status:** not yet formally specified at the repo root. `apps/desktop`
-declares `"license": "MIT"` in its `package.json`, but no `LICENSE` file is
-tracked. Until a root license is added, treat licensing as **undecided** and do
-not assume reuse rights. (Flagged, not silently claimed.)
+MIT — see [`LICENSE`](LICENSE).

@@ -6,7 +6,7 @@ import type * as Preset from "@docusaurus/preset-classic";
 
 const config: Config = {
   title: "Basalt",
-  tagline: "An Obsidian-class desktop Markdown workspace",
+  tagline: "Obsidian-first, local-first Markdown workspace — native Rust speed",
   favicon: "img/favicon.ico",
 
   // Future flags, see https://docusaurus.io/docs/api/docusaurus-config#future

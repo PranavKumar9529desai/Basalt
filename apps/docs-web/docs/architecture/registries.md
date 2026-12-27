@@ -6,7 +6,7 @@ sidebar_position: 2
 
 Basalt renders workbench surfaces from registries rather than hardcoded shell
 components. The current ownership/contract details live in
-[`ARCHITECTURE.md`](../../../../ARCHITECTURE.md) §5.
+[`ARCHITECTURE.md`](https://github.com/PranavKumar9529desai/Basalt/blob/main/ARCHITECTURE.md) §5.
 
 ## Views
 
@@ -40,6 +40,6 @@ components. The current ownership/contract details live in
 
 Settings definitions are registry/declarative data consumed by the settings
 feature; persistence scope and ownership are documented in
-[`ARCHITECTURE.md`](../../../../ARCHITECTURE.md) §7 and `GLOSSARY.md`
+[`ARCHITECTURE.md`](https://github.com/PranavKumar9529desai/Basalt/blob/main/ARCHITECTURE.md) §7 and `GLOSSARY.md`
 (`WorkspaceDb`, `VaultDb`, settings tiers). Do not create a parallel settings
 store or a second registry for a concept that already has an owner.

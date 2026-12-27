@@ -5,7 +5,7 @@ sidebar_position: 4
 # Rust Engines and Contracts
 
 The authoritative crate/authority map is
-[`ARCHITECTURE.md`](../../../../ARCHITECTURE.md) §1/§8–§9; crate-by-crate rules
+[`ARCHITECTURE.md`](https://github.com/PranavKumar9529desai/Basalt/blob/main/ARCHITECTURE.md) §1/§8–§9; crate-by-crate rules
 are in `docs/conventions/rust.md`. This page only summarizes the shape.
 
 ## Process and crate shape

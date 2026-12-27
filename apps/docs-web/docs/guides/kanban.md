@@ -18,7 +18,7 @@ A Kanban board is a plain Markdown file:
 
 ```markdown
 ---
-kanban-plugin: basic
+kanban-plugin: board
 ---
 
 ## Backlog

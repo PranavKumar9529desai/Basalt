@@ -6,9 +6,9 @@ sidebar_position: 1
 
 The current, authoritative system map — ownership, boot/vault lifecycle, data
 flow, persistence tiers, Rust invariants, and reuse triage — lives at the
-repository root in [`ARCHITECTURE.md`](../../../../ARCHITECTURE.md). Binding
-rules are in [`CONVENTIONS.md`](../../../../CONVENTIONS.md); decisions and
-rationale are in [`docs/adr/`](../../../../docs/adr/README.md).
+repository root in [`ARCHITECTURE.md`](https://github.com/PranavKumar9529desai/Basalt/blob/main/ARCHITECTURE.md). Binding
+rules are in [`CONVENTIONS.md`](https://github.com/PranavKumar9529desai/Basalt/blob/main/CONVENTIONS.md); decisions and
+rationale are in [`docs/adr/`](https://github.com/PranavKumar9529desai/Basalt/blob/main/docs/adr/README.md).
 
 The renderer layers import downward only:
 
@@ -49,5 +49,5 @@ bridge.
   event bus, registry, mirror store, or persistence location without an ADR and
   the reuse/deletion-test check in `ARCHITECTURE.md` §10.
 
-See the category pages here for orientation; [`ARCHITECTURE.md`](../../../../ARCHITECTURE.md)
+See the category pages here for orientation; [`ARCHITECTURE.md`](https://github.com/PranavKumar9529desai/Basalt/blob/main/ARCHITECTURE.md)
 wins if any summary disagrees.
