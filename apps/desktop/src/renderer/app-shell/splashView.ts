@@ -6,10 +6,10 @@
  */
 import type { ThemeId } from "@workspace/theme/manifest";
 import { defaultThemeId } from "@workspace/theme/manifest";
-import basaltMarkUrl from "../assets/branding/basalt-mark.svg";
 import { mountVanillaCheckbox } from "@workspace/ui/components/ui/vanilla-primitive";
 import type { VaultRegistryEntry } from "../features/vault/types";
 import {
+  createBasaltBrandMark,
   createSplashActionButton,
   isDroppedDirectory,
   isEditableEventTarget,
@@ -99,28 +99,18 @@ export function mountNativeVaultSplash(
 
   const header = document.createElement("div");
   header.className = "mb-8 flex items-center gap-3.5";
-  const markBadge = document.createElement("span");
-  markBadge.className =
-    "grid size-9 shrink-0 place-items-center rounded-[8px] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] shadow-xs";
-  const markImg = document.createElement("img");
-  markImg.src = basaltMarkUrl;
-  markImg.width = 22;
-  markImg.height = 22;
-  markImg.alt = "Basalt";
-  markImg.draggable = false;
-  markImg.className = "size-[22px] shrink-0 select-none";
-  markBadge.appendChild(markImg);
+  const markSvg = createBasaltBrandMark(34);
   const headerText = document.createElement("div");
   headerText.className = "min-w-0";
   const wordmarkEl = document.createElement("h1");
   wordmarkEl.className =
-    "sat-type-title font-semibold tracking-[-0.02em] text-[var(--sat-text-primary)] leading-snug";
+    "sat-type-title font-semibold tracking-[-0.025em] text-[var(--sat-text-primary)] leading-tight";
   wordmarkEl.textContent = "Basalt";
   const subtitleEl = document.createElement("p");
-  subtitleEl.className = "sat-type-compact text-[var(--sat-text-muted)]";
+  subtitleEl.className = "mt-0.5 sat-type-compact text-[var(--sat-text-muted)]";
   subtitleEl.textContent = "Local Markdown workspace";
   headerText.append(wordmarkEl, subtitleEl);
-  header.append(markBadge, headerText);
+  header.append(markSvg, headerText);
 
   const recentSection = document.createElement("section");
   recentSection.setAttribute("data-splash-recent", "");

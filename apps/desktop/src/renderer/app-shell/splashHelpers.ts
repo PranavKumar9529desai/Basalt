@@ -4,7 +4,33 @@ import {
   type VanillaButtonOptions,
   type VanillaControl,
 } from "@workspace/ui/components/ui/vanilla-primitive";
+import basaltMarkSvgRaw from "../assets/branding/basalt-mark.svg?raw";
 import type { VaultRegistryEntry } from "../features/vault/types";
+
+/**
+ * Mount the true vector Basalt prism mark from `basalt-mark.svg` as an inline
+ * SVG node so it inherits live `--sat-*` theme tokens across dark, OLED, and
+ * light themes with zero raster downscaling.
+ */
+export function createBasaltBrandMark(size = 34): HTMLElement {
+  const wrap = document.createElement("span");
+  wrap.className = "inline-flex shrink-0 select-none text-[var(--sat-text-primary)]";
+  wrap.style.width = `${size}px`;
+  wrap.style.height = `${size}px`;
+  if (typeof DOMParser === "function") {
+    const parsed = new DOMParser().parseFromString(
+      basaltMarkSvgRaw,
+      "image/svg+xml",
+    );
+    const svg = parsed.documentElement;
+    if (svg && svg.tagName.toLowerCase() === "svg") {
+      svg.setAttribute("width", String(size));
+      svg.setAttribute("height", String(size));
+      wrap.appendChild(document.importNode(svg, true));
+    }
+  }
+  return wrap;
+}
 
 export function isMacPlatform(): boolean {
   if (typeof navigator !== "undefined") {

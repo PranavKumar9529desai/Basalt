@@ -251,7 +251,7 @@ export function mountSplashWorkspacePreview(options: {
   // Breadcrumb bar
   const breadcrumb = document.createElement("div");
   breadcrumb.className =
-    "flex h-8 shrink-0 items-center justify-between border-b border-[var(--sat-layout-border-subtle)] bg-[var(--sat-surface-1)] px-4 sat-type-compact text-[var(--sat-text-muted)]";
+    "flex h-8 shrink-0 items-center justify-between bg-[var(--sat-surface-1)] px-4 sat-type-compact text-[var(--sat-text-muted)]";
   const breadcrumbLeft = document.createElement("div");
   breadcrumbLeft.className = "flex items-center gap-1.5";
   const backIcon = createIconSvg("arrow-left", { size: 13 });
@@ -298,7 +298,7 @@ export function mountSplashWorkspacePreview(options: {
   });
   const syncModeIcon = () => {
     modeBtn.element.replaceChildren();
-    const icon = createIconSvg(readingMode ? "pencil" : "book", { size: 13 });
+    const icon = createIconSvg(readingMode ? "pen-line" : "book", { size: 13 });
     if (icon) {
       icon.setAttribute("aria-hidden", "true");
       modeBtn.element.appendChild(icon);
