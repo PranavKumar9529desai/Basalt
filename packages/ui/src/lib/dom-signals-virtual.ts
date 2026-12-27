@@ -68,6 +68,10 @@ export function bindVirtualList(options: VirtualListOptions): VirtualListHandle 
   const mounted = new Map<string | number, HTMLElement>();
   let disposed = false;
 
+  if (!innerEl.style.position) {
+    innerEl.style.position = "relative";
+  }
+
   let reconcile = (): void => {};
   const virtualizer = new Virtualizer<HTMLElement, Element>({
     count: readSource(count),
@@ -101,6 +105,10 @@ export function bindVirtualList(options: VirtualListOptions): VirtualListHandle 
       let el = mounted.get(key);
       if (!el) {
         el = createRow(item);
+        el.style.position = "absolute";
+        el.style.top = "0px";
+        el.style.left = "0px";
+        el.style.width = "100%";
         mounted.set(key, el);
         innerEl.appendChild(el);
       } else {

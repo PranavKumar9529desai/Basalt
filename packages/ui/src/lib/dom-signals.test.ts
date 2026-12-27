@@ -197,9 +197,18 @@ describe("DOM signal bindings", () => {
       disposables: store,
     });
 
+    expect(innerEl.style.position).toBe("relative");
     expect(innerEl.style.height).toBe(`${500 * 32}px`);
     expect(innerEl.children.length).toBeGreaterThan(0);
     expect(innerEl.children.length).toBeLessThan(20);
+    const firstRow = innerEl.children[0] as HTMLElement;
+    const secondRow = innerEl.children[1] as HTMLElement;
+    expect(firstRow.style.position).toBe("absolute");
+    expect(firstRow.style.top).toBe("0px");
+    expect(firstRow.style.left).toBe("0px");
+    expect(firstRow.style.width).toBe("100%");
+    expect(firstRow.style.transform).toBe("translateY(0px)");
+    expect(secondRow.style.transform).toBe("translateY(32px)");
 
     count.set(2);
     expect(innerEl.style.height).toBe(`${2 * 32}px`);

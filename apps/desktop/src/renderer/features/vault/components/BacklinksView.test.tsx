@@ -440,4 +440,30 @@ describe("BacklinksView", () => {
       screen.queryByRole("button", { name: "Link mention in c" }),
     ).not.toBeInTheDocument();
   });
+
+  it("positions virtual rows absolutely and preserves existing row nodes on toggle", async () => {
+    renderView({
+      backlinks: [entry("a", [{ line: 1, excerpt: "Mention in [[target]]" }])],
+      unlinkedMentions: emptyUnlinked,
+      onOpenNote: () => {},
+      onLinkMention: noLink,
+    });
+    const list = await screen.findByTestId("backlinks-list");
+    const inner = list.firstElementChild as HTMLElement;
+    expect(inner.style.position).toBe("relative");
+    const rowsBefore = [...inner.children] as HTMLElement[];
+    expect(rowsBefore.length).toBeGreaterThanOrEqual(3);
+    rowsBefore.forEach((row, index) => {
+      expect(row.style.position).toBe("absolute");
+      expect(row.style.top).toBe("0px");
+      expect(row.style.left).toBe("0px");
+      expect(row.style.width).toBe("100%");
+      expect(row.style.transform).toBe(`translateY(${index * 26}px)`);
+    });
+
+    const firstRowBefore = rowsBefore[0];
+    expandNote("a");
+    expect(inner.firstElementChild).toBe(firstRowBefore);
+    expect(screen.getByText("Mention in [[target]]")).toBeInTheDocument();
+  });
 });

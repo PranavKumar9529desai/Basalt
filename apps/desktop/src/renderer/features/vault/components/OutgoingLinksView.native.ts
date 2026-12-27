@@ -9,7 +9,7 @@ import {
   bindVirtualList,
   type VirtualListHandle,
 } from "@workspace/ui/lib/dom-signals-virtual";
-import { DisposableStore } from "@workspace/utils/pure";
+import { DisposableStore, signal } from "@workspace/utils/pure";
 import type { OutgoingLinkEntry, OutgoingUnlinkedMatch } from "../types";
 import { buildOutgoingRows, type OutgoingRow } from "../lib/outgoingRows";
 import {
@@ -86,6 +86,9 @@ export function mountOutgoingLinksView(
   let listScroll: HTMLDivElement | null = null;
   let listInner: HTMLDivElement | null = null;
   let virtualList: VirtualListHandle | null = null;
+  let currentRows: OutgoingRow[] = [];
+  let currentViewState = { linkingKeys: new Set<string>() };
+  const rowCount = signal(0);
   const rowHandles = new WeakMap<HTMLElement, OutgoingRowHandle>();
 
   const chrome = mountOutgoingChrome(
@@ -335,35 +338,44 @@ export function mountOutgoingLinksView(
       return;
     }
 
+    currentRows = rows;
+    currentViewState = { linkingKeys: new Set(linkingKeys) };
     const { scroll, inner } = ensureList();
-    destroyVirtualList();
-    const viewState = { linkingKeys: new Set(linkingKeys) };
-    virtualList = bindVirtualList({
-      scrollEl: scroll,
-      innerEl: inner,
-      count: () => rows.length,
-      estimateSize: (index) => rowHeight(rows[index]),
-      overscan: 12,
-      initialRect: { width: 300, height: 600 },
-      getItemKey: (index) => outgoingRowKey(rows[index], index),
-      createRow: (item) => {
-        const row = rows[item.index];
-        const handle = createOutgoingRowElement(callbacks);
-        rowHandles.set(handle.element, handle);
-        if (row) handle.update(row, viewState);
-        return handle.element;
-      },
-      updateRow: (el, item) => {
-        const row = rows[item.index];
-        const handle = rowHandles.get(el);
-        if (row && handle) handle.update(row, viewState);
-      },
-      destroyRow: (el) => {
-        const handle = rowHandles.get(el);
-        handle?.destroy();
-        rowHandles.delete(el);
-      },
-    });
+    if (!virtualList) {
+      rowCount.set(rows.length);
+      virtualList = bindVirtualList({
+        scrollEl: scroll,
+        innerEl: inner,
+        count: rowCount,
+        estimateSize: (index) => rowHeight(currentRows[index]),
+        overscan: 12,
+        initialRect: { width: 300, height: 600 },
+        getItemKey: (index) => outgoingRowKey(currentRows[index], index),
+        createRow: (item) => {
+          const row = currentRows[item.index];
+          const handle = createOutgoingRowElement(callbacks);
+          rowHandles.set(handle.element, handle);
+          if (row) handle.update(row, currentViewState);
+          return handle.element;
+        },
+        updateRow: (el, item) => {
+          const row = currentRows[item.index];
+          const handle = rowHandles.get(el);
+          if (row && handle) handle.update(row, currentViewState);
+        },
+        destroyRow: (el) => {
+          const handle = rowHandles.get(el);
+          handle?.destroy();
+          rowHandles.delete(el);
+        },
+      });
+      return;
+    }
+    if (rowCount.get() !== rows.length) {
+      rowCount.set(rows.length);
+    } else {
+      virtualList.measure();
+    }
   };
 
   render();

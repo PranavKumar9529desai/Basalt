@@ -10,7 +10,7 @@ import {
   bindVirtualList,
   type VirtualListHandle,
 } from "@workspace/ui/lib/dom-signals-virtual";
-import { DisposableStore } from "@workspace/utils/pure";
+import { DisposableStore, signal } from "@workspace/utils/pure";
 import type { BacklinkEntry, BacklinkMention } from "../types";
 import {
   buildBacklinksRows,
@@ -93,6 +93,9 @@ export function mountBacklinksView(
   let listScroll: HTMLDivElement | null = null;
   let listInner: HTMLDivElement | null = null;
   let virtualList: VirtualListHandle | null = null;
+  let currentRows: BacklinksRow[] = [];
+  let currentViewState = { linkingKeys: new Set<string>() };
+  const rowCount = signal(0);
   const rowHandles = new WeakMap<HTMLElement, BacklinkRowHandle>();
 
   const chrome = mountBacklinksChrome(
@@ -188,6 +191,50 @@ export function mountBacklinksView(
       bodyHost.replaceChildren(listScroll);
     }
     return { scroll: listScroll, inner: listInner! };
+  };
+
+  const syncVirtualList = (rows: BacklinksRow[]): void => {
+    currentRows = rows;
+    currentViewState = { linkingKeys: new Set(linkingKeys) };
+    const { scroll, inner } = ensureList();
+    if (!virtualList) {
+      rowCount.set(rows.length);
+      virtualList = bindVirtualList({
+        scrollEl: scroll,
+        innerEl: inner,
+        count: rowCount,
+        estimateSize: () => 26,
+        overscan: 12,
+        initialRect: { width: 300, height: 600 },
+        getItemKey: (index) => {
+          const row = currentRows[index];
+          return row ? backlinksRowKey(row) : `missing:${index}`;
+        },
+        createRow: (item) => {
+          const row = currentRows[item.index];
+          const handle = createBacklinksRowElement(callbacks);
+          rowHandles.set(handle.element, handle);
+          if (row) handle.update(row, currentViewState);
+          return handle.element;
+        },
+        updateRow: (el, item) => {
+          const row = currentRows[item.index];
+          const handle = rowHandles.get(el);
+          if (row && handle) handle.update(row, currentViewState);
+        },
+        destroyRow: (el) => {
+          const handle = rowHandles.get(el);
+          handle?.destroy();
+          rowHandles.delete(el);
+        },
+      });
+      return;
+    }
+    if (rowCount.get() !== rows.length) {
+      rowCount.set(rows.length);
+    } else {
+      virtualList.refresh();
+    }
   };
 
   const renderStatic = (build: (store: DisposableStore) => HTMLElement): void => {
@@ -370,38 +417,7 @@ export function mountBacklinksView(
       return;
     }
 
-    const { scroll, inner } = ensureList();
-    destroyVirtualList();
-    const viewState = { linkingKeys: new Set(linkingKeys) };
-    virtualList = bindVirtualList({
-      scrollEl: scroll,
-      innerEl: inner,
-      count: () => rows.length,
-      estimateSize: () => 26,
-      overscan: 12,
-      initialRect: { width: 300, height: 600 },
-      getItemKey: (index) => {
-        const row = rows[index];
-        return row ? backlinksRowKey(row) : `missing:${index}`;
-      },
-      createRow: (item) => {
-        const row = rows[item.index];
-        const handle = createBacklinksRowElement(callbacks);
-        rowHandles.set(handle.element, handle);
-        if (row) handle.update(row, viewState);
-        return handle.element;
-      },
-      updateRow: (el, item) => {
-        const row = rows[item.index];
-        const handle = rowHandles.get(el);
-        if (row && handle) handle.update(row, viewState);
-      },
-      destroyRow: (el) => {
-        const handle = rowHandles.get(el);
-        handle?.destroy();
-        rowHandles.delete(el);
-      },
-    });
+    syncVirtualList(rows);
   };
 
   render();
