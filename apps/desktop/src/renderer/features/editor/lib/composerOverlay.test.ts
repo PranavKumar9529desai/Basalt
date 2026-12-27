@@ -25,6 +25,7 @@ import {
   subscribeComposerStep,
 } from "./composerOverlay";
 import { mountPromptGrid } from "../components/promptGrid";
+import { createComposerGrid } from "./composerGrid";
 
 interface RectProbe {
   listener: ((rect: DOMRect | null) => void) | null;
@@ -56,6 +57,9 @@ function request(
     },
   };
 }
+
+const key = (name: string): KeyboardEvent =>
+  new KeyboardEvent("keydown", { key: name, cancelable: true });
 
 const priorityStep = {
   id: "priority",
@@ -128,13 +132,13 @@ describe("composer step store", () => {
     showComposerStep(step, resolve);
     const start = getComposerStep()!.date;
 
-    expect(handleComposerStepKey("ArrowRight")).toBe(true);
+    expect(handleComposerStepKey(key("ArrowRight"))).toBe(true);
     expect(getComposerStep()!.date).toBe(shiftIsoDate(start, 1));
-    expect(handleComposerStepKey("ArrowDown")).toBe(true);
+    expect(handleComposerStepKey(key("ArrowDown"))).toBe(true);
     expect(getComposerStep()!.date).toBe(shiftIsoDate(start, 8));
-    expect(handleComposerStepKey("Tab")).toBe(true);
+    expect(handleComposerStepKey(key("Tab"))).toBe(true);
     expect(resolve).toHaveBeenCalledWith(shiftIsoDate(start, 8));
-    expect(handleComposerStepKey("Enter")).toBe(false);
+    expect(handleComposerStepKey(key("Enter"))).toBe(false);
   });
 
   it("keeps the highlighted day visible when the month changes", () => {
@@ -179,10 +183,38 @@ describe("composer step store", () => {
     probe.listener?.(new DOMRect(10, 20, 0, 0));
     expect(getComposerStep()?.rect).toEqual(new DOMRect(10, 20, 0, 0));
 
-    // A step arriving while the old one is open must tear the old probe down.
+    // A step arriving while the old one is open must tear the old probe down
+    // and keep the prior rect until the new anchor measures.
     const next = request(priorityStep);
     showComposerStep(next.request, vi.fn());
     expect(probe.stopped).toBe(true);
+    expect(getComposerStep()?.rect).toEqual(new DOMRect(10, 20, 0, 0));
+  });
+
+  it("keeps the overlay mounted across a synchronous next-step handoff", () => {
+    const seen: Array<string | null> = [];
+    let next = request({ ...priorityStep, id: "recurrence" });
+    const resolve = vi.fn((value: string | null) => {
+      seen.push(String(value));
+      showComposerStep(next.request, vi.fn());
+    });
+    const { request: step, probe } = request(priorityStep);
+    showComposerStep(step, resolve);
+    probe.listener?.(new DOMRect(30, 40, 0, 0));
+    const listener = vi.fn(() => {
+      const current = getComposerStep();
+      seen.push(current ? current.request.step.id : null);
+    });
+    const unsubscribe = subscribeComposerStep(listener);
+    try {
+      chooseComposerStep("high");
+    } finally {
+      unsubscribe();
+    }
+    expect(resolve).toHaveBeenCalledWith("high");
+    expect(getComposerStep()?.request.step.id).toBe("recurrence");
+    expect(getComposerStep()?.rect).toEqual(new DOMRect(30, 40, 0, 0));
+    expect(seen).toEqual(["high", "recurrence"]);
   });
 
   it("ignores a close for another session", () => {
@@ -289,13 +321,27 @@ describe("grid steps (insert prompt host)", () => {
   it("routes overlay arrows and Enter to the grid", () => {
     const resolve = vi.fn();
     showComposerStep(request(gridStep).request, resolve);
-    expect(handleComposerStepKey("ArrowRight")).toBe(true);
+    expect(handleComposerStepKey(key("ArrowRight"))).toBe(true);
     expect(selectedId()).toBe("4x3");
-    expect(handleComposerStepKey("ArrowDown")).toBe(true);
+    expect(handleComposerStepKey(key("ArrowDown"))).toBe(true);
     expect(selectedId()).toBe("4x4");
-    expect(handleComposerStepKey("Enter")).toBe(true);
+    expect(handleComposerStepKey(key("Enter"))).toBe(true);
     expect(resolve).toHaveBeenCalledWith("4x4");
-    expect(handleComposerStepKey("ArrowDown")).toBe(false);
+    expect(handleComposerStepKey(key("ArrowDown"))).toBe(false);
+  });
+
+  it("commits the highlighted grid cell with Tab", () => {
+    const resolve = vi.fn();
+    showComposerStep(request(gridStep).request, resolve);
+    expect(handleComposerStepKey(key("Tab"))).toBe(true);
+    expect(resolve).toHaveBeenCalledWith("3x3");
+  });
+
+  it("does not commit the grid on Space", () => {
+    const resolve = vi.fn();
+    showComposerStep(request(gridStep).request, resolve);
+    expect(handleComposerStepKey(key(" "))).toBe(false);
+    expect(resolve).not.toHaveBeenCalled();
   });
 
   it("does not publish when hovering the highlighted cell again", () => {
@@ -320,16 +366,16 @@ describe("shared prompt grid", () => {
     [...element.querySelectorAll<HTMLElement>(".prompt-grid-cell")];
 
   it("renders the selected rectangle and live dimension label", () => {
-    const grid = mountPromptGrid({
-      title: "Insert table",
+    const grid = createComposerGrid({
       options,
       columns: 8,
       value: "3x3",
       onPick: vi.fn(),
     });
-    const rendered = cells(grid.element);
+    const mounted = mountPromptGrid({ title: "Insert table", grid });
+    const rendered = cells(mounted.element);
     expect(rendered).toHaveLength(80);
-    expect(grid.element.querySelector(".prompt-grid-dimension")?.textContent).toBe(
+    expect(mounted.element.querySelector(".prompt-grid-dimension")?.textContent).toBe(
       "3 x 3",
     );
     expect(rendered.filter((cell) => cell.dataset.selected === "true")).toHaveLength(
@@ -343,15 +389,15 @@ describe("shared prompt grid", () => {
   it("follows pointer hover, picks on click, and handles local keys", () => {
     const onPick = vi.fn();
     const onHighlight = vi.fn();
-    const grid = mountPromptGrid({
-      title: "Insert table",
+    const grid = createComposerGrid({
       options,
       columns: 8,
       value: "3x3",
       onPick,
       onHighlight,
     });
-    const rendered = cells(grid.element);
+    const mounted = mountPromptGrid({ title: "Insert table", grid });
+    const rendered = cells(mounted.element);
     rendered[25]!.dispatchEvent(new Event("pointerenter"));
     expect(grid.getHighlight()).toBe(25);
     expect(
@@ -362,21 +408,13 @@ describe("shared prompt grid", () => {
     );
     expect(onHighlight).toHaveBeenLastCalledWith(25);
 
-    const right = new KeyboardEvent("keydown", {
-      key: "ArrowRight",
-      bubbles: true,
-      cancelable: true,
-    });
-    grid.listbox.dispatchEvent(right);
+    const right = key("ArrowRight");
+    mounted.listbox.dispatchEvent(right);
     expect(right.defaultPrevented).toBe(true);
     expect(grid.getHighlight()).toBe(26);
 
-    const enter = new KeyboardEvent("keydown", {
-      key: "Enter",
-      bubbles: true,
-      cancelable: true,
-    });
-    grid.listbox.dispatchEvent(enter);
+    const enter = key("Enter");
+    mounted.listbox.dispatchEvent(enter);
     expect(onPick).toHaveBeenCalledWith("3x4");
 
     rendered[25]!.click();
@@ -385,5 +423,6 @@ describe("shared prompt grid", () => {
     expect(grid.getHighlight()).toBe(0);
     grid.setHighlight(999);
     expect(grid.getHighlight()).toBe(79);
+    mounted.destroy();
   });
 });

@@ -344,9 +344,8 @@ export class OverlayHost {
     if (this.disposed) return;
     const wasEmpty = this.stack.length === 0;
     const index = this.stack.findIndex((item) => item.id === entry.id);
-    if (index >= 0) {
-      this.stack[index] = entry;
-    } else {
+    if (index >= 0) this.stack[index] = entry;
+    else {
       if (wasEmpty && typeof document !== "undefined") {
         const active = document.activeElement;
         this.returnFocusEl =
@@ -355,14 +354,17 @@ export class OverlayHost {
             : null;
       }
       this.stack.push(entry);
-      this.keymapScopes.open(entry.id, entry.kind, (event) => {
-        if (shouldDeferEscapeToNestedSdkPopup(event)) return false;
-        return this.handleTopOverlayEscape();
-      }, entry.keys);
     }
-    if (wasEmpty && this.stack.length > 0) {
-      this.attachEscapeListener();
-    }
+    this.keymapScopes.open(
+      entry.id,
+      entry.kind,
+      (event) =>
+        shouldDeferEscapeToNestedSdkPopup(event)
+          ? false
+          : this.handleTopOverlayEscape(),
+      entry.keys,
+    );
+    if (wasEmpty && this.stack.length > 0) this.attachEscapeListener();
     this.notify();
   }
 

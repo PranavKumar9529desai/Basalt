@@ -1,6 +1,6 @@
 import { Emitter } from "@workspace/ui";
 import type { ComposerResolve, ComposerStepRequest } from "@workspace/editor";
-import { moveComposerGridHighlight } from "./composerGrid";
+import { createComposerGrid, type ComposerGrid } from "./composerGrid";
 
 // Composer overlay state. Owned by the editor feature: the CM6 composer
 // extension emits one step at a time, the controller records it here, and the
@@ -19,6 +19,8 @@ export interface PendingComposerStep {
   highlight: number;
   /** Highlighted ISO date for `calendar` steps. */
   date: string;
+  /** Shared grid controller, owned for the lifetime of a `grid` step. */
+  grid: ComposerGrid | null;
 }
 
 export interface ComposerOverlayStore {
@@ -72,22 +74,40 @@ export function createComposerOverlayStore(): ComposerOverlayStore {
       stopRect = null;
       current = { ...previous, request, resolve };
     } else {
+      const previousRect =
+        previous && previous.request.sessionId === sessionId
+          ? previous.rect
+          : null;
       clear();
-      const defaultHighlight =
-        request.step.surface === "grid" && request.step.value
-          ? Math.max(
-              0,
-              request.step.options.findIndex(
-                (option) => option.id === request.step.value,
-              ),
-            )
-          : 0;
+      let grid: ComposerGrid | null = null;
+      if (request.step.surface === "grid") {
+        grid = createComposerGrid({
+          options: request.step.options,
+          columns: Math.max(1, request.step.gridColumns ?? 8),
+          value: request.step.value,
+          onPick: (id) => choose(id),
+          onHighlight: (index) => {
+            if (
+              disposed ||
+              !current ||
+              current.grid !== grid ||
+              current.request.sessionId !== sessionId
+            ) {
+              return;
+            }
+            if (current.highlight === index) return;
+            current = { ...current, highlight: index };
+            publish();
+          },
+        });
+      }
       current = {
         request,
         resolve,
-        rect: null,
-        highlight: defaultHighlight,
+        rect: previousRect,
+        highlight: grid?.getHighlight() ?? 0,
         date: request.step.value ?? todayIso(),
+        grid,
       };
     }
     stopRect = request.observeRect((rect) => {
@@ -100,10 +120,15 @@ export function createComposerOverlayStore(): ComposerOverlayStore {
 
   const choose = (value: string): void => {
     if (disposed || !current) return;
-    const { resolve } = current;
-    clear();
-    publish();
-    resolve(value);
+    const choosing = current;
+    try {
+      choosing.resolve(value);
+    } finally {
+      if (current === choosing) {
+        clear();
+        publish();
+      }
+    }
   };
 
   const store: ComposerOverlayStore = {
@@ -124,6 +149,10 @@ export function createComposerOverlayStore(): ComposerOverlayStore {
     choose,
     move(delta) {
       if (disposed || !current) return;
+      if (current.request.step.surface === "grid") {
+        current.grid?.move(delta);
+        return;
+      }
       if (current.request.step.surface === "calendar") {
         current = { ...current, date: shiftIsoDate(current.date, delta) };
         publish();
@@ -131,19 +160,6 @@ export function createComposerOverlayStore(): ComposerOverlayStore {
       }
       const count = current.request.step.options.length;
       if (count === 0) return;
-      if (current.request.step.surface === "grid") {
-        const columns = Math.max(1, current.request.step.gridColumns ?? 8);
-        const next = moveComposerGridHighlight(
-          current.highlight,
-          delta,
-          columns,
-          count,
-        );
-        if (next === current.highlight) return;
-        current = { ...current, highlight: next };
-        publish();
-        return;
-      }
       current = {
         ...current,
         highlight: (current.highlight + delta + count) % count,
@@ -153,12 +169,14 @@ export function createComposerOverlayStore(): ComposerOverlayStore {
     hover(index) {
       if (disposed || !current || current.request.step.surface !== "grid") return;
       if (index < 0 || index >= current.request.step.options.length) return;
-      if (index === current.highlight) return;
-      current = { ...current, highlight: index };
-      publish();
+      current.grid?.setHighlight(index);
     },
     commit() {
       if (disposed || !current) return;
+      if (current.request.step.surface === "grid") {
+        current.grid?.commit();
+        return;
+      }
       if (current.request.step.surface === "calendar") {
         choose(current.date);
         return;
@@ -303,13 +321,18 @@ export function setComposerMonth(month: Date): void {
  * active step. The host registers this in the overlay's isolated key scope so
  * keystrokes stay in the composer while the editor keeps focus.
  */
-export function handleComposerStepKey(input: KeyboardEvent | string): boolean {
-  const key = typeof input === "string" ? input : input.key;
+export function handleComposerStepKey(event: KeyboardEvent): boolean {
   const pending = getComposerStep();
   if (!pending) return false;
   const surface = pending.request.step.surface;
-  const columns = Math.max(1, pending.request.step.gridColumns ?? 8);
-  switch (key) {
+  if (surface === "grid") {
+    if (event.key === "Tab") {
+      pending.grid?.commit();
+      return Boolean(pending.grid);
+    }
+    return pending.grid?.handleKey(event) ?? false;
+  }
+  switch (event.key) {
     case "ArrowLeft":
       moveComposerStep(-1);
       return true;
@@ -317,14 +340,10 @@ export function handleComposerStepKey(input: KeyboardEvent | string): boolean {
       moveComposerStep(1);
       return true;
     case "ArrowUp":
-      moveComposerStep(
-        surface === "calendar" ? -7 : surface === "grid" ? -columns : -1,
-      );
+      moveComposerStep(surface === "calendar" ? -7 : -1);
       return true;
     case "ArrowDown":
-      moveComposerStep(
-        surface === "calendar" ? 7 : surface === "grid" ? columns : 1,
-      );
+      moveComposerStep(surface === "calendar" ? 7 : 1);
       return true;
     case "Enter":
     case "Tab":

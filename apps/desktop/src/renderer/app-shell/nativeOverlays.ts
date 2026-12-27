@@ -61,6 +61,17 @@ export interface NativeOverlaysOptions {
   readonly hostPresentation: HostPresentation;
 }
 
+function sameKeyHandlers(
+  a: OverlayKeyHandlers | undefined,
+  b: OverlayKeyHandlers | undefined,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  const keys = Object.keys(a);
+  if (keys.length !== Object.keys(b).length) return false;
+  return keys.every((key) => a[key] === b[key]);
+}
+
 export function mountNativeOverlays(
   options: NativeOverlaysOptions,
 ): () => void {
@@ -81,7 +92,12 @@ export function mountNativeOverlays(
   const syncOverlay = (kind: OverlayKind, open: boolean, onEscape?: () => void, keys?: OverlayKeyHandlers): void => {
     const previous = overlayHandles.get(kind);
     if (previous?.open === open) {
-      if (open && onEscape) previous.onEscape = onEscape;
+      if (!open) return;
+      if (onEscape) previous.onEscape = onEscape;
+      if (!sameKeyHandlers(previous.keys, keys)) {
+        previous.keys = keys;
+        overlayHost.openOverlay({ id: kind, kind, onEscape: onEscape ?? previous.onEscape, ...(keys ? { keys } : {}) });
+      }
       return;
     }
     overlayHandles.set(kind, { open, onEscape, keys });
@@ -277,7 +293,7 @@ export function mountNativeOverlays(
     ArrowLeft: handleComposerStepKey, ArrowRight: handleComposerStepKey, ArrowUp: handleComposerStepKey,
     ArrowDown: handleComposerStepKey, Enter: handleComposerStepKey, Tab: handleComposerStepKey,
   };
-  const syncComposer = () => syncOverlay("composer", Boolean(getComposerStep()), dismissComposerStep, composerKeys);
+  const syncComposer = () => syncOverlay("composer", Boolean(getComposerStep()?.rect), dismissComposerStep, composerKeys);
   store.add(subscribeComposerStep(syncComposer));
   syncComposer();
 

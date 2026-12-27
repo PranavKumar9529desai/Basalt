@@ -56,3 +56,9 @@
   background: var(--sat-editor-selection);
   box-shadow: inset 0 0 0 1px var(--sat-accent-fill);
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .prompt-grid-cell {
+    transition: none;
+  }
+}

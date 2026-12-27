@@ -33,7 +33,7 @@ const DAY_BASE_CLASS =
   "relative inline-flex size-8 cursor-pointer items-center justify-center rounded-[var(--sat-radius-sm)] border-0 bg-transparent p-0 sat-type-compact tabular-nums text-[var(--sat-text-secondary)] outline-hidden transition-colors";
 const DAY_TODAY_CLASS = "font-medium text-[var(--sat-accent-primary)]";
 const DAY_SELECTED_CLASS =
-  "bg-[var(--sat-wash-accent)] font-medium text-[var(--sat-text-primary)] ring-1 ring-inset ring-[var(--sat-accent-fill)] hover:bg-[var(--sat-wash-accent)]";
+  "bg-[var(--sat-accent-fill)] font-medium text-[var(--sat-text-on-accent)] hover:bg-[var(--sat-accent-fill)]";
 
 function dayClass(selected: boolean, today: boolean): string {
   return cn(
@@ -70,7 +70,7 @@ export function mountComposerCalendar(
     root.replaceChildren();
   };
 
-  const renderMonth = (year: number, month: number): void => {
+  const renderMonth = (year: number, month: number, dateIso: string): void => {
     clear();
 
     const nav = document.createElement("div");
@@ -136,11 +136,17 @@ export function mountComposerCalendar(
       }
       const dayDate = new Date(year, month, dayNumber);
       const iso = formatIsoDate(dayDate);
+      const isSelected = iso === dateIso;
+      const isToday = iso === todayIso;
       const day = mountVanillaButton({
         type: "button",
         ariaLabel: iso,
-        className: dayClass(false, iso === todayIso),
-        attributes: { "data-value": iso },
+        className: dayClass(isSelected, isToday),
+        attributes: {
+          "data-value": iso,
+          ...(isSelected ? { "data-selected": "" } : {}),
+          ...(isToday ? { "data-today": "" } : {}),
+        },
         onClick: () => onPick(iso),
       });
       day.element.textContent = String(dayNumber);
@@ -177,7 +183,10 @@ export function mountComposerCalendar(
     const year = selectedDate.getFullYear();
     const month = selectedDate.getMonth();
     const monthKey = `${year}-${month}`;
-    if (monthKey !== renderedMonth) renderMonth(year, month);
+    if (monthKey !== renderedMonth) {
+      renderMonth(year, month, dateIso);
+      return;
+    }
     updateDays(dateIso);
   };
 

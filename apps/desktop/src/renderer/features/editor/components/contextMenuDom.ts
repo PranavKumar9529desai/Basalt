@@ -1,6 +1,7 @@
 import { COMMANDS, type MenuItemNode } from "@workspace/commands";
 import { HIGHLIGHT_COLORS } from "@workspace/editor";
 import { createIconSvg, resolveIconName } from "@workspace/ui/components/icons";
+import { createComposerGrid } from "../lib/composerGrid";
 import { placePanel } from "../lib/contextMenuPlacement";
 import { mountPromptGrid } from "./promptGrid";
 
@@ -239,14 +240,14 @@ export function mountContextMenu({
         if (picker) {
           const commandId = (node as Extract<MenuItemNode, { type: "command" }>).command.id;
           submenu.classList.add("context-menu-picker");
+          const grid = createComposerGrid({
+            options: picker.options,
+            columns: picker.columns,
+            value: picker.value,
+            onPick: (optionId) => run(commandId, optionId),
+          });
           submenu.append(
-            mountPromptGrid({
-              title: "Insert table",
-              options: picker.options,
-              columns: picker.columns,
-              value: picker.value,
-              onPick: (optionId) => run(commandId, optionId),
-            }).element,
+            mountPromptGrid({ title: "Insert table", grid }).element,
           );
         }
         row.append(submenu);

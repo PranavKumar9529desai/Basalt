@@ -151,6 +151,21 @@ describe("OverlayHost", () => {
       expect(onArrow).toHaveBeenCalledTimes(1);
       expect(event.defaultPrevented).toBe(true);
 
+      const replacement = vi.fn(() => true);
+      host.openOverlay({
+        id: "composer",
+        kind: "composer",
+        keys: { ArrowRight: replacement },
+      });
+      const replaced = new KeyboardEvent("keydown", {
+        key: "ArrowRight",
+        bubbles: true,
+        cancelable: true,
+      });
+      expect(keymap.handleKeydown(replaced)).toBe(true);
+      expect(onArrow).toHaveBeenCalledTimes(1);
+      expect(replacement).toHaveBeenCalledTimes(1);
+
       host.closeOverlay("composer");
       const afterClose = new KeyboardEvent("keydown", {
         key: "ArrowRight",

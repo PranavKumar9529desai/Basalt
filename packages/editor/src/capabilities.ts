@@ -41,7 +41,7 @@ export interface EditorCapabilities {
   /**
    * Track the screen rect of a live document range. `read` is called on every
    * measure; return `null` when the range no longer exists. `listener` fires
-   * once immediately and then only when the rect actually changed — on scroll,
+   * once after the opening update flushes and then only when the rect changed — on scroll,
    * window resize, geometry changes and document edits. `null` means the range
    * is outside the viewport.
    */
@@ -146,7 +146,10 @@ function onNextFrame(view: EditorView, callback: () => void): void {
  *  first pass lands before layout exists; after that publish `null`. */
 function runTrackerMeasure(view: EditorView, tracker: Tracker): void {
   if (!isTrackerActive(view, tracker)) return;
-  if (measureTracker(view, tracker)) return;
+  if (measureTracker(view, tracker)) {
+    tracker.retries = 0;
+    return;
+  }
   if (tracker.retries < 2) {
     tracker.retries += 1;
     onNextFrame(view, () => {
@@ -249,11 +252,12 @@ export function createEditorCapabilities(view: EditorView): EditorCapabilities {
       // that update has finished (this microtask), flush CodeMirror's pending
       // measure and read layout directly if the rAF measure has not delivered
       // yet — a backgrounded window can throttle animation frames, leaving the
-      // step's overlay waiting on paint.
+      // step's overlay waiting on paint [hypothesis: backgrounded-window frame
+      // throttling; derived: CodeMirror measure scheduling].
       queueMicrotask(() => {
         if (!isTrackerActive(view, tracker)) return;
         if (tracker.emitted && tracker.last !== null) return;
-        measureTracker(view, tracker);
+        runTrackerMeasure(view, tracker);
       });
       return () => {
         trackers.delete(tracker);

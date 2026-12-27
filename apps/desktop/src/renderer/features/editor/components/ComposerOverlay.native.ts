@@ -14,7 +14,6 @@ import {
   chooseComposerStep,
   dismissComposerStep,
   getComposerStep,
-  hoverComposerStep,
   subscribeComposerStep,
   type PendingComposerStep,
 } from "../lib/composerOverlay";
@@ -58,6 +57,14 @@ function chromeKeyOf(pending: PendingComposerStep): string {
 }
 
 const preventMouseDown = (event: Event): void => event.preventDefault();
+
+function createHeaderValue(text: string): HTMLElement {
+  const value = document.createElement("span");
+  value.className =
+    "sat-type-compact truncate font-medium tabular-nums text-[var(--sat-text-primary)]";
+  value.textContent = text;
+  return value;
+}
 
 function buildOptionRow(
   option: ComposerOption,
@@ -113,7 +120,8 @@ function buildOptionRow(
  * popover with calendar, grid, list and swatch steps. Focus stays in the
  * editor; keyboard routing is provided by the host keybinding scope. The
  * popover and its content reconcile in place per step, keeping the element
- * under the pointer across highlight and anchor updates.
+ * under the pointer across highlight and anchor updates [derived: the
+ * reconciling render path and in-place `syncContent`].
  */
 export function mountComposerOverlay(): ComposerOverlayHandle {
   let destroyed = false;
@@ -136,6 +144,7 @@ export function mountComposerOverlay(): ComposerOverlayHandle {
   const resetContentState = (): void => {
     calendar?.destroy();
     calendar = null;
+    gridHandle?.destroy();
     gridHandle = null;
     headerEl = null;
     headerValueEl = null;
@@ -205,10 +214,7 @@ export function mountComposerOverlay(): ComposerOverlayHandle {
       header.appendChild(title);
     }
     if (headerValue !== undefined) {
-      const value = document.createElement("span");
-      value.className =
-        "sat-type-compact truncate font-medium tabular-nums text-[var(--sat-text-primary)]";
-      value.textContent = headerValue;
+      const value = createHeaderValue(headerValue);
       header.appendChild(value);
       headerValueEl = value;
     }
@@ -232,10 +238,7 @@ export function mountComposerOverlay(): ComposerOverlayHandle {
         if (headerEl && contentEl) contentEl.prepend(headerEl);
         return;
       }
-      const value = document.createElement("span");
-      value.className =
-        "sat-type-compact truncate font-medium tabular-nums text-[var(--sat-text-primary)]";
-      value.textContent = headerValue;
+      const value = createHeaderValue(headerValue);
       headerEl.appendChild(value);
       headerValueEl = value;
       return;
@@ -256,17 +259,14 @@ export function mountComposerOverlay(): ComposerOverlayHandle {
     const { step } = request;
 
     if (step.surface === "grid") {
-      gridHandle = mountPromptGrid({
-        title: step.title,
-        ariaLabel: "Table size",
-        options: step.options,
-        columns: Math.max(1, step.gridColumns ?? 8),
-        value: step.options[highlight]?.id,
-        onPick: (id) => chooseComposerStep(id),
-        onHighlight: (index) => hoverComposerStep(index),
-      });
-      gridHandle.setHighlight(highlight);
-      content.appendChild(gridHandle.element);
+      if (pending.grid) {
+        gridHandle = mountPromptGrid({
+          title: step.title,
+          ariaLabel: "Table size",
+          grid: pending.grid,
+        });
+        content.appendChild(gridHandle.element);
+      }
       return;
     }
 
@@ -301,10 +301,7 @@ export function mountComposerOverlay(): ComposerOverlayHandle {
   const syncContent = (pending: PendingComposerStep): void => {
     const { request, highlight, date } = pending;
     const { step } = request;
-    if (step.surface === "grid") {
-      gridHandle?.setHighlight(highlight);
-      return;
-    }
+    if (step.surface === "grid") return;
     updateHeader(pending);
     if (step.surface === "calendar") {
       calendar?.update(date);
