@@ -9,10 +9,10 @@ Usage:
   python3 scripts/platform/generate-brand-assets.py --icons  # icon surfaces only
 """
 
-import base64
 import os
 import sys
 import subprocess
+import tempfile
 from pathlib import Path
 
 try:
@@ -27,7 +27,7 @@ APP_ICONS = REPO_ROOT / "apps" / "desktop" / "build"
 RENDERER_PUBLIC = REPO_ROOT / "apps" / "desktop" / "src" / "renderer" / "public"
 RENDERER_ASSETS = REPO_ROOT / "apps" / "desktop" / "src" / "renderer" / "assets" / "branding"
 DOCS_IMG = REPO_ROOT / "apps" / "docs-web" / "static" / "img"
-SCRATCH = REPO_ROOT / "scratch"
+SCRATCH = Path(tempfile.mkdtemp(prefix="basalt-brand-"))
 
 DARK_BG = "#0d0e12"
 STONE_WHITE = "#f2f4f8"
@@ -117,18 +117,70 @@ def write_ico(path, sizes, content_ratio=DESKTOP_CONTENT):
         frames.append(str(frame))
     subprocess.run(['magick', *frames, str(path)], check=True)
 
-def raster_svg(source_png, size, label):
-    """Embed `source_png` into a square `size` SVG as a PNG data URI."""
-    scaled = SCRATCH / f"svg_{size}.png"
-    resized = resize_rgba(Image.open(source_png), (size, size))
-    resized.quantize(colors=256, method=Image.Quantize.FASTOCTREE).save(scaled, optimize=True)
-    b64 = base64.b64encode(scaled.read_bytes()).decode('ascii')
+def monolith_svg(label, *, favicon=False):
+    """True vector SVG of the Stepped Basalt Monolith (Option 1) with
+    physically consistent top-down lighting in both dark and light polarities.
+    """
+    if favicon:
+        style_block = (
+            "  <style>\n"
+            "    .b-root { color: #191b22; }\n"
+            "    .basalt-facet-top { fill: currentColor; fill-opacity: 0.28; stroke: currentColor; stroke-opacity: 0.18; stroke-width: 0.35; stroke-linejoin: round; }\n"
+            "    .basalt-facet-left { fill: currentColor; fill-opacity: 0.62; }\n"
+            "    .basalt-facet-right { fill: currentColor; fill-opacity: 0.92; }\n"
+            "    .basalt-seam { stroke: #d9642c; stroke-width: 1.6; stroke-linecap: round; }\n"
+            "    @media (prefers-color-scheme: dark) {\n"
+            "      .b-root { color: #eceef3; }\n"
+            "      .basalt-facet-top { fill-opacity: 0.96; stroke: none; }\n"
+            "      .basalt-facet-left { fill-opacity: 0.60; }\n"
+            "      .basalt-facet-right { fill-opacity: 0.34; }\n"
+            "      .basalt-seam { stroke: #f0753a; stroke-width: 1.45; }\n"
+            "    }\n"
+            "  </style>\n"
+        )
+        root_attrs = 'class="basalt-monolith b-root"'
+    else:
+        style_block = (
+            "  <style>\n"
+            "    .basalt-monolith .basalt-facet-top { fill: currentColor; fill-opacity: 0.96; }\n"
+            "    .basalt-monolith .basalt-facet-left { fill: currentColor; fill-opacity: 0.60; }\n"
+            "    .basalt-monolith .basalt-facet-right { fill: currentColor; fill-opacity: 0.34; }\n"
+            "    .basalt-monolith .basalt-seam { stroke: var(--sat-accent-primary, #f0753a); stroke-width: 1.45; stroke-linecap: round; }\n"
+            '    [data-theme-mode="light"] .basalt-monolith .basalt-facet-top,\n'
+            '    .theme-light .basalt-monolith .basalt-facet-top,\n'
+            '    [data-theme="light"] .basalt-monolith .basalt-facet-top { fill-opacity: 0.28; stroke: currentColor; stroke-opacity: 0.18; stroke-width: 0.35; stroke-linejoin: round; }\n'
+            '    [data-theme-mode="light"] .basalt-monolith .basalt-facet-left,\n'
+            '    .theme-light .basalt-monolith .basalt-facet-left,\n'
+            '    [data-theme="light"] .basalt-monolith .basalt-facet-left { fill-opacity: 0.62; }\n'
+            '    [data-theme-mode="light"] .basalt-monolith .basalt-facet-right,\n'
+            '    .theme-light .basalt-monolith .basalt-facet-right,\n'
+            '    [data-theme="light"] .basalt-monolith .basalt-facet-right { fill-opacity: 0.92; }\n'
+            '    [data-theme-mode="light"] .basalt-monolith .basalt-seam,\n'
+            '    .theme-light .basalt-monolith .basalt-seam,\n'
+            '    [data-theme="light"] .basalt-monolith .basalt-seam { stroke-width: 1.6; }\n'
+            "    @media (prefers-color-scheme: light) {\n"
+            '      :root:not([data-theme-mode="dark"]):not(.theme-dark) .basalt-monolith .basalt-facet-top { fill-opacity: 0.28; stroke: currentColor; stroke-opacity: 0.18; stroke-width: 0.35; stroke-linejoin: round; }\n'
+            '      :root:not([data-theme-mode="dark"]):not(.theme-dark) .basalt-monolith .basalt-facet-left { fill-opacity: 0.62; }\n'
+            '      :root:not([data-theme-mode="dark"]):not(.theme-dark) .basalt-monolith .basalt-facet-right { fill-opacity: 0.92; }\n'
+            '      :root:not([data-theme-mode="dark"]):not(.theme-dark) .basalt-monolith .basalt-seam { stroke-width: 1.6; }\n'
+            "    }\n"
+            "  </style>\n"
+        )
+        root_attrs = 'class="basalt-monolith"'
     return (
-        f'<svg xmlns="http://www.w3.org/2000/svg" '
-        f'xmlns:xlink="http://www.w3.org/1999/xlink" '
-        f'viewBox="0 0 {size} {size}" fill="none" role="img" aria-label="{label}">'
-        f'<image width="{size}" height="{size}" '
-        f'xlink:href="data:image/png;base64,{b64}"/></svg>\n'
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" role="img" aria-label="{label}" {root_attrs}>\n'
+        f"{style_block}"
+        '  <polygon class="basalt-facet-top" points="16,2.5 22.2,6.1 16,9.7 9.8,6.1"/>\n'
+        '  <polygon class="basalt-facet-left" points="9.8,6.1 16,9.7 16,14.4 9.8,10.8"/>\n'
+        '  <polygon class="basalt-facet-right" points="22.2,6.1 22.2,15.2 16,18.8 16,9.7"/>\n'
+        '  <polygon class="basalt-facet-top" points="9.8,10.8 16,14.4 9.8,18 3.6,14.4"/>\n'
+        '  <polygon class="basalt-facet-left" points="3.6,14.4 9.8,18 9.8,28.8 3.6,25.2"/>\n'
+        '  <polygon class="basalt-facet-right" points="16,14.4 16,25.2 9.8,28.8 9.8,18"/>\n'
+        '  <polygon class="basalt-facet-top" points="22.2,15.2 28.4,18.8 22.2,22.4 16,18.8"/>\n'
+        '  <polygon class="basalt-facet-left" points="16,18.8 22.2,22.4 22.2,28.8 16,25.2"/>\n'
+        '  <polygon class="basalt-facet-right" points="28.4,18.8 28.4,25.2 22.2,28.8 22.2,22.4"/>\n'
+        '  <line class="basalt-seam" x1="16" y1="14.8" x2="16" y2="18.3"/>\n'
+        "</svg>\n"
     )
 
 def process_emblem():
@@ -268,12 +320,10 @@ def generate_svgs():
     (ASSETS_BRANDING / "basalt-wordmark.svg").write_text(wordmark_svg_content)
     (RENDERER_ASSETS / "basalt-wordmark.svg").write_text(wordmark_svg_content)
 
-    # 2. Emblem SVG — embedded raster, same artwork as basalt-mark-transparent.png.
-    #    The mark is an illustration (rendered rock, not geometry), so it ships
-    #    as a PNG data URI; keep these in sync by regenerating, never by hand.
-    mark_png = ASSETS_BRANDING / "basalt-mark-transparent.png"
-    favicon_mark = raster_svg(mark_png, 64, "Basalt Emblem")
-    emblem_svg_content = raster_svg(mark_png, 512, "Basalt Emblem")
+    # 2. Emblem SVG & Favicon SVG — true crisp geometric vectors of the
+    #    Stepped Basalt Monolith (no embedded raster PNGs).
+    emblem_svg_content = monolith_svg("Basalt Emblem", favicon=False)
+    favicon_mark = monolith_svg("Basalt Emblem", favicon=True)
     (ASSETS_BRANDING / "basalt-mark.svg").write_text(emblem_svg_content)
     (RENDERER_ASSETS / "basalt-mark.svg").write_text(emblem_svg_content)
     (RENDERER_PUBLIC / "favicon.svg").write_text(favicon_mark)
@@ -402,13 +452,17 @@ def main():
         print("Icon assets generated successfully!")
         return
 
-    if not SOURCE_PATH.exists():
-        print(f"Error: source not found at {SOURCE_PATH}")
-        sys.exit(1)
-        
-    print(f"Master source found: {SOURCE_PATH}")
     emblem_trans, emblem_dark, emblem_light = process_emblem()
-    wm_dark, wm_light = process_wordmark()
+    wm_dark = ASSETS_BRANDING / "basalt-wordmark-dark.png"
+    wm_light = ASSETS_BRANDING / "basalt-wordmark-light.png"
+    if SOURCE_PATH.exists():
+        print(f"Master source found: {SOURCE_PATH}")
+        wm_dark, wm_light = process_wordmark()
+    elif not (wm_dark.exists() and wm_light.exists()):
+        print(f"Error: missing wordmark PNGs and source not found at {SOURCE_PATH}")
+        sys.exit(1)
+    else:
+        print("Reusing committed wordmark PNGs for lockups and banner...")
     generate_svgs()
     generate_lockups(emblem_dark, wm_dark, emblem_light, wm_light)
     generate_icons()

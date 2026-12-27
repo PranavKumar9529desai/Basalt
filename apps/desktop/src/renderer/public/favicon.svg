@@ -1,1 +1,26 @@
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 64 64" fill="none" role="img" aria-label="Basalt Emblem"><image width="64" height="64" xlink:href="data:image/png;base64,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"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" role="img" aria-label="Basalt Emblem" class="basalt-monolith b-root">
+  <style>
+    .b-root { color: #191b22; }
+    .basalt-facet-top { fill: currentColor; fill-opacity: 0.28; stroke: currentColor; stroke-opacity: 0.18; stroke-width: 0.35; stroke-linejoin: round; }
+    .basalt-facet-left { fill: currentColor; fill-opacity: 0.62; }
+    .basalt-facet-right { fill: currentColor; fill-opacity: 0.92; }
+    .basalt-seam { stroke: #d9642c; stroke-width: 1.6; stroke-linecap: round; }
+    @media (prefers-color-scheme: dark) {
+      .b-root { color: #eceef3; }
+      .basalt-facet-top { fill-opacity: 0.96; stroke: none; }
+      .basalt-facet-left { fill-opacity: 0.60; }
+      .basalt-facet-right { fill-opacity: 0.34; }
+      .basalt-seam { stroke: #f0753a; stroke-width: 1.45; }
+    }
+  </style>
+  <polygon class="basalt-facet-top" points="16,2.5 22.2,6.1 16,9.7 9.8,6.1"/>
+  <polygon class="basalt-facet-left" points="9.8,6.1 16,9.7 16,14.4 9.8,10.8"/>
+  <polygon class="basalt-facet-right" points="22.2,6.1 22.2,15.2 16,18.8 16,9.7"/>
+  <polygon class="basalt-facet-top" points="9.8,10.8 16,14.4 9.8,18 3.6,14.4"/>
+  <polygon class="basalt-facet-left" points="3.6,14.4 9.8,18 9.8,28.8 3.6,25.2"/>
+  <polygon class="basalt-facet-right" points="16,14.4 16,25.2 9.8,28.8 9.8,18"/>
+  <polygon class="basalt-facet-top" points="22.2,15.2 28.4,18.8 22.2,22.4 16,18.8"/>
+  <polygon class="basalt-facet-left" points="16,18.8 22.2,22.4 22.2,28.8 16,25.2"/>
+  <polygon class="basalt-facet-right" points="28.4,18.8 28.4,25.2 22.2,28.8 22.2,22.4"/>
+  <line class="basalt-seam" x1="16" y1="14.8" x2="16" y2="18.3"/>
+</svg>
