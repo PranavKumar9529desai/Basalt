@@ -1,35 +1,22 @@
 import { createIconSvg } from "@workspace/icons";
+import { createBasaltMarkElement } from "@workspace/ui/components/brand";
 import {
   mountVanillaButton,
   type VanillaButtonOptions,
   type VanillaControl,
 } from "@workspace/ui/components/ui/vanilla-primitive";
-import basaltMarkSvgRaw from "../assets/branding/basalt-mark.svg?raw";
 import type { VaultRegistryEntry } from "../features/vault/types";
 
 /**
- * Mount the true vector Basalt prism mark from `basalt-mark.svg` as an inline
- * SVG node so it inherits live `--sat-*` theme tokens across dark, OLED, and
- * light themes with zero raster downscaling.
+ * Mount the canonical Stepped Basalt Monolith mark from `@workspace/ui` so the
+ * splash and workspace ribbon share one theme-adaptive vector owner.
  */
-export function createBasaltBrandMark(size = 34): HTMLElement {
-  const wrap = document.createElement("span");
-  wrap.className = "inline-flex shrink-0 select-none text-[var(--sat-text-primary)]";
-  wrap.style.width = `${size}px`;
-  wrap.style.height = `${size}px`;
-  if (typeof DOMParser === "function") {
-    const parsed = new DOMParser().parseFromString(
-      basaltMarkSvgRaw,
-      "image/svg+xml",
-    );
-    const svg = parsed.documentElement;
-    if (svg && svg.tagName.toLowerCase() === "svg") {
-      svg.setAttribute("width", String(size));
-      svg.setAttribute("height", String(size));
-      wrap.appendChild(document.importNode(svg, true));
-    }
-  }
-  return wrap;
+export function createBasaltBrandMark(size = 34): SVGSVGElement {
+  return createBasaltMarkElement({
+    size,
+    ariaLabel: "Basalt Emblem",
+    className: "inline-block shrink-0 select-none text-[var(--sat-text-primary)]",
+  });
 }
 
 export function isMacPlatform(): boolean {
