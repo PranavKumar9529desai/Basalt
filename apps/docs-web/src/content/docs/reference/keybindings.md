@@ -8,7 +8,6 @@ group: "Reference"
 ---
 Default shortcuts for every command are listed in the [Commands Reference](/docs/reference/commands).
 
----
 
 ## Hotkey Syntax
 
@@ -65,7 +64,6 @@ Single characters are matched by their lowercased character. `+` has special spl
 
 Formatting uses platform labels: macOS formats `⌃⌥⇧⌘` prefix order with symbols (`↵`, `⌫`, `⇥`, `←`, `→`, `↑`, `↓`), while other platforms format `Ctrl+Alt+Shift+Win+Key`.
 
----
 
 ## `when` Clauses
 
@@ -108,7 +106,6 @@ key        ::= [A-Za-z0-9_.-]+
 
 The current shell actively publishes `editorFocused` and `modalOpen`. Unknown keys are not treated as false silently — they mark the clause broken and never match.
 
----
 
 ## Resolution Order
 
@@ -125,13 +122,11 @@ When a keydown reaches `KeybindingService.handleKeydown`:
 
 A binding can also be registered as an action (not a command); the same matching rules apply.
 
----
 
 ## Modal Scopes
 
 `pushScope` / `popScope` manage the scope stack. `pushModalScope(name?, onEscape?)` pushes an **isolated** modal scope and optionally registers an Escape handler on it. Modal scopes are ref-counted for the `modalOpen` context: `modalOpen` becomes true when the first modal scope opens and false only after the last modal scope pops or disposes. Commands that must work inside modals can declare `bypassIsolation`; ordinary background commands do not leak through an isolated modal.
 
----
 
 ## Custom Overrides & Persistence
 
@@ -170,4 +165,3 @@ The file is a JSON array of entries:
 
 - [Commands Reference](/docs/reference/commands) — all command IDs, names, categories, and default shortcuts.
 - [Settings Reference](/docs/reference/settings) — application/vault settings and where they persist.
-

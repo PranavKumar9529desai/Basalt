@@ -108,7 +108,7 @@ export function createBasaltShikiTheme() {
     },
     {
       scope: ["string.other.link.title.markdown", "markup.underline.link.markdown"],
-      settings: { foreground: "var(--sat-syntax-link)", fontStyle: "underline" },
+      settings: { foreground: "var(--sat-syntax-link)" },
     },
     {
       scope: [

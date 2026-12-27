@@ -7,7 +7,6 @@ order: 8
 group: "Reference"
 ---
 
----
 
 ## Standard Template Variables
 
@@ -30,7 +29,6 @@ Behavior and limits:
 - `{{date:FORMAT}}` / `{{time:FORMAT}}` formats use the supported token subset below, in the local timezone.
 - There is no JavaScript execution, Templater-style script evaluation, conditionals, or arbitrary expression support.
 
----
 
 ## Inserting a Template into a Note
 
@@ -46,7 +44,6 @@ Behavior and limits:
 
 Frontmatter is recognized only at the very start of the document (`---\n` or `---\r\n`, optionally after a BOM; closing fence `---` or `...` on its own line), which is why a template's frontmatter is hoisted to the top rather than inserted as literal text at the cursor.
 
----
 
 ## Periodic Note Variables
 
@@ -78,7 +75,6 @@ Details:
 
 Missing periodic templates are read leniently: if the template path cannot be read, Basalt logs a warning and creates a blank note instead of failing note creation. `dailyNotesFolder`/`dailyNoteDateFormat` also drive daily-note creation; periodic note next/previous navigation finds existing notes matching the configured format, falling back to stepping one cadence when no existing neighbor exists.
 
----
 
 ## Date Format Tokens
 
@@ -110,7 +106,6 @@ Notes and limits:
 - Only the listed tokens are implemented. Moment tokens outside this set (for example `Do`, `SSS`, `Z`, `x`) are not interpreted as ordinal/zone/fractional-second formats; they pass through literally.
 - `MMMM D` works (for example `September 7`); `MMMM Do` is **not** an ordinal format and will pass through the literal `o` after the day number.
 
----
 
 ## Template Discovery & Path Resolution
 
@@ -125,4 +120,3 @@ Notes and limits:
 
 - [Settings Reference](/docs/reference/settings) — template folder and periodic-note settings keys/defaults.
 - [File Formats Reference](/docs/reference/file-formats) — Markdown frontmatter and file layout consumed by templates.
-

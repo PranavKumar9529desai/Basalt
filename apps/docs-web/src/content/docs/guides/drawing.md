@@ -24,7 +24,6 @@ Create a drawing with `Cmd/Ctrl+Shift+D`, the ribbon action **New drawing**, or
 the command palette command **Create New Drawing** (`app:new-drawing`). Open an
 existing drawing from the File Explorer, switcher or a link.
 
----
 
 ## Editing
 
@@ -81,7 +80,6 @@ replace, your own library.
   are not blank boxes. These frames are metadata on ordinary elements; a
   standard Excalidraw frame does not automatically transclude a note.
 
----
 
 ## Embeds, previews and search
 
@@ -95,7 +93,6 @@ replace, your own library.
   `.excalidraw.md` files Basalt merges the `## Text Elements` lines with text
   elements in the scene JSON, de-duplicating identical strings.
 
----
 
 ## Saving and conflicts
 
@@ -106,7 +103,6 @@ external change to the file shows a conflict banner with **Keep mine** and
 state with the leaf, and the lazy vendor island stays mounted while the leaf is
 hidden.
 
----
 
 ## Known limits
 
@@ -119,4 +115,3 @@ hidden.
 - The drawing canvas is an Excalidraw vendor surface; host shell chrome follows
   Basalt tokens, while upstream Excalidraw controls are styled through a token
   bridge.
-

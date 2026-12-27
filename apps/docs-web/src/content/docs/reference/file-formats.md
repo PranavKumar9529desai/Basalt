@@ -8,7 +8,6 @@ group: "Reference"
 ---
 The format table lives in `crates/basalt-types/src/asset_format.rs` and is generated into `packages/utils/src/asset-formats.generated.ts`.
 
----
 
 ## Leaf Document Formats
 
@@ -32,7 +31,6 @@ Compound suffixes are matched **longest-first** (`.excalidraw.md` before `.md`).
 - Non-`.md` extensions are extension-decided: `.canvas` → canvas, `.excalidraw` → drawing, `.kanban` → kanban. `.base` is not a `DocumentKind` but a Bases leaf.
 - An unindexed `.md` file has no leaf kind until content is indexed; filename suffixes are not used as a Markdown/drawing guess.
 
----
 
 ## Markdown (`.md`, `.markdown`)
 
@@ -66,7 +64,6 @@ Dataview-style inline fields are scanned outside fenced code:
 
 Task lines are recognized with the strict task grammar in [Task Signifiers](/docs/reference/task-signifiers). The scanner skips frontmatter/fences, records line number and nearest heading section, derives nested-task `fully_completed`, and adds task tags to the note's tag set as well as the task's tags. Task metadata is what powers task queries, DQL `TASK`, and task-source Bases.
 
----
 
 ## Canvas (`.canvas`)
 
@@ -79,7 +76,6 @@ Task lines are recognized with the strict task grammar in [Task Signifiers](/doc
 - Serialization is compact JSON (no pretty-printing) to stay close to Obsidian's writer.
 - Search/canvas text extraction reads non-deleted node `text`, group `label`, file node `file` and `subpath`, link node `url`, and edge `label`; identical lines are deduplicated keeping the first occurrence. Canvas search hits carry the owning node id (edge labels have no node id).
 
----
 
 ## Drawings (`.excalidraw`, `.excalidraw.md`, `.drawing.md`)
 
@@ -110,7 +106,6 @@ Writing:
 - If a drawing file has no existing hybrid shell, serialization creates a fresh canonical shell.
 - Searchable drawing text comes from the Text Elements mirror plus text elements in scene JSON (non-deleted text elements, split on newlines, deduplicated).
 
----
 
 ## Kanban (`.kanban.md`, `.kanban`)
 
@@ -128,7 +123,6 @@ Supported elements:
 
 New boards are created with the Obsidian-default shell: frontmatter `kanban-plugin: board` and three empty lanes `To Do (0)`, `In Progress (0)`, `Done (0)`.
 
----
 
 ## Calendar Notes (`.calendar.md`)
 
@@ -156,7 +150,6 @@ END:VCALENDAR
 - The calendar engine parses a `VEVENT` subset (timed/all-day events, summary, description, location, recurrence/completion fields, unknown lines preserved for round-trip) and serializes back to the Markdown shell. See [Calendar guide](/docs/guides/calendar) for event editing surfaces.
 - A standalone `.ics` file is **not** a calendar note document: it is treated as a plain asset with no note/document surface (not graphed or searchable as a note).
 
----
 
 ## Bases Files (`.base`)
 
@@ -165,7 +158,6 @@ A `.base` file is YAML configuration for a Bases view, covered in detail in [Bas
 - It is not a Markdown note and has no `DocumentKind`; it is openable, linkable, and appears in the switcher, but is excluded from the note graph and full-text index.
 - Unknown YAML keys and ordering survive config edits; the engine's config patch API edits known fields while preserving the view data bag and unknown keys.
 
----
 
 ## Asset & Non-Leaf Formats
 
@@ -177,7 +169,6 @@ Asset formats are table-driven; unknown extensions default to kind `other` / sur
 - **Recognized OS-handled formats**: for example `.3gp`, `.aif`, `.aiff`, `.avi`, `.csv`, `.doc`, `.flv`, `.heic`, `.heif`, `.jxl`, `.mpeg`, `.mpg`, `.odp`, `.ods`, `.ogv`, `.ppt`, `.rtf`, `.tif`, `.tiff`, `.txt`, `.wma`, `.wmv`, `.xls`.
 - Assets still receive links from notes and can appear as rows in a Bases `files` source; asset rows have no frontmatter/tasks.
 
----
 
 ## Basalt Vault & App State Files
 
@@ -197,7 +188,6 @@ Important limits:
 - Legacy `.basalt/*.json` workspace/bookmark files are import/migration inputs only; canonical state is redb and legacy files are not written back.
 - Plugin manifest/WIT/capability details are in [Plugin Manifest Reference](/docs/reference/plugin-manifest).
 
----
 
 ## Obsidian Interop
 
@@ -237,4 +227,3 @@ When the redb bookmark table is empty, Basalt imports legacy bookmarks **once** 
 - [Bases Syntax](/docs/reference/bases-syntax) — `.base` YAML format.
 - [Template Variables](/docs/reference/template-variables) — interpolation inside Markdown templates.
 - [Plugin Manifest Reference](/docs/reference/plugin-manifest) — `.basalt/plugins/` format and manifest contract.
-

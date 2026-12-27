@@ -8,7 +8,6 @@ group: "Writing & Notes"
 ---
 Basalt indexes tags from Markdown body text and YAML frontmatter into one vault-wide tag index, then exposes them in the **Tags** dock, in `tag:` search queries, in Bases and DQL, and in the editor.
 
----
 
 ## Writing Tags
 
@@ -102,7 +101,6 @@ The footer reports the total number of tags. When the vault has untagged notes
 present, toggling it filters the tree to tags with a direct note count of
 exactly one. Filtering hides the Pinned shelf while active.
 
----
 
 ## Rename, Merge, Delete, and Undo
 
@@ -139,4 +137,3 @@ that actually contain the tag are written.
 - [Bases](/docs/guides/bases) — edit tags and other properties in table cells
 - [Editor](/docs/guides/editor) — Markdown tag entry and reading view
 - [Properties](/docs/guides/properties) — `file.tags` and frontmatter tag editing
-

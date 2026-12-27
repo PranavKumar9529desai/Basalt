@@ -11,7 +11,6 @@ not write a PDF file directly: it renders the note with the reading-mode
 renderer off-screen, applies page CSS, and calls the browser's print dialog,
 where you choose **Save as PDF** (or a printer).
 
----
 
 ## Exporting a note
 
@@ -37,7 +36,6 @@ The export dialog offers:
 | **Tables** | Shown only when the note contains a Markdown table; on by default. |
 | **Code blocks** | Shown only when the note contains a fenced code block; on by default. |
 
----
 
 ## How the print render works
 
@@ -67,4 +65,3 @@ of the app is hidden with `@media print`.
 - Drawings have their own vector/raster export in the drawing pane — see
   [Drawing](/docs/guides/drawing). Bases export their current query result as CSV; see
   [Bases](/docs/guides/bases).
-

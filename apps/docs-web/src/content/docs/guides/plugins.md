@@ -22,7 +22,6 @@ preinstalled features.
 For the authoring contract, manifest rules and host API reference, see
 [Building Plugins](/docs/guides/plugins-building).
 
----
 
 ## Installing a plugin
 
@@ -56,7 +55,6 @@ scripts/platform/install-plugin.sh <vault> <plugin-crate-dir> [--force] [--no-bu
 Plugins are scanned **only at boot**. After installing, replacing or removing
 files under `.basalt/plugins/`, restart Basalt. There is no hot install.
 
----
 
 ## Community plugins settings
 
@@ -82,7 +80,6 @@ When `.basalt/plugins/` has no installed plugins, the section shows:
 Plugin host log lines are prefixed `[plugin]` in the terminal where Basalt was
 started.
 
----
 
 ## What plugins can do
 
@@ -145,7 +142,6 @@ and are dropped when the plugin is deinitialized or disabled.
   an error.
 - The renderer emits `tick:second` every second while any plugin is loaded.
 
----
 
 ## Sandbox and limits
 
@@ -187,7 +183,6 @@ and are dropped when the plugin is deinitialized or disabled.
 - There is no in-app plugin installation, removal or marketplace flow; manage
   files under `<vault>/.basalt/plugins/` and restart.
 
----
 
 ## Example plugins in the repository
 
@@ -212,4 +207,3 @@ fields, host API details and UI bridge protocol.
 - [Plugin manifest reference](/docs/reference/plugin-manifest) — manifest schema and capability names
 - [File formats reference](/docs/reference/file-formats#basalt-vault--app-state-files) — `.basalt/plugins/` layout
 - [Settings reference](/docs/reference/settings) — plugin-related settings
-

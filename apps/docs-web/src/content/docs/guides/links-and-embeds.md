@@ -8,7 +8,6 @@ group: "Writing & Notes"
 ---
 Embeds transclude note content or render vault media inline. Both share the same canonical link resolution in Rust, so the editor, reading view, search, backlinks, and renames agree on what a link points to.
 
----
 
 ## Wikilinks
 
@@ -84,7 +83,6 @@ workspace tabs repoint to the new path, and vault metadata refreshes.
 `Rename attachments with note` (on by default) controls automatic attachment
 renaming when their parent note is renamed or moved.
 
----
 
 ## Backlinks and Outgoing Links
 
@@ -104,7 +102,6 @@ They pull on visibility and refresh on vault and link changes.
 - **Pinning** a panel leaf freezes its target note so navigation elsewhere
   does not change the panel. Unpinned panels follow the active note.
 
----
 
 ## Note Embeds
 
@@ -172,4 +169,3 @@ Images and files pasted or dropped into a note are saved into the vault:
 - [Drawing](/docs/guides/drawing) — drawing embeds and transclusion
 - [Graph view](/docs/guides/graph) — visualize links across the vault
 - [Link resolution source](https://github.com/PranavKumar9529desai/Basalt/blob/main/crates/basalt-types/src/link_key.rs) — canonical link identity
-

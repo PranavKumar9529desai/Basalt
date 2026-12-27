@@ -8,7 +8,6 @@ group: "Reference"
 ---
 DQL runs inside a fenced `dataview` or `dql` code block. Bases filters and formulas use the same expression grammar (see [Bases Syntax](/docs/reference/bases-syntax)).
 
----
 
 ## Query Structure
 
@@ -28,7 +27,6 @@ DQL runs inside a fenced `dataview` or `dql` code block. Bases filters and formu
 - Parsing fails on syntax errors and any trailing text after the plan.
 - Keyword matching is case-insensitive (`TABLE`, `from`, `Sort`, etc.); identifiers are case-sensitive.
 
----
 
 ## Query Headers
 
@@ -70,7 +68,6 @@ CALENDAR [date_expr]
 - Output columns are `day` (date) and `count` (number), bucketed by ISO calendar day in ascending order.
 - Dates/datetimes are bucketed directly; text values are accepted if an ISO date can be extracted. Rows with other value types are skipped.
 
----
 
 ## Source (`FROM`)
 
@@ -94,7 +91,6 @@ FROM (#work OR #freelance) AND !"Archive"
 FROM outgoing([[Index]]) AND -#private
 ```
 
----
 
 ## Clauses
 
@@ -130,7 +126,6 @@ Keeps rows whose expression is truthy.
 - `LIMIT` participates in written clause order, not as a mandatory final clause.
 - `SORT ... LIMIT` can use a top-K path instead of sorting the entire row set.
 
----
 
 ## Expressions
 
@@ -166,7 +161,6 @@ Typed comparisons place `Null` lowest; values of different types compare by type
 - Dot segments after a call/expression become indexing; function calls are `name(args)`.
 - Method syntax in `.base` expressions is lowered to shared functions (see [Bases Syntax](/docs/reference/bases-syntax)).
 
----
 
 ## Functions
 
@@ -190,7 +184,6 @@ Notes:
 - There is no `now()` function in the registry. Use `date("now")` or the `now` field shorthand for the current datetime.
 - `link`, `embed`, and `elink` construct link values from path/display arguments.
 
----
 
 ## Page Fields
 
@@ -223,7 +216,6 @@ Additional notes:
 - `tags` at page scope returns `#tag` strings.
 - `section` inside task rows is an object with `display`, `path`, `subpath`, and `type` (`header` or `file`).
 
----
 
 ## Task Rows
 
@@ -254,7 +246,6 @@ Limits:
 - `outlinks` is empty, and `backlinks`/`embeds` on task rows come from the page row rather than a task-line link scan.
 - Note frontmatter values fill in keys the task row does not own; task-line inline fields have highest precedence.
 
----
 
 ## Engine Limits
 
@@ -268,4 +259,3 @@ Limits:
 - [Bases Syntax](/docs/reference/bases-syntax) — YAML `.base` config and Bases-specific expression lowering.
 - [Task Queries](/docs/reference/task-queries) — the separate ` ```tasks ` block language and engine.
 - [DQL guides](/docs/guides/dql/overview) — task-oriented narrative docs.
-

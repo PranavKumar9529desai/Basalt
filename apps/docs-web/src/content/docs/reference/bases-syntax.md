@@ -8,7 +8,6 @@ group: "Reference"
 ---
 Reference for the `.base` YAML configuration file consumed by `crates/basalt-bases` and the native Bases views. A `.base` file is a plain YAML document in the vault; it is not a Markdown note and is not indexed into the graph or full-text search (it is openable, linkable, and appears in the switcher). See [Bases guide](/docs/guides/bases) for workflow narrative.
 
----
 
 ## Minimal Document & Defaults
 
@@ -41,7 +40,6 @@ views:
 
 Unknown top-level keys are preserved verbatim. Serialization writes unknown keys first, then named keys in a fixed order; property ids are de-canonicalized (`note.x` → `x`, except the `file`, `formula`, and `note` namespaces) so a parse → serialize → parse cycle reaches a fixed point after the first write.
 
----
 
 ## Views
 
@@ -113,7 +111,6 @@ views:
     imageAspectRatio: 1.5
 ```
 
----
 
 ## Filters
 
@@ -141,7 +138,6 @@ Expressions use the shared DQL grammar with these Bases transforms before evalua
 
 `this` in filters and formulas resolves to the `.base` file's own page row (path, backlinks, and file metadata of the base document).
 
----
 
 ## Formulas
 
@@ -155,7 +151,6 @@ Expressions use the shared DQL grammar with these Bases transforms before evalua
 - `this` inside formulas is the base document's row.
 - Formula errors are surfaced as query errors in the main config/query path; config patches validate formulas before writing.
 
----
 
 ## Properties & Editing
 
@@ -182,7 +177,6 @@ Rows are task rows with task fields merged with their note's frontmatter. Main t
 - Advanced/internal task fields (such as `line`, `path`, and inline fields) are available in the catalog.
 - The derived `tasks.total` / `tasks.done` / `tasks.open` aggregates are added to file-source rows (one task row per task for task-source views).
 
----
 
 ## Summaries
 
@@ -205,7 +199,6 @@ Per-view `summaries` maps a property/column id to a summary name. Built-in summa
 
 An unknown summary name with no matching top-level custom formula falls back to `null` for that column. Empty/filled treat `Null`, empty string, and empty list as empty.
 
----
 
 ## Sorting, Grouping & Limits
 
@@ -217,7 +210,6 @@ An unknown summary name with no matching top-level custom formula falls back to 
 - `groupOrder` matches scalar YAML values by typed identity. `groupOrder: []` suppresses every group/row. Listed groups come first in listed order; unlisted groups follow using `groupBy.direction` and tie-break by group id.
 - Rows inside each group retain the view's sorted order.
 
----
 
 ## Limits & Format Notes
 
@@ -231,4 +223,3 @@ An unknown summary name with no matching top-level custom formula falls back to 
 
 - [DQL Syntax Reference](/docs/reference/dql-syntax) — shared expression grammar, literals, operators, and function registry.
 - [Settings Reference](/docs/reference/settings) — vault/app settings including calendar and task settings.
-

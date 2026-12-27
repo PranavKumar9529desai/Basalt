@@ -12,7 +12,6 @@ Default shortcuts below are the defaults registered by the command declarations.
 
 Shortcut qualifiers in parentheses (for example `editorFocused` or `!editorFocused`) are the binding's `when` clause; the `when` grammar is documented in [Keybindings Reference](/docs/reference/keybindings).
 
----
 
 ## General
 
@@ -357,7 +356,6 @@ Shortcut qualifiers in parentheses (for example `editorFocused` or `!editorFocus
 | `dock:open-calendar` | Open Calendar view | — |
 | `dock:open-editor-lens` | Open EditorLens view | — |
 
----
 
 ## Shortcut Coverage Notes
 
@@ -365,4 +363,3 @@ Shortcut qualifiers in parentheses (for example `editorFocused` or `!editorFocus
 - `editor:external-link` and `editor:select-all-occurrences` share the default chord `CmdOrCtrl+Shift+L` (both scoped to `editorFocused`). Collisions are allowed; resolution is first candidate in registration order after the most-specific `when` pass (see [Keybindings Reference](/docs/reference/keybindings)).
 - The canonical required defaults validated at startup are `command-palette:open` → `CmdOrCtrl+P`, `app:new-file` → `CmdOrCtrl+N`, and `app:new-drawing` → `CmdOrCtrl+Shift+D`.
 - `Dev` commands have no default shortcuts; `dev:*` and `dev:bench:*` are omitted from production command registration.
-

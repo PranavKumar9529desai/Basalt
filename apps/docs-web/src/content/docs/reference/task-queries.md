@@ -8,7 +8,6 @@ group: "Reference"
 ---
 Reference for the line-based task query language used inside a fenced ` ```tasks ` block. The frontend parser (`packages/editor/src/block-widgets/task-query-parser/`) produces a typed `TaskQuery` plus display options; the Rust engine (`crates/basalt-tables/src/task_query/`) executes the filters, sorting, and top-K limit over indexed task rows.
 
----
 
 ## Block Structure
 
@@ -19,7 +18,6 @@ Reference for the line-based task query language used inside a fenced ` ```tasks
 - Unrecognized instructions are collected in `unsupported` and shown in the widget's explain footer. They do not abort the rest of the query.
 - A `limit` is passed to the Rust engine's top-K sort; the footer task count reflects the total before the limit.
 
----
 
 ## Status Filters
 
@@ -32,7 +30,6 @@ Reference for the line-based task query language used inside a fenced ` ```tasks
 
 Status names accepted by the engine are the wire names `todo`, `in_progress`, `on_hold`, `done`, and `cancelled`. Spaces in `status is in progress` / `on hold` are normalized to underscores by the engine; names are matched case-insensitively.
 
----
 
 ## Priority Filters
 
@@ -46,7 +43,6 @@ Levels: `highest`, `high`, `medium`, `none`, `low`, `lowest` (ranks 0–5; highe
 
 `priority above` / `priority below` use the target's rank; an unknown level name falls back to rank 3 (`none`) for those comparisons. There is no `no priority` instruction and no `not` priority instruction in the parser.
 
----
 
 ## Date Filters
 
@@ -73,7 +69,6 @@ scheduled exists
 happens on 2026-10-15
 ```
 
----
 
 ## Text, Tag, and Path Filters
 
@@ -88,7 +83,6 @@ happens on 2026-10-15
 
 The parser does not emit `does not include` or `not equals` variants for these text filters.
 
----
 
 ## Recurrence & Dependency Filters
 
@@ -102,7 +96,6 @@ The parser does not emit `does not include` or `not equals` variants for these t
 
 **Limit:** the line language's `is blocked` / `is not blocked` currently check only the presence or absence of declared `⛔` dependencies. They do not inspect whether those dependency tasks are completed. The engine separately contains graph-aware `is_blocked` / `is_blocking` filters (using a task dependency index), but the query-block parser does not emit them.
 
----
 
 ## Sorting
 
@@ -141,7 +134,6 @@ sort by priority
 
 With these two lines, `priority` is the primary key and `due` breaks priority ties.
 
----
 
 ## Grouping
 
@@ -158,13 +150,11 @@ Rendering behavior:
 
 There is no folder, tags, or filename grouping in the query-block language (use `path`; `filename` maps to the path field).
 
----
 
 ## Limit
 
 `limit N` where `N` is an unsigned integer. The limit is applied by the Rust engine after filtering/sorting via its top-K path. There is no minimum-value validation beyond non-negative digits.
 
----
 
 ## Output & Display Instructions
 
@@ -191,7 +181,6 @@ There is no `hide backlink` instruction.
 
 Engine result columns are `File`, `Description`, `Status`, `Priority`, `Due`, `Scheduled`, `Tags`, `Urgency`, `Path`, `Line`, `Start`, `Created`, and `Recurrence`. In live preview, rows are interactive (checkbox toggles, row menu), and a "Show more" control appears if more than the default 100 rows are returned. Reading view, search preview, and PDF export render the same widget markup without interactive controls.
 
----
 
 ## Limits and Unimplemented Settings
 
@@ -204,4 +193,3 @@ Engine result columns are `File`, `Description`, `Status`, `Priority`, `Due`, `S
 
 - [Task Signifiers](/docs/reference/task-signifiers) — checkbox statuses, signifiers, urgency calculation.
 - [Task Settings](/docs/guides/tasks/settings) — user-facing task settings guide.
-

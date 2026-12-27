@@ -79,7 +79,6 @@ GROUP BY department
 SORT sum(rows.budget) DESC
 ```
 
----
 
 ## `FLATTEN`
 
@@ -110,7 +109,6 @@ FLATTEN length(file.name) AS name_len
 WHERE name_len > 15
 ```
 
----
 
 ## Combining `FLATTEN` and `GROUP BY`
 
@@ -132,4 +130,3 @@ LIMIT 20
 4. `GROUP BY tag` gathers rows sharing the same tag.
 5. `count(rows)` counts occurrences per tag.
 6. `SORT count(rows) DESC` orders from most used to least used, and `LIMIT 20` truncates the final rows.
-

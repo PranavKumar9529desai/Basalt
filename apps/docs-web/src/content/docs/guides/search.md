@@ -14,7 +14,6 @@ Basalt combines two native Rust engines:
 In-note **Find & Replace** is also built into the editor. This page covers the
 Quick Switcher, vault search, query syntax, and in-note find and replace.
 
----
 
 ## Quick Switcher
 
@@ -72,7 +71,6 @@ overlay and the dock:
 All three are off by default. Case and whole-word constraints are enforced on
 result snippets; an invalid regular expression returns no matches.
 
----
 
 ## Query Syntax
 
@@ -144,7 +142,6 @@ example `:c`) or prefix the rest of the query (`:m project status`).
 
 The query language does not currently provide `path:` or `file:` filters.
 
----
 
 ## Result Preview
 
@@ -177,4 +174,3 @@ find bar.
 
 - [Task format](/docs/guides/tasks/format) — checkbox task syntax used by task scopes
 - [Search source](https://github.com/PranavKumar9529desai/Basalt/blob/main/crates/basalt-search/src/tantivy/query/parse.rs) — query parser and operators
-

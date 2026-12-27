@@ -12,7 +12,6 @@ This page is the authoring reference: contract, template, manifest validation,
 host API behavior, UI bridge protocol and build/install steps. For the
 end-user view of installing and enabling plugins, see [Plugins](/docs/guides/plugins).
 
----
 
 ## The contract
 
@@ -60,7 +59,6 @@ record http-response { status: u16, headers: map<string, string>, body: string }
 record search-result { path: string }
 ```
 
----
 
 ## Quick start from the template
 
@@ -158,7 +156,6 @@ workspaces; the root `bun run lint:rust` gate covers `apps/plugins/host` and
 cargo clippy --manifest-path path/to/my-plugin/Cargo.toml -- -D warnings
 ```
 
----
 
 ## Manifest reference
 
@@ -207,7 +204,6 @@ Validation is fail-closed per plugin:
   boot continues with the remaining plugins. Only an unreadable plugins
   directory is a hard boot error.
 
----
 
 ## Capabilities and denial behavior
 
@@ -233,7 +229,6 @@ no-ops, search returns no results, and UI registrations are ignored.
 `open-leaf` and `prompt` return an error without `ui:register`, and
 `open-leaf` only opens a leaf type that the calling plugin registered itself.
 
----
 
 ## Host API reference
 
@@ -454,7 +449,6 @@ call logs a warning and returns an empty list.
 `log-info`, `log-warn` and `log-error` write to the host log, which appears in
 the terminal with a `[plugin]` prefix. They are always available.
 
----
 
 ## Runtime boundaries
 
@@ -480,7 +474,6 @@ the terminal with a `[plugin]` prefix. They are always available.
 - **No JavaScript plugin compatibility:** Obsidian-style JavaScript plugins are
   not supported.
 
----
 
 ## Packaging, installing and testing
 
@@ -521,7 +514,6 @@ cargo build --manifest-path path/to/my-plugin/Cargo.toml --target wasm32-wasip2 
 scripts/platform/install-plugin.sh <vault> path/to/my-plugin
 ```
 
----
 
 ## Repository examples
 
@@ -542,4 +534,3 @@ They are not preinstalled and serve as copyable references:
 - [Plugin manifest reference](/docs/reference/plugin-manifest) — manifest fields, WIT contract and limits
 - [File formats reference](/docs/reference/file-formats#basalt-vault--app-state-files) — `.basalt/plugins/` layout
 - [Commands reference](/docs/reference/commands) — command IDs and palette integration
-

@@ -8,7 +8,6 @@ group: "Views & Workflows"
 ---
 Basalt reads and writes the open **JSON Canvas 1.0** format in `.canvas` files. Unknown node types are preserved verbatim through `UnknownCardNode`, so a document created by another tool does not lose data when opened and saved here.
 
----
 
 ## Creating and opening canvases
 
@@ -17,7 +16,6 @@ Basalt reads and writes the open **JSON Canvas 1.0** format in `.canvas` files. 
 - Open any existing `.canvas` file from the File Explorer, quick switcher or a
   link; it opens in the canvas leaf.
 
----
 
 ## Cards and content
 
@@ -80,7 +78,6 @@ toolbar yet.
 A node whose `type` is not one of the known JSON Canvas types is kept as an
 unknown card and written back unchanged when the canvas is saved.
 
----
 
 ## Connections
 
@@ -100,7 +97,6 @@ unknown card and written back unchanged when the canvas is saved.
 Card/node colors from the file (`1`–`6` presets or custom colors) are rendered
 and preserved on round-trip. The canvas toolbar does not ship a color picker.
 
----
 
 ## Navigation, selection and editing
 
@@ -122,7 +118,6 @@ owned by the document authority: edits mark the leaf dirty and autosave on a
 500 ms debounce. If an external edit changes the `.canvas` file, a conflict
 banner lets you keep your version or reload the disk version.
 
----
 
 ## Current limits
 
@@ -131,4 +126,3 @@ banner lets you keep your version or reload the disk version.
 - Snap-to-grid is fixed on; there is no toolbar toggle.
 - A link card's live preview depends on the remote site allowing iframe
   embedding.
-

@@ -8,7 +8,6 @@ group: "Reference"
 ---
 Reference for Basalt's sandboxed WebAssembly plugin system: installation layout, `manifest.json` schema, capabilities, the WIT contract (`basalt:plugin@0.2.0`), lifecycle, and runtime limits. Source of truth: `apps/plugins/sdk/wit/plugin.wit`, `apps/plugins/host/src/`, and `crates/basalt-napi/src/core/plugins/`.
 
----
 
 ## Installation Layout
 
@@ -30,7 +29,6 @@ Rules:
 - A component must export the `basalt:plugin/plugin@0.2.0` interface with `init`, `deinit`, `handle-command`, and `handle-event`; missing exports mark it `Failed`.
 - Plugins are discovered when the host boots for a vault (normally at vault open). There is no hot-reload watcher: after installing or replacing files while a host is already booted, restart/reopen Basalt so discovery runs again. The sanctioned installer is `scripts/platform/install-plugin.sh <vault> <plugin-crate>` (or `--no-build`/`--force`), which also copies `manifest.json` and bundles `ui/dist` or `ui/index.html` when present.
 
----
 
 ## Manifest (`manifest.json`)
 
@@ -64,7 +62,6 @@ Rules:
 
 Unknown JSON fields are ignored by the host's serde parsing (there is no `deny_unknown_fields`). There are no manifest keys for `isDesktopOnly`, setting tabs, or permissions beyond capabilities.
 
----
 
 ## Capabilities & Host Functions
 
@@ -83,7 +80,6 @@ The host enforces capabilities per WIT call. A denied `result<T, string>` call r
 
 `logging::log-info`, `log-warn`, and `log-error` are ungated and write to the host's plugin log stream.
 
----
 
 ## WIT Contract (`basalt:plugin@0.2.0`)
 
@@ -111,7 +107,6 @@ Canonical WIT file: `apps/plugins/sdk/wit/plugin.wit`; host and guest bindings a
 - **`logging`**: `log-info`, `log-warn`, `log-error`.
 - **`types`** records: `extension-spec { kind, json-payload }`, `http-response { status: u16, headers: map<string,string>, body: string }`, `search-result { path: string }`.
 
----
 
 ## Discovery, Dependencies & Failure Isolation
 
@@ -123,7 +118,6 @@ Discovery is per-plugin fallible; one bad plugin never fails the whole boot:
 - No plugins directory/manifests is a valid idle state: the app creates `.basalt/plugins/` and defers host boot; `list_plugins` returns `[]`. The host crate itself treats an unreadable/nonexistent plugins directory as a discovery error.
 - **Limit:** installed WASM plugin enable/disable state is host lifecycle state, not the core-plugin `enabledPlugins` vault setting. Core-plugin flags in that setting map to built-in first-party features (`backlinks`, `canvas`, `command-palette`, `dailies`, `graph`, `templates`).
 
----
 
 ## Sandbox, Paths & Resource Limits
 
@@ -138,7 +132,6 @@ Discovery is per-plugin fallible; one bad plugin never fails the whole boot:
 - **HTTP port:** blocking `ureq` client over rustls; connect timeout 10 s, global timeout 30 s. Plugin-supplied request headers are currently ignored; response headers are returned.
 - **Storage port:** `data.json` is read and rewritten as a whole file on every `get`/`set`/`delete`/`keys` call; it is a JSON object whose values are strings (non-string values are ignored on read; corruption defaults to an empty map).
 
----
 
 ## Authoring Contract
 
@@ -158,4 +151,3 @@ scripts/platform/install-plugin.sh <vault> path/to/plugin
 - [File Formats Reference](/docs/reference/file-formats#basalt-vault--app-state-files) — `.basalt/plugins/` layout and app/vault state files.
 - [Settings Reference](/docs/reference/settings) — core `enabledPlugins` setting vs community plugin lifecycle.
 - [Commands Reference](/docs/reference/commands) — first-party commands and command IDs.
-

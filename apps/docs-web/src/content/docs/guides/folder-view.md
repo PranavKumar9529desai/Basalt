@@ -14,7 +14,6 @@ Folder View state is stored machine-locally in `WorkspaceDb`
 (`folder_view_state`) per folder — layout, sort, **Folders first**, and manual
 order. No metadata file is added to your vault (`ADR-0138`).
 
----
 
 ## Opening a folder
 
@@ -27,7 +26,6 @@ order. No metadata file is added to your vault (`ADR-0138`).
   the current leaf, middle-click opens in a new tab, and the entry menu has
   **Open**, **Open in new tab** and, for files, **Open to the right**.
 
----
 
 ## Layouts and previews
 
@@ -51,7 +49,6 @@ Switch layout from the toolbar's **Cards / List** segmented control.
 Folder cards accept OS file drops directly: dropping onto a folder card imports
 into that folder, just like dropping onto the folder's open view.
 
----
 
 ## Sorting, filtering and manual order
 
@@ -74,7 +71,6 @@ and **Manual**. Defaults are **Name** ascending with **Folders first** enabled.
 The **More actions** menu contains **Refresh**, **Reveal in file explorer** and
 **Reset** (restores the folder to default Cards/Name/Folders first state).
 
----
 
 ## Creating, renaming and moving
 
@@ -103,7 +99,6 @@ The **More actions** menu contains **Refresh**, **Reveal in file explorer** and
   immediately. Folder View deletion does not show the File Explorer's
   unreferenced-attachment prompt.
 
----
 
 ## Selection and keyboard
 
@@ -128,4 +123,3 @@ Clicking a card/row opens it (see above). Selection is explicit:
 The list and card views are virtualized: large folders load pages on demand
 while keyboard navigation, selection and search still address the full folder
 contents.
-

@@ -8,7 +8,6 @@ group: "Reference"
 ---
 Reference for all 85 keys in Basalt's canonical settings schema (`crates/basalt-types/src/settings.rs`, generated into `packages/platform/src/generated/settings-schema.generated.ts`). Keys use the exact camelCase spellings below; there are no dotted keys such as `tasks.globalFilter`.
 
----
 
 ## Persistence & Scope
 
@@ -22,7 +21,6 @@ Every key has one declared scope:
 
 The UI groups below follow the settings sections; the `Scope` column is authoritative. "JSON" defaults appear in the schema as objects/arrays rather than strings.
 
----
 
 ## General & Updates (App)
 
@@ -33,7 +31,6 @@ The UI groups below follow the settings sections; the `Scope` column is authorit
 | `language` | string | `"en"` | Display language code (currently English UI option). |
 | `gpuPreference` | string | `"auto"` | GPU selection preference (`auto`, `discrete`). |
 
----
 
 ## Appearance (App)
 
@@ -51,7 +48,6 @@ The UI groups below follow the settings sections; the `Scope` column is authorit
 | `editorFontSize` | number | `16` | Note editor font size in pixels. |
 | `zoomLevel` | number | `100` | Whole-interface zoom percentage. |
 
----
 
 ## Editor (Vault)
 
@@ -76,7 +72,6 @@ The UI groups below follow the settings sections; the `Scope` column is authorit
 | `lintListMarkers` | boolean | `false` | Convert `*`/`+` bullets to `-` on save. |
 | `lintYamlSort` | boolean | `false` | Sort top-level YAML frontmatter keys alphabetically on save. |
 
----
 
 ## Files, Links & Paste (Vault)
 
@@ -94,7 +89,6 @@ The UI groups below follow the settings sections; the `Scope` column is authorit
 | `mermaidVaultTrust` | boolean | `false` | Allow security-sensitive Mermaid directives in this vault. |
 | `fileAssociations` | JSON object | `{}` | Pattern-to-view overrides for file types (for example `*.excalidraw.md` → `note`). Hidden/manual JSON edit. |
 
----
 
 ## Attachments (Vault)
 
@@ -111,7 +105,6 @@ The UI groups below follow the settings sections; the `Scope` column is authorit
 | `attachmentExcludeExtensions` | JSON array | `[]` | Lowercase extensions without dot that keep their original file name. Hidden/manual edit. |
 | `renameAttachmentsWithNote` | boolean | `true` | Rename attachments when their parent note is renamed or moved. |
 
----
 
 ## Templates (Vault)
 
@@ -121,7 +114,6 @@ The UI groups below follow the settings sections; the `Scope` column is authorit
 
 See [Template Variables Reference](/docs/reference/template-variables) for variable expansion and date format tokens.
 
----
 
 ## Daily & Periodic Notes (Vault)
 
@@ -149,7 +141,6 @@ See [Template Variables Reference](/docs/reference/template-variables) for varia
 | `yearlyNoteFormat` | string | `"YYYY"` | Yearly filename pattern. |
 | `yearlyNoteTemplate` | string | `""` | Template applied to new yearly notes. |
 
----
 
 ## Tasks (Vault)
 
@@ -164,7 +155,6 @@ See [Template Variables Reference](/docs/reference/template-variables) for varia
 | `tasksNewTaskPosition` | string | `"above"` | Where the create-task command inserts relative to the cursor (`above` or `below`). |
 | `tasksRemoveScheduledOnRecurrence` | boolean | `false` | Clear `⏳` scheduled date on the next recurring instance. |
 
----
 
 ## Core Plugins (Vault)
 
@@ -172,11 +162,9 @@ See [Template Variables Reference](/docs/reference/template-variables) for varia
 | :--- | :--- | :--- | :--- |
 | `enabledPlugins` | JSON object | `{}` | Per-core-plugin boolean enabled flags (for example `backlinks`, `canvas`, `command-palette`, `dailies`, `graph`, `templates`). Absent = enabled. Managed from the Core plugins manager. This is separate from installed WASM community plugin enable/disable state. |
 
----
 
 ## Notes & Limits
 
 - Old guides or scripts may mention `tasks.boardColumns`, `tasks.globalFilter`, `tasks.statusSequence`, or `.basalt/config.json`; those are not part of the canonical schema. Use the exact keys and storage locations above.
 - Settings search and UI labels are declarative specs; hidden keys (`fileAssociations`, attachment overrides/exclusions, `enabledPlugins`, `spellcheckLanguages` on macOS) are editable only through their dedicated UI or hand-edited structured values.
 - Import from Obsidian is a separate onboarding flow and only writes absent keys; see [File Formats Reference](/docs/reference/file-formats#obsidian-interop).
-

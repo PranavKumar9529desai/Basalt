@@ -11,7 +11,6 @@ tabs, left and right docks, the ribbon, workspace layout presets, bookmarks,
 recent files, and file recovery. Layout and per-leaf view state persist per
 vault, so reopening Basalt restores where you left off.
 
----
 
 ## Panes, Tabs, and Splits
 
@@ -93,7 +92,6 @@ If the preferred right-dock view is unavailable, Review falls back to Tags;
 if the preferred left-dock view is unavailable, Split expands the left dock
 instead.
 
----
 
 ## Navigation
 
@@ -114,7 +112,6 @@ Nucleo, favors recent files on an empty query, and supports opening in a new
 tab or split and creating a missing note. See [Search](/docs/guides/search) for the
 Quick Switcher key table and vault search.
 
----
 
 ## Bookmarks
 
@@ -199,4 +196,3 @@ startup.
 - [Commands reference](/docs/reference/commands) — palette command catalog
 - [Keybindings reference](/docs/reference/keybindings) — default shortcuts and overrides
 - [Settings reference](/docs/reference/settings) — persisted configuration keys
-

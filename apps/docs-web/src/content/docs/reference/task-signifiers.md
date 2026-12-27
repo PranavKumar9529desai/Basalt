@@ -8,7 +8,6 @@ group: "Reference"
 ---
 Reference for the task-line grammar implemented by the canonical task scanner (`basalt-parser::task_scan`), the shared task types (`basalt-types`), and the line parser/serializer (`basalt-task`).
 
----
 
 ## Task Line Recognition
 
@@ -22,7 +21,6 @@ A line is a task only when it has a valid list marker followed by a checkbox at 
 
 The scanner skips fenced code blocks and frontmatter. Tasks carry their 1-based line number and the nearest preceding ATX heading as their `section`. Nested-task completion is derived into `fully_completed` (`completed` plus every more-indented descendant complete).
 
----
 
 ## Checkbox Statuses
 
@@ -40,7 +38,6 @@ Any other status character is parsed as `todo`. `NonTask` exists in the query en
 
 The default cycle is **`[ ]` → `[/]` → `[x]` → `[ ]`** (the vault setting `tasksStatusSequence` defaults to the comma-separated string `"in_progress,done"`; `"done"` cycles `[ ]` ↔ `[x]`). A status outside the configured cycle starts at the cycle's first status when toggled.
 
----
 
 ## Priority Signifiers
 
@@ -57,7 +54,6 @@ Priority is first-wins on a task line: only the first priority emoji is used.
 
 A glued suffix after a priority emoji (for example `🔺v2`) keeps the suffix as part of the description.
 
----
 
 ## Date Signifiers
 
@@ -74,7 +70,6 @@ Dates must be calendar-valid ISO `YYYY-MM-DD` (`chrono::NaiveDate`). Both glued 
 
 Each date kind is first-wins: a second `📅` does not replace the first. Duplicate signifier values are consumed and dropped from the description.
 
----
 
 ## Recurrence
 
@@ -96,7 +91,6 @@ Notes and limits:
 - More elaborate prose such as `every weekday`, `every week on Monday`, or `every month on the 1st` is stored in the rule text but is **not** parsed by `parse_recurrence_rule`, so it yields no next occurrence.
 - The signifier parser does not validate the rule text; recognition and next-date calculation happen in the recurrence engine.
 
----
 
 ## Relationship & Workflow Signifiers
 
@@ -108,7 +102,6 @@ Notes and limits:
 
 `🏁` values are commonly `keep` or `delete`, but the parser does not validate the value — it stores whatever token follows the signifier. The same parser also carries tags (`#tag`) without the leading `#`; tag boundaries follow the shared vault tag rules, so punctuation after the tag name remains in the description.
 
----
 
 ## Urgency Scoring
 
@@ -123,7 +116,6 @@ Urgency is computed from the parsed task and the current local date (`calculate_
 
 The priority contribution is positive for every level (including `none` at +10 and `low` at +5); there are no negative weights.
 
----
 
 ## Description & Canonical Serialization
 
@@ -135,10 +127,8 @@ The serializer writes a canonical layout:
 
 Indentation from the original line is preserved when re-serializing a parsed task.
 
----
 
 ## Related Reference
 
 - [Task Queries](/docs/reference/task-queries) — ` ```tasks ` query blocks and their field/filter/sort grammar.
 - [Settings Reference](/docs/reference/settings) — task-related vault settings and their defaults.
-

@@ -400,24 +400,6 @@ function quickActions(meta: DocsMeta): PaletteItem[] {
   return actions;
 }
 
-function themePaletteItems(mode: "dark" | "light"): PaletteItem[] {
-  return themes
-    .filter((theme) => theme.mode === mode)
-    .map((theme) => ({
-      kind: "theme" as const,
-      group: `Themes · ${mode === "dark" ? "Dark" : "Light"}`,
-      label: theme.label,
-      sub: theme.description ?? theme.id,
-      icon: ICON_THEME,
-      active: theme.id === readTheme(),
-      action: () => {
-        applyTheme(theme.id);
-        showToast(`Theme: ${theme.label}`);
-        void renderPalette();
-      },
-    }));
-}
-
 function normalizePath(pathname: string): string {
   let path = pathname.split("#")[0].split("?")[0];
   if (path.length > 1 && path.endsWith("/")) path = path.slice(0, -1);
@@ -618,12 +600,7 @@ async function computePaletteItems(meta: DocsMeta, seq: number): Promise<Palette
     );
   }
   if (!query) {
-    return [
-      ...quickActions(meta),
-      ...currentPageHeadings(meta).slice(0, 6),
-      ...themePaletteItems("dark"),
-      ...themePaletteItems("light"),
-    ];
+    return [...quickActions(meta), ...currentPageHeadings(meta).slice(0, 5)];
   }
 
   const pagefindItems = await pagefindSearch(meta, query);
@@ -637,11 +614,11 @@ async function computePaletteItems(meta: DocsMeta, seq: number): Promise<Palette
     return true;
   });
   const order = [
+    "Quick actions",
     "Pages",
     "Sections",
     "Commands",
     "Settings",
-    "Quick actions",
     "Themes · Dark",
     "Themes · Light",
   ];
@@ -652,7 +629,7 @@ async function computePaletteItems(meta: DocsMeta, seq: number): Promise<Palette
     };
     return groupRank(a.group) - groupRank(b.group);
   });
-  return merged.slice(0, 36);
+  return merged.slice(0, 9);
 }
 
 function renderPaletteItems(items: PaletteItem[]) {
@@ -736,6 +713,12 @@ function renderPaletteItems(items: PaletteItem[]) {
       eyebrow.textContent = item.eyebrow;
       button.appendChild(eyebrow);
     }
+
+    const enter = document.createElement("span");
+    enter.className = "cmdk__item-enter";
+    enter.setAttribute("aria-hidden", "true");
+    enter.textContent = "↵";
+    button.appendChild(enter);
 
     groupEl.appendChild(button);
   });
@@ -1364,6 +1347,18 @@ function bindGlobalEvents() {
       void copyPageMarkdown(url).then((ok) => {
         if (ok) setTransientCopyState(copyPage, true, "[data-copy-page-label]");
       });
+      return;
+    }
+
+    const previewCopy = target.closest<HTMLButtonElement>("[data-preview-source-copy]");
+    if (previewCopy) {
+      const root = previewCopy.closest("[data-preview-source]");
+      const raw = root?.querySelector("[data-preview-source-copy-text]")?.textContent ?? "";
+      if (raw) {
+        void copyText(raw).then((ok) => {
+          if (ok) setTransientCopyState(previewCopy, true, "[data-preview-source-copy-label]");
+        });
+      }
       return;
     }
 

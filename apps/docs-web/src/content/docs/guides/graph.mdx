@@ -20,7 +20,6 @@ The layout and filtering run in a native Rust graph session (`crates/basalt-grap
 and the scene is drawn by the WebGL2 renderer in `packages/graph`. It is not a
 WebAssembly simulation.
 
----
 
 ## Opening the graph
 
@@ -32,7 +31,6 @@ WebAssembly simulation.
   choose **Open Local Graph** / **Expand neighborhood**. There is no separate
   Backlinks & Local Graph side panel: a local graph is another graph leaf.
 
----
 
 ## Navigating and inspecting
 
@@ -54,7 +52,6 @@ Right-click menus:
   neighborhood.
 - **Tag:** Filter by tag, Center in Graph.
 
----
 
 ## Graph controls
 
@@ -121,7 +118,6 @@ a rule with its remove button. Up to 255 groups are evaluated.
 - Both animations run as a reveal overlay over the current stable layout and
   camera; they never rebuild the layout. They are disabled in local graphs.
 
----
 
 ## Sessions, persistence and performance
 
@@ -143,5 +139,3 @@ a rule with its remove button. Up to 255 groups are evaluated.
   nodes**, replacing the earlier ~140 ms/step GPU simulation. ADR-0148 remains
   `proposed` and its final verification archive is still pending; treat these
   as Phase-1 numbers rather than a completed final verification archive.
-
-

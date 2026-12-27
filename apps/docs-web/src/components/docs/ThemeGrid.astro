@@ -36,18 +36,7 @@ const modes: { id: "dark" | "light"; label: string }[] = [
                 </span>
                 <span class="theme-card__meta">
                   <span class="theme-card__name">{theme.label}</span>
-                  <span class="theme-card__mode sat-type-micro">{theme.id}</span>
-                  <span class="theme-card__check" aria-hidden="true">
-                    <svg viewBox="0 0 16 16" width="13" height="13" fill="none">
-                      <path
-                        d="M3.2 8.4 6.4 11.4 12.8 4.8"
-                        stroke="currentColor"
-                        stroke-width="1.8"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                      />
-                    </svg>
-                  </span>
+                  <span class="theme-card__active sat-type-micro">Active</span>
                 </span>
                 <span class="theme-card__desc">{theme.description}</span>
               </button>

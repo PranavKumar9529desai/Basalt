@@ -42,7 +42,42 @@ const highlightedSource = await highlightBasalt(source, language);
         {sourceTitle}
       </button>
     </div>
-    <span class="preview-source__lang sat-type-micro" data-preview-source-lang>{language}</span>
+    <div class="preview-source__meta">
+      <span class="preview-source__lang sat-type-micro" data-preview-source-lang>{language}</span>
+      <button
+        type="button"
+        class="preview-source__copy"
+        data-preview-source-copy
+        aria-label="Copy Markdown source"
+      >
+        <span class="icon-swap" aria-hidden="true">
+          <svg class="icon--copy" viewBox="0 0 16 16" width="13" height="13" fill="none">
+            <rect
+              x="5.2"
+              y="5.2"
+              width="8"
+              height="8"
+              rx="1.6"
+              stroke="currentColor"
+              stroke-width="1.3"></rect>
+            <path
+              d="M10.8 5V4.2c0-.8-.6-1.4-1.4-1.4H4.2c-.8 0-1.4.6-1.4 1.4v5.2c0 .8.6 1.4 1.4 1.4H5"
+              stroke="currentColor"
+              stroke-width="1.3"
+              stroke-linecap="round"></path>
+          </svg>
+          <svg class="icon--check" viewBox="0 0 16 16" width="13" height="13" fill="none">
+            <path
+              d="M3.2 8.4 6.4 11.4 12.8 4.8"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"></path>
+          </svg>
+        </span>
+        <span data-preview-source-copy-label>Copy</span>
+      </button>
+    </div>
   </div>
   <div class="preview-source__panel" data-preview-source-panel="preview">
     <div class="preview-source__rendered" set:html={preview} />
@@ -51,4 +86,5 @@ const highlightedSource = await highlightBasalt(source, language);
     <Fragment set:html={highlightedSource} />
   </div>
   {caption && <figcaption class="preview-source__caption">{caption}</figcaption>}
+  <span data-preview-source-copy-text hidden>{source}</span>
 </figure>

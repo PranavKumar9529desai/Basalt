@@ -18,7 +18,6 @@ A `.base` file is a small YAML document that lives in your vault next to your no
 
 The engine runs in native Rust (`crates/basalt-bases`): it evaluates filters and formulas, sorts and groups rows, applies summaries, and returns one page to the renderer. Toolbar edits are Rust-owned typed config patches (`BaseConfigPatch`), so unknown keys, key order and comments survive edits.
 
----
 
 ## Creating a Base
 
@@ -119,5 +118,3 @@ Direct cell editing lives in the table layout; kanban cards can also be dragged 
 - [DQL overview](/docs/guides/dql/overview) — the shared query/expression syntax
 - [DQL execution](/docs/guides/dql/execution) — push-down, projection and top-K
 - [ADR-0131](https://github.com/PranavKumar9529desai/Basalt/blob/main/docs/adr/native-features/0131-rust-owned-base-config-patches.md) — Rust-owned config patches
-
-

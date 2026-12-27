@@ -17,7 +17,6 @@ Both are queryable in Bases and DQL. Frontmatter is edited through the editor's
 Properties panel or Bases table cells; inline fields are edited through Bases
 table cells.
 
----
 
 ## Frontmatter and the Properties Panel
 
@@ -150,7 +149,6 @@ frontmatter tags, and Basalt reports when a note also has read-only inline
 `#tag` tokens in its body: `Updated frontmatter tags (N notes also contain
 read-only inline #tags in the note body).`
 
----
 
 ## Built-in, Derived, and Read-only Properties
 
@@ -199,4 +197,3 @@ Tag values from frontmatter and body are also available to vault search with
 - [DQL overview](/docs/guides/dql/overview) — query properties with DQL expressions
 - [Bases syntax reference](/docs/reference/bases-syntax) — `.base` configuration reference
 - [Keybindings reference](/docs/reference/keybindings) — property and command shortcuts
-

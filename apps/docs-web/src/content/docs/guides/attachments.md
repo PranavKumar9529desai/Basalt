@@ -11,7 +11,6 @@ Basalt stores them as ordinary files next to your notes and links them with embe
 This page covers how attachments are imported, where they are placed, how they
 are named, and how they are previewed and searched.
 
----
 
 ## Adding attachments
 
@@ -96,7 +95,6 @@ through the attachment pipeline and is then moved into the target folder. Name
 collisions get `-1`, `-2`, … suffixes rather than overwriting. See
 [Folder View](/docs/guides/folder-view).
 
----
 
 ## Where attachments are stored
 
@@ -187,7 +185,6 @@ exist, the import is skipped, which also makes it idempotent.
   **Also delete 3 unreferenced attachments?** with the affected path list. The
   option is off unless you tick it.
 
----
 
 ## Viewing and embedding attachments
 
@@ -270,4 +267,3 @@ suggestions, and they still open through the system handler.
 - [Search](/docs/guides/search) — search across notes, PDFs and Office documents
 - [Export & PDF](/docs/guides/export) — PDF export behavior
 - [File formats reference](/docs/reference/file-formats) — asset and file format details
-
