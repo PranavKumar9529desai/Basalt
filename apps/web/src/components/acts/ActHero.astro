@@ -4,8 +4,103 @@ import { SITE } from "../../data/site";
 ---
 
 <section class="act-hero" aria-labelledby="hero-heading">
-  <div class="web-container">
-    <h1 id="hero-heading" class="web-display">{SITE.tagline}</h1>
+  <div class="act-hero__columns" aria-hidden="true">
+    <span></span>
+    <span></span>
+    <span></span>
+    <span></span>
+  </div>
+
+  <div class="web-container act-hero__inner">
+    <div class="act-hero__header">
+      <p class="web-eyebrow act-hero__eyebrow">
+        <span class="web-eyebrow__dot"></span>
+        PRE-1.0 · MIT OPEN SOURCE · LINUX · MACOS · WINDOWS
+      </p>
+
+      <h1 id="hero-heading" class="web-display act-hero__title">
+        Your Obsidian vault. Without the plugin stack.
+      </h1>
+
+      <p class="act-hero__subtitle">Open your existing Markdown folder as-is. Drawing, DQL, Bases, Kanban, Tasks, Calendar, and a WebGL2 Graph — engineered natively on 19 Rust crates.</p>
+
+      <div class="act-hero__actions">
+        <a
+          class="web-btn web-btn--primary act-hero__primary"
+          href={SITE.releasesUrl}
+          data-os-download-primary
+          target="_blank"
+          rel="noreferrer"
+        >
+          <span data-os-download-label>Download for Linux</span>
+          <span aria-hidden="true">·</span>
+          <span>{SITE.version}</span>
+        </a>
+        <a class="act-hero__all-platforms" href="#download">All platforms &amp; source</a>
+
+        <div class="act-hero__secondary">
+          <a
+            class="web-btn web-btn--ghost act-hero__link"
+            href={SITE.docsUrl}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Read the docs
+          </a>
+          <a
+            class="web-btn web-btn--ghost act-hero__link"
+            href={SITE.githubUrl}
+            target="_blank"
+            rel="noreferrer"
+          >
+            GitHub
+          </a>
+          <button
+            type="button"
+            class="act-hero__cmdk"
+            data-cmdk-open
+            aria-label="Open command palette"
+            aria-haspopup="dialog"
+          >
+            <span>Press</span>
+            <kbd class="web-kbd">⌘K</kbd>
+          </button>
+        </div>
+      </div>
+
+      <ul class="act-hero__telemetry" aria-label="Product facts">
+        <li>19 Rust crates</li>
+        <li>233 commands</li>
+        <li>Plain .md on disk</li>
+      </ul>
+    </div>
+
+    <div class="act-hero__seam" aria-hidden="true"></div>
+
+    <div class="act-hero__stage">
+      <div class="act-hero__frame" data-hero-frame>
+        <div class="act-hero__window-bar">
+          <span class="act-hero__window-dots" aria-hidden="true">
+            <i></i>
+            <i></i>
+            <i></i>
+          </span>
+          <span class="act-hero__window-title">Basalt — Architecture/v5-Wire-Protocol.md</span>
+          <span class="act-hero__window-version web-mono">{SITE.version}</span>
+        </div>
+        <div class="act-hero__viewport">
+          <img
+            src="/screenshots/workspace.png"
+            alt="Basalt desktop workspace showing the Markdown editor, YAML properties, and live preview beside the vault sidebar"
+            width="1878"
+            height="1018"
+            fetchpriority="high"
+            loading="eager"
+            decoding="async"
+          />
+        </div>
+      </div>
+    </div>
   </div>
 </section>
 
