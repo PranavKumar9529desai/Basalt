@@ -134,9 +134,7 @@ button {
   justify-content: space-between;
   gap: 16px;
   padding: 0 16px;
-  background: color-mix(in oklch, var(--sat-surface-2) 82%, transparent);
-  -webkit-backdrop-filter: blur(12px) saturate(1.15);
-  backdrop-filter: blur(12px) saturate(1.15);
+  background: var(--sat-surface-2);
   border-bottom: 1px solid var(--sat-layout-border);
 }
 
@@ -190,13 +188,48 @@ button {
   width: 24px;
   height: 24px;
   flex: none;
-  border: 1px solid color-mix(in oklch, var(--sat-text-primary) 12%, transparent);
-  border-radius: var(--sat-radius-menu);
+  color: var(--sat-text-primary);
 }
 
-[data-theme-mode="dark"] .brand__mark--light,
-[data-theme-mode="light"] .brand__mark--dark {
-  display: none;
+.basalt-monolith .basalt-facet-top {
+  fill: currentColor;
+  fill-opacity: 0.96;
+}
+
+.basalt-monolith .basalt-facet-left {
+  fill: currentColor;
+  fill-opacity: 0.6;
+}
+
+.basalt-monolith .basalt-facet-right {
+  fill: currentColor;
+  fill-opacity: 0.34;
+}
+
+.basalt-monolith .basalt-seam {
+  stroke: var(--sat-accent-primary);
+  stroke-width: 1.45;
+  stroke-linecap: round;
+}
+
+[data-theme-mode="light"] .basalt-monolith .basalt-facet-top {
+  fill-opacity: 0.28;
+  stroke: currentColor;
+  stroke-opacity: 0.18;
+  stroke-width: 0.35;
+  stroke-linejoin: round;
+}
+
+[data-theme-mode="light"] .basalt-monolith .basalt-facet-left {
+  fill-opacity: 0.62;
+}
+
+[data-theme-mode="light"] .basalt-monolith .basalt-facet-right {
+  fill-opacity: 0.92;
+}
+
+[data-theme-mode="light"] .basalt-monolith .basalt-seam {
+  stroke-width: 1.6;
 }
 
 .brand__word {
