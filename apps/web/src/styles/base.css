@@ -1,15 +1,14 @@
 /* Basalt landing site base styles — consumes packages/theme --sat-* OKLCH tokens. */
 
 :root {
-  --web-nav-height: 58px;
-  --web-max-width: 1240px;
-  --web-gutter: clamp(18px, 3.6vw, 44px);
-  --web-section-gap: clamp(92px, 11vw, 152px);
+  --web-nav-height: 52px;
+  --web-max-width: 1200px;
+  --web-gutter: clamp(18px, 3.6vw, 40px);
+  --web-section-gap: clamp(88px, 10vw, 140px);
   --web-ease: cubic-bezier(0.16, 1, 0.3, 1);
   --web-hairline: var(--sat-layout-border);
   --web-hairline-subtle: var(--sat-layout-border-subtle);
-  --web-ember-glow: color-mix(in oklch, var(--sat-accent-primary) 16%, transparent);
-  --web-ember-line: color-mix(in oklch, var(--sat-accent-primary) 58%, transparent);
+  --web-ember-line: color-mix(in oklch, var(--sat-accent-primary) 62%, transparent);
 }
 
 :root[data-theme-mode="dark"] {
@@ -134,19 +133,11 @@ svg {
   align-items: center;
   gap: 8px;
   font-family: var(--sat-font-mono);
-  font-size: var(--sat-type-label);
-  letter-spacing: 0.08em;
+  font-size: var(--sat-type-micro);
+  letter-spacing: 0.11em;
   text-transform: uppercase;
   color: var(--sat-text-muted);
   font-variant-numeric: tabular-nums;
-}
-
-.web-eyebrow__dot {
-  width: 6px;
-  height: 6px;
-  border-radius: var(--sat-radius-pill);
-  background: var(--sat-accent-primary);
-  flex: none;
 }
 
 .web-display {
@@ -190,39 +181,39 @@ svg {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: 40px;
-  padding: 0 18px;
-  border-radius: var(--sat-radius-md);
+  min-height: 38px;
+  padding: 0 16px;
+  border-radius: var(--sat-radius-menu);
   border: 1px solid var(--sat-layout-border);
-  background: var(--sat-surface-2);
+  background: var(--sat-surface-1);
   color: var(--sat-text-primary);
   text-decoration: none;
   font-size: var(--sat-type-body);
-  font-weight: 550;
-  letter-spacing: -0.008em;
+  font-weight: 520;
+  letter-spacing: -0.01em;
   white-space: nowrap;
   transition:
     background var(--sat-motion-fast) var(--sat-motion-ease-out),
     border-color var(--sat-motion-fast) var(--sat-motion-ease-out),
     color var(--sat-motion-fast) var(--sat-motion-ease-out),
-    transform var(--sat-motion-fast) var(--sat-motion-ease-out);
+    opacity var(--sat-motion-fast) var(--sat-motion-ease-out);
 }
 
 .web-btn:hover {
-  background: var(--sat-surface-3);
+  background: var(--sat-surface-2);
   border-color: var(--sat-layout-divider);
 }
 
 .web-btn--primary {
-  background: var(--sat-accent-fill);
-  border-color: var(--sat-accent-fill);
-  color: var(--sat-text-on-accent);
+  background: var(--sat-text-primary);
+  border-color: var(--sat-text-primary);
+  color: var(--sat-text-inverse);
 }
 
 .web-btn--primary:hover {
-  background: var(--sat-accent-strong);
-  border-color: var(--sat-accent-strong);
-  color: var(--sat-text-on-accent);
+  background: color-mix(in oklch, var(--sat-text-primary) 88%, var(--sat-surface-0));
+  border-color: color-mix(in oklch, var(--sat-text-primary) 88%, var(--sat-surface-0));
+  color: var(--sat-text-inverse);
 }
 
 .web-btn--ghost {

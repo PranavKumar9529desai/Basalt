@@ -71,10 +71,10 @@ function initMotion(): void {
     const eyebrow = document.querySelector<HTMLElement>(".act-hero__eyebrow");
     const subtitle = document.querySelector<HTMLElement>(".act-hero__subtitle");
     const actions = document.querySelector<HTMLElement>(".act-hero__actions");
-    const telemetry = document.querySelector<HTMLElement>(".act-hero__telemetry");
+    const facts = document.querySelector<HTMLElement>(".act-hero__facts");
     const stage = document.querySelector<HTMLElement>(".act-hero__stage");
 
-    const rest = [eyebrow, subtitle, actions, telemetry, stage].filter(
+    const rest = [eyebrow, subtitle, actions, facts, stage].filter(
       (element): element is HTMLElement => element instanceof HTMLElement,
     );
 
@@ -154,7 +154,7 @@ function initMotion(): void {
 
     const tween = gsap.fromTo(
       frame,
-      { rotateX: 6.5, scale: 0.975, transformOrigin: "50% 0%" },
+      { rotateX: 5.5, scale: 0.98, transformOrigin: "50% 0%" },
       {
         rotateX: 0,
         scale: 1,

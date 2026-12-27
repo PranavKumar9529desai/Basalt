@@ -8,10 +8,7 @@ const firstBeat = WORKSPACE_BEATS[0];
 <section id="workspace" class="web-act act-workspace" aria-labelledby="workspace-heading">
   <div class="web-container">
     <header class="ws-head">
-      <p class="web-eyebrow">
-        <span class="web-eyebrow__dot" aria-hidden="true"></span>
-        ACT II · BUILT-IN WORKFLOWS
-      </p>
+      <p class="web-eyebrow">ACT II · BUILT-IN WORKFLOWS</p>
       <h2 id="workspace-heading" class="web-section-title">One window. Zero plugin stack.</h2>
       <p class="web-lead">
         The workflows Obsidian power users glue together from community JavaScript plugins —
@@ -55,9 +52,7 @@ const firstBeat = WORKSPACE_BEATS[0];
               </span>
               <span class="ws-beat__replaces">
                 <span class="ws-beat__replaces-label">Replaces</span>
-                {beat.replaces.map((item) => (
-                  <span class="ws-beat__pill">{item}</span>
-                ))}
+                <span class="ws-beat__replaces-text">{beat.replaces.join(", ")}</span>
               </span>
               <span class="ws-beat__summary-wrap" aria-hidden={idx === 0 ? "false" : "true"}>
                 <span class="ws-beat__summary-buffer">
@@ -75,11 +70,6 @@ const firstBeat = WORKSPACE_BEATS[0];
       <div class="ws-window" data-ws-window>
         <div class="ws-chrome">
           <div class="ws-chrome__identity">
-            <span class="ws-dots" aria-hidden="true">
-              <span class="ws-dots__dot" />
-              <span class="ws-dots__dot" />
-              <span class="ws-dots__dot" />
-            </span>
             <span class="ws-filepath" data-ws-filepath>
               {firstBeat.filePath}
             </span>
@@ -158,9 +148,6 @@ const firstBeat = WORKSPACE_BEATS[0];
             }
           </div>
 
-          <span class="ws-split-tag ws-split-tag--rendered" aria-hidden="true">Rendered</span>
-          <span class="ws-split-tag ws-split-tag--disk" aria-hidden="true">On Disk</span>
-
           <div
             class="ws-split-handle"
             data-ws-split-handle
@@ -179,7 +166,6 @@ const firstBeat = WORKSPACE_BEATS[0];
 
         <div class="ws-status">
           <div class="ws-status__left">
-            <span class="ws-status__dot" aria-hidden="true"></span>
             <span class="ws-status__claim">Plain files on disk · Zero lock-in</span>
             <span class="ws-status__sep" aria-hidden="true">/</span>
             <span class="ws-status__label" data-ws-disk-label>{firstBeat.onDiskLabel}</span>

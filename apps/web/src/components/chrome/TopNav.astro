@@ -6,9 +6,8 @@ import { NAV_ITEMS, SITE } from "../../data/site";
 <header class="web-nav">
   <div class="web-container web-nav__inner">
     <a class="web-nav__brand" href="#top" aria-label="Basalt home">
-      <BasaltMark size={24} />
+      <BasaltMark size={20} />
       <span class="web-nav__wordmark">{SITE.name}</span>
-      <span class="web-nav__version">{SITE.version}</span>
     </a>
 
     <nav class="web-nav__links" aria-label="Primary sections">
@@ -31,7 +30,7 @@ import { NAV_ITEMS, SITE } from "../../data/site";
         aria-label="Open command palette"
         aria-haspopup="dialog"
       >
-        <kbd class="web-kbd">⌘K</kbd>
+        <span class="web-mono">⌘K</span>
       </button>
       <a class="web-btn web-btn--primary web-nav__cta" href="#download">Download</a>
     </div>
