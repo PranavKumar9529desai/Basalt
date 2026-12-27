@@ -223,7 +223,8 @@
   line-height: 1.7;
   tab-size: 2;
   overflow-x: auto;
-  white-space: pre;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   scrollbar-width: thin;
 }
 
@@ -599,19 +600,8 @@
   width: 8px;
   height: 8px;
   border-radius: var(--sat-radius-pill);
-  background: var(--sat-surface-4);
-}
-
-.craft-workspace__traffic i:nth-child(1) {
-  background: var(--sat-state-danger);
-}
-
-.craft-workspace__traffic i:nth-child(2) {
-  background: var(--sat-state-warning);
-}
-
-.craft-workspace__traffic i:nth-child(3) {
-  background: var(--sat-state-success);
+  border: 1px solid var(--sat-layout-border);
+  background: var(--sat-layout-divider);
 }
 
 .craft-workspace__tab {

@@ -357,12 +357,16 @@
 }
 
 .ws-viewport[data-mode="split"] .ws-disk {
-  clip-path: inset(0 0 0 var(--ws-split));
+  left: var(--ws-split);
+  clip-path: none;
   transition: none;
+  pointer-events: auto;
 }
 
 .ws-viewport[data-mode="disk"] .ws-disk {
+  left: 0;
   clip-path: inset(0 0 0 0);
+  pointer-events: auto;
 }
 
 .ws-disk__layer {
@@ -436,7 +440,7 @@
   align-items: baseline;
   min-height: 1.66em;
   padding-right: 18px;
-  white-space: pre;
+  white-space: normal;
 }
 
 .ws-disk__ln {
@@ -456,6 +460,10 @@
 }
 
 /* Split X-Ray handle + labels */
+
+.ws-viewport[data-mode="split"] .ws-disk__path {
+  display: none;
+}
 
 .ws-split-tag {
   position: absolute;

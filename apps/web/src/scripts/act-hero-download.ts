@@ -52,35 +52,12 @@ function initDownloadControls(): void {
     }, 1800);
   };
 
-  const fallbackCopy = (text: string) => {
-    const textarea = document.createElement("textarea");
-    textarea.value = text;
-    textarea.setAttribute("readonly", "");
-    textarea.style.position = "fixed";
-    textarea.style.opacity = "0";
-    document.body.appendChild(textarea);
-    textarea.select();
-    try {
-      document.execCommand("copy");
-    } catch {
-      // Clipboard write is best-effort in restricted environments.
-    }
-    textarea.remove();
-  };
-
   copyButton.addEventListener("click", () => {
     const command = SITE.installCommand;
     if (navigator.clipboard?.writeText) {
-      navigator.clipboard
-        .writeText(command)
-        .then(showCopied)
-        .catch(() => {
-          fallbackCopy(command);
-          showCopied();
-        });
+      navigator.clipboard.writeText(command).then(showCopied).catch(showCopied);
       return;
     }
-    fallbackCopy(command);
     showCopied();
   });
 }

@@ -6,7 +6,7 @@
   background:
     radial-gradient(ellipse 76% 50% at 50% -10%, var(--web-ember-glow), transparent 68%),
     var(--sat-surface-0);
-  padding-block: clamp(56px, 8vw, 104px) clamp(72px, 9vw, 124px);
+  padding-block: clamp(30px, 4.2vw, 54px) clamp(64px, 8vw, 108px);
   scroll-margin-top: calc(var(--web-nav-height) + 12px);
 }
 
@@ -58,35 +58,37 @@
 }
 
 .act-hero__eyebrow {
-  padding: 6px 12px;
+  padding: 5px 12px;
   border-radius: var(--sat-radius-pill);
   border: 1px solid var(--web-hairline-subtle);
   background: color-mix(in oklch, var(--sat-surface-1) 74%, transparent);
+  text-align: center;
+  line-height: 1.45;
 }
 
 .act-hero__title {
-  margin-top: 22px;
+  margin-top: 16px;
   max-width: 16ch;
-  font-size: clamp(calc(var(--sat-type-display) * 2.1), 5.6vw, calc(var(--sat-type-display) * 3.7));
-  line-height: 1.01;
-  letter-spacing: -0.038em;
+  font-size: clamp(calc(var(--sat-type-display) * 2.05), 5.2vw, calc(var(--sat-type-display) * 3.45));
+  line-height: 1.02;
+  letter-spacing: -0.036em;
 }
 
 .act-hero__subtitle {
-  margin: 22px 0 0;
-  max-width: 68ch;
-  font-size: calc(var(--sat-type-title) * 1.08);
-  line-height: 1.58;
+  margin: 16px 0 0;
+  max-width: 64ch;
+  font-size: calc(var(--sat-type-title) * 1.04);
+  line-height: 1.54;
   color: var(--sat-text-secondary);
 }
 
 .act-hero__actions {
-  margin-top: 30px;
+  margin-top: 22px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 12px 14px;
+  gap: 10px 14px;
 }
 
 .act-hero__primary {
@@ -149,7 +151,7 @@
 
 .act-hero__telemetry {
   list-style: none;
-  margin: 26px 0 0;
+  margin: 18px 0 0;
   padding: 0;
   display: flex;
   flex-wrap: wrap;
@@ -172,8 +174,8 @@
 
 .act-hero__seam {
   width: 1px;
-  height: clamp(40px, 5vw, 72px);
-  margin: 22px auto 0;
+  height: clamp(28px, 3.6vw, 48px);
+  margin: 16px auto 0;
   background: linear-gradient(
     to bottom,
     transparent,
@@ -184,7 +186,7 @@
 }
 
 .act-hero__stage {
-  margin-top: 28px;
+  margin-top: 16px;
   perspective: 1400px;
   perspective-origin: 50% 0%;
 }
@@ -239,16 +241,11 @@
 
 .act-hero__window-dots i {
   display: block;
-  width: 9px;
-  height: 9px;
+  width: 8px;
+  height: 8px;
   border-radius: var(--sat-radius-pill);
   border: 1px solid var(--sat-layout-border);
-  background: var(--sat-surface-4);
-}
-
-.act-hero__window-dots i:first-child {
-  border-color: var(--sat-accent-primary);
-  background: var(--sat-accent-primary);
+  background: var(--sat-layout-divider);
 }
 
 .act-hero__window-title {
