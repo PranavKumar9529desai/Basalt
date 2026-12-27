@@ -1,12 +1,400 @@
 ---
 import "../../styles/act-craft.css";
+import { SITE } from "../../data/site";
+import { ARCHIVED_THEME_MATRIX, EXAMPLE_PLUGINS, WIT_CAPABILITIES } from "../../data/acts";
+import { themes } from "@workspace/theme/manifest";
+
+const MANIFEST_HTML = [
+  `<span class="tok-op">{</span>`,
+  `  <span class="tok-key">"id"</span><span class="tok-op">:</span> <span class="tok-str">"basalt.clipper"</span><span class="tok-op">,</span>`,
+  `  <span class="tok-key">"name"</span><span class="tok-op">:</span> <span class="tok-str">"Web Clipper &amp; Media Note Taker"</span><span class="tok-op">,</span>`,
+  `  <span class="tok-key">"version"</span><span class="tok-op">:</span> <span class="tok-str">"0.1.0"</span><span class="tok-op">,</span>`,
+  `  <span class="tok-key">"minBasaltVersion"</span><span class="tok-op">:</span> <span class="tok-str">"0.1.0"</span><span class="tok-op">,</span>`,
+  `  <span class="tok-key">"apiVersion"</span><span class="tok-op">:</span> <span class="tok-str">"0.2.0"</span><span class="tok-op">,</span>`,
+  `  <span class="tok-key">"description"</span><span class="tok-op">:</span> <span class="tok-str">"Clip web pages and YouTube videos into structured, timestamped vault notes"</span><span class="tok-op">,</span>`,
+  `  <span class="tok-key">"author"</span><span class="tok-op">:</span> <span class="tok-str">"Basalt"</span><span class="tok-op">,</span>`,
+  `  <span class="tok-key">"homepage"</span><span class="tok-op">:</span> <span class="tok-str">"https://github.com/PranavKumar9529desai/Basalt"</span><span class="tok-op">,</span>`,
+  `  <span class="tok-key">"capabilities"</span><span class="tok-op">:</span> <span class="tok-op">[</span>`,
+  `    <span class="tok-str">"ui:register"</span><span class="tok-op">,</span>`,
+  `    <span class="tok-str">"vault:read"</span><span class="tok-op">,</span>`,
+  `    <span class="tok-str">"vault:write"</span><span class="tok-op">,</span>`,
+  `    <span class="tok-str">"storage:kv"</span><span class="tok-op">,</span>`,
+  `    <span class="tok-str">"net:http"</span>`,
+  `  <span class="tok-op">]</span>`,
+  `<span class="tok-op">}</span>`,
+].join("\n");
+
+const DQL_HTML = [
+  `<span class="tok-key">TABLE</span> <span class="tok-fn">file.mtime</span> <span class="tok-key">AS</span> modified, status`,
+  `<span class="tok-key">FROM</span> <span class="tok-str">"Architecture"</span>`,
+  `<span class="tok-key">WHERE</span> status <span class="tok-op">=</span> <span class="tok-str">"active"</span>`,
+  `<span class="tok-key">SORT</span> file.mtime <span class="tok-op">DESC</span>`,
+  `<span class="tok-key">LIMIT</span> <span class="tok-num">5</span>`,
+].join("\n");
+
+const initialCapability = WIT_CAPABILITIES[0];
+const initialTheme = themes.find((item) => item.id === "dark") ?? themes[0];
+const featuredMatrix = ARCHIVED_THEME_MATRIX.slice(0, 10);
+const initialMatrix = ARCHIVED_THEME_MATRIX[0];
+const initialSeed = `H: ${initialTheme.seed ? Math.round(initialTheme.seed.hue) : 0}° · C: ${(initialTheme.seed?.chroma ?? 0).toFixed(3)}`;
 ---
 
-<section id="plugins" class="web-act act-craft" aria-labelledby="plugins-heading">
-  <div class="web-container">
-    <h2 id="plugins-heading" class="web-section-title">Plugins without the trust fall.</h2>
-  </div>
-</section>
+<div class="act-craft-group">
+  <section id="plugins" class="web-act act-craft act-craft--plugins" aria-labelledby="plugins-heading">
+    <div class="web-container">
+      <div class="craft-spread">
+        <div class="craft-copy" data-craft-reveal>
+          <p class="web-eyebrow">
+            <span class="web-eyebrow__dot"></span>
+            ACT IV · SANDBOXED EXTENSIBILITY
+          </p>
+          <h2 id="plugins-heading" class="web-section-title">Plugins without the trust fall.</h2>
+          <p class="web-lead">
+            Obsidian community plugins run arbitrary JavaScript with ambient filesystem and network
+            access. Basalt takes a stricter boundary:
+            <strong>arbitrary Obsidian JS plugins do not run here, by design.</strong>
+          </p>
+
+          <ul class="craft-bullets">
+            <li>
+              Plugins compile to <code>wasm32-wasip2</code> and execute inside <code>wasmtime</code>
+              with epoch interruption and per-store memory caps — runaway guests are preempted, never
+              trusted.
+            </li>
+            <li>
+              Plugin interfaces mount in sandboxed iframe leaves, while version and capability
+              mismatches fail closed before a guest is instantiated.
+            </li>
+            <li>
+              Discovery is strictly scoped to <code>&lt;vault&gt;/.basalt/plugins/&lt;id&gt;/</code> —
+              no global registry and no ambient host access.
+            </li>
+          </ul>
+
+          <div class="craft-examples">
+            <p class="craft-label">Real example guests</p>
+            <ul class="craft-plugin-strip">
+              {
+                EXAMPLE_PLUGINS.map((plugin) => (
+                  <li class="craft-plugin">
+                    <span class="craft-plugin__name">{plugin.name}</span>
+                    <span class="craft-plugin__desc">{plugin.desc}</span>
+                  </li>
+                ))
+              }
+            </ul>
+          </div>
+
+          <p class="craft-honest">Safer by construction, with a smaller plugin ecosystem today.</p>
+
+          <a
+            class="craft-link"
+            href={SITE.pluginsDocsUrl}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Plugin SDK &amp; WIT contract →
+          </a>
+        </div>
+
+        <figure class="craft-artifact" data-theme="dark" data-craft-reveal>
+          <figcaption class="craft-artifact__head">
+            <span class="craft-artifact__file">
+              <span class="craft-artifact__dot" aria-hidden="true"></span>
+              .basalt/plugins/basalt.clipper/manifest.json
+            </span>
+            <span class="craft-artifact__badge">apiVersion 0.2.0</span>
+          </figcaption>
+
+          <pre
+            class="craft-code"
+            tabindex="0"
+            aria-label="basalt.clipper manifest.json"
+          ><code set:html={MANIFEST_HTML} /></pre>
+
+          <div class="craft-caps" role="group" aria-label="WIT capabilities declared by basalt.clipper">
+            {
+              WIT_CAPABILITIES.map((capability, index) => (
+                <button
+                  type="button"
+                  class:list={[
+                    "craft-cap",
+                    !capability.grantedByClipper && "craft-cap--denied",
+                    index === 0 && "is-active",
+                  ]}
+                  data-wit-pill={capability.id}
+                  data-granted={capability.grantedByClipper ? "true" : "false"}
+                  aria-pressed={index === 0 ? "true" : "false"}
+                  tabindex={index === 0 ? 0 : -1}
+                >
+                  <span class="craft-cap__dot" aria-hidden="true"></span>
+                  <span class="craft-cap__id">{capability.id}</span>
+                </button>
+              ))
+            }
+          </div>
+
+          <div class="craft-inspector" data-wit-inspector data-wit-state="granted">
+            <div class="craft-inspector__head">
+              <p class="craft-label">Host Boundary Seam Panel</p>
+              <span
+                class:list={[
+                  "craft-status",
+                  initialCapability.grantedByClipper ? "is-granted" : "is-denied",
+                ]}
+                data-wit-status
+              >
+                {initialCapability.grantedByClipper
+                  ? "GRANTED · Host-enforced"
+                  : "FAILS CLOSED · Undeclared"}
+              </span>
+            </div>
+
+            <div class="craft-inspector__row">
+              <p class="craft-label">WIT interface</p>
+              <p class="craft-inspector__value craft-inspector__iface" data-wit-interface>
+                {initialCapability.witInterface}
+              </p>
+            </div>
+
+            <div class="craft-inspector__row">
+              <p class="craft-label">Host functions</p>
+              <ul class="craft-fn-list" data-wit-functions>
+                {
+                  initialCapability.functions.map((fn) => (
+                    <li class="craft-inspector__fn">{fn}</li>
+                  ))
+                }
+              </ul>
+            </div>
+
+            <div class="craft-inspector__row">
+              <p class="craft-label">Enforcement</p>
+              <p class="craft-inspector__value" data-wit-enforcement>
+                {initialCapability.enforcement}
+              </p>
+            </div>
+          </div>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <section id="themes" class="web-act act-craft act-craft--themes" aria-labelledby="themes-heading">
+    <div class="web-container">
+      <header class="craft-themes-head" data-craft-reveal>
+        <p class="web-eyebrow">
+          <span class="web-eyebrow__dot"></span>
+          ACT IV · OKLCH SEED ENGINE
+        </p>
+        <h2 id="themes-heading" class="web-section-title">Verified by math, not eyeballs.</h2>
+        <p class="web-lead">
+          Every theme is generated from an OKLCH seed and gated at build time across 52 APCA Lc
+          contrast pairs and CIE |ΔL*| surface depth floors — switching live across the entire
+          workspace with zero remount.
+        </p>
+      </header>
+
+      <div class="theme-engine" data-craft-reveal>
+        <div class="theme-engine__controls">
+          <div class="theme-dock" role="group" aria-label="Live theme switcher">
+            {
+              themes.map((theme) => (
+                <button
+                  type="button"
+                  class:list={["theme-swatch", theme.id === "dark" && "is-active"]}
+                  data-live-theme={theme.id}
+                  aria-pressed={theme.id === "dark" ? "true" : "false"}
+                >
+                  <span class="theme-swatch__chip" data-theme={theme.id} aria-hidden="true">
+                    <span class="theme-swatch__sheet"></span>
+                    <span class="theme-swatch__accent"></span>
+                  </span>
+                  <span class="theme-swatch__label">{theme.label}</span>
+                </button>
+              ))
+            }
+          </div>
+
+          <div class="theme-telemetry" aria-label="Live theme telemetry">
+            <div class="theme-telemetry__row">
+              <div>
+                <p class="craft-label">Active theme</p>
+                <p class="theme-telemetry__name">
+                  <span data-theme-label>{initialTheme.label}</span>
+                  <span class="theme-mode-pill" data-theme-mode data-mode={initialTheme.mode}>
+                    {initialTheme.mode}
+                  </span>
+                </p>
+                <p class="theme-telemetry__desc" data-theme-desc>
+                  {initialTheme.description}
+                </p>
+              </div>
+              <div class="theme-seed">
+                <p class="craft-label">Seed coordinates</p>
+                <p class="theme-seed__coord" data-theme-seed>{initialSeed}</p>
+              </div>
+            </div>
+            <p class="theme-verify">
+              52 APCA Lc pairs · CIE |ΔL*| ≥ 2.5 depth · 0 remounts
+            </p>
+          </div>
+        </div>
+
+        <div class="craft-workspace" aria-label="Live token preview of the Basalt workspace">
+          <div class="craft-workspace__bar">
+            <span class="craft-workspace__traffic" aria-hidden="true">
+              <i></i><i></i><i></i>
+            </span>
+            <span class="craft-workspace__tab">v5-Wire-Protocol.md</span>
+            <span class="craft-workspace__meta">live tokens</span>
+          </div>
+
+          <div class="craft-workspace__main">
+            <aside class="craft-workspace__sidebar" aria-hidden="true">
+              <p class="craft-workspace__side-label">Explorer</p>
+              <ul class="craft-workspace__tree">
+                <li class="is-folder">Architecture</li>
+                <li class="is-active">v5-Wire-Protocol.md</li>
+                <li>DocDB &amp; IPC</li>
+                <li class="is-folder">ADR</li>
+                <li>0152-workspace-db.md</li>
+              </ul>
+            </aside>
+
+            <div class="craft-workspace__editor">
+              <div class="craft-workspace__fm">
+                <span class="craft-workspace__fm-line">
+                  <span class="ws-fm-key">title</span><span class="ws-fm-punct">:</span> v5 Wire Protocol
+                </span>
+                <span class="craft-workspace__fm-line">
+                  <span class="ws-fm-key">status</span><span class="ws-fm-punct">:</span> active
+                </span>
+                <span class="craft-workspace__fm-line">
+                  <span class="ws-fm-key">tags</span><span class="ws-fm-punct">:</span>
+                  <span class="tok-str">[architecture, rust]</span>
+                </span>
+              </div>
+
+              <p class="craft-workspace__crumb">Architecture / v5-Wire-Protocol.md</p>
+              <h3 class="craft-workspace__heading">Vault state without mirrors</h3>
+              <p class="craft-workspace__prose">
+                Every mutation crosses one Rust write lane and emits a fenced event; see
+                <span class="craft-workspace__wikilink">[[ADR-0152 · WorkspaceDb]]</span>
+                for the storage contract.
+              </p>
+              <pre
+                class="craft-workspace__code"
+                tabindex="0"
+                aria-label="DQL query example"
+              ><code set:html={DQL_HTML} /></pre>
+            </div>
+          </div>
+
+          <div class="craft-workspace__status">
+            <span>Rust core · 25k notes indexed</span>
+            <span class="craft-workspace__status-right">
+              <span class="craft-workspace__status-dot" aria-hidden="true"></span>
+              Live token surface · 0 remounts
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div class="theme-matrix" data-craft-reveal>
+        <div class="theme-matrix__head">
+          <div>
+            <p class="web-eyebrow">
+              <span class="web-eyebrow__dot"></span>
+              ARCHIVED MATRIX · {ARCHIVED_THEME_MATRIX.length} CAPTURES
+            </p>
+            <h3 class="theme-matrix__title">Earlier palettes, kept as receipts.</h3>
+          </div>
+          <button
+            type="button"
+            class="theme-matrix__toggle"
+            data-matrix-toggle
+            aria-expanded="false"
+            aria-controls="theme-matrix-grid"
+          >
+            Browse archived matrix ({ARCHIVED_THEME_MATRIX.length} captures)
+          </button>
+        </div>
+
+        <div class="theme-matrix__featured" role="group" aria-label="Featured archived theme captures">
+          {
+            featuredMatrix.map((item, index) => (
+              <button
+                type="button"
+                class:list={["theme-matrix__pick", index === 0 && "is-active"]}
+                data-matrix-pick={item.id}
+                data-matrix-src={item.image}
+                data-matrix-label={item.label}
+                data-matrix-mode={item.mode}
+                aria-pressed={index === 0 ? "true" : "false"}
+              >
+                <img
+                  src={item.image}
+                  alt=""
+                  width="1502"
+                  height="814"
+                  loading="lazy"
+                  decoding="async"
+                />
+                <span class="theme-matrix__pick-label">{item.label}</span>
+                <span class="theme-matrix__mode">{item.mode}</span>
+              </button>
+            ))
+          }
+        </div>
+
+        <div class="theme-matrix__stage" data-matrix-stage data-matrix-active={initialMatrix.id}>
+          <img
+            class="theme-matrix__image"
+            data-matrix-image
+            data-matrix-id={initialMatrix.id}
+            src={initialMatrix.image}
+            alt={`${initialMatrix.label} workspace theme capture`}
+            width="1502"
+            height="814"
+            loading="lazy"
+            decoding="async"
+          />
+        </div>
+
+        <p class="theme-matrix__caption" data-matrix-caption>
+          {initialMatrix.label} · {initialMatrix.mode} · archived capture
+        </p>
+
+        <div class="theme-matrix__grid" id="theme-matrix-grid" data-matrix-grid hidden>
+          {
+            ARCHIVED_THEME_MATRIX.map((item) => (
+              <button
+                type="button"
+                class="theme-matrix__thumb"
+                data-matrix-thumb={item.id}
+                data-matrix-src={item.image}
+                data-matrix-label={item.label}
+                data-matrix-mode={item.mode}
+                aria-pressed="false"
+              >
+                <img
+                  src={item.image}
+                  alt=""
+                  width="1502"
+                  height="814"
+                  loading="lazy"
+                  decoding="async"
+                />
+                <span class="theme-matrix__thumb-label">{item.label}</span>
+              </button>
+            ))
+          }
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
 
 <script>
   import "../../scripts/act-craft";
