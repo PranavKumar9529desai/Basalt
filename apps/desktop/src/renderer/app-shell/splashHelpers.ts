@@ -74,7 +74,7 @@ export function createSplashActionButton(params: {
     ariaLabel: params.title,
     disabled: params.disabled,
     className:
-      "group flex h-auto w-full items-center gap-3 rounded-[var(--sat-radius-md)] border border-[var(--sat-layout-border-subtle)] bg-[var(--sat-surface-2)] px-3.5 py-2.5 text-left whitespace-normal transition-colors hover:border-[var(--sat-layout-border)] hover:bg-[var(--sat-wash-hover)] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--sat-control-focus-ring)] disabled:pointer-events-none disabled:opacity-45 cursor-pointer",
+      "group flex h-auto w-full items-center gap-3 rounded-[var(--sat-radius-md)] border border-transparent bg-transparent px-2 py-2.5 text-left whitespace-normal transition-colors hover:bg-[var(--sat-wash-hover)] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--sat-control-focus-ring)] disabled:pointer-events-none disabled:opacity-45 cursor-pointer",
     onClick: params.onClick,
   });
 

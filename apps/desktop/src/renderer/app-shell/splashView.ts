@@ -142,7 +142,7 @@ export function mountNativeVaultSplash(
   const openBtn = createSplashActionButton({
     iconName: "folder",
     iconWrapClass:
-      "grid size-8 shrink-0 place-items-center rounded-[var(--sat-radius-sm)] bg-[color-mix(in_oklch,var(--sat-accent-fill)_14%,transparent)] text-[var(--sat-accent-fill)]",
+      "grid size-8 shrink-0 place-items-center rounded-[var(--sat-radius-sm)] text-[var(--sat-text-primary)]",
     title: "Open Vault",
     subtitle: "Folder or Obsidian vault",
     shortcut: shortcutBadge("O"),
@@ -152,7 +152,7 @@ export function mountNativeVaultSplash(
   const createBtn = createSplashActionButton({
     iconName: "plus",
     iconWrapClass:
-      "grid size-8 shrink-0 place-items-center rounded-[var(--sat-radius-sm)] bg-[var(--sat-surface-3)] text-[var(--sat-text-primary)]",
+      "grid size-8 shrink-0 place-items-center rounded-[var(--sat-radius-sm)] text-[var(--sat-text-primary)]",
     title: "Create New Vault",
     subtitle: "Start a fresh local folder",
     shortcut: shortcutBadge("N"),

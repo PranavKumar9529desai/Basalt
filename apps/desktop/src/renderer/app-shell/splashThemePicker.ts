@@ -21,48 +21,30 @@ export interface SplashThemePickerHandle {
 }
 
 /**
- * Derive a 3-tone OKLCH palette tuple (surface-2, surface-1, accent) directly
- * from a theme's manifest seed so pills work in every theme without hex literals.
+ * Derive a single signature OKLCH surface swatch color directly from a theme's
+ * manifest seed so swatches stay calm and work in every theme without hex literals.
  */
-function themeSwatchColors(meta: ThemeMeta): [string, string, string] {
+function themeSwatchColor(meta: ThemeMeta): string {
   const seed = meta.seed;
   if (!seed) {
-    return meta.mode === "dark"
-      ? ["var(--sat-surface-2)", "var(--sat-surface-1)", "var(--sat-accent-primary)"]
-      : ["var(--sat-surface-2)", "var(--sat-surface-1)", "var(--sat-accent-primary)"];
+    return "var(--sat-surface-3)";
   }
   const sHue = seed.surfaceHue ?? seed.hue;
   const sChroma = seed.surfaceChroma ?? 0.005;
   if (meta.mode === "dark") {
-    const surface2 =
-      seed.surfaceProfile === "oled"
-        ? `oklch(0.06 ${sChroma} ${sHue})`
-        : `oklch(0.15 ${sChroma} ${sHue})`;
-    const surface1 =
-      seed.surfaceProfile === "oled"
-        ? `oklch(0.12 ${sChroma} ${sHue})`
-        : `oklch(0.21 ${sChroma} ${sHue})`;
-    const accent = `oklch(0.68 ${seed.chroma} ${seed.hue})`;
-    return [surface2, surface1, accent];
+    return seed.surfaceProfile === "oled"
+      ? `oklch(0.11 ${sChroma} ${sHue})`
+      : `oklch(0.22 ${sChroma} ${sHue})`;
   }
-  const surface2 = `oklch(0.92 ${sChroma} ${sHue})`;
-  const surface1 = `oklch(0.985 ${sChroma} ${sHue})`;
-  const accent = `oklch(0.54 ${seed.chroma} ${seed.hue})`;
-  return [surface2, surface1, accent];
+  return `oklch(0.94 ${sChroma} ${sHue})`;
 }
 
 function createPalettePill(meta: ThemeMeta): HTMLSpanElement {
-  const [surface2, surface1, accent] = themeSwatchColors(meta);
   const pill = document.createElement("span");
   pill.setAttribute("aria-hidden", "true");
   pill.className =
-    "inline-flex h-3.5 w-7 shrink-0 overflow-hidden rounded-[4px] border border-[var(--sat-layout-border)]";
-  for (const color of [surface2, surface1, accent]) {
-    const seg = document.createElement("span");
-    seg.className = "flex-1 h-full";
-    seg.style.backgroundColor = color;
-    pill.appendChild(seg);
-  }
+    "inline-block size-3.5 shrink-0 rounded-[4px] border border-[var(--sat-layout-border)]";
+  pill.style.backgroundColor = themeSwatchColor(meta);
   return pill;
 }
 
@@ -173,10 +155,11 @@ export function mountSplashThemePicker(
       optionEl.setAttribute("id", `splash-theme-option-${meta.id}`);
       optionEl.setAttribute("aria-selected", isSelected ? "true" : "false");
       optionEl.setAttribute("data-theme-option", meta.id);
+      optionEl.tabIndex = -1;
       if (isHighlighted) optionEl.setAttribute("data-highlighted", "");
       optionEl.className = isHighlighted
-        ? "flex cursor-pointer items-center gap-2.5 rounded-[var(--sat-radius-sm)] px-2.5 py-1.5 sat-type-compact bg-[var(--sat-wash-hover)] text-[var(--sat-text-primary)]"
-        : "flex cursor-pointer items-center gap-2.5 rounded-[var(--sat-radius-sm)] px-2.5 py-1.5 sat-type-compact text-[var(--sat-text-secondary)] hover:bg-[var(--sat-wash-hover)] hover:text-[var(--sat-text-primary)]";
+        ? "flex cursor-pointer items-center gap-2.5 rounded-[var(--sat-radius-sm)] px-2.5 py-1.5 sat-type-compact bg-[var(--sat-wash-hover)] text-[var(--sat-text-primary)] outline-hidden"
+        : "flex cursor-pointer items-center gap-2.5 rounded-[var(--sat-radius-sm)] px-2.5 py-1.5 sat-type-compact text-[var(--sat-text-secondary)] hover:bg-[var(--sat-wash-hover)] hover:text-[var(--sat-text-primary)] outline-hidden";
 
       const nameWrap = document.createElement("span");
       nameWrap.className = "min-w-0 flex-1 truncate font-medium";
@@ -194,13 +177,15 @@ export function mountSplashThemePicker(
 
       optionEl.append(createPalettePill(meta), nameWrap, checkSlot);
 
-      optionEl.addEventListener("pointerenter", () => {
+      const previewThis = () => {
         activeIndex = idx;
         applyPreview(meta.id);
         renderListHighlight();
-      });
+        syncActiveDescendant();
+      };
+      optionEl.addEventListener("pointerenter", previewThis);
+      optionEl.addEventListener("focus", previewThis);
       optionEl.addEventListener("mousedown", (e) => {
-        // Keep focus in the search input while clicking an option.
         e.preventDefault();
       });
       optionEl.addEventListener("click", () => {
@@ -208,6 +193,21 @@ export function mountSplashThemePicker(
       });
       listEl!.appendChild(optionEl);
     });
+    syncActiveDescendant();
+  };
+
+  const syncActiveDescendant = () => {
+    if (!searchInput) return;
+    const items = filteredThemes();
+    const target = activeIndex >= 0 ? items[activeIndex] : undefined;
+    if (target) {
+      searchInput.element.setAttribute(
+        "aria-activedescendant",
+        `splash-theme-option-${target.id}`,
+      );
+    } else {
+      searchInput.element.removeAttribute("aria-activedescendant");
+    }
   };
 
   const renderListHighlight = () => {
@@ -218,8 +218,8 @@ export function mountSplashThemePicker(
       if (highlighted) el.setAttribute("data-highlighted", "");
       else el.removeAttribute("data-highlighted");
       el.className = highlighted
-        ? "flex cursor-pointer items-center gap-2.5 rounded-[var(--sat-radius-sm)] px-2.5 py-1.5 sat-type-compact bg-[var(--sat-wash-hover)] text-[var(--sat-text-primary)]"
-        : "flex cursor-pointer items-center gap-2.5 rounded-[var(--sat-radius-sm)] px-2.5 py-1.5 sat-type-compact text-[var(--sat-text-secondary)] hover:bg-[var(--sat-wash-hover)] hover:text-[var(--sat-text-primary)]";
+        ? "flex cursor-pointer items-center gap-2.5 rounded-[var(--sat-radius-sm)] px-2.5 py-1.5 sat-type-compact bg-[var(--sat-wash-hover)] text-[var(--sat-text-primary)] outline-hidden"
+        : "flex cursor-pointer items-center gap-2.5 rounded-[var(--sat-radius-sm)] px-2.5 py-1.5 sat-type-compact text-[var(--sat-text-secondary)] hover:bg-[var(--sat-wash-hover)] hover:text-[var(--sat-text-primary)] outline-hidden";
     });
   };
 
@@ -233,6 +233,7 @@ export function mountSplashThemePicker(
       const target = items[activeIndex];
       if (target) applyPreview(target.id);
       renderListHighlight();
+      syncActiveDescendant();
       const targetEl = listEl?.querySelector<HTMLElement>(`[data-theme-option="${target?.id}"]`);
       targetEl?.scrollIntoView?.({ block: "nearest" });
     } else if (e.key === "ArrowUp") {
@@ -243,8 +244,27 @@ export function mountSplashThemePicker(
       const target = items[activeIndex];
       if (target) applyPreview(target.id);
       renderListHighlight();
+      syncActiveDescendant();
       const targetEl = listEl?.querySelector<HTMLElement>(`[data-theme-option="${target?.id}"]`);
       targetEl?.scrollIntoView?.({ block: "nearest" });
+    } else if (e.key === "Home") {
+      if (items.length === 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      activeIndex = 0;
+      applyPreview(items[0]!.id);
+      renderListHighlight();
+      syncActiveDescendant();
+      listEl?.querySelector<HTMLElement>(`[data-theme-option="${items[0]!.id}"]`)?.scrollIntoView?.({ block: "nearest" });
+    } else if (e.key === "End") {
+      if (items.length === 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      activeIndex = items.length - 1;
+      applyPreview(items[activeIndex]!.id);
+      renderListHighlight();
+      syncActiveDescendant();
+      listEl?.querySelector<HTMLElement>(`[data-theme-option="${items[activeIndex]!.id}"]`)?.scrollIntoView?.({ block: "nearest" });
     } else if (e.key === "Enter") {
       if (items.length === 0 || activeIndex < 0 || activeIndex >= items.length) return;
       e.preventDefault();
@@ -321,7 +341,7 @@ export function mountSplashThemePicker(
     sideOffset: 6,
     ariaLabel: `Choose theme (${findThemeMeta(committedThemeId).label})`,
     triggerClassName:
-      "inline-flex h-8 min-w-[152px] max-w-[200px] items-center gap-2 rounded-[var(--sat-radius-md)] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] px-2.5 text-left transition-colors hover:bg-[var(--sat-wash-hover)] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--sat-control-focus-ring)] cursor-pointer select-none",
+      "inline-flex h-8 w-fit shrink-0 items-center justify-center gap-2 rounded-[var(--sat-radius-md)] border border-[var(--sat-layout-border)] bg-transparent px-2.5 text-left transition-colors hover:bg-[var(--sat-wash-hover)] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--sat-control-focus-ring)] cursor-pointer select-none",
     className:
       "z-50 w-[236px] overflow-hidden rounded-[var(--sat-radius-lg)] border border-[var(--sat-layout-border)] bg-[var(--sat-editor-popover-bg)] shadow-[var(--sat-shadow-lg)] outline-hidden select-none",
     onOpenChange: (nextOpen) => {
@@ -348,6 +368,23 @@ export function mountSplashThemePicker(
   popover.trigger.append(pillSlot, triggerLabel);
   if (triggerChevron) popover.trigger.appendChild(triggerChevron);
 
+  const handleTriggerKeydown = (e: KeyboardEvent) => {
+    if (destroyed || open) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      e.stopPropagation();
+      openSnapshotThemeId = committedThemeId;
+      open = true;
+      const curIdx = Math.max(0, themes.findIndex((t) => t.id === committedThemeId));
+      const step = e.key === "ArrowDown" ? 1 : -1;
+      activeIndex = (curIdx + step + themes.length) % themes.length;
+      const target = themes[activeIndex];
+      if (target) applyPreview(target.id);
+      popover.setOpen(true);
+    }
+  };
+  popover.trigger.addEventListener("keydown", handleTriggerKeydown);
+
   row.append(label, popover.trigger);
 
   return {
@@ -368,6 +405,7 @@ export function mountSplashThemePicker(
         revertPreview();
       }
       teardownContent();
+      popover.trigger.removeEventListener("keydown", handleTriggerKeydown);
       popover.destroy();
       row.remove();
     },
