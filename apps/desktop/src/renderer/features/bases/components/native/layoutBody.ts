@@ -51,7 +51,11 @@ export interface BaseLayoutRenderContext {
   onPreviewColumnOrder: (ids: string[] | null) => void;
   onReorderColumns: (ids: string[]) => void;
   editor: PropertyEditorActions;
-  onToggleTableRowSelection: (path: string, shiftKey: boolean) => void;
+  onToggleTableRowSelection: (
+    path: string,
+    shiftKey: boolean,
+    fallbackAnchor?: string | null,
+  ) => void;
   onClearTableRowSelection: () => void;
   onSelectAllTableRows: () => void;
   onDropToGroup: (rowId: string, groupValue: BaseCellValue | null) => void;

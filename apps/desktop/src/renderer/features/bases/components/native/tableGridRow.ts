@@ -111,7 +111,11 @@ export interface BuildTableRowArgs {
   readonly canEditCoord: (coord: CellCoord) => boolean;
   readonly identityProperty?: string;
   readonly getSelectedRowKeys?: () => readonly string[];
-  readonly onToggleRowSelection?: (path: string, shiftKey: boolean) => void;
+  readonly onToggleRowSelection?: (
+    path: string,
+    shiftKey: boolean,
+    fallbackAnchor?: string | null,
+  ) => void;
   readonly onClearRowSelection?: () => void;
   readonly onRowClick: (row: BaseRow, event?: MouseEvent) => void;
   readonly onOpenPath?: (path: string, event?: MouseEvent) => void;
@@ -259,6 +263,9 @@ export function buildTableRow(args: BuildTableRowArgs): MountedTableRow {
       }
       event.preventDefault();
       event.stopPropagation();
+      const prevFocus = focusCell.get();
+      const prevRow = prevFocus ? rowAtFlat(prevFocus.rowIndex) : undefined;
+      const fallbackAnchor = prevRow ? rowKey(prevRow) : null;
       const cell = (mouseEvent.target as HTMLElement | null)?.closest<HTMLElement>(
         "[data-cell]",
       );
@@ -270,7 +277,7 @@ export function buildTableRow(args: BuildTableRowArgs): MountedTableRow {
       }
       const hadEdit = editingCell.get() !== null;
       editingCell.set(null);
-      onToggleRowSelection(key, mouseEvent.shiftKey);
+      onToggleRowSelection(key, mouseEvent.shiftKey, fallbackAnchor);
       if (hadEdit) renderRows();
       else syncSelection();
     },

@@ -43,16 +43,6 @@ export function mountDatePresetPopover(
       target &&
         (anchor.contains(target) || popover?.content?.contains(target)),
     );
-  const closeOutside = (event: Event) => {
-    if (!open) return;
-    const target = event.target instanceof Node ? event.target : null;
-    if (containsTarget(target)) return;
-    open = false;
-    popover?.setOpen(false);
-    options.onOpenChange?.(false, "outside-press");
-  };
-  disposables.addEventListener(document, "click", closeOutside, true);
-  disposables.addEventListener(document, "mousedown", closeOutside, true);
 
   popover = mountVanillaPopover({
     triggerEl: anchor,

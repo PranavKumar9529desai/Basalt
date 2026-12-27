@@ -494,5 +494,3 @@ export function propertyEditFromOp(op: PropertyMutationOp): PropertyEdit {
 
 export { propertyRefusalReason } from "./propertyRefusal";
 export type { PropertyApplyRefusalCode } from "./propertyRefusal";
-export { resolveEditRowKeys } from "./resolveEditRowKeys";
-export type { ResolveEditRowKeysArgs } from "./resolveEditRowKeys";
