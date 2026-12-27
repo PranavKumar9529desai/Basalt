@@ -1,0 +1,332 @@
+/* Basalt landing site base styles — consumes packages/theme --sat-* OKLCH tokens. */
+
+:root {
+  --web-nav-height: 58px;
+  --web-max-width: 1240px;
+  --web-gutter: clamp(18px, 3.6vw, 44px);
+  --web-section-gap: clamp(92px, 11vw, 152px);
+  --web-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --web-hairline: var(--sat-layout-border);
+  --web-hairline-subtle: var(--sat-layout-border-subtle);
+  --web-ember-glow: color-mix(in oklch, var(--sat-accent-primary) 16%, transparent);
+  --web-ember-line: color-mix(in oklch, var(--sat-accent-primary) 58%, transparent);
+}
+
+:root[data-theme-mode="dark"] {
+  color-scheme: dark;
+}
+
+:root[data-theme-mode="light"] {
+  color-scheme: light;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html {
+  background: var(--sat-surface-0);
+  color: var(--sat-text-primary);
+  scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--sat-surface-0);
+  color: var(--sat-text-primary);
+  font-family: var(--sat-font-sans);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  font-size: calc(var(--sat-type-body) * 1.15);
+  line-height: var(--sat-type-leading-normal);
+  letter-spacing: var(--sat-type-body-tracking);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  overflow-x: clip;
+}
+
+::selection {
+  background: var(--sat-editor-selection);
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+a {
+  color: inherit;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--sat-accent-primary);
+  outline-offset: 2px;
+}
+
+img,
+svg {
+  display: block;
+}
+
+.skip-link {
+  position: fixed;
+  top: 10px;
+  left: 10px;
+  z-index: 300;
+  padding: 8px 14px;
+  border-radius: var(--sat-radius-md);
+  background: var(--sat-editor-popover-bg);
+  color: var(--sat-editor-popover-text);
+  border: 1px solid var(--sat-editor-popover-border);
+  box-shadow: var(--sat-shadow-md);
+  text-decoration: none;
+  font-size: var(--sat-type-compact);
+  transform: translateY(-180%);
+  transition: transform var(--sat-motion-fast) var(--sat-motion-ease-out);
+}
+
+.skip-link:focus-visible {
+  transform: translateY(0);
+}
+
+/* Shared container & geological column grid */
+
+.web-container {
+  width: min(100%, var(--web-max-width));
+  margin-inline: auto;
+  padding-inline: var(--web-gutter);
+}
+
+.web-act {
+  position: relative;
+  padding-block: var(--web-section-gap);
+  border-top: 1px solid var(--web-hairline-subtle);
+  scroll-margin-top: calc(var(--web-nav-height) + 12px);
+}
+
+.web-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--sat-font-mono);
+  font-size: var(--sat-type-label);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--sat-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.web-eyebrow__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--sat-radius-pill);
+  background: var(--sat-accent-primary);
+  flex: none;
+}
+
+.web-display {
+  margin: 0;
+  font-family: var(--sat-font-serif);
+  font-optical-sizing: auto;
+  font-variation-settings: "opsz" 72;
+  font-weight: 450;
+  line-height: 1.04;
+  letter-spacing: -0.032em;
+  color: var(--sat-text-primary);
+  text-wrap: balance;
+}
+
+.web-section-title {
+  margin: 12px 0 0;
+  font-family: var(--sat-font-serif);
+  font-optical-sizing: auto;
+  font-variation-settings: "opsz" 48;
+  font-weight: 460;
+  font-size: clamp(calc(var(--sat-type-display) * 1.55), 3.4vw, calc(var(--sat-type-display) * 2.45));
+  line-height: 1.08;
+  letter-spacing: -0.028em;
+  color: var(--sat-text-primary);
+  text-wrap: balance;
+}
+
+.web-lead {
+  margin: 16px 0 0;
+  max-width: 60ch;
+  font-size: calc(var(--sat-type-title) * 1.04);
+  line-height: 1.58;
+  color: var(--sat-text-secondary);
+}
+
+/* Shared button & chip primitives */
+
+.web-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 18px;
+  border-radius: var(--sat-radius-md);
+  border: 1px solid var(--sat-layout-border);
+  background: var(--sat-surface-2);
+  color: var(--sat-text-primary);
+  text-decoration: none;
+  font-size: var(--sat-type-body);
+  font-weight: 550;
+  letter-spacing: -0.008em;
+  white-space: nowrap;
+  transition:
+    background var(--sat-motion-fast) var(--sat-motion-ease-out),
+    border-color var(--sat-motion-fast) var(--sat-motion-ease-out),
+    color var(--sat-motion-fast) var(--sat-motion-ease-out),
+    transform var(--sat-motion-fast) var(--sat-motion-ease-out);
+}
+
+.web-btn:hover {
+  background: var(--sat-surface-3);
+  border-color: var(--sat-layout-divider);
+}
+
+.web-btn--primary {
+  background: var(--sat-accent-fill);
+  border-color: var(--sat-accent-fill);
+  color: var(--sat-text-on-accent);
+}
+
+.web-btn--primary:hover {
+  background: var(--sat-accent-strong);
+  border-color: var(--sat-accent-strong);
+  color: var(--sat-text-on-accent);
+}
+
+.web-btn--ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--sat-text-secondary);
+}
+
+.web-btn--ghost:hover {
+  background: var(--sat-wash-hover);
+  border-color: transparent;
+  color: var(--sat-text-primary);
+}
+
+.web-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  padding: 2px 6px;
+  border-radius: var(--sat-radius-sm);
+  border: 1px solid var(--sat-layout-border);
+  background: var(--sat-surface-2);
+  color: var(--sat-text-secondary);
+  font-family: var(--sat-font-mono);
+  font-size: var(--sat-type-micro);
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+
+.web-mono {
+  font-family: var(--sat-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Basalt monolith SVG facets (matches assets/branding/basalt-mark.svg) */
+
+.basalt-monolith .basalt-facet-top {
+  fill: currentColor;
+  fill-opacity: 0.96;
+}
+
+.basalt-monolith .basalt-facet-left {
+  fill: currentColor;
+  fill-opacity: 0.6;
+}
+
+.basalt-monolith .basalt-facet-right {
+  fill: currentColor;
+  fill-opacity: 0.34;
+}
+
+.basalt-monolith .basalt-seam {
+  stroke: var(--sat-accent-primary);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+
+[data-theme-mode="light"] .basalt-monolith .basalt-facet-top {
+  fill-opacity: 0.28;
+  stroke: currentColor;
+  stroke-opacity: 0.18;
+  stroke-width: 0.35;
+  stroke-linejoin: round;
+}
+
+[data-theme-mode="light"] .basalt-monolith .basalt-facet-left {
+  fill-opacity: 0.62;
+}
+
+[data-theme-mode="light"] .basalt-monolith .basalt-facet-right {
+  fill-opacity: 0.92;
+}
+
+/* Editorial code syntax coloring using Basalt's shipped syntax tokens */
+
+.tok-key {
+  color: var(--sat-syntax-keyword);
+}
+
+.tok-str {
+  color: var(--sat-syntax-string);
+}
+
+.tok-num {
+  color: var(--sat-syntax-number);
+}
+
+.tok-cmt {
+  color: var(--sat-syntax-comment);
+}
+
+.tok-fn {
+  color: var(--sat-syntax-function);
+}
+
+.tok-type {
+  color: var(--sat-syntax-type);
+}
+
+.tok-var {
+  color: var(--sat-syntax-variable);
+}
+
+.tok-op {
+  color: var(--sat-syntax-operator);
+}

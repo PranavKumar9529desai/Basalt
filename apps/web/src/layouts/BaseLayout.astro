@@ -1,0 +1,83 @@
+---
+import "@fontsource-variable/inter";
+import "@fontsource-variable/newsreader";
+import "@fontsource-variable/jetbrains-mono";
+import "../../../../packages/ui/src/styles/globals.css";
+import "../../../../packages/ui/src/styles/typography.css";
+import "../styles/base.css";
+import "../styles/chrome.css";
+
+import TopNav from "../components/chrome/TopNav.astro";
+import Footer from "../components/chrome/Footer.astro";
+import CommandPalette from "../components/chrome/CommandPalette.astro";
+import { SITE } from "../data/site";
+
+interface Props {
+  title?: string;
+  description?: string;
+}
+
+const {
+  title = `${SITE.name} — ${SITE.tagline}`,
+  description = SITE.description,
+} = Astro.props;
+---
+
+<!doctype html>
+<html lang="en" data-theme="dark" data-theme-mode="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta name="color-scheme" content="dark light" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="/img/basalt-banner.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="generator" content={Astro.generator} />
+    <link rel="icon" href="/img/favicon.ico" />
+    <script is:inline>
+      (() => {
+        const modes = {
+          amoled: "dark",
+          dark: "dark",
+          espresso: "dark",
+          graphite: "dark",
+          ink: "light",
+          light: "light",
+          modus: "dark",
+          paper: "light",
+          slate: "dark",
+          stone: "light",
+          vercel: "dark",
+        };
+        let theme = "dark";
+        try {
+          const stored = localStorage.getItem("basalt-web-theme");
+          if (stored && Object.prototype.hasOwnProperty.call(modes, stored)) {
+            theme = stored;
+          }
+        } catch {
+          theme = "dark";
+        }
+        const root = document.documentElement;
+        root.dataset.theme = theme;
+        root.dataset.themeMode = modes[theme] || "dark";
+      })();
+    </script>
+  </head>
+  <body id="top">
+    <a class="skip-link" href="#main-content">Skip to content</a>
+    <TopNav />
+    <main id="main-content">
+      <slot />
+    </main>
+    <Footer />
+    <CommandPalette />
+    <script>
+      import "../scripts/chrome";
+    </script>
+  </body>
+</html>

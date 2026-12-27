@@ -150,7 +150,8 @@ for (const sourceRoot of SOURCE_ROOTS) {
         rel.startsWith("apps/desktop/src/") ||
         rel.startsWith("packages/ui/src/") ||
         rel.startsWith("packages/editor/src/") ||
-        rel.startsWith("apps/docs-web/src/")
+        rel.startsWith("apps/docs-web/src/") ||
+        rel.startsWith("apps/web/src/")
       ) {
         text.split("\n").forEach((line, index) => {
           if (/color-mix\(in(?:\s+|_)srgb\b/i.test(line)) {

@@ -1,0 +1,39 @@
+---
+import BasaltMark from "./BasaltMark.astro";
+import { NAV_ITEMS, SITE } from "../../data/site";
+---
+
+<header class="web-nav">
+  <div class="web-container web-nav__inner">
+    <a class="web-nav__brand" href="#top" aria-label="Basalt home">
+      <BasaltMark size={24} />
+      <span class="web-nav__wordmark">{SITE.name}</span>
+      <span class="web-nav__version">{SITE.version}</span>
+    </a>
+
+    <nav class="web-nav__links" aria-label="Primary sections">
+      {
+        NAV_ITEMS.map((item) => (
+          <a class="web-nav__link" href={item.href}>
+            {item.label}
+          </a>
+        ))
+      }
+    </nav>
+
+    <div class="web-nav__actions">
+      <a class="web-nav__ext" href={SITE.docsUrl} target="_blank" rel="noreferrer">Docs</a>
+      <a class="web-nav__ext" href={SITE.githubUrl} target="_blank" rel="noreferrer">GitHub</a>
+      <button
+        type="button"
+        class="web-nav__cmdk"
+        data-cmdk-open
+        aria-label="Open command palette"
+        aria-haspopup="dialog"
+      >
+        <kbd class="web-kbd">⌘K</kbd>
+      </button>
+      <a class="web-btn web-btn--primary web-nav__cta" href="#download">Download</a>
+    </div>
+  </div>
+</header>

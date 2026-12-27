@@ -1,0 +1,52 @@
+---
+import BasaltMark from "./BasaltMark.astro";
+import { FOOTER_COLUMNS, SITE } from "../../data/site";
+---
+
+<footer class="web-footer">
+  <div class="web-container">
+    <div class="web-footer__grid">
+      <div class="web-footer__brand">
+        <a class="web-nav__brand" href="#top" aria-label="Basalt home">
+          <BasaltMark size={22} />
+          <span class="web-nav__wordmark">{SITE.name}</span>
+          <span class="web-nav__version">{SITE.version}</span>
+        </a>
+        <p class="web-footer__desc">
+          Obsidian-first, local-first Markdown workspace engineered on 19 native Rust crates.
+          Open your folder as-is — no account, no cloud, no conversion.
+        </p>
+      </div>
+
+      {
+        FOOTER_COLUMNS.map((column) => (
+          <div>
+            <h2 class="web-footer__heading">{column.heading}</h2>
+            <ul class="web-footer__list">
+              {column.links.map((link) => (
+                <li>
+                  <a
+                    class="web-footer__link"
+                    href={link.href}
+                    target={link.external ? "_blank" : undefined}
+                    rel={link.external ? "noreferrer" : undefined}
+                  >
+                    {link.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))
+      }
+    </div>
+
+    <div class="web-footer__bottom">
+      <span>
+        Basalt is an independent open-source project (MIT License), not affiliated with or
+        endorsed by Obsidian.
+      </span>
+      <span class="web-mono">Linux · macOS · Windows</span>
+    </div>
+  </div>
+</footer>
