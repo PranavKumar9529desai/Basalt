@@ -1,14 +1,36 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" role="img" aria-label="Basalt Emblem">
-  <g>
-    <polygon points="16,2.5 22.2,6.1 16,9.7 9.8,6.1" fill="currentColor"/>
-    <polygon points="9.8,6.1 16,9.7 16,18.2 9.8,14.6" fill="currentColor" fill-opacity="0.58"/>
-    <polygon points="22.2,6.1 22.2,14.6 16,18.2 16,9.7" fill="currentColor" fill-opacity="0.34"/>
-    <polygon points="9.8,10.8 16,14.4 9.8,18 3.6,14.4" fill="currentColor"/>
-    <polygon points="3.6,14.4 9.8,18 9.8,28.8 3.6,25.2" fill="currentColor" fill-opacity="0.62"/>
-    <polygon points="16,14.4 16,25.2 9.8,28.8 9.8,18" fill="currentColor" fill-opacity="0.36"/>
-    <polygon points="22.2,15.2 28.4,18.8 22.2,22.4 16,18.8" fill="currentColor"/>
-    <polygon points="16,18.8 22.2,22.4 22.2,28.8 16,25.2" fill="currentColor" fill-opacity="0.58"/>
-    <polygon points="28.4,18.8 28.4,25.2 22.2,28.8 22.2,22.4" fill="currentColor" fill-opacity="0.34"/>
-    <line x1="16" y1="14.4" x2="16" y2="18.8" stroke="var(--sat-accent-primary, #f0753a)" stroke-width="1.65" stroke-linecap="round"/>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" role="img" aria-label="Basalt Emblem" class="basalt-monolith">
+  <style>
+    .basalt-monolith .basalt-facet-top { fill: currentColor; fill-opacity: 0.96; }
+    .basalt-monolith .basalt-facet-left { fill: currentColor; fill-opacity: 0.60; }
+    .basalt-monolith .basalt-facet-right { fill: currentColor; fill-opacity: 0.34; }
+    .basalt-monolith .basalt-seam { stroke: var(--sat-accent-primary, #f0753a); stroke-width: 1.45; stroke-linecap: round; }
+    [data-theme-mode="light"] .basalt-monolith .basalt-facet-top,
+    .theme-light .basalt-monolith .basalt-facet-top,
+    [data-theme="light"] .basalt-monolith .basalt-facet-top { fill-opacity: 0.28; stroke: currentColor; stroke-opacity: 0.18; stroke-width: 0.35; stroke-linejoin: round; }
+    [data-theme-mode="light"] .basalt-monolith .basalt-facet-left,
+    .theme-light .basalt-monolith .basalt-facet-left,
+    [data-theme="light"] .basalt-monolith .basalt-facet-left { fill-opacity: 0.62; }
+    [data-theme-mode="light"] .basalt-monolith .basalt-facet-right,
+    .theme-light .basalt-monolith .basalt-facet-right,
+    [data-theme="light"] .basalt-monolith .basalt-facet-right { fill-opacity: 0.92; }
+    [data-theme-mode="light"] .basalt-monolith .basalt-seam,
+    .theme-light .basalt-monolith .basalt-seam,
+    [data-theme="light"] .basalt-monolith .basalt-seam { stroke-width: 1.6; }
+    @media (prefers-color-scheme: light) {
+      :root:not([data-theme-mode="dark"]):not(.theme-dark) .basalt-monolith .basalt-facet-top { fill-opacity: 0.28; stroke: currentColor; stroke-opacity: 0.18; stroke-width: 0.35; stroke-linejoin: round; }
+      :root:not([data-theme-mode="dark"]):not(.theme-dark) .basalt-monolith .basalt-facet-left { fill-opacity: 0.62; }
+      :root:not([data-theme-mode="dark"]):not(.theme-dark) .basalt-monolith .basalt-facet-right { fill-opacity: 0.92; }
+      :root:not([data-theme-mode="dark"]):not(.theme-dark) .basalt-monolith .basalt-seam { stroke-width: 1.6; }
+    }
+  </style>
+  <polygon class="basalt-facet-top" points="16,2.5 22.2,6.1 16,9.7 9.8,6.1"/>
+  <polygon class="basalt-facet-left" points="9.8,6.1 16,9.7 16,14.4 9.8,10.8"/>
+  <polygon class="basalt-facet-right" points="22.2,6.1 22.2,15.2 16,18.8 16,9.7"/>
+  <polygon class="basalt-facet-top" points="9.8,10.8 16,14.4 9.8,18 3.6,14.4"/>
+  <polygon class="basalt-facet-left" points="3.6,14.4 9.8,18 9.8,28.8 3.6,25.2"/>
+  <polygon class="basalt-facet-right" points="16,14.4 16,25.2 9.8,28.8 9.8,18"/>
+  <polygon class="basalt-facet-top" points="22.2,15.2 28.4,18.8 22.2,22.4 16,18.8"/>
+  <polygon class="basalt-facet-left" points="16,18.8 22.2,22.4 22.2,28.8 16,25.2"/>
+  <polygon class="basalt-facet-right" points="28.4,18.8 28.4,25.2 22.2,28.8 22.2,22.4"/>
+  <line class="basalt-seam" x1="16" y1="14.8" x2="16" y2="18.3"/>
 </svg>
