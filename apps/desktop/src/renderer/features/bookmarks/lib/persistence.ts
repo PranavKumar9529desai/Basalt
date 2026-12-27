@@ -96,7 +96,7 @@ function ensureIds(rawItems: unknown[]): BookmarkItem[] {
     });
 }
 
-function stripRuntimeIds(items: BookmarkItem[]): unknown[] {
+function serializeBookmarkItems(items: BookmarkItem[]): unknown[] {
   return items.map((item) => {
     const record = item as unknown as Record<string, unknown>;
     if (item.type === "group") {
@@ -109,15 +109,17 @@ function stripRuntimeIds(items: BookmarkItem[]): unknown[] {
       ]);
       return {
         ...extras,
+        id: item.id,
         type: "group",
         ctime: item.ctime,
         title: item.title,
-        items: stripRuntimeIds(item.items),
+        items: serializeBookmarkItems(item.items),
       };
     }
     if (item.type === "search") {
       const res: Record<string, unknown> = {
         ...copyOpaqueFields(record, ["id", "type", "ctime", "title", "query"]),
+        id: item.id,
         type: "search",
         ctime: item.ctime,
         query: item.query,
@@ -128,6 +130,7 @@ function stripRuntimeIds(items: BookmarkItem[]): unknown[] {
     if (item.type === "folder") {
       const res: Record<string, unknown> = {
         ...copyOpaqueFields(record, ["id", "type", "ctime", "title", "path"]),
+        id: item.id,
         type: "folder",
         ctime: item.ctime,
         path: item.path,
@@ -145,6 +148,7 @@ function stripRuntimeIds(items: BookmarkItem[]): unknown[] {
           "path",
           "subpath",
         ]),
+        id: item.id,
         type: "heading",
         ctime: item.ctime,
         path: item.path,
@@ -155,6 +159,7 @@ function stripRuntimeIds(items: BookmarkItem[]): unknown[] {
     }
     const res: Record<string, unknown> = {
       ...copyOpaqueFields(record, ["id", "type", "ctime", "title", "path"]),
+      id: item.id,
       type: "file",
       ctime: item.ctime,
       path: item.path,
@@ -182,7 +187,7 @@ export async function saveBookmarksToBackend(
   items: BookmarkItem[],
   transport: DirectTransport,
 ): Promise<void> {
-  const data = { items: stripRuntimeIds(items) };
+  const data = { items: serializeBookmarkItems(items) };
   const outcome = await transport.send("save_bookmarks", { data });
   if (!outcome.ok) {
     throw new Error(

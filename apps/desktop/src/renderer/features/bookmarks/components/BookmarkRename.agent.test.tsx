@@ -18,6 +18,7 @@ import {
   mountBookmarkItemRow,
   type BookmarkRowHandle,
 } from "./BookmarkItemRow.native";
+import { createSharedBookmarkContextMenu } from "./BookmarkRowContextMenu";
 import {
   mountBookmarkTree,
   type BookmarkTreeHandle,
@@ -37,13 +38,16 @@ const collapsed = createBookmarksCollapsedStore(() => []);
 function renderItem(item: BookmarkItem = fileItem): BookmarkRowHandle {
   const container = document.createElement("div");
   document.body.appendChild(container);
+  const contextMenu = createSharedBookmarkContextMenu();
   const handle = mountBookmarkItemRow(container, {
     item,
     onOpen: vi.fn(),
     service,
+    contextMenu,
   });
   cleanups.push(() => {
     handle.destroy();
+    contextMenu.destroy();
     container.remove();
   });
   return handle;

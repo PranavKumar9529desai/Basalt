@@ -49,6 +49,10 @@ export interface BookmarksAppLike {
       topic: "bookmarks:changed",
       listener: (payload: unknown) => void,
     ): () => void;
+    on(
+      topic: "vault:structure-changed" | "vault:indexing-complete",
+      listener: (payload: unknown) => void,
+    ): () => void;
   };
 }
 

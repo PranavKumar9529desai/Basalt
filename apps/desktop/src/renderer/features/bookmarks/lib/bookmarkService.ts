@@ -60,6 +60,100 @@ function removeItemFromTree(items: BookmarkItem[], id: string): BookmarkItem[] {
     );
 }
 
+function containsGroupId(items: readonly BookmarkItem[], targetId: string): boolean {
+  for (const item of items) {
+    if (item.type === "group") {
+      if (item.id === targetId || containsGroupId(item.items, targetId)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function findItemLocation(
+  items: readonly BookmarkItem[],
+  id: string,
+  parentGroupId: string | null = null,
+): { item: BookmarkItem; parentGroupId: string | null; index: number } | null {
+  for (let i = 0; i < items.length; i += 1) {
+    const candidate = items[i]!;
+    if (candidate.id === id) {
+      return { item: candidate, parentGroupId, index: i };
+    }
+    if (candidate.type === "group") {
+      const nested = findItemLocation(candidate.items, id, candidate.id);
+      if (nested) return nested;
+    }
+  }
+  return null;
+}
+
+function insertItemAt(
+  items: BookmarkItem[],
+  item: BookmarkItem,
+  targetGroupId: string | null,
+  targetIndex: number,
+): { items: BookmarkItem[]; inserted: boolean } {
+  if (targetGroupId === null) {
+    const next = [...items];
+    const clamped = Math.max(0, Math.min(targetIndex, next.length));
+    next.splice(clamped, 0, item);
+    return { items: next, inserted: true };
+  }
+  let inserted = false;
+  const next = items.map((node) => {
+    if (node.type !== "group") return node;
+    if (node.id === targetGroupId) {
+      inserted = true;
+      const children = [...node.items];
+      const clamped = Math.max(0, Math.min(targetIndex, children.length));
+      children.splice(clamped, 0, item);
+      return { ...node, items: children };
+    }
+    const sub = insertItemAt(node.items, item, targetGroupId, targetIndex);
+    if (sub.inserted) {
+      inserted = true;
+      return { ...node, items: sub.items };
+    }
+    return node;
+  });
+  return { items: inserted ? next : items, inserted };
+}
+
+/**
+ * Pure tree move used by pointer drag-and-drop and reorder tests.
+ * Rejects dropping a group into itself or any of its descendants.
+ */
+export function moveItemInTree(
+  items: BookmarkItem[],
+  id: string,
+  targetGroupId: string | null,
+  targetIndex: number,
+): BookmarkItem[] {
+  const located = findItemLocation(items, id);
+  if (!located) return items;
+  if (
+    located.item.type === "group" &&
+    (targetGroupId === located.item.id ||
+      (targetGroupId !== null && containsGroupId(located.item.items, targetGroupId)))
+  ) {
+    return items;
+  }
+  let adjustedIndex = targetIndex;
+  if (located.parentGroupId === targetGroupId && located.index < targetIndex) {
+    adjustedIndex -= 1;
+  }
+  const without = removeItemFromTree(items, id);
+  const { items: next, inserted } = insertItemAt(
+    without,
+    located.item,
+    targetGroupId,
+    adjustedIndex,
+  );
+  return inserted ? next : items;
+}
+
 function renameItemInTree(
   items: BookmarkItem[],
   id: string,
@@ -129,6 +223,7 @@ export class BookmarkService {
 
   private snapshot: BookmarkItem[] = EMPTY_BOOKMARKS;
   private snapshotVaultPath: string | null = null;
+  private loaded = false;
   private epoch = 0;
   private readonly listeners = new Set<(items: BookmarkItem[]) => void>();
   private chain: Promise<unknown> = Promise.resolve();
@@ -173,6 +268,7 @@ export class BookmarkService {
   reset(): void {
     if (this.disposed) return;
     this.epoch += 1;
+    this.loaded = false;
     this.chain = Promise.resolve();
     this.publish(EMPTY_BOOKMARKS);
   }
@@ -182,6 +278,7 @@ export class BookmarkService {
     if (this.disposed) return;
     this.disposed = true;
     this.epoch += 1;
+    this.loaded = false;
     this.listeners.clear();
     this.snapshot = EMPTY_BOOKMARKS;
     this.snapshotVaultPath = null;
@@ -211,6 +308,7 @@ export class BookmarkService {
       try {
         const items = await this.loadBackend(this.getTransport());
         if (this.isStale(atEpoch, vaultPath)) return this.getSnapshot();
+        this.loaded = true;
         this.publish(items, vaultPath);
         return items;
       } catch (err) {
@@ -228,13 +326,18 @@ export class BookmarkService {
     return this.enqueue(async () => {
       if (this.isStale(atEpoch, vaultPath)) return this.getSnapshot();
       let items: BookmarkItem[];
-      try {
-        items = await this.loadBackend(this.getTransport());
-      } catch (err) {
-        console.error("[bookmarks] failed to load bookmarks:", err);
-        return this.getSnapshot();
+      if (this.loaded && this.snapshotVaultPath === vaultPath) {
+        items = this.snapshot;
+      } else {
+        try {
+          items = await this.loadBackend(this.getTransport());
+        } catch (err) {
+          console.error("[bookmarks] failed to load bookmarks:", err);
+          return this.getSnapshot();
+        }
+        if (this.isStale(atEpoch, vaultPath)) return this.getSnapshot();
+        this.loaded = true;
       }
-      if (this.isStale(atEpoch, vaultPath)) return this.getSnapshot();
       const next = transform(items);
       this.publish(next, vaultPath);
       try {
@@ -283,6 +386,16 @@ export class BookmarkService {
 
   async renameBookmark(id: string, title: string): Promise<void> {
     await this.mutate((items) => renameItemInTree(items, id, title));
+  }
+
+  async moveBookmark(
+    id: string,
+    targetGroupId: string | null,
+    targetIndex: number,
+  ): Promise<void> {
+    await this.mutate((items) =>
+      moveItemInTree(items, id, targetGroupId, targetIndex),
+    );
   }
 
   /** Whether `path` is bookmarked in the latest snapshot. */

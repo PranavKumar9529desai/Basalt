@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createBookmarkService,
+  moveItemInTree,
   type BookmarkService,
 } from "./bookmarkService";
 import * as persistence from "./persistence";
@@ -319,23 +320,34 @@ describe("BookmarkService vault-scoped instance", () => {
     ]);
   });
 
-  it("keeps the previous snapshot on load errors and skips save", async () => {
+  it("skips save on load error when no snapshot is loaded yet", async () => {
     const h = makeHarness();
-    h.setBackend([fileItem("f1", "notes/a.md", "A")]);
-    await h.service.load();
     vi.spyOn(console, "error").mockImplementation(() => {});
-
     h.setLoadImpl(async () => {
       throw new Error("offline");
     });
-    await expect(h.service.load()).resolves.toEqual([
-      fileItem("f1", "notes/a.md", "A"),
-    ]);
+    await expect(h.service.load()).resolves.toEqual([]);
     await h.service.addBookmark({ type: "file", path: "notes/b.md" });
     expect(h.saves).toHaveLength(0);
-    expect(h.service.getSnapshot()).toEqual([
-      fileItem("f1", "notes/a.md", "A"),
+    expect(h.service.getSnapshot()).toEqual([]);
+  });
+
+  it("deletes a loaded group without re-running backend load (preserves legacy ids)", async () => {
+    const h = makeHarness();
+    h.setBackend([
+      { id: "ephemeral-group-id", type: "group", title: "New Group", ctime: 100, items: [] },
     ]);
+    await h.service.load();
+
+    // Simulate a backend whose next load would assign a completely different id.
+    h.setBackend([
+      { id: "regenerated-different-id", type: "group", title: "New Group", ctime: 100, items: [] },
+    ]);
+
+    await h.service.removeBookmark("ephemeral-group-id");
+    expect(h.loads).toHaveLength(1);
+    expect(h.saves).toEqual([[]]);
+    expect(h.service.getSnapshot()).toEqual([]);
   });
 
   it("fences stale loads and mutations across reset and vault changes", async () => {
@@ -375,5 +387,37 @@ describe("BookmarkService vault-scoped instance", () => {
     expect(resetHarness.service.getSnapshot()).toEqual([]);
   });
 
+  it("reorders items, moves into/out of groups, and rejects group cycles", () => {
+    const tree: BookmarkItem[] = [
+      fileItem("f1", "a.md", "A"),
+      fileItem("f2", "b.md", "B"),
+      {
+        id: "g1",
+        type: "group",
+        title: "Work",
+        ctime: 1,
+        items: [
+          { id: "g2", type: "group", title: "Sub", ctime: 2, items: [] },
+        ],
+      },
+    ];
 
+    // Reorder f1 after f2 within root.
+    const reordered = moveItemInTree(tree, "f1", null, 2);
+    expect(reordered.map((n) => n.id)).toEqual(["f2", "f1", "g1"]);
+
+    // Move f1 inside empty nested group g2.
+    const nested = moveItemInTree(reordered, "f1", "g2", 0);
+    expect(nested.map((n) => n.id)).toEqual(["f2", "g1"]);
+    const g1 = nested[1];
+    expect(g1?.type === "group" && g1.items[0]?.type === "group" ? g1.items[0].items.map((n) => n.id) : []).toEqual(["f1"]);
+
+    // Move f1 back to root at index 0.
+    const unnested = moveItemInTree(nested, "f1", null, 0);
+    expect(unnested.map((n) => n.id)).toEqual(["f1", "f2", "g1"]);
+
+    // Reject dropping g1 into itself or its descendant g2.
+    expect(moveItemInTree(tree, "g1", "g1", 0)).toBe(tree);
+    expect(moveItemInTree(tree, "g1", "g2", 0)).toBe(tree);
+  });
 });

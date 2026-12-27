@@ -1,6 +1,7 @@
 /**
- * Native right-click menu attachment for bookmark rows, backed by one
- * pointer-anchored `mountVanillaMenu` per row (ADR-0151).
+ * Shared right-click context menu for the bookmark tree (ADR-0151).
+ * Owns one pointer-anchored `mountVanillaMenu` per tree instead of one menu
+ * portal per row.
  */
 import {
   mountVanillaMenu,
@@ -8,11 +9,16 @@ import {
   type VanillaMenuEntry,
 } from "@workspace/ui/components/ui/vanilla-primitive";
 
-export function attachBookmarkContextMenu(
-  triggerEl: HTMLElement,
-  itemsFactory: () => VanillaMenuEntry[],
-  onAction: (value: string) => void,
-): () => void {
+export interface SharedBookmarkContextMenu {
+  openAt(
+    event: MouseEvent,
+    items: VanillaMenuEntry[],
+    onAction: (value: string) => void,
+  ): void;
+  destroy(): void;
+}
+
+export function createSharedBookmarkContextMenu(): SharedBookmarkContextMenu {
   const anchorEl = document.createElement("div");
   anchorEl.setAttribute("aria-hidden", "true");
   anchorEl.tabIndex = -1;
@@ -24,6 +30,7 @@ export function attachBookmarkContextMenu(
   anchorEl.style.top = "0px";
   document.body.appendChild(anchorEl);
 
+  let activeAction: ((value: string) => void) | null = null;
   let menu: VanillaMenu | null = null;
   menu = mountVanillaMenu({
     open: false,
@@ -32,7 +39,7 @@ export function attachBookmarkContextMenu(
     side: "bottom",
     align: "start",
     sideOffset: 2,
-    items: itemsFactory(),
+    items: [],
     contentAttributes: {
       "data-slot": "context-menu-content",
       "aria-label": "Bookmark menu",
@@ -42,24 +49,24 @@ export function attachBookmarkContextMenu(
     },
     onAction: (value) => {
       menu?.setOpen(false);
-      onAction(value);
+      activeAction?.(value);
     },
   });
 
-  const listener = (raw: Event): void => {
-    const event = raw as MouseEvent;
-    event.preventDefault();
-    event.stopPropagation();
-    anchorEl.style.left = `${event.clientX + 2}px`;
-    anchorEl.style.top = `${event.clientY + 2}px`;
-    menu?.update({ items: itemsFactory(), open: true });
-  };
-  triggerEl.addEventListener("contextmenu", listener);
-
-  return () => {
-    triggerEl.removeEventListener("contextmenu", listener);
-    menu?.destroy();
-    menu = null;
-    anchorEl.remove();
+  return {
+    openAt(event, items, onAction) {
+      event.preventDefault();
+      event.stopPropagation();
+      activeAction = onAction;
+      anchorEl.style.left = `${event.clientX + 2}px`;
+      anchorEl.style.top = `${event.clientY + 2}px`;
+      menu?.update({ items, open: true });
+    },
+    destroy() {
+      activeAction = null;
+      menu?.destroy();
+      menu = null;
+      anchorEl.remove();
+    },
   };
 }

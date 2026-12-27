@@ -144,6 +144,8 @@ export function createBuiltinViewDescriptors(
             services,
             bookmarks: presentation.bookmarks,
             onOpenSearch: (query) => services.openSearch?.(query),
+            hasPath: (path) =>
+              presentation.vaultTree.store.getState().treeIndex.byPath.has(path),
           });
         }),
     },

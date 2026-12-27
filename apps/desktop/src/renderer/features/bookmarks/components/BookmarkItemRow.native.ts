@@ -1,11 +1,13 @@
 /**
- * Native bookmark item row (ADR-0151): row button, context menu, and
+ * Native bookmark item row (ADR-0151): keyed row handle with in-place
+ * `update()`, broken-path indicator, shared context-menu delegation, and
  * agent-legible inline rename form over `mountVanillaButton`/`mountVanillaInput`.
  */
 import { createIconSvg } from "@workspace/icons";
 import {
   mountVanillaButton,
   mountVanillaInput,
+  mountVanillaTooltip,
   type VanillaMenuEntry,
 } from "@workspace/ui/components/ui/vanilla-primitive";
 import { DisposableStore } from "@workspace/utils/pure";
@@ -14,7 +16,7 @@ import type { LeafMode } from "@workspace/utils";
 import type { BookmarkService } from "../lib/bookmarkService";
 import type { BookmarkItem } from "../types";
 import { createBookmarkIcon, type BookmarkViewsLike } from "./BookmarkIcon.native";
-import { attachBookmarkContextMenu } from "./BookmarkRowContextMenu";
+import type { SharedBookmarkContextMenu } from "./BookmarkRowContextMenu";
 
 export interface BookmarkRowOptions {
   onOpen: (item: BookmarkItem, options?: { mode?: LeafMode }) => void;
@@ -22,10 +24,15 @@ export interface BookmarkRowOptions {
   activePath?: string | null;
   views?: BookmarkViewsLike | null;
   service: BookmarkService;
+  hasPath?: (path: string) => boolean;
+  contextMenu?: SharedBookmarkContextMenu;
+  parentGroupId?: string | null;
+  index?: number;
 }
 
 export interface BookmarkRowHandle {
   readonly element: HTMLElement;
+  update(item: BookmarkItem, options: BookmarkRowOptions): void;
   destroy(): void;
 }
 
@@ -67,35 +74,68 @@ function bookmarkTypeContext(item: BookmarkItem): string {
   return "";
 }
 
+function isBookmarkMissing(
+  item: BookmarkItem,
+  hasPath?: (path: string) => boolean,
+): boolean {
+  if (!hasPath) return false;
+  if (item.type === "file" || item.type === "heading" || item.type === "folder") {
+    return !hasPath(item.path);
+  }
+  return false;
+}
+
 function menuIcon(name: string): SVGSVGElement | null {
   return createIconSvg(name, { size: 13, className: "shrink-0" });
 }
 
+function rowSignature(item: BookmarkItem, options: BookmarkRowOptions): string {
+  const displayTitle = bookmarkDisplayTitle(item);
+  const titleKey = bookmarkTitleKey(item);
+  const collides =
+    titleKey !== null && (options.collisionKeys?.has(titleKey) ?? false);
+  const isActive =
+    (item.type === "file" || item.type === "heading") &&
+    Boolean(options.activePath && item.path === options.activePath);
+  const missing = isBookmarkMissing(item, options.hasPath);
+  const target =
+    item.type === "search"
+      ? item.query
+      : item.type === "heading"
+        ? `${item.path}#${item.subpath}`
+        : item.type === "group"
+          ? item.title
+          : item.path;
+  return `${item.id}|${item.type}|${displayTitle}|${target}|${collides}|${isActive}|${missing}`;
+}
+
 export function createBookmarkItemRowElement(
-  item: BookmarkItem,
-  options: BookmarkRowOptions,
+  initialItem: BookmarkItem,
+  initialOptions: BookmarkRowOptions,
 ): BookmarkRowHandle {
   const root = document.createElement("div");
   root.className = "flex flex-col";
+  let item = initialItem;
+  let options = initialOptions;
   let store = new DisposableStore();
   let isRenaming = false;
   let cancelled = false;
   let renameValue = "";
   let destroyed = false;
+  let lastSig = "";
 
-  const displayTitle = bookmarkDisplayTitle(item);
-  const titleKey = bookmarkTitleKey(item);
-  const collides =
-    titleKey !== null && (options.collisionKeys?.has(titleKey) ?? false);
-  const folderContext = collides ? bookmarkFolderContext(item) : "";
-  const typeContext = bookmarkTypeContext(item);
-  const isActive =
-    (item.type === "file" || item.type === "heading") &&
-    Boolean(options.activePath && item.path === options.activePath);
+  const applyDragDataset = (): void => {
+    root.dataset.bookmarkId = item.id;
+    root.dataset.bookmarkWrapId = item.id;
+    root.dataset.bookmarkType = "item";
+    root.dataset.bookmarkParent = options.parentGroupId ?? "";
+    root.dataset.bookmarkIndex = String(options.index ?? 0);
+    root.dataset.bookmarkLabel = bookmarkDisplayTitle(item);
+  };
 
   const startRename = (): void => {
     cancelled = false;
-    renameValue = displayTitle;
+    renameValue = bookmarkDisplayTitle(item);
     isRenaming = true;
     render();
   };
@@ -109,6 +149,7 @@ export function createBookmarkItemRowElement(
   const commitRename = (value: string): void => {
     if (cancelled || !isRenaming) return;
     cancelled = true;
+    const displayTitle = bookmarkDisplayTitle(item);
     const trimmed = value.trim();
     if (trimmed && trimmed !== displayTitle) {
       void options.service.renameBookmark(item.id, trimmed).then(
@@ -121,8 +162,9 @@ export function createBookmarkItemRowElement(
   };
 
   const renderRename = (): void => {
+    const displayTitle = bookmarkDisplayTitle(item);
     const form = document.createElement("form");
-    form.className = "flex items-center gap-1.5 px-2 py-0.5";
+    form.className = "flex h-7 items-center gap-1.5 px-1";
     const icon = createBookmarkIcon(item, options.views);
     if (icon) form.appendChild(icon);
     const input = mountVanillaInput({
@@ -179,19 +221,49 @@ export function createBookmarkItemRowElement(
   };
 
   const renderNormal = (): void => {
+    const displayTitle = bookmarkDisplayTitle(item);
+    const titleKey = bookmarkTitleKey(item);
+    const collides =
+      titleKey !== null && (options.collisionKeys?.has(titleKey) ?? false);
+    const folderContext = collides ? bookmarkFolderContext(item) : "";
+    const typeContext = bookmarkTypeContext(item);
+    const isActive =
+      (item.type === "file" || item.type === "heading") &&
+      Boolean(options.activePath && item.path === options.activePath);
+    const missing = isBookmarkMissing(item, options.hasPath);
+
+    const row = document.createElement("div");
+    row.dataset.bookmarkRow = "true";
+    if (missing) row.dataset.missing = "true";
+    row.className = `group relative flex h-7 items-center rounded-[var(--sat-radius-sm)] transition-colors hover:bg-[var(--sat-wash-hover)]${
+      isActive ? " bg-[var(--sat-wash-active)]" : ""
+    }`;
+
     const button = mountVanillaButton({
       type: "button",
-      className: `flex h-[26px] w-full items-center gap-1.5 rounded-[var(--sat-radius-sm)] px-2 sat-type-compact text-left justify-start font-normal text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-2)] select-none group cursor-pointer${
-        isActive ? " bg-[var(--sat-surface-2)] font-medium" : ""
-      }`,
+      attributes: isActive ? { "aria-current": "page" } : undefined,
+      className: `flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-[var(--sat-radius-sm)] px-2 sat-type-compact text-left justify-start select-none cursor-pointer outline-hidden focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)]${
+        missing
+          ? " text-[var(--sat-text-muted)]"
+          : " text-[var(--sat-text-primary)]"
+      }${isActive ? " font-medium" : " font-normal"}`,
       onClick: () => options.onOpen(item),
     });
-    const icon = createBookmarkIcon(item, options.views);
-    if (icon) button.element.appendChild(icon);
+    const icon = createBookmarkIcon(
+      item,
+      options.views,
+      missing
+        ? "size-3.5 shrink-0 text-[var(--sat-state-warning)] opacity-80"
+        : undefined,
+    );
+    if (icon) {
+      icon.setAttribute("data-bookmark-icon", "true");
+      button.element.appendChild(icon);
+    }
     const label = document.createElement("span");
     label.className = "flex min-w-0 flex-1 items-baseline gap-1";
     const title = document.createElement("span");
-    title.className = "min-w-0 truncate";
+    title.className = `min-w-0 truncate${missing ? " line-through opacity-75" : ""}`;
     title.textContent = displayTitle;
     label.appendChild(title);
     if (folderContext) {
@@ -210,11 +282,68 @@ export function createBookmarkItemRowElement(
     }
     button.element.appendChild(label);
     store.add(() => button.destroy());
-    root.replaceChildren(button.element);
+
+    row.appendChild(button.element);
+
+    if (missing) {
+      const warn = document.createElement("span");
+      warn.setAttribute("data-testid", "bookmark-missing-indicator");
+      warn.className =
+        "mr-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center text-[var(--sat-state-warning)]";
+      const warnIcon = createIconSvg("alert-circle", {
+        size: 12,
+        className: "shrink-0",
+      });
+      if (warnIcon) warn.appendChild(warnIcon);
+      const warnText =
+        item.type === "folder"
+          ? "Folder not found in vault"
+          : "File not found in vault";
+      const warnTip = mountVanillaTooltip({
+        triggerEl: warn,
+        text: warnText,
+        side: "bottom",
+        sideOffset: 4,
+      });
+      store.add(() => warnTip.destroy());
+      row.appendChild(warn);
+    }
+
+    const removeButton = mountVanillaButton({
+      type: "button",
+      ariaLabel: `Remove bookmark "${displayTitle}"`,
+      attributes: { "data-bookmark-action": "true" },
+      className: `mr-0.5 inline-flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded-[var(--sat-radius-sm)] text-[var(--sat-text-muted)] transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 hover:text-[var(--sat-state-danger)] outline-hidden focus-visible:opacity-100 focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)]${
+        missing ? " opacity-70" : " opacity-0"
+      }`,
+      onClick: (event) => {
+        event?.stopPropagation();
+        const id = item.id;
+        const service = options.service;
+        queueMicrotask(() => {
+          void service.removeBookmark(id);
+        });
+      },
+    });
+    const trash = createIconSvg("trash", { size: 12, className: "shrink-0" });
+    if (trash) removeButton.element.appendChild(trash);
+    store.add(() => removeButton.destroy());
+    const removeTip = mountVanillaTooltip({
+      triggerEl: removeButton.element,
+      text: "Remove bookmark",
+      side: "bottom",
+      sideOffset: 4,
+    });
+    store.add(() => removeTip.destroy());
+
+    row.appendChild(removeButton.element);
+    root.replaceChildren(row);
   };
 
   const render = (): void => {
     if (destroyed) return;
+    applyDragDataset();
+    lastSig = rowSignature(item, options);
     store.dispose();
     store = new DisposableStore();
     if (isRenaming) renderRename();
@@ -242,25 +371,35 @@ export function createBookmarkItemRowElement(
     },
   ];
 
-  const detachMenu = attachBookmarkContextMenu(
-    root,
-    menuItems,
-    (value) => {
+  const onContextMenu = (raw: Event): void => {
+    if (!options.contextMenu) return;
+    options.contextMenu.openAt(raw as MouseEvent, menuItems(), (value) => {
       if (value === "open") options.onOpen(item);
       else if (value === "open-side") options.onOpen(item, { mode: "split" });
       else if (value === "rename") startRename();
       else if (value === "remove") void options.service.removeBookmark(item.id);
-    },
-  );
+    });
+  };
+  root.addEventListener("contextmenu", onContextMenu);
 
   render();
 
   return {
     element: root,
+    update(nextItem, nextOptions) {
+      if (destroyed) return;
+      item = nextItem;
+      options = nextOptions;
+      applyDragDataset();
+      if (isRenaming) return;
+      const nextSig = rowSignature(item, options);
+      if (nextSig === lastSig) return;
+      render();
+    },
     destroy() {
       if (destroyed) return;
       destroyed = true;
-      detachMenu();
+      root.removeEventListener("contextmenu", onContextMenu);
       store.dispose();
       root.remove();
     },

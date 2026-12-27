@@ -15,7 +15,6 @@ import type { BookmarksPresentation } from "../runtime";
 import type { BookmarkItem, BookmarksAppLike } from "../types";
 import {
   collectCollisionTitles,
-  countBookmarkLeaves,
   mountBookmarkTree,
   type BookmarkTreeHandle,
 } from "./BookmarkTree.native";
@@ -24,13 +23,14 @@ export interface DockBookmarksProps {
   bookmarks: BookmarksPresentation;
   onOpenNote: (
     path: string,
-    options?: { line?: number; mode?: LeafMode },
+    options?: { line?: number; subpath?: string; mode?: LeafMode },
   ) => void;
   onOpenSearch?: (query: string) => void;
   onRevealFolder?: (path: string) => void;
   activePath?: string | null;
   app?: BookmarksAppLike;
   views?: import("./BookmarkIcon.native").BookmarkViewsLike | null;
+  hasPath?: (path: string) => boolean;
 }
 
 export interface DockBookmarksHandle {
@@ -40,7 +40,7 @@ export interface DockBookmarksHandle {
 }
 
 const TOOLBAR_BUTTON_CLASS =
-  "inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-[var(--sat-radius-md)] text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-2)] hover:text-[var(--sat-text-primary)] outline-hidden focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)]";
+  "inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-[var(--sat-radius-sm)] text-[var(--sat-text-muted)] hover:bg-[var(--sat-wash-hover)] hover:text-[var(--sat-text-primary)] outline-hidden focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)] transition-colors";
 
 export function mountDockBookmarks(
   containerEl: HTMLElement,
@@ -50,26 +50,28 @@ export function mountDockBookmarks(
   const service = () => props.bookmarks.service;
   const collapsed = () => props.bookmarks.collapsed;
   let disposed = false;
-  let allCollapsed = false;
   let tree: BookmarkTreeHandle | null = null;
   let controlsStore = new DisposableStore();
   let appUnsubscribers: Array<() => void> = [];
   let unsubscribeBookmarks: (() => void) | null = null;
+  let unsubscribeCollapsed: (() => void) | null = null;
 
   const root = document.createElement("div");
   root.className =
     "flex h-full min-h-0 flex-col text-[var(--sat-text-primary)]";
   const header = document.createElement("div");
   header.className =
-    "flex h-8 shrink-0 items-center justify-between gap-2 px-2.5 pt-1 text-[var(--sat-text-muted)]";
-  const countHost = document.createElement("span");
-  countHost.className = "sat-type-micro tabular-nums";
+    "flex h-8 shrink-0 items-center justify-between gap-2 px-2 pt-1 text-[var(--sat-text-muted)]";
+  const headerTitle = document.createElement("span");
+  headerTitle.className =
+    "sat-type-compact font-medium text-[var(--sat-text-secondary)]";
+  headerTitle.textContent = "Bookmarks";
   const controlsHost = document.createElement("div");
   controlsHost.className = "flex shrink-0 items-center gap-0.5";
-  header.append(countHost, controlsHost);
+  header.append(headerTitle, controlsHost);
   const body = document.createElement("div");
   body.className =
-    "flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-1 pb-2 basalt-slim-scroll";
+    "flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-1.5 pb-2 basalt-slim-scroll";
   root.append(header, body);
 
   const emptyEl = document.createElement("div");
@@ -98,8 +100,13 @@ export function mountDockBookmarks(
     item: BookmarkItem,
     options?: { mode?: LeafMode },
   ): void => {
-    if (item.type === "file" || item.type === "heading") {
+    if (item.type === "file") {
       props.onOpenNote(item.path, { mode: options?.mode });
+    } else if (item.type === "heading") {
+      props.onOpenNote(item.path, {
+        mode: options?.mode,
+        subpath: item.subpath,
+      });
     } else if (item.type === "search") {
       if (props.onOpenSearch) props.onOpenSearch(item.query);
     } else if (item.type === "folder") {
@@ -107,22 +114,23 @@ export function mountDockBookmarks(
     }
   };
 
-  const toggleCollapseAll = (): void => {
-    if (disposed) return;
-    const items = service().getSnapshot();
-    if (allCollapsed) {
-      collapsed().getState().expandAllGroups();
-      allCollapsed = false;
-    } else {
-      collapsed()
-        .getState()
-        .collapseAllGroups(service().getAllGroupIds(items));
-      allCollapsed = true;
-    }
-    render();
+  const computeAllCollapsed = (groupIds: readonly string[]): boolean => {
+    if (groupIds.length === 0) return false;
+    const collapsedGroups = collapsed().getState().collapsedGroups;
+    return groupIds.every((id) => Boolean(collapsedGroups[id]));
   };
 
-  const renderControls = (hasGroups: boolean): void => {
+  const toggleCollapseAll = (): void => {
+    if (disposed) return;
+    const groupIds = service().getAllGroupIds(service().getSnapshot());
+    if (computeAllCollapsed(groupIds)) {
+      collapsed().getState().expandAllGroups();
+    } else {
+      collapsed().getState().collapseAllGroups(groupIds);
+    }
+  };
+
+  const renderControls = (hasGroups: boolean, allCollapsed: boolean): void => {
     controlsStore.dispose();
     controlsStore = new DisposableStore();
     controlsHost.replaceChildren();
@@ -176,29 +184,12 @@ export function mountDockBookmarks(
   const render = (): void => {
     if (disposed) return;
     const items = service().getSnapshot();
-    const leafCount = countBookmarkLeaves(items);
-    const hasGroups = service().getAllGroupIds(items).length > 0;
+    const groupIds = service().getAllGroupIds(items);
+    const hasGroups = groupIds.length > 0;
+    const allCollapsed = computeAllCollapsed(groupIds);
     const collisionKeys = collectCollisionTitles(items);
 
-    if (leafCount > 0) {
-      const count = document.createElement("span");
-      count.setAttribute("data-testid", "bookmarks-total-count");
-      count.textContent = String(leafCount);
-      countHost.replaceChildren(
-        count,
-        document.createTextNode(
-          leafCount === 1 ? " bookmark" : " bookmarks",
-        ),
-      );
-    } else {
-      const count = document.createElement("span");
-      count.setAttribute("data-testid", "bookmarks-total-count");
-      count.className = "sr-only";
-      count.textContent = "0";
-      countHost.replaceChildren(count);
-    }
-
-    renderControls(hasGroups);
+    renderControls(hasGroups, allCollapsed);
 
     if (items.length === 0) {
       if (tree) {
@@ -216,6 +207,7 @@ export function mountDockBookmarks(
       views: props.views,
       service: props.bookmarks.service,
       collapsed: props.bookmarks.collapsed,
+      hasPath: props.hasPath,
     };
     if (!tree) {
       body.replaceChildren();
@@ -234,7 +226,6 @@ export function mountDockBookmarks(
       app.events.on("vault:reset", () => {
         if (disposed) return;
         props.bookmarks.reset();
-        allCollapsed = false;
         render();
         pull();
       }),
@@ -242,10 +233,21 @@ export function mountDockBookmarks(
         if (!disposed) pull();
       }),
     );
+    if (typeof app.events.on === "function") {
+      const offStructure = app.events.on("vault:structure-changed", () => {
+        if (!disposed) render();
+      });
+      if (offStructure) appUnsubscribers.push(offStructure);
+      const offIndexed = app.events.on("vault:indexing-complete", () => {
+        if (!disposed) render();
+      });
+      if (offIndexed) appUnsubscribers.push(offIndexed);
+    }
   };
 
   const start = (): void => {
     unsubscribeBookmarks = service().subscribe(() => render());
+    unsubscribeCollapsed = collapsed().subscribe(() => render());
     bindAppEvents();
     pull();
     render();
@@ -273,6 +275,8 @@ export function mountDockBookmarks(
       appUnsubscribers = [];
       unsubscribeBookmarks?.();
       unsubscribeBookmarks = null;
+      unsubscribeCollapsed?.();
+      unsubscribeCollapsed = null;
       controlsStore.dispose();
       if (tree) {
         tree.destroy();
@@ -287,6 +291,7 @@ export interface CreateBookmarksBasaltViewOptions {
   readonly services: ViewServices;
   readonly bookmarks: BookmarksPresentation;
   readonly onOpenSearch?: (query: string) => void;
+  readonly hasPath?: (path: string) => boolean;
 }
 
 /** Native `BasaltView` for the left-dock Bookmarks section. */
@@ -309,6 +314,7 @@ export function createBookmarksBasaltView(
         },
         onRevealFolder: (path) => services.revealFolder(path),
         onOpenSearch: options.onOpenSearch,
+        hasPath: options.hasPath,
       });
       handle = mountDockBookmarks(containerEl, makeProps());
       if (services.onActiveNoteChanged) {
