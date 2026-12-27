@@ -1,5 +1,6 @@
 import { createSignalStore, type SignalStore } from "@workspace/utils/pure";
 import type { FileNode } from "@workspace/ui/components/file-tree";
+import type { AssetInfo } from "@workspace/platform";
 
 export type ExplorerGhostNode = FileNode & {
   parentPath?: string;
@@ -16,6 +17,8 @@ export interface VaultExplorerState {
   isDeleteConfirmOpen: boolean;
   pendingDeletePaths: string[];
   pendingDeleteName: string;
+  pendingOrphanAssets: AssetInfo[];
+  deleteOrphanAssets: boolean;
   isDeleting: boolean;
 
   setSelection: (ids: Set<string>) => void;
@@ -27,6 +30,8 @@ export interface VaultExplorerState {
   setGhostNode: (node: ExplorerGhostNode | null) => void;
   setRenamingNode: (node: ExplorerGhostNode | null) => void;
   requestDelete: (paths: string[], displayName: string) => void;
+  setPendingOrphanAssets: (paths: string[], assets: AssetInfo[]) => void;
+  setDeleteOrphanAssets: (deleteOrphans: boolean) => void;
   setDeleteConfirmOpen: (open: boolean) => void;
   setIsDeleting: (isDeleting: boolean) => void;
   clearDeleteConfirm: () => void;
@@ -47,6 +52,8 @@ export function createVaultExplorerStore(): VaultExplorerStore {
     isDeleteConfirmOpen: false,
     pendingDeletePaths: [],
     pendingDeleteName: "",
+    pendingOrphanAssets: [],
+    deleteOrphanAssets: false,
     isDeleting: false,
 
     setSelection: (ids) => set({ selectedIds: new Set(ids) }),
@@ -69,8 +76,22 @@ export function createVaultExplorerStore(): VaultExplorerStore {
       set({
         pendingDeletePaths: paths,
         pendingDeleteName: displayName,
+        pendingOrphanAssets: [],
+        deleteOrphanAssets: false,
         isDeleteConfirmOpen: paths.length > 0,
       }),
+    setPendingOrphanAssets: (paths, assets) =>
+      set((state) => {
+        if (
+          !state.isDeleteConfirmOpen ||
+          state.pendingDeletePaths.length !== paths.length ||
+          state.pendingDeletePaths.some((p, i) => p !== paths[i])
+        ) {
+          return state;
+        }
+        return { pendingOrphanAssets: assets };
+      }),
+    setDeleteOrphanAssets: (deleteOrphanAssets) => set({ deleteOrphanAssets }),
     setDeleteConfirmOpen: (isDeleteConfirmOpen) =>
       set(() =>
         isDeleteConfirmOpen
@@ -79,6 +100,8 @@ export function createVaultExplorerStore(): VaultExplorerStore {
               isDeleteConfirmOpen: false,
               pendingDeletePaths: [],
               pendingDeleteName: "",
+              pendingOrphanAssets: [],
+              deleteOrphanAssets: false,
             },
       ),
     setIsDeleting: (isDeleting) => set({ isDeleting }),
@@ -87,6 +110,8 @@ export function createVaultExplorerStore(): VaultExplorerStore {
         isDeleteConfirmOpen: false,
         pendingDeletePaths: [],
         pendingDeleteName: "",
+        pendingOrphanAssets: [],
+        deleteOrphanAssets: false,
         isDeleting: false,
       }),
     resetExplorer: () =>
@@ -100,6 +125,8 @@ export function createVaultExplorerStore(): VaultExplorerStore {
         isDeleteConfirmOpen: false,
         pendingDeletePaths: [],
         pendingDeleteName: "",
+        pendingOrphanAssets: [],
+        deleteOrphanAssets: false,
         isDeleting: false,
       }),
     reset: () => get().resetExplorer(),

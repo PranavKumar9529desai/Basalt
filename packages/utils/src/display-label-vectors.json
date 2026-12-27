@@ -1,0 +1,29 @@
+{
+  "basename_without_md": [
+    ["DSA/Binary Search.md", "Binary Search"],
+    ["notes/report.MD", "report"],
+    ["drawings/Untitled.excalidraw.md", "Untitled.excalidraw"],
+    ["drawings/Untitled.excalidraw.MD", "Untitled.excalidraw"],
+    ["boards/board.canvas", "board.canvas"],
+    ["Projects.base", "Projects.base"],
+    ["note.markdown", "note.markdown"],
+    [".md", ".md"],
+    ["folder/.md", ".md"],
+    ["folder\\win.md", "win"],
+    ["image.PNG", "image.PNG"],
+    ["", ""]
+  ],
+  "path_without_md": [
+    ["DSA/Map.md", "DSA/Map"],
+    ["Excalidraw/ASGI Server.excalidraw.md", "Excalidraw/ASGI Server.excalidraw"],
+    ["drawings/22 oct.excalidraw.md", "drawings/22 oct.excalidraw"],
+    ["boards/roadmap.canvas", "boards/roadmap.canvas"],
+    ["Projects.base", "Projects.base"],
+    ["notes/report.MD", "notes/report"],
+    ["note.markdown", "note.markdown"],
+    ["folder\\win.MD", "folder\\win"],
+    [".md", ".md"],
+    ["folder/.md", "folder/.md"],
+    ["", ""]
+  ]
+}

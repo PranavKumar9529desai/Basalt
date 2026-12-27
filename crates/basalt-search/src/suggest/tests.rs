@@ -116,7 +116,9 @@ fn duplicate_titles_are_flagged_ambiguous() {
     assert_eq!(out.len(), 2, "both Map notes should be offered");
     assert!(out.iter().all(|s| s.ambiguous));
     assert_eq!(out[0].folder, "", "root Map has no folder");
+    assert_eq!(out[0].link_target, "Map");
     assert_eq!(out[1].folder, "DSA");
+    assert_eq!(out[1].link_target, "DSA/Map");
 }
 
 #[test]
@@ -271,7 +273,9 @@ fn insert_link_from_vault_includes_notes_folders_and_base_only() {
     let plan = by_path(&out, "docs/Plan.base");
     assert_eq!(plan.kind, SuggestKind::Asset);
     assert_eq!(plan.name, "Plan.base", ".base preserved in name");
+    assert_eq!(plan.link_target, "Plan.base");
     assert_eq!(by_path(&out, "docs").kind, SuggestKind::Folder);
+    assert_eq!(by_path(&out, "docs").link_target, "docs/");
     assert!(paths.contains(&"note.md"));
     assert!(
         !paths.contains(&"paper.pdf") && !paths.contains(&"letter.docx"),
@@ -295,6 +299,168 @@ fn insert_link_from_vault_includes_notes_folders_and_base_only() {
     // Querying the full .base name finds it in link mode.
     let hit = index.suggest("Plan.base", SuggestMode::InsertLink, 5);
     assert!(hit.iter().any(|s| s.path == "docs/Plan.base"), "{hit:?}");
+}
+
+fn compound_vault() -> Vault {
+    let mut vault = Vault::new();
+    vault.add_note("note.md", "# Note\n");
+    vault.add_note(
+        "Excalidraw/ASGI Server.excalidraw.md",
+        "---\nexcalidraw-plugin: parsed\n---\n\n# Excalidraw Data\n\nHello Excalidraw\n",
+    );
+    vault.add_note(
+        "drawings/22 oct.excalidraw.md",
+        "---\nexcalidraw-plugin: parsed\n---\n\n# Excalidraw Data\n\nSecond drawing\n",
+    );
+    vault.add_note(
+        "drawings/sketch.excalidraw",
+        r#"{"type":"excalidraw","version":2,"elements":[{"type":"text","id":"t1","text":"Sketch","isDeleted":false}],"appState":{},"files":{}}"#,
+    );
+    vault.add_note("boards/roadmap.canvas", r#"{"nodes":[],"edges":[]}"#);
+    vault.add_note(
+        "boards/sprint.kanban.md",
+        "---\nkanban-plugin: board\n---\n\n## To Do\n",
+    );
+    vault.add_note(
+        "cal/events.calendar.md",
+        "---\ncalendar-plugin: calendar\n---\n\n```ics\nBEGIN:VCALENDAR\nEND:VCALENDAR\n```\n",
+    );
+    vault.upsert_asset(asset("Projects.base"));
+    vault
+}
+
+#[test]
+fn insert_link_finds_drawings_by_their_excalidraw_suffix() {
+    let vault = compound_vault();
+    let index = SuggestIndex::from_vault(&vault, &[]);
+    let out = index.suggest("excalidraw", SuggestMode::InsertLink, 20);
+    let mut paths: Vec<&str> = out
+        .iter()
+        .filter(|s| s.kind == SuggestKind::Note)
+        .map(|s| s.path.as_str())
+        .collect();
+    paths.sort_unstable();
+    assert_eq!(
+        paths,
+        vec![
+            "Excalidraw/ASGI Server.excalidraw.md",
+            "drawings/22 oct.excalidraw.md",
+            "drawings/sketch.excalidraw",
+        ],
+        "typing the drawing suffix must find every drawing form: {out:?}"
+    );
+    assert_eq!(
+        by_path(&out, "Excalidraw/ASGI Server.excalidraw.md").title,
+        "ASGI Server.excalidraw",
+        "compound suffix stays in the display title"
+    );
+    assert_eq!(
+        by_path(&out, "drawings/22 oct.excalidraw.md").title,
+        "22 oct.excalidraw"
+    );
+    assert_eq!(
+        by_path(&out, "drawings/22 oct.excalidraw.md").leaf_kind,
+        Some(DocumentKind::Drawing)
+    );
+    assert_eq!(
+        by_path(&out, "Excalidraw/ASGI Server.excalidraw.md").link_target,
+        "ASGI Server.excalidraw"
+    );
+    assert_eq!(
+        by_path(&out, "drawings/sketch.excalidraw").link_target,
+        "sketch.excalidraw"
+    );
+    assert!(
+        !out.iter().any(|s| s.path == "note.md"),
+        "plain notes do not match the drawing suffix: {out:?}"
+    );
+
+    let exact = index.suggest("ASGI Server.excalidraw", SuggestMode::InsertLink, 5);
+    assert_eq!(
+        exact.first().map(|s| s.path.as_str()),
+        Some("Excalidraw/ASGI Server.excalidraw.md"),
+        "Obsidian shorthand resolves as an exact link key"
+    );
+}
+
+#[test]
+fn insert_link_titles_keep_canvas_kanban_calendar_suffixes() {
+    let vault = compound_vault();
+    let index = SuggestIndex::from_vault(&vault, &[]);
+    let out = index.suggest("", SuggestMode::InsertLink, 50);
+
+    assert_eq!(
+        by_path(&out, "boards/roadmap.canvas").title,
+        "roadmap.canvas"
+    );
+    assert_eq!(
+        by_path(&out, "boards/sprint.kanban.md").title,
+        "sprint.kanban"
+    );
+    assert_eq!(
+        by_path(&out, "cal/events.calendar.md").title,
+        "events.calendar"
+    );
+    assert_eq!(by_path(&out, "Projects.base").title, "Projects.base");
+    assert_eq!(by_path(&out, "note.md").title, "note");
+    assert_eq!(
+        by_path(&out, "boards/roadmap.canvas").link_target,
+        "roadmap.canvas"
+    );
+    assert_eq!(
+        by_path(&out, "boards/sprint.kanban.md").link_target,
+        "sprint.kanban"
+    );
+    assert_eq!(
+        by_path(&out, "cal/events.calendar.md").link_target,
+        "events.calendar"
+    );
+    assert_eq!(by_path(&out, "Projects.base").link_target, "Projects.base");
+    assert_eq!(by_path(&out, "note.md").link_target, "note");
+    assert_eq!(
+        by_path(&out, "boards/roadmap.canvas").leaf_kind,
+        Some(DocumentKind::Canvas)
+    );
+
+    for (query, path) in [
+        ("canvas", "boards/roadmap.canvas"),
+        ("kanban", "boards/sprint.kanban.md"),
+        ("calendar", "cal/events.calendar.md"),
+        ("base", "Projects.base"),
+    ] {
+        let hits = index.suggest(query, SuggestMode::InsertLink, 10);
+        assert!(
+            hits.iter().any(|s| s.path == path),
+            "query {query:?} must find {path}: {hits:?}"
+        );
+    }
+}
+
+#[test]
+fn ambiguous_note_targets_keep_compound_suffixes() {
+    let index = SuggestIndex::new(vec![
+        SuggestEntry::from_path("A/board.canvas", SuggestKind::Note, 0),
+        SuggestEntry::from_path("B/board.canvas", SuggestKind::Note, 0),
+        SuggestEntry::from_path("A/sketch.excalidraw.md", SuggestKind::Note, 0),
+        SuggestEntry::from_path("B/sketch.excalidraw.md", SuggestKind::Note, 0),
+    ]);
+    let canvas = index.suggest("board", SuggestMode::InsertLink, 5);
+    assert!(canvas.iter().all(|s| s.ambiguous));
+    assert_eq!(
+        canvas
+            .iter()
+            .map(|s| s.link_target.as_str())
+            .collect::<Vec<_>>(),
+        vec!["A/board.canvas", "B/board.canvas"]
+    );
+    let drawing = index.suggest("sketch", SuggestMode::InsertLink, 5);
+    assert_eq!(
+        drawing
+            .iter()
+            .map(|s| s.link_target.as_str())
+            .collect::<Vec<_>>(),
+        vec!["A/sketch.excalidraw", "B/sketch.excalidraw"]
+    );
 }
 
 #[test]

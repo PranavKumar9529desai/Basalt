@@ -8,14 +8,23 @@ import type { SuggestKind } from "../../../../../crates/basalt-search/bindings/S
  */
 export type Suggestion = { path: string, 
 /**
- * File name with extension (what a link must contain).
+ * File name with extension as stored on disk; `title` and `linkTarget`
+ * carry the Obsidian spelling.
  */
 name: string, 
 /**
- * Display title: stem for notes, full name for folders and assets
- * (so `Projects.base` keeps its distinguishing extension).
+ * Display title: Obsidian label for notes (basename without a final
+ * `.md` only, so `Untitled.excalidraw.md` keeps `Untitled.excalidraw`),
+ * full name for folders and assets (so `Projects.base` keeps its
+ * distinguishing extension).
  */
 title: string, 
+/**
+ * Canonical text to insert inside `[[…]]`, derived from the same link
+ * keys and ambiguity decision as resolution. The renderer writes this
+ * verbatim instead of re-deriving link spelling from title/path.
+ */
+linkTarget: string, 
 /**
  * Parent folder, empty at the vault root — the disambiguating second line.
  */

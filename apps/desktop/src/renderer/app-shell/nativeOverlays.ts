@@ -46,6 +46,7 @@ import {
 } from "../shared/actions/workspaceActions";
 import { openInSystem } from "../shared/actions/openEntry";
 import type { OverlayHost, OverlayKind } from "./overlayHost";
+import { createOrphanAttachmentsSection } from "./deleteConfirmOrphans";
 
 export interface NativeOverlaysOptions {
   readonly app: App;
@@ -341,6 +342,11 @@ export function mountNativeOverlays(
 
   // Delete confirmation (explorer store)
   const explorerStore = presentation.vaultExplorer;
+  const orphanSection = createOrphanAttachmentsSection((checked) => {
+    explorerStore.getState().setDeleteOrphanAssets(checked);
+  });
+  store.add(() => orphanSection.destroy());
+  let lastOrphanQueryKey = "";
   const deleteDialog: ConfirmDialogHandle = mountConfirmDialog({
     open: false,
     onOpenChange: (open) => {
@@ -358,13 +364,39 @@ export function mountNativeOverlays(
   const syncDelete = () => {
     const state = explorerStore.getState();
     const count = state.pendingDeletePaths.length;
+    const queryKey = state.isDeleteConfirmOpen
+      ? state.pendingDeletePaths.join("\0")
+      : "";
+    if (queryKey !== lastOrphanQueryKey) {
+      lastOrphanQueryKey = queryKey;
+      if (state.isDeleteConfirmOpen && count > 0) {
+        const snapshotPaths = [...state.pendingDeletePaths];
+        void app.endpoints.queries
+          .get_orphaned_attachments({ paths: snapshotPaths })
+          .then((res) => {
+            if (res.ok) {
+              explorerStore
+                .getState()
+                .setPendingOrphanAssets(snapshotPaths, res.value);
+            }
+          })
+          .catch(() => {
+            // Fail closed: keep orphan list empty if query fails.
+          });
+      }
+    }
+    const hasOrphans = state.pendingOrphanAssets.length > 0;
+    if (hasOrphans) {
+      orphanSection.update(state.pendingOrphanAssets, state.deleteOrphanAssets);
+    }
     deleteDialog.update({
       open: state.isDeleteConfirmOpen,
       title: count > 1 ? "Delete selected items" : "Delete note",
       description:
         count > 1
-          ? `Permanently delete ${count} selected items? This cannot be undone.`
-          : `Permanently delete "${state.pendingDeleteName}"? This cannot be undone.`,
+          ? `Move ${count} selected items to the system trash?`
+          : `Move "${state.pendingDeleteName}" to the system trash?`,
+      extraContent: hasOrphans ? orphanSection.element : null,
       confirmLabel: "Delete",
       variant: "destructive",
       onOpenChange: (open) => {

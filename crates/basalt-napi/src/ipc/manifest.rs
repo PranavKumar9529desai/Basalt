@@ -119,6 +119,9 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
         commands::get_file_view_state(a.path, st)
     }),
     heavy_ep!("get_metadata_bundle", commands::metadata_bundle::MetadataBundleArgs, commands::metadata_bundle::MetadataBundleResult, commands::get_metadata_bundle),
+    heavy_ep!("get_orphaned_attachments", PathsArgs, Vec<basalt_types::AssetInfo>, |st, a| {
+        commands::get_orphaned_attachments(a.paths, st)
+    }),
     async_ep!("get_outgoing_links", PathArgs, Vec<basalt_vault::OutgoingLink>, |st, a| {
         commands::get_outgoing_links_async(a.path, st)
     }),
@@ -470,6 +473,7 @@ pub static HEAVY_ENDPOINTS: &[&str] = &[
     "flush_recovery_snapshots",
     "get_assets",
     "get_metadata_bundle",
+    "get_orphaned_attachments",
     "get_outgoing_unlinked_mentions",
     "get_recovery_version",
     "get_tag_counts",

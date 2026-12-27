@@ -19,9 +19,11 @@ import {
   isSameOrDescendantPath,
   movedPath,
   normalizePath,
+  pathWithoutMd,
   segmentsOf,
   stemOf,
 } from "./paths";
+import vectors from "./display-label-vectors.json";
 
 describe("paths utility", () => {
   describe("basename", () => {
@@ -61,17 +63,21 @@ describe("paths utility", () => {
     });
   });
 
-  describe("basenameWithoutMd", () => {
-  it("strips only a final .md and keeps other extensions", () => {
-    expect(basenameWithoutMd("DSA/Binary Search.md")).toBe("Binary Search");
-    expect(basenameWithoutMd("board.canvas")).toBe("board.canvas");
-    expect(basenameWithoutMd("sketch.excalidraw.md")).toBe("sketch.excalidraw");
-    expect(basenameWithoutMd("image.PNG")).toBe("image.PNG");
-    expect(basenameWithoutMd(".md")).toBe(".md");
-  });
-});
+  describe("display label vectors", () => {
+    it("basenameWithoutMd matches the shared Rust vectors", () => {
+      for (const [input, expected] of vectors.basename_without_md) {
+        expect(basenameWithoutMd(input), input).toBe(expected);
+      }
+    });
 
-describe("stemOf", () => {
+    it("pathWithoutMd matches the shared Rust vectors", () => {
+      for (const [input, expected] of vectors.path_without_md) {
+        expect(pathWithoutMd(input), input).toBe(expected);
+      }
+    });
+  });
+
+  describe("stemOf", () => {
     it("strips .md extension", () => {
       expect(stemOf("folder/subfolder/meeting.md")).toBe("meeting");
     });
@@ -273,9 +279,7 @@ describe("migrateLegacyVaultPath", () => {
     expect(migrateLegacyVaultPath("/vault", "folder://projects/sub")).toBe(
       "folder://projects/sub",
     );
-    expect(migrateLegacyVaultPath("/vault", "/vault/../outside.md")).toBe(
-      null,
-    );
+    expect(migrateLegacyVaultPath("/vault", "/vault/../outside.md")).toBe(null);
   });
 
   it("formats and parses folder:// URIs and preserves dotted folder names in label()", () => {
@@ -297,7 +301,9 @@ describe("move and containment helpers", () => {
     expect(
       movedPath("folder://docs/sub", [{ from: "docs", to: "notes" }]),
     ).toBe("folder://notes/sub");
-    expect(movedPath("other.md", [{ from: "docs", to: "notes" }])).toBeUndefined();
+    expect(
+      movedPath("other.md", [{ from: "docs", to: "notes" }]),
+    ).toBeUndefined();
   });
 
   it("matches only the root itself or its descendants", () => {

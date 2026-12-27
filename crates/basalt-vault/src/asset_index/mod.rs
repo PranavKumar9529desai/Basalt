@@ -7,7 +7,7 @@ pub use hash::compute_md5;
 pub use info::AssetAuditReport;
 
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use basalt_types::{stem_lower, AssetInfo, CompactString, FileMetadata};
@@ -825,6 +825,49 @@ impl AssetIndex {
             duplicate_count,
             assets: self.all(),
         }
+    }
+
+    /// Return assets that would become unreferenced after deleting `note_paths`.
+    ///
+    /// Fails closed (returns empty) if `relationships_rebuilt` is false — during
+    /// warm boot before replay completes, reverse-reference lists may be empty and
+    /// reporting them would mislead destructive callers into deleting referenced
+    /// attachments.
+    ///
+    /// Only assets actually referenced by at least one note in `note_paths` are
+    /// returned (pre-existing orphans unrelated to this deletion are excluded).
+    pub fn orphans_after_removing_notes(&self, note_paths: &[String]) -> Vec<AssetInfo> {
+        if !self.relationships_rebuilt || note_paths.is_empty() {
+            return Vec::new();
+        }
+        let deleting: HashSet<&str> = note_paths.iter().map(String::as_str).collect();
+        let mut candidate_assets: HashSet<&str> = HashSet::new();
+        for note in &deleting {
+            if let Some(refs) = self.refs_by_note.get(*note) {
+                for asset in &refs.embeds {
+                    candidate_assets.insert(asset.as_str());
+                }
+                for asset in &refs.links {
+                    candidate_assets.insert(asset.as_str());
+                }
+            }
+        }
+        let mut result: Vec<AssetInfo> = Vec::new();
+        for asset_path in candidate_assets {
+            let Some(info) = self.assets.get(asset_path) else {
+                continue;
+            };
+            let has_surviving_ref = info
+                .embeds_by
+                .iter()
+                .chain(info.linked_by.iter())
+                .any(|note| !deleting.contains(note.as_str()));
+            if !has_surviving_ref {
+                result.push(info.clone());
+            }
+        }
+        result.sort_by(|a, b| a.path.cmp(&b.path));
+        result
     }
     fn resolve_candidate<'a>(
         &'a self,

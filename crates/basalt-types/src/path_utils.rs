@@ -44,6 +44,35 @@ pub fn stem_of(path: &str) -> Option<&str> {
     Path::new(name).file_stem().and_then(|s| s.to_str())
 }
 
+/// The filename without a trailing case-insensitive `.md` only — the
+/// Obsidian display label. Unlike [`stem_of`], compound and other leaf
+/// suffixes are kept: `sketch.excalidraw.md` → `sketch.excalidraw`,
+/// `board.canvas` → `board.canvas`. Mirrors `basenameWithoutMd` in
+/// `packages/utils/src/paths.ts`.
+#[must_use]
+pub fn basename_without_md(path: &str) -> &str {
+    let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
+    const MD: &[u8] = b".md";
+    let Some(start) = name.len().checked_sub(MD.len()) else {
+        return name;
+    };
+    if start > 0 && name.as_bytes()[start..].eq_ignore_ascii_case(MD) {
+        &name[..start]
+    } else {
+        name
+    }
+}
+
+/// [`basename_without_md`] applied to a path: only a trailing
+/// case-insensitive `.md` in the final segment is removed, directories are
+/// unchanged. Used for unambiguous vault-relative link targets.
+#[must_use]
+pub fn path_without_md(path: &str) -> &str {
+    let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
+    let stripped = basename_without_md(name);
+    &path[..path.len() - (name.len() - stripped.len())]
+}
+
 /// The leaf suffix `name` (a file name, not a path) ends with, preserving the
 /// caller's casing. `""` when it has none.
 ///
@@ -512,6 +541,34 @@ mod tests {
         assert_eq!(stem_of("/a/b/c.md"), Some("c"));
         assert_eq!(stem_of("note"), Some("note"));
         assert_eq!(stem_of(""), None);
+    }
+
+    #[derive(serde::Deserialize)]
+    struct DisplayLabelVectors {
+        basename_without_md: Vec<(String, String)>,
+        path_without_md: Vec<(String, String)>,
+    }
+
+    #[test]
+    fn display_labels_match_shared_vectors() {
+        let vectors: DisplayLabelVectors = serde_json::from_str(include_str!(
+            "../../../packages/utils/src/display-label-vectors.json"
+        ))
+        .expect("valid shared display-label vectors");
+        for (input, expected) in vectors.basename_without_md {
+            assert_eq!(
+                basename_without_md(&input),
+                expected.as_str(),
+                "basename_without_md({input:?})"
+            );
+        }
+        for (input, expected) in vectors.path_without_md {
+            assert_eq!(
+                path_without_md(&input),
+                expected.as_str(),
+                "path_without_md({input:?})"
+            );
+        }
     }
 
     #[test]

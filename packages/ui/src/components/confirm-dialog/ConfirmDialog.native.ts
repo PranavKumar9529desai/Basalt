@@ -17,6 +17,8 @@ export interface ConfirmDialogOptions {
   confirmText?: string;
   cancelLabel?: string;
   variant?: "default" | "destructive";
+  /** Optional supplementary DOM mounted between the description and error output. */
+  extraContent?: HTMLElement | null;
   onConfirm: () => void | Promise<unknown>;
 }
 
@@ -64,6 +66,7 @@ export function mountConfirmDialog(
   let open = false;
   let titleEl: HTMLHeadingElement | null = null;
   let descriptionEl: HTMLParagraphElement | null = null;
+  let extraHostEl: HTMLDivElement | null = null;
   let titleMount: MountedSlot | null = null;
   let descriptionMount: MountedSlot | null = null;
   let contentKeydown: ((event: Event) => void) | null = null;
@@ -151,6 +154,7 @@ export function mountConfirmDialog(
     errorEl = null;
     titleEl = null;
     descriptionEl = null;
+    extraHostEl = null;
   };
 
   const handleCancel = (): void => {
@@ -181,6 +185,20 @@ export function mountConfirmDialog(
       renderError();
       updateButtonLabels();
     }
+  };
+
+  const renderExtraContent = (): void => {
+    if (!extraHostEl) return;
+    const node = current.extraContent ?? null;
+    if (!node) {
+      if (extraHostEl.firstChild) extraHostEl.replaceChildren();
+      extraHostEl.hidden = true;
+      return;
+    }
+    if (extraHostEl.firstChild !== node || extraHostEl.childNodes.length !== 1) {
+      extraHostEl.replaceChildren(node);
+    }
+    extraHostEl.hidden = false;
   };
 
   const mountContent = (content: HTMLDivElement): void => {
@@ -217,6 +235,10 @@ export function mountConfirmDialog(
       }),
     );
 
+    extraHostEl = document.createElement("div");
+    extraHostEl.setAttribute("data-slot", "dialog-extra");
+    extraHostEl.hidden = true;
+
     errorEl = document.createElement("output");
     errorEl.setAttribute("role", "alert");
     errorEl.className = "sat-type-compact text-[var(--sat-state-danger)]";
@@ -248,7 +270,8 @@ export function mountConfirmDialog(
     updateButtonLabels();
 
     footerEl.append(cancel.element, confirm.element);
-    content.append(titleEl, descriptionEl, errorEl, footerEl);
+    content.append(titleEl, descriptionEl, extraHostEl, errorEl, footerEl);
+    renderExtraContent();
     renderError();
   };
 
@@ -297,6 +320,7 @@ export function mountConfirmDialog(
     syncDialogAttributes();
     if (titleEl) titleEl.textContent = current.title;
     if (descriptionEl) descriptionEl.textContent = current.description;
+    renderExtraContent();
     renderError();
     updateButtonLabels();
     syncOpen(current.open);

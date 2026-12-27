@@ -52,12 +52,21 @@ REMOVED=0
 # ── Legacy cleanup ────────────────────────────────────────────────────────────
 # Remove data/cache left under old identifiers so stale files from prior runs
 # don't linger after bundle ID changes.
+# Preserve the shared agent scratch store at <DATA_DIR>/../basalt/scratch.
 for LEGACY in "com.basalt.app" "basalt"; do
   for D in "$DATA_DIR/../$LEGACY" "$CACHE_DIR/../$LEGACY"; do
     if [[ -d "$D" && "$D" != "$DATA_DIR" && "$D" != "$CACHE_DIR" ]]; then
-      echo "  Removing legacy app dir: $(basename "$D")"
-      rm -rf "$D"
-      REMOVED=$((REMOVED+1))
+      if [[ "$LEGACY" == "basalt" && "$D" == "$DATA_DIR/../basalt" && -d "$D/scratch" ]]; then
+        while IFS= read -r -d '' item; do
+          echo "  Removing legacy app item: $LEGACY/$(basename "$item")"
+          rm -rf "$item"
+          REMOVED=$((REMOVED+1))
+        done < <(find "$D" -mindepth 1 -maxdepth 1 ! -name 'scratch' -print0)
+      else
+        echo "  Removing legacy app dir: $(basename "$D")"
+        rm -rf "$D"
+        REMOVED=$((REMOVED+1))
+      fi
     fi
   done
 done

@@ -330,6 +330,58 @@ fn test_resolve_asset_stem_match() {
 }
 
 #[test]
+fn orphans_after_removing_notes_fails_closed_until_rebuilt() {
+    let mut idx = AssetIndex::new();
+    idx.upsert(sample_asset("img.png"));
+    let meta = FileMetadata {
+        embeds: vec!["img.png".into()].into(),
+        ..Default::default()
+    };
+    idx.set_note_refs("a.md", &meta.embeds, RefKind::Embeds);
+    assert!(!idx.relationships_rebuilt());
+    assert!(idx.orphans_after_removing_notes(&["a.md".into()]).is_empty());
+}
+
+#[test]
+fn orphans_after_removing_notes_returns_only_newly_orphaned_assets() {
+    let mut idx = AssetIndex::new();
+    idx.upsert(sample_asset("exclusive.png"));
+    idx.upsert(sample_asset("shared.png"));
+    idx.upsert(sample_asset("linked.pdf"));
+    idx.upsert(sample_asset("already-orphan.png"));
+
+    let meta_a = FileMetadata {
+        embeds: vec!["exclusive.png".into(), "shared.png".into()].into(),
+        links: vec!["linked.pdf".into()].into(),
+        ..Default::default()
+    };
+    let meta_b = FileMetadata {
+        embeds: vec!["shared.png".into()].into(),
+        ..Default::default()
+    };
+    idx.rebuild_relationships(&[("a.md", &meta_a), ("b.md", &meta_b)]);
+
+    // Deleting a.md alone orphans exclusive.png and linked.pdf, NOT shared.png or already-orphan.png.
+    let only_a: Vec<String> = idx
+        .orphans_after_removing_notes(&["a.md".into()])
+        .into_iter()
+        .map(|a| a.path)
+        .collect();
+    assert_eq!(only_a, vec!["exclusive.png", "linked.pdf"]);
+
+    // Deleting both a.md and b.md orphans shared.png as well.
+    let both: Vec<String> = idx
+        .orphans_after_removing_notes(&["a.md".into(), "b.md".into()])
+        .into_iter()
+        .map(|a| a.path)
+        .collect();
+    assert_eq!(both, vec!["exclusive.png", "linked.pdf", "shared.png"]);
+
+    // Empty input returns empty.
+    assert!(idx.orphans_after_removing_notes(&[]).is_empty());
+}
+
+#[test]
 fn test_resolve_asset_stem_deterministic_tiebreak() {
     let mut idx = AssetIndex::new();
     // Two assets share the stem "image" — shorter rel_path wins.

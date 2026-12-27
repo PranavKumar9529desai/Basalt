@@ -6,6 +6,7 @@ export interface LinkSuggestionView {
   path: string;
   type: Suggestion["kind"];
   title: string;
+  linkTarget: string;
   folder: string;
   ambiguous: boolean;
   leafKind: Suggestion["leafKind"];
@@ -21,6 +22,7 @@ export function toLinkSuggestion(row: Suggestion): LinkSuggestionView {
     path: row.path,
     type: row.kind,
     title: row.title,
+    linkTarget: row.linkTarget,
     folder: row.folder,
     ambiguous: row.ambiguous,
     leafKind: row.leafKind,

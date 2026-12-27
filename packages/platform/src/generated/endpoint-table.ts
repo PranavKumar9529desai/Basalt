@@ -58,6 +58,7 @@ export const queryEndpoints = [
   "get_default_vault_parent",
   "get_file_view_state",
   "get_metadata_bundle",
+  "get_orphaned_attachments",
   "get_outgoing_links",
   "get_outgoing_unlinked_mentions",
   "get_recovery_version",

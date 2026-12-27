@@ -176,6 +176,7 @@ export interface CoreEndpoints {
   get_default_vault_parent: { args: EmptyArgs; result: string | null };
   get_file_view_state: { args: PathArgs; result: string | null };
   get_metadata_bundle: { args: MetadataBundleArgs; result: MetadataBundleResult };
+  get_orphaned_attachments: { args: PathsArgs; result: Array<AssetInfo> };
   get_outgoing_links: { args: PathArgs; result: Array<OutgoingLink> };
   get_outgoing_unlinked_mentions: { args: PathArgs; result: Array<OutgoingUnlinkedMatch> };
   get_recovery_version: { args: RecoveryVersionArgs; result: string | null };

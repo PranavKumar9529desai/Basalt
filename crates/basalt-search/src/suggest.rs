@@ -32,7 +32,7 @@ use std::cell::RefCell;
 
 use basalt_types::asset_format::capabilities_for_name;
 use basalt_types::link_key::link_keys;
-use basalt_types::{DocumentKind, VaultCapabilities};
+use basalt_types::{basename_without_md, path_without_md, DocumentKind, VaultCapabilities};
 use nucleo_matcher::pattern::{CaseMatching, Normalization, Pattern};
 use nucleo_matcher::{Config, Matcher, Utf32Str};
 
@@ -155,11 +155,18 @@ impl SuggestEntry {
 #[ts(export, export_to = "../../../packages/platform/src/generated/types/")]
 pub struct Suggestion {
     pub path: String,
-    /// File name with extension (what a link must contain).
+    /// File name with extension as stored on disk; `title` and `linkTarget`
+    /// carry the Obsidian spelling.
     pub name: String,
-    /// Display title: stem for notes, full name for folders and assets
-    /// (so `Projects.base` keeps its distinguishing extension).
+    /// Display title: Obsidian label for notes (basename without a final
+    /// `.md` only, so `Untitled.excalidraw.md` keeps `Untitled.excalidraw`),
+    /// full name for folders and assets (so `Projects.base` keeps its
+    /// distinguishing extension).
     pub title: String,
+    /// Canonical text to insert inside `[[…]]`, derived from the same link
+    /// keys and ambiguity decision as resolution. The renderer writes this
+    /// verbatim instead of re-deriving link spelling from title/path.
+    pub link_target: String,
     /// Parent folder, empty at the vault root — the disambiguating second line.
     pub folder: String,
     pub backlinks: u32,
@@ -276,9 +283,10 @@ impl SuggestIndex {
                     // `.base` stays findable (and distinguishable) by its
                     // extension.
                     SuggestKind::Folder | SuggestKind::Asset => entry.name.clone(),
-                    // Notes match on their stem: `[[IBM Mainframe]]`, not
-                    // `[[IBM Mainframe.md]]`.
-                    SuggestKind::Note => stem_or_name(&entry.name),
+                    // Notes display/search by their Obsidian label: strip only
+                    // the trailing `.md`, keeping compound suffixes such as
+                    // `.excalidraw` (`Untitled.excalidraw`, not `Untitled`).
+                    SuggestKind::Note => basename_without_md(&entry.name).to_string(),
                 };
                 let candidate = Candidate::new(entry.path.clone(), title.clone());
                 IndexedEntry {
@@ -438,10 +446,12 @@ impl SuggestIndex {
                         .title_counts
                         .get(&(indexed.title_lower.clone(), indexed.entry.kind as u8))
                         .is_some_and(|count| *count > 1);
+                let link_target = canonical_link_target(&indexed.entry, ambiguous);
                 Suggestion {
                     path: indexed.entry.path.clone(),
                     name: indexed.entry.name.clone(),
                     title: indexed.candidate.title.clone(),
+                    link_target,
                     folder,
                     backlinks: indexed.entry.backlinks,
                     ambiguous,
@@ -460,8 +470,24 @@ impl SuggestIndex {
     }
 }
 
-fn stem_or_name(name: &str) -> String {
-    basalt_types::stem_of(name).unwrap_or(name).to_string()
+fn canonical_link_target(entry: &SuggestEntry, ambiguous: bool) -> String {
+    match entry.kind {
+        SuggestKind::Folder => format!("{}/", entry.path.trim_end_matches('/')),
+        SuggestKind::Asset => {
+            if ambiguous {
+                entry.path.clone()
+            } else {
+                entry.name.clone()
+            }
+        }
+        SuggestKind::Note => {
+            if ambiguous {
+                path_without_md(&entry.path).to_string()
+            } else {
+                basename_without_md(&entry.name).to_string()
+            }
+        }
+    }
 }
 
 fn parent_of(path: &str) -> String {

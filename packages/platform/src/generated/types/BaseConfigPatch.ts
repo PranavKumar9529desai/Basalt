@@ -17,7 +17,8 @@ view?: string, filters?: PatchValue, sort?: PatchValue, group_by?: PatchValue, g
  */
 global_filters?: PatchValue, 
 /**
- * Set top-level `source` (`files` | `tasks`); null clears to `files`.
+ * Set the target view's row source (`files` | `tasks`); `null` clears
+ * the per-view override so the view inherits top-level `source`.
  */
 source?: PatchValue, 
 /**

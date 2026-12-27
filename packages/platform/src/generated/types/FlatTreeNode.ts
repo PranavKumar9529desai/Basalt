@@ -29,8 +29,9 @@ depth: number,
  */
 childCount: number, 
 /**
- * Leaf kind: extension-first deterministic classification from fast scan.
- * `None` for files with no document surface (images, PDFs, binaries).
+ * Leaf kind: indexed content classification or deterministic non-`.md`
+ * extension classification. `None` for `.md` files pending indexing and
+ * for files with no document surface (images, PDFs, binaries).
  */
 leafKind?: DocumentKind, 
 /**

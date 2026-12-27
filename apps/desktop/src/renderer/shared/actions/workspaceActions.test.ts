@@ -306,6 +306,41 @@ describe("workspaceActions folder:// navigation", () => {
     }
   });
 
+  it("confirmDeleteEntries includes orphan attachments only when opted in", async () => {
+    const asset = {
+      path: "assets/diagram.png",
+      file_name: "diagram.png",
+      file_type: "image" as const,
+      mime_type: "image/png",
+      size_bytes: 128,
+      content_hash: "",
+      modified_at: 0,
+      width: null,
+      height: null,
+      embeds_by: ["projects/alpha.md"],
+      linked_by: [],
+    };
+    const explorer = presentation().vaultExplorer.getState();
+    explorer.requestDelete(["projects/alpha.md"], "alpha.md");
+    explorer.setPendingOrphanAssets(["projects/alpha.md"], [asset]);
+    try {
+      await expect(confirmDeleteEntries()).resolves.toBe(true);
+      expect(trashPathsMock.mock.calls[0]?.[1]).toEqual(["projects/alpha.md"]);
+
+      trashPathsMock.mockClear();
+      explorer.requestDelete(["projects/alpha.md"], "alpha.md");
+      explorer.setPendingOrphanAssets(["projects/alpha.md"], [asset]);
+      explorer.setDeleteOrphanAssets(true);
+      await expect(confirmDeleteEntries()).resolves.toBe(true);
+      expect(trashPathsMock.mock.calls[0]?.[1]).toEqual([
+        "projects/alpha.md",
+        "assets/diagram.png",
+      ]);
+    } finally {
+      presentation().vaultExplorer.getState().clearDeleteConfirm();
+    }
+  });
+
   it("reconcileRestoredTabs keeps existing folder:// tabs and prunes deleted folders", () => {
     const workspace = getTestWorkspace();
     const kept = workspace.getLeaf({

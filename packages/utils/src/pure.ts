@@ -30,6 +30,7 @@ export {
   movedPath,
   normalizePath,
   pathWithoutExt,
+  pathWithoutMd,
   segmentsOf,
   stemOf,
   type PathMove,
@@ -94,11 +95,7 @@ export { hasErrorCode, isConflict, isSuperseded } from "./errorCode";
 
 export { isMacUserAgent } from "./platform";
 
-export {
-  leafModeForEvent,
-  leafModeOrDefault,
-  type LeafMode,
-} from "./leafMode";
+export { leafModeForEvent, leafModeOrDefault, type LeafMode } from "./leafMode";
 
 export { isEditableTarget } from "./dom";
 

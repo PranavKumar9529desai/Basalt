@@ -181,17 +181,38 @@ describe("toPickerCandidateForPath", () => {
     );
   });
 
-  it("omits .md and .markdown from Markdown recent titles", () => {
+  it("keeps .markdown explicit in Markdown recent titles", () => {
     expect(toPickerCandidateForPath("notes/daily.markdown")).toMatchObject({
-      title: "daily",
+      title: "daily.markdown",
       subtitle: "notes",
     });
+  });
+
+  it("keeps compound suffixes in drawing recent titles", () => {
+    expect(
+      toPickerCandidateForPath("Excalidraw/Untitled.excalidraw.md"),
+    ).toMatchObject({
+      title: "Untitled.excalidraw",
+      subtitle: "Excalidraw",
+    });
+    expect(
+      toPickerCandidate(
+        result({
+          path: "Excalidraw/Untitled.excalidraw.md",
+          title: "Untitled.excalidraw",
+          indicesBasis: "path",
+        }),
+      ).title,
+    ).toBe("Excalidraw/Untitled.excalidraw");
   });
 
   it("renders a leading icon for every recent kind", () => {
     for (const path of ["a.md", "a.base", "a.pdf", "a.docx"]) {
       const candidate = toPickerCandidateForPath(path);
-      expect(renderLeading(candidate as ReturnType<typeof toPickerCandidate>), path).not.toBeNull();
+      expect(
+        renderLeading(candidate as ReturnType<typeof toPickerCandidate>),
+        path,
+      ).not.toBeNull();
     }
   });
 });

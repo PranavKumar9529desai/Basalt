@@ -309,6 +309,11 @@ export function createEndpointTables(transport: DirectTransport) {
           "get_metadata_bundle",
           args[0] as Record<string, unknown> | undefined,
         ),
+      get_orphaned_attachments: (...args: RequestArgs<CoreEndpoints["get_orphaned_attachments"]["args"]>) =>
+        sendQuery<CoreEndpoints["get_orphaned_attachments"]["result"]>(
+          "get_orphaned_attachments",
+          args[0] as Record<string, unknown> | undefined,
+        ),
       get_outgoing_links: (...args: RequestArgs<CoreEndpoints["get_outgoing_links"]["args"]>) =>
         sendQuery<CoreEndpoints["get_outgoing_links"]["result"]>(
           "get_outgoing_links",

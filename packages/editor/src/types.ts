@@ -43,9 +43,12 @@ export interface LinkSuggestion {
   name: string;
   path: string;
   type?: LinkSuggestionKind;
-  /** Canonical display title from the suggest index (stem for notes, full name
-   *  for folders/assets). */
+  /** Canonical display title from the suggest index (Obsidian basename without
+   *  a final `.md` for notes, full name for folders/assets). */
   title?: string;
+  /** Canonical `[[...]]` insertion text from the Rust suggest index; written
+   *  verbatim so link spelling has one owner. */
+  linkTarget?: string;
   /** Parent folder, empty at the vault root. */
   folder?: string;
   /** Another candidate shares this title, so the bare title is ambiguous. */

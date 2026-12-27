@@ -84,9 +84,10 @@ pub fn to_string_vec(list: &StringList) -> Vec<String> {
 }
 
 pub use path_utils::{
-    is_base_path, is_calendar_path, is_canvas_path, is_drawing_path, is_kanban_path, is_md_path,
-    is_note_path, is_office_doc_path, is_pdf_path, is_searchable_path, mtime_secs,
-    parse_frontmatter_timestamps, resolve_creation_path, stem_lower, stem_of, PathError, VaultPath,
+    basename_without_md, is_base_path, is_calendar_path, is_canvas_path, is_drawing_path,
+    is_kanban_path, is_md_path, is_note_path, is_office_doc_path, is_pdf_path, is_searchable_path,
+    mtime_secs, parse_frontmatter_timestamps, path_without_md, resolve_creation_path, stem_lower,
+    stem_of, PathError, VaultPath,
 };
 pub use property::{canonicalize, de_canonicalize};
 pub use text_extract::push_unique_text;

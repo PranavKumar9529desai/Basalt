@@ -111,6 +111,82 @@ describe("wikilink target provider", () => {
         title: "Projects.base",
       }),
     ).toBe("Projects.base");
+    expect(
+      canonicalWikilinkTarget({
+        name: "Untitled.excalidraw.md",
+        path: "Excalidraw/Untitled.excalidraw.md",
+        title: "Untitled",
+        linkTarget: "Untitled.excalidraw",
+      }),
+    ).toBe("Untitled.excalidraw");
+    expect(
+      canonicalWikilinkTarget({
+        name: "Untitled.excalidraw.md",
+        path: "Excalidraw/Untitled.excalidraw.md",
+        title: "Untitled",
+        linkTarget: "Excalidraw/Untitled.excalidraw",
+        ambiguous: true,
+      }),
+    ).toBe("Excalidraw/Untitled.excalidraw");
+    expect(
+      canonicalWikilinkTarget({
+        name: "Untitled.excalidraw.md",
+        path: "Excalidraw/Untitled.excalidraw.md",
+        title: "Untitled.excalidraw",
+        ambiguous: true,
+      }),
+    ).toBe("Excalidraw/Untitled.excalidraw");
+    expect(
+      canonicalWikilinkTarget({
+        name: "readme.markdown",
+        path: "notes/readme.markdown",
+        title: "readme.markdown",
+        ambiguous: true,
+      }),
+    ).toBe("notes/readme.markdown");
+  });
+
+  it("keeps compound suffixes on path-basis labels", async () => {
+    const provider = createWikilinkTargetProvider(async () => [
+      {
+        name: "Untitled.excalidraw.md",
+        path: "Excalidraw/Untitled.excalidraw.md",
+        type: "note",
+        title: "Untitled.excalidraw",
+        linkTarget: "Untitled.excalidraw",
+        indicesBasis: "path",
+      },
+    ]);
+    const view = createView("[[Excalidraw/Un");
+    const resolved = (await provider.provide(
+      contextAt(view),
+    )) as CompletionResult;
+    expect(resolved.options[0].label).toBe("Excalidraw/Untitled.excalidraw");
+    view.destroy();
+  });
+
+  it("keeps compound suffixes in drawing labels and fallback targets", async () => {
+    const provider = createWikilinkTargetProvider(async () => [
+      {
+        name: "Untitled.excalidraw.md",
+        path: "Excalidraw/Untitled.excalidraw.md",
+        type: "note",
+      },
+    ]);
+    const view = createView("See [[exc");
+    const resolved = (await provider.provide(
+      contextAt(view),
+    )) as CompletionResult;
+    expect(resolved.options[0].label).toBe("Untitled.excalidraw");
+    expect(resolved.options[0].detail).toBe("Excalidraw");
+    applyOption(
+      resolved.options[0],
+      view,
+      resolved.from,
+      view.state.selection.main.head,
+    );
+    expect(view.state.doc.toString()).toBe("See [[Untitled.excalidraw]]");
+    view.destroy();
   });
 
   it("offers notes/folders from the fetch callback without touching labels", async () => {

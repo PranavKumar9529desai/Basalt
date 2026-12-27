@@ -1,9 +1,8 @@
 import type { Completion } from "@codemirror/autocomplete";
 import {
+  basenameWithoutMd,
   dirname,
-  isMarkdownPath,
-  pathWithoutExt,
-  stemOf,
+  pathWithoutMd,
 } from "@workspace/utils/pure";
 import type { LinkSuggestion, LinkSuggestionKind } from "../types";
 import type { LinkStage } from "./link-accept";
@@ -84,12 +83,13 @@ export function highlightRanges(
 }
 
 function displayPath(path: string): string {
-  return isMarkdownPath(path) ? pathWithoutExt(path) : path;
+  return pathWithoutMd(path);
 }
 
 /** The text written inside `[[...]]`: shortest unambiguous link key for notes,
  *  trailing slash for folders, extension retained for assets. */
 export function canonicalWikilinkTarget(res: LinkSuggestion): string {
+  if (res.linkTarget) return res.linkTarget;
   const kind = res.type ?? "note";
   if (kind === "folder") {
     const path = (res.path || res.name).replace(/\\/g, "/").replace(/\/+$/, "");
@@ -99,14 +99,15 @@ export function canonicalWikilinkTarget(res: LinkSuggestion): string {
     return res.ambiguous ? res.path : (res.title ?? res.name);
   }
   if (res.ambiguous) {
-    return res.path ? pathWithoutExt(res.path) : stemOf(res.name);
+    return res.path ? pathWithoutMd(res.path) : basenameWithoutMd(res.name);
   }
-  return res.title ?? stemOf(res.name);
+  return res.title ?? basenameWithoutMd(res.name);
 }
 
 export function linkRow(res: LinkSuggestion, query: string): LinkRow {
   const kind = res.type ?? "note";
-  const title = res.title ?? (kind === "note" ? stemOf(res.name) : res.name);
+  const title =
+    res.title ?? (kind === "note" ? basenameWithoutMd(res.name) : res.name);
   const pathQuery = query.includes("/") || query.includes("\\");
   const pathBasis = res.indicesBasis === "path" || pathQuery;
   const label = pathBasis ? displayPath(res.path) : title;

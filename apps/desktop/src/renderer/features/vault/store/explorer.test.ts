@@ -27,6 +27,8 @@ function expectInitial(): void {
   expect(state.isDeleteConfirmOpen).toBe(false);
   expect(state.pendingDeletePaths).toEqual([]);
   expect(state.pendingDeleteName).toBe("");
+  expect(state.pendingOrphanAssets).toEqual([]);
+  expect(state.deleteOrphanAssets).toBe(false);
   expect(state.isDeleting).toBe(false);
 }
 
@@ -50,5 +52,32 @@ describe("useVaultExplorerStore reset", () => {
     dirtyStore();
     useVaultExplorerStore.getState().resetExplorer();
     expectInitial();
+  });
+
+  it("fences orphan assets to matching pendingDeletePaths and resets on close", () => {
+    const store = useVaultExplorerStore.getState();
+    const asset = {
+      path: "assets/img.png",
+      file_name: "img.png",
+      file_type: "image" as const,
+      mime_type: "image/png",
+      size_bytes: 42,
+      content_hash: "",
+      modified_at: 0,
+      width: null,
+      height: null,
+      embeds_by: ["a.md"],
+      linked_by: [],
+    };
+    store.requestDelete(["a.md"], "a.md");
+    store.setPendingOrphanAssets(["stale.md"], [asset]);
+    expect(useVaultExplorerStore.getState().pendingOrphanAssets).toEqual([]);
+    store.setPendingOrphanAssets(["a.md"], [asset]);
+    expect(useVaultExplorerStore.getState().pendingOrphanAssets).toEqual([asset]);
+    store.setDeleteOrphanAssets(true);
+    expect(useVaultExplorerStore.getState().deleteOrphanAssets).toBe(true);
+    store.setDeleteConfirmOpen(false);
+    expect(useVaultExplorerStore.getState().pendingOrphanAssets).toEqual([]);
+    expect(useVaultExplorerStore.getState().deleteOrphanAssets).toBe(false);
   });
 });

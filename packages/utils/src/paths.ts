@@ -161,6 +161,22 @@ export function basenameWithoutMd(path: string): string {
   return base.length > 3 && /\.md$/i.test(base) ? base.slice(0, -3) : base;
 }
 
+/**
+ * [`basenameWithoutMd`] applied to a path: only a trailing `.md` in the final
+ * segment is removed, directories and other separators are preserved. Mirrors
+ * Rust `basalt_types::path_without_md`.
+ *
+ * @example
+ * pathWithoutMd("Excalidraw/Untitled.excalidraw.md") // "Excalidraw/Untitled.excalidraw"
+ * pathWithoutMd("Projects.base")                     // "Projects.base"
+ */
+export function pathWithoutMd(path: string): string {
+  const cut = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
+  const name = cut >= 0 ? path.slice(cut + 1) : path;
+  const label = basenameWithoutMd(name);
+  return path.slice(0, path.length - (name.length - label.length));
+}
+
 /** True when the path ends with a Markdown extension (`.md`, `.markdown`). */
 export function isMarkdownPath(path: string): boolean {
   return hasLeafExtension(path, "markdown");

@@ -409,8 +409,8 @@ export function requestDeleteActiveOrSelected(): void {
 export async function confirmDeleteEntries(): Promise<boolean> {
   const presentation = getVaultPresentation();
   const explorer = presentation.vaultExplorer.getState();
-  const paths = [...explorer.pendingDeletePaths];
-  if (paths.length === 0) return false;
+  if (explorer.pendingDeletePaths.length === 0) return false;
+  const paths = explorer.deleteOrphanAssets ? [...new Set([...explorer.pendingDeletePaths, ...explorer.pendingOrphanAssets.map((a) => a.path)])] : [...explorer.pendingDeletePaths];
   explorer.setIsDeleting(true);
   try {
     await trashPaths(getLiveEndpoints(), paths);
