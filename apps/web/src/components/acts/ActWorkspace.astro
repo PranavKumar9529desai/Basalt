@@ -1,10 +1,212 @@
 ---
 import "../../styles/act-workspace.css";
+import { BUILTIN_EXTRA_FORMATS, WORKSPACE_BEATS } from "../../data/acts";
+
+const firstBeat = WORKSPACE_BEATS[0];
 ---
 
 <section id="workspace" class="web-act act-workspace" aria-labelledby="workspace-heading">
   <div class="web-container">
-    <h2 id="workspace-heading" class="web-section-title">One window. Zero plugin stack.</h2>
+    <header class="ws-head">
+      <p class="web-eyebrow">
+        <span class="web-eyebrow__dot" aria-hidden="true"></span>
+        ACT II · BUILT-IN WORKFLOWS
+      </p>
+      <h2 id="workspace-heading" class="web-section-title">One window. Zero plugin stack.</h2>
+      <p class="web-lead">
+        The workflows Obsidian power users glue together from community JavaScript plugins —
+        compiled natively into one Rust-backed workspace over your plain files.
+      </p>
+    </header>
+
+    <div class="ws-stage" data-ws-stage>
+      <div
+        class="ws-rail"
+        data-ws-rail
+        role="tablist"
+        aria-label="Built-in workspace workflows"
+        aria-orientation="vertical"
+      >
+        {
+          WORKSPACE_BEATS.map((beat, idx) => (
+            <button
+              type="button"
+              class:list={["ws-beat", idx === 0 && "is-active"]}
+              data-ws-beat={beat.id}
+              data-ws-index={idx}
+              data-ws-beat-filepath={beat.filePath}
+              data-ws-beat-format={beat.formatBadge}
+              data-ws-beat-disk-label={beat.onDiskLabel}
+              data-ws-beat-docs={beat.docsUrl}
+              role="tab"
+              id={`ws-beat-${beat.id}`}
+              aria-selected={idx === 0 ? "true" : "false"}
+              aria-controls="ws-panel"
+              tabindex={idx === 0 ? 0 : -1}
+            >
+              <span class="ws-beat__seam" data-ws-seam aria-hidden="true">
+                {idx === 0 && <span class="ws-beat__indicator" data-ws-indicator />}
+              </span>
+              <span class="ws-beat__head">
+                <span class="ws-beat__index" aria-hidden="true">
+                  {beat.index}
+                </span>
+                <span class="ws-beat__title">{beat.title}</span>
+              </span>
+              <span class="ws-beat__replaces">
+                <span class="ws-beat__replaces-label">Replaces</span>
+                {beat.replaces.map((item) => (
+                  <span class="ws-beat__pill">{item}</span>
+                ))}
+              </span>
+              <span class="ws-beat__summary-wrap" aria-hidden={idx === 0 ? "false" : "true"}>
+                <span class="ws-beat__summary-buffer">
+                  <span class="ws-beat__summary">{beat.summary}</span>
+                </span>
+              </span>
+              <span class="ws-beat__meta">
+                <span class="ws-beat__format">{beat.formatBadge}</span>
+              </span>
+            </button>
+          ))
+        }
+      </div>
+
+      <div class="ws-window" data-ws-window>
+        <div class="ws-chrome">
+          <div class="ws-chrome__identity">
+            <span class="ws-dots" aria-hidden="true">
+              <span class="ws-dots__dot" />
+              <span class="ws-dots__dot" />
+              <span class="ws-dots__dot" />
+            </span>
+            <span class="ws-filepath" data-ws-filepath>
+              {firstBeat.filePath}
+            </span>
+            <span class="ws-format" data-ws-format>
+              {firstBeat.formatBadge}
+            </span>
+          </div>
+          <div class="ws-modes" role="group" aria-label="Preview mode">
+            <button
+              type="button"
+              class="ws-mode is-active"
+              data-ws-mode="rendered"
+              aria-pressed="true"
+            >
+              Rendered
+            </button>
+            <button type="button" class="ws-mode" data-ws-mode="split" aria-pressed="false">
+              Split X-Ray
+            </button>
+            <button type="button" class="ws-mode" data-ws-mode="disk" aria-pressed="false">
+              On Disk
+            </button>
+          </div>
+        </div>
+
+        <div
+          class="ws-viewport"
+          id="ws-panel"
+          role="tabpanel"
+          aria-labelledby="ws-beat-editor"
+          data-ws-viewport
+          data-mode="rendered"
+        >
+          <div class="ws-rendered">
+            {
+              WORKSPACE_BEATS.map((beat, idx) => (
+                <img
+                  class:list={["ws-shot", idx === 0 && "is-active"]}
+                  data-ws-shot={idx}
+                  src={beat.image}
+                  width={beat.imageWidth}
+                  height={beat.imageHeight}
+                  alt={beat.imageAlt}
+                  loading="lazy"
+                  decoding="async"
+                />
+              ))
+            }
+          </div>
+
+          <div class="ws-disk" data-ws-disk>
+            {
+              WORKSPACE_BEATS.map((beat, idx) => (
+                <div
+                  class:list={["ws-disk__layer", idx === 0 && "is-active"]}
+                  data-ws-disk-layer={idx}
+                >
+                  <div class="ws-disk__bar">
+                    <span class="ws-disk__label">{beat.onDiskLabel}</span>
+                    <span class="ws-disk__path">{beat.filePath}</span>
+                  </div>
+                  <pre class="ws-disk__code" aria-label={`${beat.onDiskLabel} on disk`}>
+                    <code>
+                      {beat.onDiskCode.split("\n").map((line, lineIndex) => (
+                        <span class="ws-disk__line">
+                          <span class="ws-disk__ln" aria-hidden="true">
+                            {lineIndex + 1}
+                          </span>
+                          <span class="ws-disk__text">{line.length > 0 ? line : " "}</span>
+                        </span>
+                      ))}
+                    </code>
+                  </pre>
+                </div>
+              ))
+            }
+          </div>
+
+          <span class="ws-split-tag ws-split-tag--rendered" aria-hidden="true">Rendered</span>
+          <span class="ws-split-tag ws-split-tag--disk" aria-hidden="true">On Disk</span>
+
+          <div
+            class="ws-split-handle"
+            data-ws-split-handle
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Drag to compare rendered view with plain file on disk"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            aria-valuenow="52"
+            tabindex="0"
+            hidden
+          >
+            <span class="ws-split-handle__grip" aria-hidden="true" />
+          </div>
+        </div>
+
+        <div class="ws-status">
+          <div class="ws-status__left">
+            <span class="ws-status__dot" aria-hidden="true"></span>
+            <span class="ws-status__claim">Plain files on disk · Zero lock-in</span>
+            <span class="ws-status__sep" aria-hidden="true">/</span>
+            <span class="ws-status__label" data-ws-disk-label>{firstBeat.onDiskLabel}</span>
+          </div>
+          <a
+            class="ws-status__link"
+            data-ws-docs-link
+            href={firstBeat.docsUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Read guide <span aria-hidden="true">→</span>
+          </a>
+        </div>
+      </div>
+    </div>
+
+    <ul class="ws-formats" aria-label="Additional built-in formats">
+      {
+        BUILTIN_EXTRA_FORMATS.map((item) => (
+          <li class="ws-formats__item">
+            <span class="ws-formats__tag">{item.format}</span>
+            <span class="ws-formats__desc">{item.label}</span>
+          </li>
+        ))
+      }
+    </ul>
   </div>
 </section>
 
