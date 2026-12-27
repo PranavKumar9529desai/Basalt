@@ -3,97 +3,18 @@ import { EditorView } from "@codemirror/view";
 import { createStandaloneLivePreviewExtensions } from "@workspace/editor";
 import { createIconSvg } from "@workspace/icons";
 import { mountVanillaButton } from "@workspace/ui/components/ui/vanilla-primitive";
+import {
+  PREVIEW_SAMPLE_NOTES,
+  type PreviewSampleNote,
+} from "./splashPreviewNotes";
+
+export { PREVIEW_SAMPLE_NOTES, type PreviewSampleNote };
 
 export const PREVIEW_VIRTUAL_WIDTH = 1240;
 export const PREVIEW_VIRTUAL_HEIGHT = 780;
 export const PREVIEW_MIN_SCALE = 0.45;
-export const PREVIEW_MAX_SCALE = 0.85;
+export const PREVIEW_MAX_SCALE = 0.92;
 export const PREVIEW_HIDE_BREAKPOINT_PX = 860;
-
-export interface PreviewSampleNote {
-  readonly id: string;
-  readonly filename: string;
-  readonly title: string;
-  readonly doc: string;
-  /** Substring inside `doc` where the initial caret lands (placed on syntax-bearing text). */
-  readonly initialCursorToken: string;
-}
-
-export const PREVIEW_SAMPLE_NOTES: readonly PreviewSampleNote[] = [
-  {
-    id: "welcome",
-    filename: "Welcome.md",
-    title: "Welcome",
-    doc: `# Welcome to Basalt
-
-A calm, local-first workspace for Markdown notes built on plain files and a native Rust index.
-
-Click any line below to inspect live preview — syntax reveals **only at the cursor**.
-
-- Instant search across 25,000+ notes powered by \`redb\`
-- Opens existing \`.obsidian\` vaults without modifying them
-- [ ] Link connected thoughts with [[Knowledge Graph]]
-
-> Everything you write stays readable Markdown on disk, styled with OKLCH surface tokens and bundled variable typography.
-
-\`\`\`ts
-// Zero lock-in: plain files in your own folder.
-const workspace = await openVault("~/Notes");
-\`\`\`
-`,
-    initialCursorToken: "**only at the cursor**",
-  },
-  {
-    id: "markdown",
-    filename: "Markdown.md",
-    title: "Markdown",
-    doc: `# Live Preview & Formatting
-
-Write naturally without splitting your screen. Formatting renders inline while **bold**, *italic*, and \`inline code\` reveal raw tokens at the caret.
-
-## Structure
-
-- Nested task lists track progress cleanly
-  - [x] Headings collapse and fold smoothly
-  - [ ] Wikilinks jump straight to [[Shortcuts]]
-- Blockquotes keep long-form notes airy and scannable
-
-> Good tools disappear while you think.
-
-\`\`\`rust
-pub fn index_vault(path: &Path) -> Result<Summary> {
-    let db = WorkspaceDb::open(path)?;
-    db.sync_markdown_files()
-}
-\`\`\`
-`,
-    initialCursorToken: "**bold**",
-  },
-  {
-    id: "shortcuts",
-    filename: "Shortcuts.md",
-    title: "Shortcuts",
-    doc: `# Keyboard Flow
-
-Every common action on the welcome screen is reachable without lifting your hands.
-
-## Launcher
-
-- Open folder or Obsidian vault — \`Ctrl/⌘ + O\`
-- Create a new local vault — \`Ctrl/⌘ + N\`
-- Jump to a recent vault — \`Ctrl/⌘ + 1\` through \`5\`
-
-## Theme Picker
-
-- Filter all themes by name as you type
-- Arrow keys preview themes live on this workspace
-- \`Enter\` commits your choice; \`Esc\` reverts cleanly
-
-Return to [[Welcome]] whenever you are ready to open a folder.
-`,
-    initialCursorToken: "`Ctrl/⌘ + 1`",
-  },
-];
 
 export function computePreviewScale(
   slotWidth: number,
@@ -137,7 +58,10 @@ function makeRibbonIcon(
   return wrap;
 }
 
-function buildSampleEditorState(note: PreviewSampleNote): EditorState {
+function buildSampleEditorState(
+  note: PreviewSampleNote,
+  readOnly = false,
+): EditorState {
   const tokenStart = note.doc.indexOf(note.initialCursorToken);
   const anchor = tokenStart >= 0 ? tokenStart + Math.min(3, note.initialCursorToken.length) : 0;
   return EditorState.create({
@@ -145,6 +69,9 @@ function buildSampleEditorState(note: PreviewSampleNote): EditorState {
     selection: { anchor },
     extensions: [
       ...createStandaloneLivePreviewExtensions(),
+      ...(readOnly
+        ? [EditorState.readOnly.of(true), EditorView.editable.of(false)]
+        : []),
       EditorView.theme({
         "&": {
           height: "100%",
@@ -172,7 +99,8 @@ export function mountSplashWorkspacePreview(options: {
   readonly onHiddenChange?: (hidden: boolean) => void;
 }): SplashWorkspacePreviewHandle {
   let activeNote: PreviewSampleNote = PREVIEW_SAMPLE_NOTES[0]!;
-  let currentScale = 0.6;
+  let readingMode = false;
+  let currentScale = 0.72;
   let hidden = false;
   let destroyed = false;
   let pendingRaf = 0;
@@ -180,13 +108,13 @@ export function mountSplashWorkspacePreview(options: {
   const wrapper = document.createElement("div");
   wrapper.setAttribute("data-splash-preview", "");
   wrapper.setAttribute("aria-label", "Live Basalt workspace preview");
-  wrapper.className = "flex h-full w-full items-center justify-center";
+  wrapper.className = "flex h-full w-full items-end justify-end";
 
-  // Unscaled outer frame owns the crisp 1px border, corner radius, and shadow.
+  // Edge-bleeding peeking workspace frame anchored to right & bottom edges.
   const frameEl = document.createElement("div");
   frameEl.setAttribute("data-splash-preview-frame", "");
   frameEl.className =
-    "relative overflow-hidden rounded-[10px] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] shadow-[inset_0_1px_0_color-mix(in_oklch,var(--sat-text-primary)_6%,transparent),var(--sat-shadow-lg)]";
+    "relative overflow-hidden rounded-tl-[12px] border-l border-t border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] shadow-[inset_0_1px_0_color-mix(in_oklch,var(--sat-text-primary)_6%,transparent),var(--sat-shadow-lg)]";
   frameEl.style.width = `${Math.round(PREVIEW_VIRTUAL_WIDTH * currentScale)}px`;
   frameEl.style.height = `${Math.round(PREVIEW_VIRTUAL_HEIGHT * currentScale)}px`;
 
@@ -347,7 +275,43 @@ export function mountSplashWorkspacePreview(options: {
   breadcrumbActiveEl.className = "text-[var(--sat-text-primary)] font-medium";
   breadcrumbActiveEl.textContent = activeNote.title;
   breadcrumbLeft.append(crumbFolder, crumbSlash, breadcrumbActiveEl);
-  breadcrumb.appendChild(breadcrumbLeft);
+
+  const breadcrumbRight = document.createElement("div");
+  breadcrumbRight.className = "flex items-center gap-2";
+  const interactiveCue = document.createElement("span");
+  interactiveCue.className = "sat-type-label text-[var(--sat-text-faint)]";
+  interactiveCue.textContent = "Interactive preview";
+
+  const modeBtn = mountVanillaButton({
+    type: "button",
+    ariaLabel: "Toggle reading view",
+    className:
+      "inline-flex size-6 items-center justify-center rounded-[4px] text-[var(--sat-text-muted)] hover:bg-[var(--sat-wash-hover)] hover:text-[var(--sat-text-primary)] cursor-pointer",
+    onClick: () => {
+      readingMode = !readingMode;
+      const currentDoc = view.state.doc.toString();
+      const updatedNote: PreviewSampleNote = { ...activeNote, doc: currentDoc };
+      view.setState(buildSampleEditorState(updatedNote, readingMode));
+      syncModeIcon();
+      view.requestMeasure();
+    },
+  });
+  const syncModeIcon = () => {
+    modeBtn.element.replaceChildren();
+    const icon = createIconSvg(readingMode ? "pencil" : "book", { size: 13 });
+    if (icon) {
+      icon.setAttribute("aria-hidden", "true");
+      modeBtn.element.appendChild(icon);
+    }
+    modeBtn.update({
+      ariaLabel: readingMode ? "Switch to live preview" : "Switch to reading view",
+    });
+    interactiveCue.textContent = readingMode ? "Reading view" : "Interactive preview";
+  };
+  syncModeIcon();
+  breadcrumbRight.append(interactiveCue, modeBtn.element);
+
+  breadcrumb.append(breadcrumbLeft, breadcrumbRight);
 
   // Real CodeMirror 6 host
   const editorHost = document.createElement("div");
@@ -380,7 +344,7 @@ export function mountSplashWorkspacePreview(options: {
     const next = PREVIEW_SAMPLE_NOTES.find((n) => n.id === noteId);
     if (!next || next.id === activeNote.id) return;
     activeNote = next;
-    view.setState(buildSampleEditorState(next));
+    view.setState(buildSampleEditorState(next, readingMode));
     syncActiveChrome();
     view.requestMeasure();
   };
@@ -392,7 +356,7 @@ export function mountSplashWorkspacePreview(options: {
   ) => {
     if (destroyed) return;
     const effectiveWindowWidth =
-      windowWidth ?? (typeof window !== "undefined" ? window.innerWidth : slotWidth + 400);
+      windowWidth ?? (typeof window !== "undefined" ? window.innerWidth : slotWidth + 420);
     const unclamped =
       slotWidth > 0 && slotHeight > 0
         ? Math.min(
@@ -412,8 +376,15 @@ export function mountSplashWorkspacePreview(options: {
 
     const nextScale = computePreviewScale(slotWidth, slotHeight);
     currentScale = nextScale;
-    frameEl.style.width = `${Math.round(PREVIEW_VIRTUAL_WIDTH * nextScale)}px`;
-    frameEl.style.height = `${Math.round(PREVIEW_VIRTUAL_HEIGHT * nextScale)}px`;
+    const frameW = Math.round(PREVIEW_VIRTUAL_WIDTH * nextScale);
+    const frameH =
+      slotHeight > 0
+        ? Math.max(Math.round(PREVIEW_VIRTUAL_HEIGHT * nextScale), Math.round(slotHeight))
+        : Math.round(PREVIEW_VIRTUAL_HEIGHT * nextScale);
+    const virtualH = Math.round(frameH / nextScale);
+    frameEl.style.width = `${frameW}px`;
+    frameEl.style.height = `${frameH}px`;
+    virtualEl.style.height = `${virtualH}px`;
     virtualEl.style.transform = `scale(${nextScale})`;
     view.requestMeasure();
   };
@@ -463,6 +434,7 @@ export function mountSplashWorkspacePreview(options: {
       }
       resizeObserver?.disconnect();
       resizeObserver = null;
+      modeBtn.destroy();
       for (const btn of noteButtons.values()) btn.destroy();
       noteButtons.clear();
       view.destroy();

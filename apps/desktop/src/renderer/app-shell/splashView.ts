@@ -87,33 +87,40 @@ export function mountNativeVaultSplash(
 
   const layout = document.createElement("div");
   layout.className =
-    "relative z-10 mx-auto flex h-full w-full max-w-[1440px] items-center justify-center gap-10 px-8 py-12 min-[860px]:justify-between min-[860px]:px-12";
+    "relative z-10 flex h-full w-full items-stretch justify-center min-[860px]:justify-start";
 
   const leftCol = document.createElement("div");
   leftCol.setAttribute("data-splash-launcher", "");
   leftCol.className =
-    "flex max-h-full w-full max-w-[352px] shrink-0 flex-col overflow-y-auto px-2";
+    "flex h-full max-h-full w-full max-w-[384px] shrink-0 flex-col justify-between overflow-y-auto px-8 py-10 min-[860px]:w-[420px] min-[860px]:max-w-[420px] min-[860px]:px-12";
+
+  const mainGroup = document.createElement("div");
+  mainGroup.className = "my-auto flex flex-col py-6";
 
   const header = document.createElement("div");
-  header.className = "mb-7 flex items-center gap-3";
+  header.className = "mb-8 flex items-center gap-3.5";
+  const markBadge = document.createElement("span");
+  markBadge.className =
+    "grid size-9 shrink-0 place-items-center rounded-[8px] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] shadow-xs";
   const markImg = document.createElement("img");
   markImg.src = basaltMarkUrl;
-  markImg.width = 32;
-  markImg.height = 32;
+  markImg.width = 22;
+  markImg.height = 22;
   markImg.alt = "Basalt";
   markImg.draggable = false;
-  markImg.className = "size-8 shrink-0 select-none";
+  markImg.className = "size-[22px] shrink-0 select-none";
+  markBadge.appendChild(markImg);
   const headerText = document.createElement("div");
   headerText.className = "min-w-0";
   const wordmarkEl = document.createElement("h1");
   wordmarkEl.className =
-    "sat-type-title font-semibold tracking-tight text-[var(--sat-text-primary)] leading-snug";
+    "sat-type-title font-semibold tracking-[-0.02em] text-[var(--sat-text-primary)] leading-snug";
   wordmarkEl.textContent = "Basalt";
   const subtitleEl = document.createElement("p");
   subtitleEl.className = "sat-type-compact text-[var(--sat-text-muted)]";
   subtitleEl.textContent = "Local Markdown workspace";
   headerText.append(wordmarkEl, subtitleEl);
-  header.append(markImg, headerText);
+  header.append(markBadge, headerText);
 
   const recentSection = document.createElement("section");
   recentSection.setAttribute("data-splash-recent", "");
@@ -232,7 +239,7 @@ export function mountNativeVaultSplash(
 
   const footer = document.createElement("footer");
   footer.className =
-    "mt-6 flex items-center gap-2 sat-type-label text-[var(--sat-text-faint)]";
+    "flex shrink-0 items-center gap-2 pt-4 sat-type-label text-[var(--sat-text-faint)]";
   const versionSpan = document.createElement("span");
   versionSpan.className = "font-mono";
   versionSpan.textContent = options.versionLabel ?? "v0.9.0";
@@ -243,7 +250,7 @@ export function mountNativeVaultSplash(
   dropHint.textContent = "Drop a folder anywhere";
   footer.append(versionSpan, sep, dropHint);
 
-  leftCol.append(
+  mainGroup.append(
     header,
     recentSection,
     actionsWrap,
@@ -251,13 +258,13 @@ export function mountNativeVaultSplash(
     divider,
     themePicker.element,
     statusSlot,
-    footer,
   );
+  leftCol.append(mainGroup, footer);
 
   const previewStage = document.createElement("div");
   previewStage.setAttribute("data-splash-preview-stage", "");
   previewStage.className =
-    "hidden h-full min-h-[360px] min-w-0 flex-1 items-center justify-center min-[860px]:flex";
+    "hidden h-full min-h-[360px] min-w-0 flex-1 items-end justify-end pt-12 min-[860px]:flex";
 
   layout.append(leftCol, previewStage);
   root.append(layout, dropOverlay);
@@ -354,7 +361,7 @@ export function mountNativeVaultSplash(
           stageEl,
           onHiddenChange: (isHidden) => {
             previewStage.style.display = isHidden ? "none" : "";
-            layout.classList.toggle("min-[860px]:justify-between", !isHidden);
+            layout.classList.toggle("min-[860px]:justify-start", !isHidden);
           },
         });
       });
