@@ -1,4 +1,4 @@
-import { getCollection, type CollectionEntry } from "astro:content";
+import { getCollection, render, type CollectionEntry } from "astro:content";
 import { themes } from "@workspace/theme/manifest";
 
 export type DocEntry = CollectionEntry<"docs">;
@@ -187,19 +187,37 @@ function propString(block: string, name: string): string {
   return match ? match[1].replace(/\\"/g, '"') : "";
 }
 
+function dedentBlock(block: string): string {
+  const lines = block.replace(/^\n+|\n+$/g, "").split("\n");
+  const indents = lines
+    .filter((line) => line.trim().length > 0)
+    .map((line) => /^(\s*)/.exec(line)?.[1].length ?? 0);
+  const minIndent = indents.length ? Math.min(...indents) : 0;
+  return lines.map((line) => line.slice(minIndent)).join("\n");
+}
+
 function cleanMdxForMarkdown(source: string): string {
   let out = stripFrontmatter(source);
   out = out.replace(/^import\s.+$/gm, "");
   out = out.replace(/^export\s.+$/gm, "");
   out = out.replace(/<Kbd>([\s\S]*?)<\/Kbd>/g, "`$1`");
 
+  // Protect fenced code blocks and inline code spans from JSX stripping.
+  const placeholders: string[] = [];
+  const stash = (match: string) => {
+    const token = `\u0000CODE_${placeholders.length}\u0000`;
+    placeholders.push(match);
+    return token;
+  };
+  out = out.replace(/(^|\n)[ \t]*(`{3,}|~{3,})[\s\S]*?\n[ \t]*\2[ \t]*(?=\n|$)/g, stash);
+  out = out.replace(/`[^`\n]+`/g, stash);
+
   // Callout blocks -> blockquotes.
   out = out.replace(/<Callout\s+([^>]*)>([\s\S]*?)<\/Callout>/g, (_, attrs: string, inner: string) => {
     const title = /title="([^"]*)"/.exec(attrs)?.[1];
     const type = /type="([^"]*)"/.exec(attrs)?.[1] ?? "note";
     const label = title ?? type.charAt(0).toUpperCase() + type.slice(1);
-    const body = inner
-      .trim()
+    const body = dedentBlock(inner)
       .split("\n")
       .map((line) => (line.trim() === "" ? ">" : `> ${line.trim()}`))
       .join("\n");
@@ -274,27 +292,26 @@ function cleanMdxForMarkdown(source: string): string {
     return caption ? `\n> ${caption}\n` : "";
   });
 
-  out = out.replace(/<Step\s+title="([^"]*)"[^>]*>/g, "\n### $1\n\n");
-  out = out.replace(/<\/?Step(?:\s[^>]*)?>/g, "");
+  out = out.replace(/<Step\s+title="([^"]*)"[^>]*>([\s\S]*?)<\/Step>/g, (_, title: string, inner: string) =>
+    `\n### ${title}\n\n${dedentBlock(inner)}\n`,
+  );
   out = out.replace(/<Steps[^>]*>/g, "").replace(/<\/Steps>/g, "");
-  out = out.replace(/<Tab\s+label="([^"]*)"[^>]*>/g, "\n### $1\n\n");
-  out = out.replace(/<\/?Tab>/g, "");
-  out = out.replace(/<Tabs[^>]*>[\s\S]*?<\/Tabs>/g, (block) =>
-    block
-      .replace(/<Tabs[^>]*>/, "")
-      .replace(/<\/Tabs>/, "")
-      .replace(/<Tab\s+label="([^"]*)"[^>]*>/g, "\n### $1\n\n")
-      .replace(/<\/Tab>/g, ""),
+  out = out.replace(/<Tabs[^>]*>([\s\S]*?)<\/Tabs>/g, (_, block: string) =>
+    block.replace(/<Tab\s+label="([^"]*)"[^>]*>([\s\S]*?)<\/Tab>/g, (__, label: string, inner: string) =>
+      `\n### ${label}\n\n${dedentBlock(inner)}\n`,
+    ),
   );
   out = out.replace(/<[A-Z][A-Za-z0-9.]*\b[\s\S]*?\/>/g, "");
   out = out.replace(/<[A-Z][A-Za-z0-9.]*[^>]*>/g, "");
   out = out.replace(/<\/[A-Z][A-Za-z0-9.]*>/g, "");
+  out = out.replace(/\u0000CODE_(\d+)\u0000/g, (_, i) => placeholders[Number(i)] ?? "");
   return out.replace(/\n{3,}/g, "\n\n").trim();
 }
 
 export function getRawMarkdown(entry: DocEntry): string {
   const raw = entry.body ?? "";
-  const cleaned = /^\s*import\s/m.test(raw) ? cleanMdxForMarkdown(raw) : raw.trim();
+  const isMdx = Boolean(entry.filePath?.endsWith(".mdx"));
+  const cleaned = isMdx ? cleanMdxForMarkdown(raw) : raw.trim();
   return `# ${entry.data.title}\n\n${cleaned}\n`;
 }
 
@@ -353,22 +370,27 @@ export function extractSettings(source: string): SettingEntry[] {
 
 export async function getDocsMeta(): Promise<DocsMetaFile> {
   const docs = await getDocs();
-  const pages: DocMeta[] = docs.map((entry) => {
-    const body = entry.body ?? "";
-    return {
-      url: docUrl(entry),
-      slug: docSlug(entry),
-      title: entry.data.title,
-      description: plainInlineText(entry.data.description),
-      section: entry.data.section,
-      sectionLabel: sectionLabel(entry.data.section),
-      archetype: entry.data.archetype,
-      order: entry.data.order,
-      group: entry.data.group,
-      headings: extractHeadings(body),
-      text: extractPlainText(body).slice(0, 6000),
-    };
-  });
+  const pages: DocMeta[] = await Promise.all(
+    docs.map(async (entry) => {
+      const body = entry.body ?? "";
+      const { headings } = await render(entry);
+      return {
+        url: docUrl(entry),
+        slug: docSlug(entry),
+        title: entry.data.title,
+        description: plainInlineText(entry.data.description),
+        section: entry.data.section,
+        sectionLabel: sectionLabel(entry.data.section),
+        archetype: entry.data.archetype,
+        order: entry.data.order,
+        group: entry.data.group,
+        headings: headings
+          .filter((h) => h.depth >= 2 && h.depth <= 4)
+          .map((h) => ({ depth: h.depth, text: h.text, slug: h.slug })),
+        text: extractPlainText(body).slice(0, 6000),
+      };
+    }),
+  );
 
   const commandsDoc = docs.find((entry) => docSlug(entry) === "reference/commands");
   const settingsDoc = docs.find((entry) => docSlug(entry) === "reference/settings");

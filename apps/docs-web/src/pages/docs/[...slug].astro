@@ -5,7 +5,6 @@ import {
   buildNav,
   docSlug,
   getDocs,
-  getHeadingsForEntry,
   getPrevNext,
   type DocEntry,
 } from "../../lib/docs";
@@ -21,11 +20,11 @@ export async function getStaticPaths() {
 const { entry } = Astro.props as { entry: DocEntry };
 const docs = await getDocs();
 const nav = buildNav(docs);
-const headings = getHeadingsForEntry(entry);
 const { prev, next } = getPrevNext(docs, entry.id);
-const { Content } = await render(entry);
+const { Content, headings } = await render(entry);
+const outlineHeadings = headings.filter((h) => h.depth >= 2 && h.depth <= 4);
 ---
 
-<DocsLayout entry={entry} nav={nav} headings={headings} prev={prev} next={next}>
+<DocsLayout entry={entry} nav={nav} headings={outlineHeadings} prev={prev} next={next}>
   <Content />
 </DocsLayout>

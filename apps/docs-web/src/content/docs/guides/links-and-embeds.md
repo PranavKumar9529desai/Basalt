@@ -41,7 +41,7 @@ wikilink with `!` embeds it.
 - Compound suffixes such as `.excalidraw` and `.excalidraw.md` are treated as
   the same leaf identity.
 
-Markdown links also work: `[Target](/docs/guides/Note#Heading)` is indexed as an
+Markdown links also work: `[Target](Note#Heading)` is indexed as an
 internal link, and `http(s)://` links open in the system browser.
 
 ## Link Navigation

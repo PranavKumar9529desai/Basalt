@@ -105,7 +105,10 @@ function loadMeta(): Promise<DocsMeta> {
         if (!response.ok) throw new Error("docs-meta unavailable");
         return response.json() as Promise<DocsMeta>;
       })
-      .catch(() => emptyMeta());
+      .catch(() => {
+        metaPromise = null;
+        return emptyMeta();
+      });
   }
   return metaPromise;
 }
@@ -150,11 +153,7 @@ function syncThemeUi(id: string) {
   document.querySelectorAll<HTMLElement>("[data-theme-option]").forEach((element) => {
     const active = element.dataset.themeOption === id;
     element.classList.toggle("is-active", active);
-    if (element.getAttribute("role") === "menuitemradio") {
-      element.setAttribute("aria-checked", String(active));
-    } else if (element.closest("[data-theme-grid]")) {
-      element.setAttribute("aria-pressed", String(active));
-    }
+    element.setAttribute("aria-pressed", String(active));
   });
   document.querySelectorAll<HTMLElement>("[data-theme-label]").forEach((element) => {
     element.textContent = theme?.label ?? id;
@@ -186,21 +185,13 @@ function cycleTheme() {
 }
 
 function closeThemePopover() {
-  const popover = document.querySelector<HTMLElement>("[data-theme-popover]");
-  const toggle = document.querySelector<HTMLElement>("[data-theme-toggle]");
-  if (!popover) return;
-  popover.hidden = true;
-  toggle?.setAttribute("aria-expanded", "false");
+  setThemePopover(false);
 }
 
 function toggleThemePopover() {
   const popover = document.querySelector<HTMLElement>("[data-theme-popover]");
-  const toggle = document.querySelector<HTMLElement>("[data-theme-toggle]");
   if (!popover) return;
-  const willOpen = popover.hidden;
-  popover.hidden = !willOpen;
-  toggle?.setAttribute("aria-expanded", String(willOpen));
-  if (willOpen) syncThemeUi(readTheme());
+  setThemePopover(popover.hidden);
 }
 
 /* ------------------------------------------------------------------ */
@@ -208,11 +199,25 @@ function toggleThemePopover() {
 /* ------------------------------------------------------------------ */
 
 function setDrawer(open: boolean) {
+  const wasOpen = document.body.classList.contains("drawer-open");
+  if (open && !wasOpen) {
+    drawerReturnFocus =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  }
   document.body.classList.toggle("drawer-open", open);
   document.querySelectorAll<HTMLElement>("[data-drawer-toggle]").forEach((toggle) => {
     toggle.setAttribute("aria-expanded", String(open));
     toggle.setAttribute("aria-label", open ? "Close navigation" : "Open navigation");
   });
+  if (open && !wasOpen) {
+    const firstTab = document.querySelector<HTMLElement>(
+      '[data-sidebar-section-tab][aria-selected="true"]',
+    );
+    firstTab?.focus();
+  } else if (!open && wasOpen) {
+    drawerReturnFocus?.focus();
+    drawerReturnFocus = null;
+  }
 }
 
 function selectSidebarSection(id: string) {
@@ -232,17 +237,19 @@ function selectSidebarSection(id: string) {
 /* ------------------------------------------------------------------ */
 
 let toastTimer: number | null = null;
+let toastHideTimer: number | null = null;
 
 function showToast(message: string) {
   const toast = document.querySelector<HTMLElement>("[data-docs-toast]");
   if (!toast) return;
+  if (toastTimer) window.clearTimeout(toastTimer);
+  if (toastHideTimer) window.clearTimeout(toastHideTimer);
   toast.textContent = message;
   toast.hidden = false;
   requestAnimationFrame(() => toast.classList.add("is-visible"));
-  if (toastTimer) window.clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => {
     toast.classList.remove("is-visible");
-    window.setTimeout(() => {
+    toastHideTimer = window.setTimeout(() => {
       toast.hidden = true;
     }, 180);
   }, 1900);
@@ -607,7 +614,8 @@ async function computePaletteItems(meta: DocsMeta, seq: number): Promise<Palette
   const localItems = localSearch(meta, query);
   if (seq !== paletteRenderSeq) return [];
   const seen = new Set<string>();
-  const merged = [...localItems, ...pagefindItems].filter((item) => {
+  // Put Pagefind results ahead of naive local substring matches for pages.
+  const merged = [...pagefindItems, ...localItems].filter((item) => {
     const key = `${item.kind}:${item.url ?? item.label}`;
     if (seen.has(key)) return false;
     seen.add(key);
@@ -622,14 +630,54 @@ async function computePaletteItems(meta: DocsMeta, seq: number): Promise<Palette
     "Themes · Dark",
     "Themes · Light",
   ];
-  merged.sort((a, b) => {
+  const groupCap: Record<string, number> = {
+    "Quick actions": 4,
+    Pages: 4,
+    Sections: 4,
+    Commands: 4,
+    Settings: 4,
+    "Themes · Dark": 3,
+    "Themes · Light": 3,
+  };
+  const counts = new Map<string, number>();
+  const capped: PaletteItem[] = [];
+  for (const item of merged) {
+    const cap = groupCap[item.group] ?? 4;
+    const count = counts.get(item.group) ?? 0;
+    if (count >= cap) continue;
+    counts.set(item.group, count + 1);
+    capped.push(item);
+  }
+  capped.sort((a, b) => {
     const groupRank = (group: string) => {
       const index = order.indexOf(group);
       return index === -1 ? order.length : index;
     };
     return groupRank(a.group) - groupRank(b.group);
   });
-  return merged.slice(0, 9);
+  return capped;
+}
+
+let paletteReturnFocus: HTMLElement | null = null;
+let drawerReturnFocus: HTMLElement | null = null;
+let themeReturnFocus: HTMLElement | null = null;
+
+function setThemePopover(open: boolean) {
+  const popover = document.querySelector<HTMLElement>("[data-theme-popover]");
+  const toggle = document.querySelector<HTMLElement>("[data-theme-toggle]");
+  if (!popover) return;
+  if (open && popover.hidden) {
+    themeReturnFocus =
+      document.activeElement instanceof HTMLElement ? document.activeElement : toggle;
+    popover.hidden = false;
+    toggle?.setAttribute("aria-expanded", "true");
+    syncThemeUi(readTheme());
+  } else if (!open && !popover.hidden) {
+    popover.hidden = true;
+    toggle?.setAttribute("aria-expanded", "false");
+    themeReturnFocus?.focus();
+    themeReturnFocus = null;
+  }
 }
 
 function renderPaletteItems(items: PaletteItem[]) {
@@ -665,6 +713,8 @@ function renderPaletteItems(items: PaletteItem[]) {
     if (!groupEl) return;
     const button = document.createElement("button");
     button.type = "button";
+    button.id = `cmdk-opt-${index}`;
+    button.tabIndex = -1;
     button.className = "cmdk__item";
     button.setAttribute("role", "option");
     button.dataset.cmdkIndex = String(index);
@@ -727,6 +777,11 @@ function renderPaletteItems(items: PaletteItem[]) {
     `[data-cmdk-index="${paletteSelected}"]`,
   );
   selectedEl?.scrollIntoView({ block: "nearest" });
+  const input = document.querySelector<HTMLInputElement>("[data-cmdk-input]");
+  if (input) {
+    if (selectedEl?.id) input.setAttribute("aria-activedescendant", selectedEl.id);
+    else input.removeAttribute("aria-activedescendant");
+  }
 }
 
 async function renderPalette() {
@@ -746,6 +801,8 @@ function openPalette() {
   const root = document.querySelector<HTMLElement>("[data-cmdk]");
   const input = document.querySelector<HTMLInputElement>("[data-cmdk-input]");
   if (!root) return;
+  paletteReturnFocus =
+    document.activeElement instanceof HTMLElement ? document.activeElement : null;
   closeThemePopover();
   setDrawer(false);
   paletteOpen = true;
@@ -756,6 +813,7 @@ function openPalette() {
   document.body.classList.add("palette-open");
   if (input) {
     input.value = "";
+    input.setAttribute("aria-expanded", "true");
     input.placeholder = "Search docs, commands, settings…";
   }
   void loadMeta();
@@ -765,9 +823,17 @@ function openPalette() {
 
 function closePalette() {
   const root = document.querySelector<HTMLElement>("[data-cmdk]");
+  const input = document.querySelector<HTMLInputElement>("[data-cmdk-input]");
+  const wasOpen = paletteOpen;
   if (root) root.hidden = true;
+  input?.setAttribute("aria-expanded", "false");
+  input?.removeAttribute("aria-activedescendant");
   paletteOpen = false;
   document.body.classList.remove("palette-open");
+  if (wasOpen) {
+    paletteReturnFocus?.focus();
+    paletteReturnFocus = null;
+  }
 }
 
 function updatePaletteSelection(nextIndex: number) {
@@ -776,11 +842,17 @@ function updatePaletteSelection(nextIndex: number) {
   if (!results) return;
   const count = paletteItems.length;
   paletteSelected = ((nextIndex % count) + count) % count;
+  let activeId = "";
   results.querySelectorAll<HTMLElement>("[data-cmdk-index]").forEach((element) => {
     const selected = Number(element.dataset.cmdkIndex) === paletteSelected;
     element.setAttribute("aria-selected", String(selected));
-    if (selected) element.scrollIntoView({ block: "nearest" });
+    if (selected) {
+      activeId = element.id;
+      element.scrollIntoView({ block: "nearest" });
+    }
   });
+  const input = document.querySelector<HTMLInputElement>("[data-cmdk-input]");
+  if (input && activeId) input.setAttribute("aria-activedescendant", activeId);
 }
 
 function navigateTo(url: string) {
@@ -850,7 +922,7 @@ async function showHoverPeek(link: HTMLAnchorElement) {
   peek.innerHTML = "";
   const eyebrow = document.createElement("div");
   eyebrow.className = "hover-peek__eyebrow sat-type-label";
-  eyebrow.textContent = `${page.sectionLabel} · ${page.title}`;
+  eyebrow.textContent = page.group ? `${page.sectionLabel} · ${page.group}` : page.sectionLabel;
   const title = document.createElement("div");
   title.className = "hover-peek__title";
   title.textContent = page.title;
@@ -1189,6 +1261,7 @@ function initOutline(signal: AbortSignal) {
     const offset = (header?.getBoundingClientRect().height ?? 54) + 110;
     let activeSlug = targets[0]?.slug ?? "";
     for (const target of targets) {
+      if (target.element.offsetParent === null) continue;
       if (target.element.getBoundingClientRect().top <= offset) activeSlug = target.slug;
       else break;
     }
@@ -1464,7 +1537,22 @@ function bindGlobalEvents() {
         updatePaletteSelection(paletteSelected - 1);
         return;
       }
+      if (event.key === "Tab") {
+        const panel = document.querySelector<HTMLElement>(".cmdk__panel");
+        const input = panel?.querySelector<HTMLElement>("[data-cmdk-input]");
+        if (input) {
+          event.preventDefault();
+          input.focus();
+        }
+        return;
+      }
       if (event.key === "Enter") {
+        const focusedOption = target?.closest<HTMLElement>("[data-cmdk-index]");
+        if (focusedOption?.dataset.cmdkIndex) {
+          event.preventDefault();
+          activatePaletteItem(Number(focusedOption.dataset.cmdkIndex));
+          return;
+        }
         const input = target?.matches("[data-cmdk-input]");
         if (input || paletteItems.length) {
           event.preventDefault();
@@ -1472,6 +1560,36 @@ function bindGlobalEvents() {
         }
         return;
       }
+    }
+
+    const sidebarTab = target?.closest<HTMLButtonElement>("[data-sidebar-section-tab]");
+    if (
+      sidebarTab &&
+      (event.key === "ArrowLeft" ||
+        event.key === "ArrowRight" ||
+        event.key === "Home" ||
+        event.key === "End")
+    ) {
+      const tabs = Array.from(
+        document.querySelectorAll<HTMLButtonElement>("[data-sidebar-section-tab]"),
+      );
+      const index = tabs.indexOf(sidebarTab);
+      if (index !== -1 && tabs.length > 0) {
+        event.preventDefault();
+        const nextIndex =
+          event.key === "Home"
+            ? 0
+            : event.key === "End"
+              ? tabs.length - 1
+              : (index + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+        const next = tabs[nextIndex];
+        const nextId = next.dataset.sidebarSectionTab;
+        if (nextId) {
+          selectSidebarSection(nextId);
+          next.focus();
+        }
+      }
+      return;
     }
 
     if (event.key === "Escape") {
@@ -1539,7 +1657,13 @@ function bindGlobalEvents() {
     { passive: true },
   );
 
-  document.addEventListener("astro:before-swap", () => {
+  document.addEventListener("astro:before-swap", (event) => {
+    const newDoc = (event as Event & { newDocument?: Document }).newDocument;
+    if (newDoc) {
+      const active = readTheme() as ThemeId;
+      newDoc.documentElement.dataset.theme = active;
+      newDoc.documentElement.dataset.themeMode = themeMode(active);
+    }
     closeOverlays();
     pageAbort?.abort();
   });

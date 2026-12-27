@@ -21,6 +21,7 @@ const headingFor = (title: string, entryId: string) =>
             class="sidebar__section-tab"
             id={`sidebar-tab-${item.id}`}
             role="tab"
+            tabindex={item.id === activeSection ? 0 : -1}
             aria-selected={item.id === activeSection ? "true" : "false"}
             aria-controls={`sidebar-panel-${item.id}`}
             data-sidebar-section-tab={item.id}

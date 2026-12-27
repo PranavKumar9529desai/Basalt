@@ -1,16 +1,27 @@
 ---
+import "../../../../packages/ui/src/styles/globals.css";
 const target = "/docs/intro";
 ---
 
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="amoled" data-theme-mode="dark">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Basalt Docs</title>
     <meta name="robots" content="noindex" />
+    <meta name="color-scheme" content="dark" />
     <meta http-equiv="refresh" content={`0; url=${target}`} />
     <link rel="canonical" href={target} />
+    <style>
+      html,
+      body {
+        margin: 0;
+        background: var(--sat-surface-1);
+        color: var(--sat-text-secondary);
+        font-family: var(--sat-font-sans);
+      }
+    </style>
     <script is:inline>
       window.location.replace("/docs/intro");
     </script>

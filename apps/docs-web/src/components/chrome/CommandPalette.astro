@@ -20,6 +20,10 @@
         class="cmdk__input"
         type="text"
         data-cmdk-input
+        role="combobox"
+        aria-expanded="false"
+        aria-controls="cmdk-results"
+        aria-autocomplete="list"
         placeholder="Search docs, commands, settings…"
         autocomplete="off"
         autocapitalize="off"
@@ -28,7 +32,7 @@
       />
       <kbd class="kbd cmdk__esc">Esc</kbd>
     </div>
-    <div class="cmdk__results" data-cmdk-results role="listbox" aria-label="Search results"></div>
+    <div class="cmdk__results" id="cmdk-results" data-cmdk-results role="listbox" aria-label="Search results"></div>
     <div class="cmdk__foot">
       <span><kbd class="kbd">↑</kbd><kbd class="kbd">↓</kbd> navigate</span>
       <span><kbd class="kbd">↵</kbd> open</span>

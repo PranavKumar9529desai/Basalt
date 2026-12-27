@@ -137,9 +137,7 @@ const groups = [
                     type="button"
                     class="theme-option"
                     data-theme-option={theme.id}
-                    role="menuitemradio"
-                    aria-checked="false"
-                    title={theme.description ?? theme.label}
+                    aria-pressed="false"
                   >
                     <span class="theme-option__swatch" data-theme={theme.id} aria-hidden="true">
                       <span class="theme-option__swatch-side" />
@@ -175,7 +173,7 @@ const groups = [
       class="icon-button header-github"
       href="https://github.com/PranavKumar9529desai/Basalt"
       target="_blank"
-      rel="noreferrer"
+      rel="noopener noreferrer"
       aria-label="Basalt on GitHub"
     >
       <svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true">

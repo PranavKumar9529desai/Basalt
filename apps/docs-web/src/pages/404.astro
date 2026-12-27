@@ -1,0 +1,109 @@
+---
+import "@fontsource-variable/inter";
+import "@fontsource-variable/newsreader";
+import "@fontsource-variable/jetbrains-mono";
+import "../../../../packages/ui/src/styles/globals.css";
+import "../../../../packages/ui/src/styles/typography.css";
+import "../styles/site.css";
+---
+
+<!doctype html>
+<html lang="en" data-theme="amoled" data-theme-mode="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Page not found · Basalt Docs</title>
+    <meta name="robots" content="noindex" />
+    <meta name="color-scheme" content="dark light" />
+    <link rel="icon" href="/img/favicon.ico" />
+    <script is:inline>
+      (() => {
+        const modes = {
+          amoled: "dark",
+          dark: "dark",
+          espresso: "dark",
+          graphite: "dark",
+          ink: "light",
+          light: "light",
+          modus: "dark",
+          paper: "light",
+          slate: "dark",
+          stone: "light",
+          vercel: "dark",
+        };
+        let theme = "amoled";
+        try {
+          const stored = localStorage.getItem("basalt-docs-theme");
+          if (stored && Object.prototype.hasOwnProperty.call(modes, stored)) {
+            theme = stored;
+          }
+        } catch {
+          theme = "amoled";
+        }
+        document.documentElement.dataset.theme = theme;
+        document.documentElement.dataset.themeMode = modes[theme] || "dark";
+      })();
+    </script>
+  </head>
+  <body>
+    <main class="not-found">
+      <div class="not-found__card">
+        <div class="sat-type-label not-found__eyebrow">404 · Not Found</div>
+        <h1 class="page-title not-found__title">Page not found</h1>
+        <p class="not-found__desc">
+          That documentation route does not exist or may have moved.
+        </p>
+        <div class="not-found__actions">
+          <a class="page-action not-found__primary" href="/docs/intro">Return to Docs</a>
+          <a class="page-action" href="/docs/reference/commands">Commands Reference</a>
+        </div>
+      </div>
+    </main>
+  </body>
+</html>
+
+<style>
+  .not-found {
+    min-height: 100vh;
+    display: grid;
+    place-items: center;
+    padding: 32px;
+    background: var(--sat-surface-1);
+  }
+
+  .not-found__card {
+    max-width: 460px;
+    width: 100%;
+    padding: 32px;
+    border: 1px solid var(--sat-layout-border);
+    border-radius: var(--sat-radius-lg);
+    background: var(--sat-surface-2);
+  }
+
+  .not-found__eyebrow {
+    color: var(--sat-text-muted);
+    text-transform: uppercase;
+  }
+
+  .not-found__title {
+    margin: 10px 0 8px;
+  }
+
+  .not-found__desc {
+    margin: 0 0 20px;
+    color: var(--sat-text-secondary);
+    line-height: var(--sat-type-leading-normal);
+  }
+
+  .not-found__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .not-found__primary {
+    background: var(--sat-wash-active);
+    color: var(--sat-text-primary);
+    border-color: var(--sat-layout-border);
+  }
+</style>
