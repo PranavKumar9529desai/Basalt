@@ -104,7 +104,7 @@ export function mountNativeVaultSplash(
   headerText.className = "min-w-0";
   const wordmarkEl = document.createElement("h1");
   wordmarkEl.className =
-    "sat-type-title font-semibold tracking-[-0.025em] text-[var(--sat-text-primary)] leading-tight";
+    "sat-type-title font-semibold text-[var(--sat-text-primary)] leading-tight";
   wordmarkEl.textContent = "Basalt";
   const subtitleEl = document.createElement("p");
   subtitleEl.className = "mt-0.5 sat-type-compact text-[var(--sat-text-muted)]";
@@ -118,7 +118,7 @@ export function mountNativeVaultSplash(
   recentSection.className = "mb-5 hidden flex-col gap-1.5";
   const recentHeading = document.createElement("h2");
   recentHeading.className =
-    "sat-type-label font-medium uppercase tracking-wider text-[var(--sat-text-muted)]";
+    "sat-type-label font-medium uppercase text-[var(--sat-text-muted)]";
   recentHeading.textContent = "Recent";
   const recentList = document.createElement("div");
   recentList.className = "flex flex-col gap-1";

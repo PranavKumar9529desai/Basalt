@@ -463,10 +463,16 @@ export class BasaltHost implements ActiveBasaltHost {
       const raw = this.settings.getAll().theme;
       return typeof raw === "string" && themes.some((t) => t.id === raw) ? (raw as ThemeId) : defaultThemeId;
     };
+    const applyPreviewTheme = (id: ThemeId) => {
+      if (typeof document !== "undefined") {
+        applyThemeAttributes(document.documentElement, id);
+        applyContrastLevel(id, Number(this.settings.getAll().themeContrast ?? 0));
+      }
+    };
     mountHostSplash({
       rootEl: this.rootEl, state: this.splashState, endpoints: this.endpoints, chrome: this.chrome, resolveThemeId,
-      previewTheme: (id) => { if (typeof document !== "undefined") { applyThemeAttributes(document.documentElement, id); applyContrastLevel(id, Number(this.settings.getAll().themeContrast ?? 0)); } },
-      commitTheme: (id) => void this.settings.set("theme", id).catch((err) => { console.warn("[BasaltHost] Failed to save theme:", err); this.chrome.updateSplash({ committedThemeId: resolveThemeId() }); }),
+      previewTheme: applyPreviewTheme,
+      commitTheme: (id) => void this.settings.set("theme", id).catch((err) => { console.warn("[BasaltHost] Failed to save theme:", err); const reverted = resolveThemeId(); applyPreviewTheme(reverted); this.chrome.updateSplash({ committedThemeId: reverted }); }),
       isSplashActive: () => this.stateSignal.get() === "splash",
       switchVault: (path) => this.switchVault(path),
       createNewVault: (parentPath, name) => this.createNewVault(parentPath, name),

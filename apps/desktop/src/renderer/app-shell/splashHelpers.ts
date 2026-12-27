@@ -171,7 +171,7 @@ export function renderRecentVaultRows(params: {
         ariaLabel: `Remove ${vault.name} from recent`,
         disabled: params.isIndexing,
         className:
-          "mr-1.5 inline-flex size-6 shrink-0 items-center justify-center rounded-[var(--sat-radius-sm)] text-[var(--sat-text-muted)] opacity-0 transition-opacity hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)] focus-visible:opacity-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--sat-control-focus-ring)] group-hover:opacity-100 cursor-pointer",
+          "mr-1.5 inline-flex size-6 shrink-0 items-center justify-center rounded-[var(--sat-radius-sm)] text-[var(--sat-text-muted)] opacity-0 transition-opacity hover:bg-[var(--sat-wash-hover)] hover:text-[var(--sat-text-primary)] focus-visible:opacity-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--sat-control-focus-ring)] group-hover:opacity-100 cursor-pointer",
         onClick: () => params.onRemoveRecentVault?.(vault.id),
       });
       const xIcon = createIconSvg("x", { size: 13 });

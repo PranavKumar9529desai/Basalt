@@ -86,6 +86,26 @@ describe("splashWorkspacePreview", () => {
     expect(preview.isHidden()).toBe(true);
     expect(preview.element.style.display).toBe("none");
 
+    // Cursor token reveal: focusing and moving selection onto syntax-bearing
+    // text reveals raw Markdown delimiters; toggling Reading view clears it.
+    preview.updateLayout(930, 585, 1440);
+    preview.selectNote("welcome");
+    const docText = preview.view.state.doc.toString();
+    const boldOffset = docText.indexOf("**only at the cursor**");
+    expect(boldOffset).toBeGreaterThan(0);
+    preview.view.focus();
+    preview.view.dispatch({ selection: { anchor: boldOffset + 3 } });
+    expect(preview.view.state.selection.main.head).toBe(boldOffset + 3);
+    expect(preview.view.dom.textContent).toContain("only at the cursor");
+
+    const modeToggle = preview.element.querySelector<HTMLButtonElement>(
+      'button[aria-label="Toggle reading view"], button[aria-label="Switch to reading view"]',
+    );
+    expect(modeToggle).not.toBeNull();
+    modeToggle!.click();
+    expect(preview.view.state.selection.main.head).toBe(0);
+    expect(preview.view.state.readOnly).toBe(true);
+
     preview.destroy();
     expect(document.body.querySelector("[data-splash-preview]")).toBeNull();
   });

@@ -17,16 +17,23 @@ export const PREVIEW_MIN_SCALE = 0.45;
 export const PREVIEW_MAX_SCALE = 0.92;
 export const PREVIEW_HIDE_BREAKPOINT_PX = 860;
 
+function unclampedPreviewScale(slotWidth: number, slotHeight: number): number {
+  if (slotWidth <= 0 || slotHeight <= 0) return PREVIEW_MIN_SCALE;
+  return Math.min(
+    slotWidth / PREVIEW_VIRTUAL_WIDTH,
+    slotHeight / PREVIEW_VIRTUAL_HEIGHT,
+  );
+}
+
 export function computePreviewScale(
   slotWidth: number,
   slotHeight: number,
 ): number {
   if (slotWidth <= 0 || slotHeight <= 0) return PREVIEW_MIN_SCALE;
-  const raw = Math.min(
-    slotWidth / PREVIEW_VIRTUAL_WIDTH,
-    slotHeight / PREVIEW_VIRTUAL_HEIGHT,
+  return Math.min(
+    PREVIEW_MAX_SCALE,
+    Math.max(PREVIEW_MIN_SCALE, unclampedPreviewScale(slotWidth, slotHeight)),
   );
-  return Math.min(PREVIEW_MAX_SCALE, Math.max(PREVIEW_MIN_SCALE, raw));
 }
 
 export interface SplashWorkspacePreviewHandle {
@@ -49,7 +56,7 @@ function makeRibbonIcon(
     "flex size-7 items-center justify-center rounded-[var(--sat-radius-sm)] text-[var(--sat-text-muted)]";
   if (name === "files") {
     wrap.className =
-      "flex size-7 items-center justify-center rounded-[var(--sat-radius-sm)] bg-[color-mix(in_oklch,var(--sat-text-primary)_8%,transparent)] text-[var(--sat-text-primary)]";
+      "flex size-7 items-center justify-center rounded-[var(--sat-radius-sm)] bg-[var(--sat-wash-active)] text-[var(--sat-text-primary)]";
   }
   const icon = createIconSvg(name, { size: 15, stroke: 1.75 });
   if (icon) {
@@ -65,7 +72,10 @@ function buildSampleEditorState(
   onOpenLink?: (name: string) => void,
 ): EditorState {
   const tokenStart = note.doc.indexOf(note.initialCursorToken);
-  const anchor = tokenStart >= 0 ? tokenStart + Math.min(3, note.initialCursorToken.length) : 0;
+  const anchor =
+    !readOnly && tokenStart >= 0
+      ? tokenStart + Math.min(3, note.initialCursorToken.length)
+      : 0;
   return EditorState.create({
     doc: note.doc,
     selection: { anchor },
@@ -351,7 +361,7 @@ export function mountSplashWorkspacePreview(options: {
   const statusBar = document.createElement("div");
   statusBar.setAttribute("aria-hidden", "true");
   statusBar.className =
-    "pointer-events-none absolute bottom-3 right-4 flex items-center gap-1.5 rounded-full border border-[var(--sat-layout-border-subtle)] bg-[var(--sat-surface-2)] px-2.5 py-1 sat-type-label text-[var(--sat-text-muted)] shadow-sm";
+    "pointer-events-none absolute bottom-3 right-4 flex items-center gap-1.5 rounded-full border border-[var(--sat-layout-border-subtle)] bg-[var(--sat-surface-2)] px-2.5 py-1 sat-type-label text-[var(--sat-text-muted)] shadow-[var(--sat-shadow-md)]";
   const statusDot = document.createElement("span");
   statusDot.className = "inline-block size-1.5 rounded-full bg-[var(--sat-state-success)]";
   const statusLabel = document.createElement("span");
@@ -381,13 +391,7 @@ export function mountSplashWorkspacePreview(options: {
     if (destroyed) return;
     const effectiveWindowWidth =
       windowWidth ?? (typeof window !== "undefined" ? window.innerWidth : slotWidth + 420);
-    const unclamped =
-      slotWidth > 0 && slotHeight > 0
-        ? Math.min(
-            slotWidth / PREVIEW_VIRTUAL_WIDTH,
-            slotHeight / PREVIEW_VIRTUAL_HEIGHT,
-          )
-        : PREVIEW_MIN_SCALE;
+    const unclamped = unclampedPreviewScale(slotWidth, slotHeight);
     const shouldHide =
       effectiveWindowWidth < PREVIEW_HIDE_BREAKPOINT_PX ||
       (slotWidth > 0 && slotHeight > 0 && unclamped < PREVIEW_MIN_SCALE);
