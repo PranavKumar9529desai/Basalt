@@ -1,0 +1,59 @@
+---
+import { themes } from "@workspace/theme/manifest";
+
+const modes: { id: "dark" | "light"; label: string }[] = [
+  { id: "dark", label: "Dark themes" },
+  { id: "light", label: "Light themes" },
+];
+---
+
+<div class="theme-grid" data-theme-grid>
+  {
+    modes.map((mode) => (
+      <div class="theme-grid__group">
+        <div class="theme-grid__label sat-type-label">{mode.label}</div>
+        <div class="theme-grid__cards">
+          {themes
+            .filter((theme) => theme.mode === mode.id)
+            .map((theme) => (
+              <button
+                type="button"
+                class="theme-card"
+                data-theme-option={theme.id}
+                aria-pressed="false"
+              >
+                <span class="theme-card__preview" data-theme={theme.id} aria-hidden="true">
+                  <span class="theme-card__sidebar">
+                    <span class="theme-card__dot" />
+                    <span class="theme-card__dot" />
+                    <span class="theme-card__dot" />
+                  </span>
+                  <span class="theme-card__sheet">
+                    <span class="theme-card__line" />
+                    <span class="theme-card__line theme-card__line--short" />
+                    <span class="theme-card__accent" />
+                  </span>
+                </span>
+                <span class="theme-card__meta">
+                  <span class="theme-card__name">{theme.label}</span>
+                  <span class="theme-card__mode sat-type-micro">{theme.id}</span>
+                  <span class="theme-card__check" aria-hidden="true">
+                    <svg viewBox="0 0 16 16" width="13" height="13" fill="none">
+                      <path
+                        d="M3.2 8.4 6.4 11.4 12.8 4.8"
+                        stroke="currentColor"
+                        stroke-width="1.8"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                      />
+                    </svg>
+                  </span>
+                </span>
+                <span class="theme-card__desc">{theme.description}</span>
+              </button>
+            ))}
+        </div>
+      </div>
+    ))
+  }
+</div>

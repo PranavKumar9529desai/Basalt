@@ -1,0 +1,51 @@
+---
+interface Props {
+  source: string;
+  preview: string;
+  previewTitle?: string;
+  sourceTitle?: string;
+  language?: string;
+  caption?: string;
+}
+const {
+  source,
+  preview,
+  previewTitle = "Live Preview",
+  sourceTitle = "Raw Markdown",
+  language = "markdown",
+  caption,
+} = Astro.props;
+---
+
+<figure class="preview-source" data-preview-source>
+  <div class="preview-source__bar">
+    <div class="preview-source__tabs" role="tablist" aria-label="Preview or source">
+      <button
+        type="button"
+        class="preview-source__tab is-active"
+        role="tab"
+        aria-selected="true"
+        data-preview-source-trigger="preview"
+      >
+        {previewTitle}
+      </button>
+      <button
+        type="button"
+        class="preview-source__tab"
+        role="tab"
+        aria-selected="false"
+        data-preview-source-trigger="source"
+      >
+        {sourceTitle}
+      </button>
+    </div>
+    <span class="preview-source__lang sat-type-micro" data-preview-source-lang>{language}</span>
+  </div>
+  <div class="preview-source__panel" data-preview-source-panel="preview">
+    <div class="preview-source__rendered" set:html={preview} />
+  </div>
+  <div class="preview-source__panel preview-source__panel--source" data-preview-source-panel="source" hidden>
+    <pre><code>{source}</code></pre>
+  </div>
+  {caption && <figcaption class="preview-source__caption">{caption}</figcaption>}
+</figure>

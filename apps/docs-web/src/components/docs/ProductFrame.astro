@@ -1,0 +1,53 @@
+---
+interface Props {
+  src: string;
+  srcDark?: string;
+  alt: string;
+  caption?: string;
+  width?: number;
+  height?: number;
+}
+const { src, srcDark, alt, caption, width, height } = Astro.props;
+---
+
+<figure class="product-frame">
+  <div class="product-frame__bezel">
+    <div class="product-frame__screen">
+      {
+        srcDark ? (
+          <>
+            <img
+              class="product-frame__img product-frame__img--light"
+              src={src}
+              alt={alt}
+              loading="lazy"
+              decoding="async"
+              width={width}
+              height={height}
+            />
+            <img
+              class="product-frame__img product-frame__img--dark"
+              src={srcDark}
+              alt={alt}
+              loading="lazy"
+              decoding="async"
+              width={width}
+              height={height}
+            />
+          </>
+        ) : (
+          <img
+            class="product-frame__img product-frame__img--single"
+            src={src}
+            alt={alt}
+            loading="lazy"
+            decoding="async"
+            width={width}
+            height={height}
+          />
+        )
+      }
+    </div>
+  </div>
+  {caption && <figcaption class="product-frame__caption">{caption}</figcaption>}
+</figure>

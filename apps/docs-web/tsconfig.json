@@ -1,22 +1,11 @@
-// This file is not used by "docusaurus start/build" commands.
-// It is here to improve your IDE experience (type-checking, autocompletion...),
-// and can also run the package.json "typecheck" script manually.
-// Mirrors @docusaurus/tsconfig without the removed `baseUrl` option (TS 7).
 {
+  "extends": "astro/tsconfigs/strict",
   "compilerOptions": {
-    "allowJs": true,
-    "esModuleInterop": true,
-    "jsx": "preserve",
-    "target": "ES2022",
-    "lib": ["ES2022", "DOM"],
-    "moduleResolution": "bundler",
-    "module": "esnext",
-    "noEmit": true,
+    "baseUrl": ".",
     "paths": {
-      "@site/*": ["./*"]
-    },
-    "skipLibCheck": true,
-    "strict": true
+      "@/*": ["src/*"]
+    }
   },
-  "exclude": [".docusaurus", "build"]
+  "include": [".astro/types.d.ts", "**/*"],
+  "exclude": ["dist"]
 }

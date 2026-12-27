@@ -1,0 +1,98 @@
+---
+title: "Install Basalt"
+description: "Install a prebuilt release for Linux, macOS or Windows, or build and install from source on Linux with the documented local installer."
+section: start-here
+archetype: guide
+order: 1
+group: "Start Here"
+---
+import Steps from "../../../components/docs/Steps.astro";
+import Step from "../../../components/docs/Step.astro";
+import Tabs from "../../../components/docs/Tabs.astro";
+import Tab from "../../../components/docs/Tab.astro";
+
+Basalt is a pre-1.0 desktop app for Linux, macOS and Windows. You can install a prebuilt release or build and install from source.
+
+## Prebuilt releases
+
+Prebuilt assets for Linux (x86_64), macOS (arm64) and Windows (x86_64) are attached to each [GitHub release](https://github.com/PranavKumar9529desai/Basalt/releases/latest). They are produced by `.github/workflows/release.yml` when a `v*` tag is pushed (or the workflow is dispatched), with electron-builder targets for Linux (AppImage), macOS (DMG) and Windows (NSIS installer).
+
+<Steps>
+  <Step title="Download the artifact for your platform">
+
+    <Tabs labels={["Linux", "macOS", "Windows"]} ariaLabel="Operating system">
+      <Tab label="Linux">
+
+        Download the **AppImage** for **x86_64** from the [latest GitHub release](https://github.com/PranavKumar9529desai/Basalt/releases/latest).
+
+      </Tab>
+      <Tab label="macOS">
+
+        Download the **DMG** for **arm64** from the [latest GitHub release](https://github.com/PranavKumar9529desai/Basalt/releases/latest).
+
+      </Tab>
+      <Tab label="Windows">
+
+        Download the **NSIS installer** for **x86_64** from the [latest GitHub release](https://github.com/PranavKumar9529desai/Basalt/releases/latest).
+
+      </Tab>
+    </Tabs>
+
+  </Step>
+
+  <Step title="Run the artifact">
+
+    The CI release artifacts are unsigned, and macOS notarization is deliberately skipped, so expect your operating system to show its usual security prompt.
+
+  </Step>
+
+  <Step title="Open your first vault">
+
+    Launch Basalt and open an ordinary folder on disk. Next: [Your first vault](/docs/start-here/first-vault), or read [Compatibility and limits](/docs/start-here/compatibility-and-limits) before migrating an existing Obsidian vault.
+
+  </Step>
+</Steps>
+
+## From source (Linux local installer)
+
+The one documented local build/install workflow is run from the repository root on Linux:
+
+<Steps>
+  <Step title="Run the local installer">
+
+    ```bash
+    bun run install:local
+    ```
+
+    It calls `bun run release`, which runs the `check:release` gate chain first (desktop typecheck, generated command IDs, asset formats, settings schema, settings migration tests, frontmatter WASM verification and API surface check), then builds the release Node-API addon, renderer and production host, and packages the Linux unpacked tree and AppImage.
+
+  </Step>
+
+  <Step title="What the installer writes">
+
+    The installer discards any previously packaged tree, copies the freshly built unpacked tree to `~/.local/lib/basalt/app`, writes a launcher at `~/.local/bin/basalt`, installs icons under `~/.local/share/icons/hicolor`, and writes a desktop entry at `~/.local/share/applications/basalt.desktop`. Make sure `~/.local/bin` is on your `PATH` to launch `basalt` by name. The script accepts only `--help`; there is no alternative installer flag or second local install path.
+
+  </Step>
+
+  <Step title="Install the prerequisites">
+
+    - **Bun** — CI pins Bun 1.4.2.
+    - **Stable Rust toolchain** — builds the native addon and core.
+    - **C toolchain** — builds the Node-API addon.
+    - **Linux build packages** — fontconfig and freetype headers, plus `patchelf` when packaging the AppImage. CI's Ubuntu 24.04 job installs `pkg-config`, `build-essential`, `libssl-dev`, `libfontconfig1-dev`, `libfreetype-dev` and `patchelf`.
+
+    The full gate chain and artifact layout are documented in [`docs/conventions/release-path.md`](https://github.com/PranavKumar9529desai/Basalt/blob/main/docs/conventions/release-path.md).
+
+  </Step>
+</Steps>
+
+## Development setup
+
+```bash
+bun install
+bun run dev
+```
+
+`bun run dev` starts the Electron development harness. Use `bun run lint` and `bun run --cwd apps/desktop typecheck` for checks; see the repository's `AGENTS.md` for contributor rules.
+
+Next: open your [first vault](/docs/start-here/first-vault), or read [compatibility and limits](/docs/start-here/compatibility-and-limits) before migrating an existing Obsidian vault.

@@ -1,0 +1,23 @@
+---
+const target = "/docs/intro";
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Basalt Docs</title>
+    <meta name="robots" content="noindex" />
+    <meta http-equiv="refresh" content={`0; url=${target}`} />
+    <link rel="canonical" href={target} />
+    <script is:inline>
+      window.location.replace("/docs/intro");
+    </script>
+  </head>
+  <body>
+    <p>
+      Redirecting to <a href={target}>Basalt documentation</a>.
+    </p>
+  </body>
+</html>

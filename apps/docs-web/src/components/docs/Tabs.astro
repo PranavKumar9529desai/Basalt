@@ -1,0 +1,33 @@
+---
+interface Props {
+  labels: string[];
+  ariaLabel?: string;
+}
+const { labels, ariaLabel = "Options" } = Astro.props;
+const groupId = `tabs-${Math.random().toString(36).slice(2, 9)}`;
+---
+
+<div class="tabs" data-tabs data-tabs-id={groupId}>
+  <div class="tabs__list" role="tablist" aria-label={ariaLabel}>
+    {
+      labels.map((label, index) => (
+        <button
+          type="button"
+          class="tabs__tab"
+          role="tab"
+          id={`${groupId}-tab-${index}`}
+          aria-controls={`${groupId}-panel-${index}`}
+          aria-selected={index === 0 ? "true" : "false"}
+          tabindex={index === 0 ? 0 : -1}
+          data-tab-trigger={index}
+          data-tab-label={label}
+        >
+          {label}
+        </button>
+      ))
+    }
+  </div>
+  <div class="tabs__panels">
+    <slot />
+  </div>
+</div>

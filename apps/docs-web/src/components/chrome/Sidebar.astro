@@ -1,0 +1,93 @@
+---
+import { docSlug, docUrl, sectionLabel, type NavSection } from "../../lib/docs";
+
+interface Props {
+  nav: NavSection[];
+  activeSection: NavSection["id"];
+  currentSlug: string;
+}
+const { nav, activeSection, currentSlug } = Astro.props;
+const section = nav.find((item) => item.id === activeSection) ?? nav[0];
+const headingFor = (title: string, entryId: string) =>
+  entryId === "intro" ? "Overview" : title;
+---
+
+<aside class="docs-sidebar" id="docs-sidebar" data-docs-sidebar aria-label="Documentation navigation">
+  <div class="sidebar__inner">
+    <div class="sidebar__heading">
+      <span class="sidebar__eyebrow sat-type-label">{sectionLabel(section.id)}</span>
+      <span class="sidebar__count sat-type-micro">{section.entries.length} pages</span>
+    </div>
+
+    {
+      section.groups ? (
+        <nav class="sidebar__nav" aria-label={`${section.label} pages`}>
+          {section.groups.map((group) => (
+            <div class="nav-group">
+              <div class="nav-group__label sat-type-label">{group.label}</div>
+              <ul class="nav-list">
+                {group.entries.map((entry) => {
+                  const slug = docSlug(entry);
+                  const active = slug === currentSlug;
+                  return (
+                    <li>
+                      <a
+                        class:list={["sidebar-link", { "is-active": active }]}
+                        href={docUrl(entry)}
+                        aria-current={active ? "page" : undefined}
+                      >
+                        <span>{entry.data.title}</span>
+                      </a>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
+        </nav>
+      ) : (
+        <nav class="sidebar__nav" aria-label={`${section.label} pages`}>
+          <ul class="nav-list">
+            {section.entries.map((entry) => {
+              const slug = docSlug(entry);
+              const active = slug === currentSlug;
+              return (
+                <li>
+                  <a
+                    class:list={["sidebar-link", { "is-active": active }]}
+                    href={docUrl(entry)}
+                    aria-current={active ? "page" : undefined}
+                  >
+                    <span>{headingFor(entry.data.title, entry.id)}</span>
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
+        </nav>
+      )
+    }
+
+    <div class="sidebar__foot">
+      <a class="sidebar__foot-link" href="/llms.txt">
+        <svg viewBox="0 0 16 16" width="13" height="13" fill="none" aria-hidden="true">
+          <path
+            d="M3 2.5h7.2L13 5.3v8.2H3V2.5Z"
+            stroke="currentColor"
+            stroke-width="1.3"
+            stroke-linejoin="round"></path>
+          <path d="M5.4 7.2h5.2M5.4 9.8h5.2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"></path>
+        </svg>
+        <span>llms.txt</span>
+      </a>
+      <a
+        class="sidebar__foot-link"
+        href="https://github.com/PranavKumar9529desai/Basalt"
+        target="_blank"
+        rel="noreferrer"
+      >
+        GitHub
+      </a>
+    </div>
+  </div>
+</aside>

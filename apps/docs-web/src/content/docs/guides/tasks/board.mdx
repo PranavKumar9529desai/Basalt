@@ -1,0 +1,67 @@
+---
+title: "Task Board"
+description: "Why a dedicated Task Board is not shipped in this build, and how to use Bases task boards and Kanban notes today."
+section: guides
+archetype: guide
+order: 3
+group: "Querying & Automation"
+---
+import Callout from "../../../../components/docs/Callout.astro";
+
+
+<Callout type="warning" title="Not shipped in this build">
+
+Basalt does **not** currently ship a dedicated Task Board view. There is no `Tasks: Open board view` command, no task-board dock view, no board columns/filter bar, and no `tasksBoardColumns` setting. A task board is described as planned/deferred work in ADR-040; older references to it should not be treated as current behavior.
+
+</Callout>
+
+If you need a visual board today, use one of the shipped alternatives below.
+
+## Alternative 1: A Bases Task Board
+
+[Bases](/docs/guides/bases) can use inline tasks as rows (`source: tasks`) and render a `kanban` view grouped by a task property:
+
+```yaml
+source: tasks
+views:
+  - name: Task board
+    type: kanban
+    filters:
+      and:
+        - 'status != "done"'
+    groupBy:
+      property: status
+      direction: ASC
+    order:
+      - description
+      - status
+      - priority
+      - due
+      - file.name
+```
+
+- Each card is a task row from your vault; opening a row lands on its task line.
+- Dragging a card to another column changes the grouped property on that task (for example `status`), provided the property is writable in the Bases catalog.
+- Task properties supported by the Bases mutator include `description`, `status`, `priority`, `due`, `scheduled`, `start`, `created`, `recurrence` and `tags`.
+- Filters, sorting, grouping, search, summaries and view configuration are the same Bases controls described in the [Bases guide](/docs/guides/bases).
+
+Board behavior follows Bases rules: the board shows the loaded result window (`limit` and view paging apply), and automatic date stamping settings are not wired in the task runtime yet (see [Task Settings](/docs/guides/tasks/settings)).
+
+## Alternative 2: Markdown Kanban Boards
+
+[Kanban Boards](/docs/guides/kanban) are native `.kanban.md` board notes. Their cards are Markdown checklist lines inside lanes (`##` headings), so they can hold task-style signifiers and tags and appear to the task scanner, but lanes are independent of the task status field. Moving a card between lanes edits the Kanban board file; it does not rewrite a task's checkbox status.
+
+## Alternative 3: Interactive Task Query Blocks
+
+A `tasks` query block can group and toggle tasks directly in a note without leaving Markdown:
+
+````markdown
+```tasks
+not done
+group by status
+sort by urgency
+```
+````
+
+See [Querying Tasks](/docs/guides/tasks/querying) for the supported filters, sorting, grouping and live interactions.
+
