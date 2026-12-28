@@ -240,7 +240,7 @@ fn remove_bookmark_paths(document: &mut Value, matches: impl Fn(&str) -> bool + 
                 .as_object()
                 .and_then(|map| map.get("path"))
                 .and_then(Value::as_str)
-                .is_some_and(&matches);
+                .is_some_and(matches);
             if pointed_match {
                 removed += 1;
                 continue;

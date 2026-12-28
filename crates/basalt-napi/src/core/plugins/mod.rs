@@ -166,36 +166,6 @@ pub fn dispatch_events_async(plugins: HostSlot, events: Vec<(String, String)>) {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn dispatch_outside_a_tokio_runtime_does_not_panic() {
-        let plugins: HostSlot = Arc::new(Mutex::new(None));
-        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            dispatch_events_async(plugins, vec![("vault:modify".into(), "{}".into())]);
-        }));
-        assert!(result.is_ok());
-    }
-
-    #[test]
-    fn repeated_boot_reuses_existing_host() {
-        let vault = tempfile::tempdir().expect("temp vault");
-        let path = vault.path().to_str().expect("vault path");
-        let ports = PluginPorts::from_state(&AppState::default());
-        let plugins = Arc::new(Mutex::new(None));
-        boot_blocking(plugins.clone(), path, ports, None).expect("first boot");
-        std::fs::remove_dir(plugins_dir(path)).expect("remove empty plugins directory");
-        let ports = PluginPorts::from_state(&AppState::default());
-        boot_blocking(plugins, path, ports, None).expect("reuse host");
-        assert!(
-            !plugins_dir(path).exists(),
-            "existing host must not be rebooted"
-        );
-    }
-}
-
 /// Plugins live next to the workspace state, under the vault's `.basalt/`
 /// convention: `<vault>/.basalt/plugins/<id>/{manifest.json,plugin.wasm}`.
 pub fn plugins_dir(vault_path: &str) -> PathBuf {
@@ -431,4 +401,34 @@ where
     })
     .await
     .map_err(|e| AppError::Other(format!("plugin task panicked: {e}")))?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dispatch_outside_a_tokio_runtime_does_not_panic() {
+        let plugins: HostSlot = Arc::new(Mutex::new(None));
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            dispatch_events_async(plugins, vec![("vault:modify".into(), "{}".into())]);
+        }));
+        assert!(result.is_ok());
+    }
+
+    #[test]
+    fn repeated_boot_reuses_existing_host() {
+        let vault = tempfile::tempdir().expect("temp vault");
+        let path = vault.path().to_str().expect("vault path");
+        let ports = PluginPorts::from_state(&AppState::default());
+        let plugins = Arc::new(Mutex::new(None));
+        boot_blocking(plugins.clone(), path, ports, None).expect("first boot");
+        std::fs::remove_dir(plugins_dir(path)).expect("remove empty plugins directory");
+        let ports = PluginPorts::from_state(&AppState::default());
+        boot_blocking(plugins, path, ports, None).expect("reuse host");
+        assert!(
+            !plugins_dir(path).exists(),
+            "existing host must not be rebooted"
+        );
+    }
 }
