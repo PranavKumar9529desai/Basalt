@@ -210,13 +210,13 @@ export const CORE_FEATURES: CoreFeature[] = [
   {
     id: "rich-markdown",
     layout: "full",
-    kicker: "Rich Markdown",
-    title: "Tables, Math, Mermaid, and live image embeds — rendered cleanly.",
+    kicker: "Rich Markdown & Beside-Source Preview",
+    title: "Tables, Math, Mermaid, and live embeds — edit right beside the render.",
     description:
-      "Upgraded table typography with clean borders, crisp KaTeX equations, live Mermaid flowcharts, and inline media embeds — all rendered inside one unified editor.",
+      "Click any Mermaid diagram, LaTeX block, or embed to reveal its raw source beside the live preview in the same note — paired with crisp upgraded tables and inline media.",
     image: "/screenshots/editor-rich.png",
     imageAlt:
-      "Basalt split editor showing an upgraded Markdown table and LaTeX math on the left with a live Mermaid diagram and embedded image on the right",
+      "Basalt single-pane Markdown editor showing an upgraded table, LaTeX math, live beside-source Mermaid preview, and an embedded image",
     docsUrl: `${SITE.docsBaseUrl}/docs/intro`,
   },
   {
@@ -225,9 +225,20 @@ export const CORE_FEATURES: CoreFeature[] = [
     kicker: "Native Slash Menu",
     title: "Type / to insert anything.",
     description:
-      "A calm built-in insert menu for tables, callouts, math, Mermaid diagrams, drawings, and tasks — no third-party slash plugin needed.",
+      "A calm built-in insert menu for headings, callouts, math, Mermaid diagrams, drawings, and tables — no third-party slash plugin needed.",
     image: "/screenshots/insert-menu.png",
-    imageAlt: "Basalt native slash insert menu open inside the Markdown editor",
+    imageAlt: "Basalt native slash insert menu floating cleanly inside a quiet Markdown note",
+  },
+  {
+    id: "table-picker",
+    layout: "half",
+    kicker: "Interactive Table Picker",
+    title: "Pick rows and columns visually.",
+    description:
+      "Drag across Basalt's built-in grid picker to choose exact table dimensions and drop a clean Markdown table straight into your note.",
+    image: "/screenshots/table-picker.png",
+    imageAlt:
+      "Basalt interactive table size grid picker highlighting rows and columns before inserting a Markdown table",
   },
   {
     id: "search-preview",
@@ -242,11 +253,11 @@ export const CORE_FEATURES: CoreFeature[] = [
   },
   {
     id: "knowledge-graph",
-    layout: "wide-split",
+    layout: "half",
     kicker: "WebGL2 Graph",
     title: "Explore your vault at full GPU speed.",
     description:
-      "Global and local knowledge graphs powered by native parallel force layout and WebGL2 — smoothly pan, zoom, and filter tags, folders, or properties without frame drops.",
+      "Global and local knowledge graphs powered by native parallel force layout and WebGL2 — pan, zoom, and filter without frame drops.",
     image: "/screenshots/graph.png",
     imageAlt: "Basalt WebGL2 knowledge graph displaying linked notes across the showcase vault",
     docsUrl: `${SITE.docsBaseUrl}/docs/guides/graph`,

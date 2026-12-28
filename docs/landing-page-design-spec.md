@@ -46,11 +46,12 @@ Aligned with `.agents/skills/basalt-design-engineer/SKILL.md`:
 - Quiet frosted floating pill tucked in the bottom-right corner (`App` | `Split` | `Plain file`) smoothly animating a draggable vertical X-Ray lens revealing the plain `.md`, `.base`, `.kanban.md`, or `.calendar.md` file on disk.
 
 ### Section 3 — Core Workspace, Refined (`ActCoreFeatures.astro`, `#features`)
-- Asymmetric 12-column editorial showcase highlighting Basalt's upgraded core UI & rendering craft:
-  1. **Rich Markdown** (`editor-rich.png`, full width) — same-file Source ↔ Rendered split showcasing upgraded Markdown Tables, inline & display KaTeX Math, Mermaid diagrams, and live image embeds.
-  2. **Native Slash Insert Menu** (`insert-menu.png`, half width) — built-in `/` popover for headings, tables, callouts, math, and media.
-  3. **Instant Search with Preview** (`search.png`, half width) — full-text search with match highlights and live rendered note preview.
-  4. **WebGL2 Knowledge Graph** (`graph.png`, wide asymmetric split) — native Rayon force layout + GPU-rendered vault graph.
+- Balanced 1 + 2 + 2 editorial showcase highlighting Basalt's upgraded core UI & rendering craft:
+  1. **Rich Markdown & Beside-Source Preview** (`editor-rich.png`, full width) — single spacious pane showcasing upgraded Markdown Tables, LaTeX Math, live beside-source Mermaid preview, and inline image embeds.
+  2. **Native Slash Insert Menu** (`insert-menu.png`, half width) — clean built-in `/` popover on an uncluttered canvas.
+  3. **Interactive Table Picker** (`table-picker.png`, half width) — Basalt's visual rows × columns grid picker for inserting clean Markdown tables.
+  4. **Instant Search with Preview** (`search.png`, half width) — full-text search with match highlights and live rendered note preview.
+  5. **WebGL2 Knowledge Graph** (`graph.png`, half width) — native Rayon force layout + GPU-rendered vault graph.
 - Every frame supports a quiet click-to-inspect Lightbox (`Esc` / backdrop close) and scroll-scrubbed GSAP entrance without `opacity: 0` traps.
 
 ### Section 4 — Built for 25,000 Notes (`ActEngine.astro`, `#speed`)
