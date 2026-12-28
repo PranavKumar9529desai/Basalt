@@ -156,6 +156,7 @@ fn plugin_dir(wasm: &Path) -> (tempfile::TempDir, PathBuf) {
 }
 
 #[test]
+#[ignore = "requires wasm32-wasip2 guest build; run locally with --ignored"]
 fn boot_command_disable_enable_shutdown_round_trip() {
     let wasm = guest_component();
     let (_tmp, plugins_dir) = plugin_dir(&wasm);
@@ -237,6 +238,7 @@ fn boot_command_disable_enable_shutdown_round_trip() {
 }
 
 #[test]
+#[ignore = "requires wasm32-wasip2 guest build; run locally with --ignored"]
 fn expired_epoch_rejects_boot_and_enable_with_full_cause() {
     let wasm = guest_component();
     let (_tmp, plugins_dir) = plugin_dir(&wasm);
