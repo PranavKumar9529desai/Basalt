@@ -36,10 +36,10 @@ concurrency:
 jobs:
   frontmatter-artifact:
     name: Frontmatter WASM artifact freshness
-    runs-on: blacksmith-2vcpu-ubuntu-2604
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: useblacksmith/checkout@v1
+        uses: actions/checkout@v4
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
