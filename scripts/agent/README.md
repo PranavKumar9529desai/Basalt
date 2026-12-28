@@ -359,6 +359,11 @@ paste frame bytes or base64 into context.
 |---|---|---|---|
 | `app_state` | renderer | no | workspace shape: panes, tabs, active note |
 | `workspace_chrome` | renderer | no | measured region/header geometry, edge-toggle host, tab width and title alignment |
+| `workspace_layout` | renderer | yes | adjust docks, panes, split ratio, source modes and opened notes |
+| `theme_set` | renderer | yes | set theme by manifest id and await applied attributes |
+| `settings_set` | renderer | yes | validate and write one settings key via host presentation |
+| `editor_render_state` | renderer | yes | read KaTeX/Mermaid/image/Excalidraw/embed/scroll/visibility state; optional trustVault |
+| `overlay_state` | renderer | no | read dialogs, insert-menu, table-picker, composer step and requestMeasure freshness |
 | `list_tabs` | renderer | no | tab paths, view types, dirty/deferred/pinned/empty flags |
 | `note_open` | renderer | yes | open a note by path with `mode` (`current`/`tab`/`split`), optional line |
 | `tab_activate` | renderer | yes | activate an open tab by path (mounts a deferred editor) |

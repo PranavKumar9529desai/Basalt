@@ -130,7 +130,7 @@ overlapping row, and line-wrap counts on a named surface),
 SVG collapse, viewBox clipping, horizontal overflow, off-center media, and
 broken images),
 `workspace_chrome` (measured region boxes, header slot order, dock-toggle host,
-tab width limits, leaf-title alignment), `tab_reflow_probe` (per-frame pill geometry around a tab close, open
+tab width limits, leaf-title alignment), `workspace_layout` (adjust docks, panes, split ratio, source modes, and opened notes), `theme_set` (set theme by manifest id and await applied attributes), `settings_set` (validate and write one settings key via host presentation), `editor_render_state` (read KaTeX/Mermaid/image/Excalidraw/embed/scroll/visibility state; optional `trustVault`), `overlay_state` (read dialogs, insert-menu, table-picker, composer step, and `requestMeasure` freshness), `tab_reflow_probe` (per-frame pill geometry around a tab close, open
 or reorder: displaced samples, change frames, survivor samples, closing-overlay
 lifetime and WAAPI counts — zero under reduced motion),
 `read_note` (the app's cached copy +
