@@ -220,13 +220,39 @@ export const CORE_MOMENTS: CoreMoment[] = [
     mediaKind: "macro",
     title: "Edit right beside the render.",
     description:
-      "Tables stay crisp, equations and Mermaid diagrams render inline, and clicking any block reveals its plain Markdown source right alongside it.",
+      "Tables stay crisp, equations and Mermaid diagrams render inline, and clicking any block reveals its plain Markdown source right alongside a live updating preview.",
     details: ["Tables", "LaTeX Math", "Mermaid", "Image embeds"],
-    image: "/screenshots/editor-rich-macro.png",
+    image: "/screenshots/rich-markdown-1-rendered.png",
     imageAlt:
-      "Close-up of Basalt's Markdown editor rendering a table, beside-source LaTeX equation, Mermaid flowchart, and embedded image",
+      "Close-up of Basalt's Markdown editor demonstrating live beside-source LaTeX editing alongside a table, Mermaid diagram, and embedded image",
     imageWidth: 920,
     imageHeight: 895,
+    steps: [
+      {
+        id: "rendered",
+        label: "Rendered",
+        image: "/screenshots/rich-markdown-1-rendered.png",
+        imageAlt: "Step 1: clean rendered Markdown document with Table, KaTeX equation, Mermaid diagram, and image embed",
+      },
+      {
+        id: "click",
+        label: "Click",
+        image: "/screenshots/rich-markdown-2-click.png",
+        imageAlt: "Step 2: clicking the equation reveals and highlights the raw LaTeX body above the live KaTeX preview",
+      },
+      {
+        id: "edit",
+        label: "Live edit",
+        image: "/screenshots/rich-markdown-3-edit.png",
+        imageAlt: "Step 3: typing inside the LaTeX source updates the rendered KaTeX preview underneath in real time",
+      },
+      {
+        id: "done",
+        label: "Done",
+        image: "/screenshots/rich-markdown-4-done.png",
+        imageAlt: "Step 4: moving focus away folds the raw syntax back cleanly with the updated equation rendered inline",
+      },
+    ],
   },
   {
     id: "quick-insert",
