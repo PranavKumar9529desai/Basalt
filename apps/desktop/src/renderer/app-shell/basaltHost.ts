@@ -24,6 +24,7 @@ import type { HostContributionServices } from "./contributions";
 import { scheduleDeferredPreloads } from "./deferred";
 import { createWorkspaceFrameElements, recordBootTtiPaint } from "./hostDom";
 import { createHostChromeController, type HostChromeController } from "./hostChrome";
+import { UpdateController } from "./updateController";
 import { createHostSplashController, mountHostSplash } from "./hostSplash";
 import { startThemeSync } from "../shared/session/themeSync";
 import { executeHostVaultSwitch, type BasaltHostOptions, type BasaltHostState, type VaultSwitchSnapshot } from "./hostSwitch";
@@ -57,6 +58,7 @@ export class BasaltHost implements ActiveBasaltHost {
   readonly settings: SettingsClient;
   readonly services: HostServices;
   readonly overlayHost: OverlayHost;
+  readonly updates: UpdateController;
   get commands(): CommandService { return this.services.commands; }
   get scopeManager(): ScopeManager { return this.services.scopeManager; }
   get keymap(): KeybindingService { return this.services.keymap; }
@@ -68,10 +70,7 @@ export class BasaltHost implements ActiveBasaltHost {
 
   private readonly stateSignal = signal<BasaltHostState>("booting");
   private readonly switchSignal = signal<VaultSwitchSnapshot>({
-    isSwitching: false,
-    targetVaultPath: null,
-    statusMessage: "",
-    errorMessage: null,
+    isSwitching: false, targetVaultPath: null, statusMessage: "", errorMessage: null,
   });
 
   readonly state: ReadonlySignal<BasaltHostState> = this.stateSignal;
@@ -100,10 +99,7 @@ export class BasaltHost implements ActiveBasaltHost {
   private workspaceCaptionSlotEl: HTMLDivElement | null = null;
   private workspaceHostEl: HTMLDivElement | null = null;
   private readonly chrome: HostChromeController = createHostChromeController();
-  private readonly splashState = {
-    isIndexing: false, status: null as string | null, isCreateOpen: false,
-    importObsidian: true, recentVaults: [] as VaultRegistryEntry[],
-  };
+  private readonly splashState = { isIndexing: false, status: null as string | null, isCreateOpen: false, importObsidian: true, recentVaults: [] as VaultRegistryEntry[] };
   private contributionsRan = false;
   private ttiCleanup: (() => void) | null = null;
   private disposed = false;
@@ -123,6 +119,9 @@ export class BasaltHost implements ActiveBasaltHost {
     });
     this.overlayHost = new OverlayHost(this.rootEl, { keymap: this.services.keymap });
     this.listen = options.listen ?? platformListen;
+    this.updates = new UpdateController({ endpoints: this.endpoints, settings: this.settings, listen: this.listen });
+    this.store.add(this.updates);
+    void this.updates.start();
     this.switchTimeoutMs = options.switchTimeoutMs ?? DEFAULT_VAULT_SWITCH_TIMEOUT_MS;
     this.quitTimeoutMs = options.quitTimeoutMs ?? DEFAULT_QUIT_TIMEOUT_MS;
     this.reloadWindow = options.reloadWindow ?? (() => window.location.reload());
@@ -437,6 +436,7 @@ export class BasaltHost implements ActiveBasaltHost {
       commands: this.commands,
       endpoints: this.endpoints,
       overlayHost: this.overlayHost,
+      updates: this.updates,
       onSwitchVault: (path) => this.trySwitchVault(path),
       onOpenRecovered: (path) => {
         void mod.openNote(path);

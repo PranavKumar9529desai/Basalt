@@ -4,6 +4,7 @@ import {
 } from "@workspace/commands/pure";
 import type { IDisposable } from "@workspace/utils/pure";
 import { getVaultPresentation } from "../app/vaultPresentation";
+import { getActiveBasaltHost } from "./hostRef";
 import {
   createUntitledLeaf,
   openNote,
@@ -88,6 +89,12 @@ export function shellCommandDeclarations(): CommandDeclaration[] {
     commandDeclaration("app:delete-file", {
       available: () => true,
       action: () => requestDeleteActiveOrSelected(),
+    }),
+    commandDeclaration("app:check-for-updates", {
+      available: () => true,
+      action: () => {
+        void getActiveBasaltHost()?.updates?.checkNow();
+      },
     }),
   ];
 }

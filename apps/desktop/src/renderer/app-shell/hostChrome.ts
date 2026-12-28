@@ -12,6 +12,11 @@ import { createSplashFrameElements, type SplashFrameElements } from "./hostDom";
 import type { OverlayHost } from "./overlayHost";
 import type { ZoomIndicatorSource } from "./hudChrome";
 import {
+  mountUpdateIndicator,
+  type UpdateIndicatorHandle,
+} from "./updateIndicator";
+import type { UpdateController } from "./updateController";
+import {
   mountNativeVaultSplash,
   type NativeVaultSplashOptions,
   type SplashUpdatePayload,
@@ -43,6 +48,7 @@ export interface HostChromeController {
     commands: CommandService;
     endpoints: EndpointTables;
     overlayHost: OverlayHost;
+    updates: UpdateController;
     onSwitchVault: (path: string) => Promise<boolean>;
     onOpenRecovered: (path: string) => void;
     statusBarSources?: StatusBarSources;
@@ -76,6 +82,7 @@ export function createHostChromeController(): HostChromeController {
   let vaultProfile: VaultProfileHandle | null = null;
   let vaultProfileHostEl: HTMLElement | null = null;
   let stopVaultProfileSync: (() => void) | null = null;
+  let updateIndicator: UpdateIndicatorHandle | null = null;
 
   let splashFrame: SplashFrameElements | null = null;
   let splashControls: AppWindowControlsHandle | null = null;
@@ -85,6 +92,8 @@ export function createHostChromeController(): HostChromeController {
     overlayHost.disconnectVaultHuds();
     stopVaultProfileSync?.();
     stopVaultProfileSync = null;
+    updateIndicator?.destroy();
+    updateIndicator = null;
     vaultProfile?.destroy();
     vaultProfile = null;
     vaultProfileHostEl = null;
@@ -118,6 +127,15 @@ export function createHostChromeController(): HostChromeController {
       });
       statusBar = bar;
       params.frameEl.appendChild(bar.element);
+
+      const indicator = mountUpdateIndicator({
+        controller: params.updates,
+        endpoints: params.endpoints,
+      });
+      updateIndicator = indicator;
+      params.runtime.workspace.leftRibbon.updateSlotEl.appendChild(
+        indicator.element,
+      );
 
       const syncVaultProfile = () => {
         const targetEl = params.runtime.workspace.leftSplit.vaultProfileEl;

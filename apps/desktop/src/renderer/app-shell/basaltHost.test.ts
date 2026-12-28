@@ -6,6 +6,7 @@ import { EARLY_IPC_HANDOFF_KEY } from "../shared/session/bootTransport";
 import { getActiveBasaltHost } from "../shared/session/hostRef";
 import { useVaultSwitchStore } from "../shared/session/vaultSwitch";
 import type { BootResult } from "../features/vault";
+import type { AppUpdateSnapshot } from "@workspace/platform";
 import { BasaltHost, type BasaltHostState } from "./basaltHost";
 import type { VendorEscapeRoot } from "./vendorEscapeRoot";
 
@@ -738,5 +739,111 @@ describe("BasaltHost", () => {
     } finally {
       errorSpy.mockRestore();
     }
+  });
+
+  it("owns host-lifetime update state across vault switches, syncs autoCheckUpdates, and runs app:check-for-updates", async () => {
+    const escape = createMockEscapeRoot();
+    const updateSnapshot = (
+      overrides: Partial<AppUpdateSnapshot> = {},
+    ): AppUpdateSnapshot => ({
+      status: "idle",
+      currentVersion: "1.0.0",
+      availableVersion: null,
+      releaseDate: null,
+      releaseNotes: null,
+      releaseUrl: null,
+      progress: null,
+      error: null,
+      autoCheckUpdates: true,
+      canAutoInstall: true,
+      supported: true,
+      ...overrides,
+    });
+    const releaseUrl =
+      "https://github.com/PranavKumar9529desai/Basalt/releases/tag/v2.2.0";
+    transport.setResult(
+      "boot",
+      makeBoot({
+        vault_path: "/vaults/a",
+        settings: { theme: "dark", fontSize: 14, autoCheckUpdates: false },
+      }),
+    );
+    transport.setResult(
+      "set_vault",
+      makeBoot({
+        vault_path: "/vaults/b",
+        settings: { theme: "dark", fontSize: 14, autoCheckUpdates: false },
+      }),
+    );
+    transport.setResult("get_vault_tree", new Uint8Array());
+    transport.setResult("host_update_get_state", updateSnapshot());
+    transport.setResult(
+      "host_update_set_auto_check",
+      (args: Record<string, unknown> | undefined) =>
+        updateSnapshot({ autoCheckUpdates: args?.enabled !== false }),
+    );
+    transport.setResult(
+      "host_update_check",
+      updateSnapshot({
+        status: "available",
+        availableVersion: "2.2.0",
+        releaseUrl,
+      }),
+    );
+
+    host = new BasaltHost({
+      rootEl,
+      transport,
+      listen: transport.listen,
+      loadVendorEscapeRoot: escape.load,
+      runContributions: vi.fn(),
+      schedulePreloads: vi.fn(),
+      writeReport: vi.fn(),
+    });
+    await host.boot();
+    const updates = host.updates;
+    expect(updates).toBeDefined();
+    await vi.waitFor(() => {
+      expect(host!.updates.getState().autoCheckUpdates).toBe(false);
+    });
+
+    const firstSlot = host.runtime!.workspace.leftRibbon.updateSlotEl;
+    const firstIndicator = firstSlot.querySelector<HTMLButtonElement>(
+      "[data-basalt-update-indicator]",
+    );
+    expect(firstIndicator).not.toBeNull();
+    expect(firstIndicator!.hidden).toBe(true);
+
+    await host.switchVault("/vaults/b");
+    expect(host.updates).toBe(updates);
+    const nextSlot = host.runtime!.workspace.leftRibbon.updateSlotEl;
+    const nextIndicator = nextSlot.querySelector<HTMLButtonElement>(
+      "[data-basalt-update-indicator]",
+    );
+    expect(nextIndicator).not.toBeNull();
+
+    transport.emit(
+      "app://update-state",
+      updateSnapshot({
+        status: "available",
+        availableVersion: "2.2.0",
+        releaseUrl,
+      }),
+    );
+    expect(host.updates.getState().status).toBe("available");
+    expect(nextIndicator!.hidden).toBe(false);
+
+    expect(host.commands.hasCommand("app:check-for-updates")).toBe(true);
+    host.commands.execute("app:check-for-updates");
+    await vi.waitFor(() => {
+      expect(transport.callsTo("host_update_check")).toHaveLength(1);
+    });
+
+    await host.settings.set("autoCheckUpdates", true);
+    await vi.waitFor(() => {
+      expect(
+        transport.callsTo("host_update_set_auto_check").at(-1)?.args,
+      ).toEqual({ enabled: true });
+    });
   });
 });

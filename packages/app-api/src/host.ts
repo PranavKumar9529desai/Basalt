@@ -1,9 +1,15 @@
 import type {
+  AppUpdateSnapshot,
   DirectTransport,
   EndpointTables,
   TransportErrorCode,
 } from "@workspace/platform";
-import type { DisposableStore, Event, IDisposable } from "@workspace/utils/pure";
+import type {
+  DisposableStore,
+  Event,
+  IDisposable,
+  ReadonlySignal,
+} from "@workspace/utils/pure";
 import type {
   AssociationMap,
   EntryFacts,
@@ -192,6 +198,15 @@ export interface VaultRuntime extends AppHub {
   readonly disposables: DisposableStore;
 }
 
+export interface HostUpdateController {
+  readonly state: ReadonlySignal<AppUpdateSnapshot>;
+  getState(): AppUpdateSnapshot;
+  checkNow(): Promise<AppUpdateSnapshot>;
+  download(): Promise<AppUpdateSnapshot>;
+  installOrOpenRelease(): Promise<AppUpdateSnapshot>;
+  setAutoCheckUpdates(enabled: boolean): Promise<void>;
+}
+
 export interface BasaltHost {
   readonly store: DisposableStore;
   readonly events: EventBus;
@@ -200,6 +215,7 @@ export interface BasaltHost {
   readonly settings: SettingsService;
   readonly runtime: VaultRuntime | null;
   readonly app: VaultRuntime | null;
+  readonly updates?: HostUpdateController;
   switchVault(path: string): Promise<VaultRuntime>;
   closeVault(): Promise<void>;
   flushVault(): Promise<string[]>;

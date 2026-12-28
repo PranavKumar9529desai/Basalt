@@ -113,6 +113,7 @@ export {
 export {
   type AppHub,
   type BasaltHost,
+  type HostUpdateController,
   type DocumentLeaseService,
   type EditorControllerLike,
   type EditorControllersLike,
