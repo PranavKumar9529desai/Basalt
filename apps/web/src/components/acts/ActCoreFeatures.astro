@@ -1,6 +1,6 @@
 ---
 import "../../styles/act-core-features.css";
-import { CORE_FEATURES } from "../../data/acts";
+import { CORE_MOMENTS } from "../../data/acts";
 ---
 
 <section id="features" class="web-section act-core" aria-labelledby="features-heading">
@@ -8,135 +8,138 @@ import { CORE_FEATURES } from "../../data/acts";
     <div class="core-divider" aria-hidden="true"></div>
 
     <header class="core-head">
-      <p class="core-kicker core-head__kicker">Everyday essentials</p>
-      <h2 id="features-heading" class="web-section-title core-head__title">
-        Core workspace, refined.
+      <h2 id="features-heading" class="web-section-title">
+        Designed for how you actually write.
       </h2>
       <p class="web-lead core-head__lead">
-        Even the everyday essentials — tables, math, Mermaid, slash insert, search, and graph —
-        redesigned for calm clarity.
+        Calm typography, macro authoring craft, and instant vault navigation.
       </p>
     </header>
 
-    <div class="core-grid">
+    <div class="core-list">
       {
-        CORE_FEATURES.map((feature) => (
-          <article
-            class:list={["core-item", `core-item--${feature.layout}`]}
-            data-core-item
-            data-core-id={feature.id}
-          >
-            <div class="core-media">
-              <button
-                type="button"
-                class="core-frame"
-                data-core-zoom
-                data-core-src={feature.image}
-                data-core-alt={feature.imageAlt}
-                data-core-kicker={feature.kicker}
-                data-core-title={feature.title}
-                data-core-desc={feature.description}
-                data-core-docs={feature.docsUrl ?? ""}
-                aria-label={`Inspect ${feature.kicker}: ${feature.title}`}
-              >
-                <img
-                  class="core-frame__img"
-                  src={feature.image}
-                  alt={feature.imageAlt}
-                  width="1502"
-                  height="814"
-                  loading="lazy"
-                  decoding="async"
-                />
-                <span class="core-frame__hint" aria-hidden="true">
-                  <svg viewBox="0 0 16 16" width="12" height="12" fill="none">
-                    <path
-                      d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5L9.25 6.75M2.5 13.5l4.25-4.25"
-                      stroke="currentColor"
-                      stroke-width="1.4"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    />
-                  </svg>
-                  <span>Expand</span>
-                </span>
-              </button>
-            </div>
+        CORE_MOMENTS.map((moment) => {
+          const hasSteps = Boolean(moment.steps && moment.steps.length > 0);
+          const stageStyle = `--core-aspect: ${moment.imageWidth} / ${moment.imageHeight}`;
 
-            <div class="core-caption">
-              <div class="core-caption__lead">
-                <span class="core-kicker">{feature.kicker}</span>
-                <h3 class="core-caption__title">{feature.title}</h3>
-              </div>
+          return (
+            <article
+              class:list={["core-moment", `core-moment--${moment.align}`]}
+              data-core-moment
+              data-core-id={moment.id}
+            >
+              <div class="core-copy">
+                <h3 class="core-title">{moment.title}</h3>
+                <p class="core-desc">{moment.description}</p>
 
-              <div class="core-caption__body">
-                <p class="core-caption__desc">{feature.description}</p>
-                {feature.docsUrl && (
+                {moment.details && moment.details.length > 0 && (
+                  <ul class="core-details" aria-label="Included inline formats">
+                    {moment.details.map((detail) => (
+                      <li class="core-details__item">{detail}</li>
+                    ))}
+                  </ul>
+                )}
+
+                {moment.docsUrl && !hasSteps && (
                   <a
-                    class="web-link-quiet core-caption__link"
-                    href={feature.docsUrl}
+                    class="web-link-quiet core-link"
+                    href={moment.docsUrl}
                     target="_blank"
                     rel="noopener noreferrer"
                   >
-                    Read guide <span class="web-link-quiet__arrow" aria-hidden="true">→</span>
+                    {moment.docsLabel ?? "Read guide"}{" "}
+                    <span class="web-link-quiet__arrow" aria-hidden="true">
+                      →
+                    </span>
                   </a>
                 )}
               </div>
-            </div>
-          </article>
-        ))
-      }
-    </div>
-  </div>
 
-  <div
-    class="core-lightbox"
-    data-core-lightbox
-    role="dialog"
-    aria-modal="true"
-    aria-labelledby="core-lightbox-title"
-    hidden
-  >
-    <div class="core-lightbox__backdrop" data-core-lightbox-backdrop></div>
-    <div class="core-lightbox__dialog" data-core-lightbox-dialog>
-      <div class="core-lightbox__stage">
-        <img class="core-lightbox__img" data-core-lightbox-img alt="" decoding="async" />
-      </div>
-      <div class="core-lightbox__bar">
-        <div class="core-lightbox__meta">
-          <span class="core-kicker" data-core-lightbox-kicker></span>
-          <h3 id="core-lightbox-title" class="core-lightbox__title" data-core-lightbox-title></h3>
-          <p class="core-lightbox__desc" data-core-lightbox-desc></p>
-        </div>
-        <div class="core-lightbox__actions">
-          <a
-            class="web-link-quiet core-lightbox__docs"
-            data-core-lightbox-docs
-            href="#"
-            target="_blank"
-            rel="noopener noreferrer"
-            hidden
-          >
-            Read guide <span class="web-link-quiet__arrow" aria-hidden="true">→</span>
-          </a>
-          <button
-            type="button"
-            class="core-lightbox__close"
-            data-core-lightbox-close
-            aria-label="Close preview"
-          >
-            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
-              <path
-                d="M4 4l8 8M12 4l-8 8"
-                stroke="currentColor"
-                stroke-width="1.5"
-                stroke-linecap="round"
-              />
-            </svg>
-            <span>Close</span>
-          </button>
-        </div>
-      </div>
+              <div class="core-media">
+                {hasSteps && moment.steps ? (
+                  <div
+                    class:list={[
+                      "core-stage",
+                      `core-stage--${moment.mediaKind}`,
+                      "core-stage--interactive",
+                    ]}
+                    style={stageStyle}
+                    data-core-stage
+                    data-core-step-root
+                  >
+                    <div
+                      class="core-stage__stack"
+                      id={`core-step-stage-${moment.id}`}
+                      aria-live="polite"
+                    >
+                      {moment.steps.map((step, idx) => (
+                        <img
+                          class:list={["core-stage__img", "core-stage__img--step", idx === 0 && "is-active"]}
+                          src={step.image}
+                          alt={step.imageAlt}
+                          width={moment.imageWidth}
+                          height={moment.imageHeight}
+                          loading="lazy"
+                          decoding="async"
+                          aria-hidden={idx === 0 ? "false" : "true"}
+                          data-core-step-img={idx}
+                          data-core-step-id={step.id}
+                        />
+                      ))}
+                    </div>
+
+                    <div
+                      class="core-step-pill"
+                      role="tablist"
+                      aria-label="Quick insert previews"
+                      data-core-step-pill
+                    >
+                      {moment.steps.map((step, idx) => (
+                        <button
+                          type="button"
+                          class:list={["core-step-btn", idx === 0 && "is-active"]}
+                          id={`core-step-tab-${moment.id}-${step.id}`}
+                          role="tab"
+                          aria-selected={idx === 0 ? "true" : "false"}
+                          aria-controls={`core-step-stage-${moment.id}`}
+                          tabindex={idx === 0 ? 0 : -1}
+                          data-core-step-btn={idx}
+                          data-core-step-id={step.id}
+                        >
+                          {idx === 0 && (
+                            <span
+                              class="core-step-thumb"
+                              data-core-step-thumb
+                              aria-hidden="true"
+                            />
+                          )}
+                          <span class="core-step-label">{step.label}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                  <div
+                    class:list={["core-stage", `core-stage--${moment.mediaKind}`]}
+                    style={stageStyle}
+                    data-core-stage
+                  >
+                    <img
+                      class="core-stage__img"
+                      src={moment.image}
+                      alt={moment.imageAlt}
+                      width={moment.imageWidth}
+                      height={moment.imageHeight}
+                      loading="lazy"
+                      decoding="async"
+                    />
+                  </div>
+                )}
+              </div>
+            </article>
+          );
+        })
+      }
     </div>
   </div>
 </section>

@@ -1,4 +1,4 @@
-// Section 3 (#features): Scroll-scrubbed asymmetric showcase & quiet click-to-inspect lightbox.
+// Section 3 (#features): Scroll-scrubbed editorial moments & Flip-animated Quick Insert toggle.
 import {
   BASALT_UI_EASE,
   ensureGsapPlugins,
@@ -10,201 +10,217 @@ function initCoreFeatures(): void {
   const section = document.querySelector<HTMLElement>("#features");
   if (!section) return;
 
-  const items = Array.from(section.querySelectorAll<HTMLElement>("[data-core-item]"));
-  const triggers = Array.from(section.querySelectorAll<HTMLButtonElement>("[data-core-zoom]"));
-  const lightbox = section.querySelector<HTMLElement>("[data-core-lightbox]");
-  const backdrop = lightbox?.querySelector<HTMLElement>("[data-core-lightbox-backdrop]") ?? null;
-  const dialog = lightbox?.querySelector<HTMLElement>("[data-core-lightbox-dialog]") ?? null;
-  const imgEl = lightbox?.querySelector<HTMLImageElement>("[data-core-lightbox-img]") ?? null;
-  const kickerEl = lightbox?.querySelector<HTMLElement>("[data-core-lightbox-kicker]") ?? null;
-  const titleEl = lightbox?.querySelector<HTMLElement>("[data-core-lightbox-title]") ?? null;
-  const descEl = lightbox?.querySelector<HTMLElement>("[data-core-lightbox-desc]") ?? null;
-  const docsEl = lightbox?.querySelector<HTMLAnchorElement>("[data-core-lightbox-docs]") ?? null;
-  const closeBtn = lightbox?.querySelector<HTMLButtonElement>("[data-core-lightbox-close]") ?? null;
+  const stages = Array.from(section.querySelectorAll<HTMLElement>("[data-core-stage]"));
+  const stepRoots = Array.from(section.querySelectorAll<HTMLElement>("[data-core-step-root]"));
+  const { gsap, ScrollTrigger, Flip } = ensureGsapPlugins();
 
-  const { gsap } = ensureGsapPlugins();
+  const cancelAutoCallbacks: Array<() => void> = [];
+  const autoPreviewSchedulers: Array<() => () => void> = [];
 
-  let activeTrigger: HTMLButtonElement | null = null;
-  let isClosing = false;
+  for (const root of stepRoots) {
+    const buttons = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-core-step-btn]"));
+    const images = Array.from(root.querySelectorAll<HTMLImageElement>("[data-core-step-img]"));
+    const thumb = root.querySelector<HTMLElement>("[data-core-step-thumb]");
+    const pill = root.querySelector<HTMLElement>("[data-core-step-pill]");
+    if (buttons.length < 2 || images.length < 2) continue;
 
-  const setLightboxScrollLock = (locked: boolean) => {
-    document.body.style.overflow = locked ? "hidden" : "";
-  };
+    let activeIndex = 0;
+    let userInteracted = false;
+    let autoTimer: number | undefined;
 
-  const finishClose = () => {
-    if (!lightbox) return;
-    lightbox.hidden = true;
-    isClosing = false;
-    setLightboxScrollLock(false);
-    if (imgEl) {
-      imgEl.removeAttribute("src");
-      imgEl.alt = "";
-    }
-    if (backdrop) gsap.set(backdrop, { clearProps: "opacity" });
-    if (dialog) gsap.set(dialog, { clearProps: "opacity,transform" });
-    activeTrigger?.focus({ preventScroll: true });
-    activeTrigger = null;
-  };
-
-  const closeLightbox = () => {
-    if (!lightbox || lightbox.hidden || isClosing) return;
-
-    if (backdrop) gsap.killTweensOf(backdrop);
-    if (dialog) gsap.killTweensOf(dialog);
-
-    if (prefersReducedMotion() || !dialog || !backdrop) {
-      finishClose();
-      return;
-    }
-
-    isClosing = true;
-    gsap.to(backdrop, {
-      opacity: 0,
-      duration: 0.18,
-      ease: "power2.in",
-    });
-    gsap.to(dialog, {
-      opacity: 0,
-      y: 6,
-      scale: 0.975,
-      duration: 0.18,
-      ease: "power2.in",
-      onComplete: finishClose,
-    });
-  };
-
-  const openLightbox = (trigger: HTMLButtonElement) => {
-    if (!lightbox || !imgEl || !dialog || !backdrop) return;
-
-    const src = trigger.dataset.coreSrc ?? "";
-    if (!src) return;
-
-    gsap.killTweensOf(backdrop);
-    gsap.killTweensOf(dialog);
-    isClosing = false;
-    activeTrigger = trigger;
-
-    imgEl.src = src;
-    imgEl.alt = trigger.dataset.coreAlt ?? "";
-    if (kickerEl) kickerEl.textContent = trigger.dataset.coreKicker ?? "";
-    if (titleEl) titleEl.textContent = trigger.dataset.coreTitle ?? "";
-    if (descEl) descEl.textContent = trigger.dataset.coreDesc ?? "";
-
-    const docsUrl = trigger.dataset.coreDocs ?? "";
-    if (docsEl) {
-      if (docsUrl) {
-        docsEl.href = docsUrl;
-        docsEl.hidden = false;
-      } else {
-        docsEl.hidden = true;
+    const clearAutoTimer = () => {
+      if (autoTimer !== undefined) {
+        window.clearTimeout(autoTimer);
+        autoTimer = undefined;
       }
-    }
+    };
 
-    lightbox.hidden = false;
-    setLightboxScrollLock(true);
-    closeBtn?.focus({ preventScroll: true });
+    const settleImages = (target: number) => {
+      images.forEach((img, idx) => {
+        gsap.killTweensOf(img);
+        gsap.set(img, { clearProps: "opacity,zIndex" });
+        const isCurrent = idx === target;
+        img.classList.toggle("is-active", isCurrent);
+        img.classList.remove("is-incoming");
+        img.setAttribute("aria-hidden", isCurrent ? "false" : "true");
+      });
+    };
 
-    if (prefersReducedMotion()) {
-      gsap.set(backdrop, { clearProps: "opacity" });
-      gsap.set(dialog, { clearProps: "opacity,transform" });
-      return;
-    }
+    const moveThumb = (target: number, animate: boolean) => {
+      if (!thumb) return;
+      const targetBtn = buttons[target];
+      if (!targetBtn) return;
 
-    gsap.fromTo(
-      backdrop,
-      { opacity: 0 },
-      { opacity: 1, duration: 0.24, ease: BASALT_UI_EASE, clearProps: "opacity" },
-    );
-    gsap.fromTo(
-      dialog,
-      { opacity: 0, y: 12, scale: 0.96 },
-      {
-        opacity: 1,
-        y: 0,
-        scale: 1,
-        duration: 0.24,
+      const alreadyThere = thumb.parentElement === targetBtn;
+      gsap.killTweensOf(thumb);
+
+      if (!animate || alreadyThere) {
+        if (!alreadyThere) targetBtn.appendChild(thumb);
+        gsap.set(thumb, { clearProps: "transform,width" });
+        return;
+      }
+
+      const state = Flip.getState(thumb);
+      targetBtn.appendChild(thumb);
+      Flip.from(state, {
+        duration: 0.34,
         ease: BASALT_UI_EASE,
-        clearProps: "opacity,transform",
-      },
-    );
-  };
+        scale: true,
+      });
+    };
 
-  if (lightbox) {
-    for (const trigger of triggers) {
-      trigger.addEventListener("click", () => openLightbox(trigger));
-    }
+    const activateStep = (next: number, animate: boolean, focusButton: boolean) => {
+      const target = Math.max(0, Math.min(buttons.length - 1, next));
+      const previous = activeIndex;
+      const allowMotion = animate && !prefersReducedMotion();
 
-    backdrop?.addEventListener("click", closeLightbox);
-    closeBtn?.addEventListener("click", closeLightbox);
+      activeIndex = target;
 
-    window.addEventListener(
-      "keydown",
-      (event) => {
-        if (lightbox.hidden) return;
+      buttons.forEach((btn, idx) => {
+        const selected = idx === target;
+        btn.classList.toggle("is-active", selected);
+        btn.setAttribute("aria-selected", selected ? "true" : "false");
+        btn.tabIndex = selected ? 0 : -1;
+      });
 
-        if (event.key === "Escape") {
-          event.preventDefault();
-          event.stopPropagation();
-          closeLightbox();
-          return;
+      if (focusButton) buttons[target]?.focus({ preventScroll: true });
+      moveThumb(target, allowMotion);
+
+      if (!allowMotion || previous === target) {
+        settleImages(target);
+        return;
+      }
+
+      const fromImg = images[previous];
+      const nextImg = images[target];
+      if (!nextImg) return;
+
+      images.forEach((img, idx) => {
+        gsap.killTweensOf(img);
+        if (idx !== previous && idx !== target) {
+          gsap.set(img, { clearProps: "opacity,zIndex" });
+          img.classList.remove("is-active", "is-incoming");
+          img.setAttribute("aria-hidden", "true");
         }
+      });
 
-        if (event.key === "Tab") {
-          const focusables: HTMLElement[] = [];
-          if (docsEl && !docsEl.hidden) focusables.push(docsEl);
-          if (closeBtn) focusables.push(closeBtn);
-          if (focusables.length === 0) return;
+      if (fromImg) {
+        fromImg.classList.add("is-active");
+        fromImg.classList.remove("is-incoming");
+        fromImg.setAttribute("aria-hidden", "true");
+        gsap.set(fromImg, { opacity: 1, zIndex: 1 });
+      }
 
-          const first = focusables[0];
-          const last = focusables[focusables.length - 1];
-          const active = document.activeElement;
+      nextImg.classList.remove("is-active");
+      nextImg.classList.add("is-incoming");
+      nextImg.setAttribute("aria-hidden", "false");
+      gsap.set(nextImg, { opacity: 0, zIndex: 2 });
 
-          if (event.shiftKey) {
-            if (active === first || !lightbox.contains(active)) {
-              event.preventDefault();
-              last.focus();
-            }
-          } else if (active === last || !lightbox.contains(active)) {
-            event.preventDefault();
-            first.focus();
+      gsap.to(nextImg, {
+        opacity: 1,
+        duration: 0.34,
+        ease: BASALT_UI_EASE,
+        onComplete: () => {
+          nextImg.classList.add("is-active");
+          nextImg.classList.remove("is-incoming");
+          gsap.set(nextImg, { clearProps: "opacity,zIndex" });
+          if (fromImg && fromImg !== nextImg) {
+            fromImg.classList.remove("is-active");
+            gsap.set(fromImg, { clearProps: "opacity,zIndex" });
           }
-        }
-      },
-      true,
-    );
-  }
+        },
+      });
+    };
 
-  // Smooth scroll-scrubbed entrance for each showcase block (no opacity: 0 trap)
-  if (items.length > 0) {
-    const mm = gsap.matchMedia();
-    mm.add("(prefers-reduced-motion: no-preference)", () => {
-      const tweens = items.map((item) =>
-        gsap.fromTo(
-          item,
-          { y: 30, scale: 0.975 },
-          {
-            y: 0,
-            scale: 1,
-            ease: "none",
-            scrollTrigger: {
-              trigger: item,
-              start: "top 94%",
-              end: "top 44%",
-              scrub: 0.5,
-            },
-          },
-        ),
-      );
+    const markInteracted = () => {
+      userInteracted = true;
+      clearAutoTimer();
+    };
+
+    pill?.addEventListener("pointerdown", markInteracted);
+
+    buttons.forEach((btn, idx) => {
+      btn.addEventListener("click", () => {
+        markInteracted();
+        if (idx !== activeIndex) activateStep(idx, true, false);
+      });
+
+      btn.addEventListener("keydown", (event) => {
+        let nextIndex: number | null = null;
+        if (event.key === "ArrowRight") nextIndex = (activeIndex + 1) % buttons.length;
+        else if (event.key === "ArrowLeft")
+          nextIndex = (activeIndex - 1 + buttons.length) % buttons.length;
+        else if (event.key === "Home") nextIndex = 0;
+        else if (event.key === "End") nextIndex = buttons.length - 1;
+
+        if (nextIndex === null) return;
+        event.preventDefault();
+        markInteracted();
+        activateStep(nextIndex, true, true);
+      });
+    });
+
+    cancelAutoCallbacks.push(() => {
+      clearAutoTimer();
+    });
+
+    // Queue a single calm preview transition into Table grid when scrolled into view
+    autoPreviewSchedulers.push(() => {
+      const trigger = ScrollTrigger.create({
+        trigger: root,
+        start: "top 68%",
+        once: true,
+        onEnter: () => {
+          if (userInteracted || activeIndex !== 0) return;
+          autoTimer = window.setTimeout(() => {
+            autoTimer = undefined;
+            if (!userInteracted && activeIndex === 0) {
+              activateStep(1, true, false);
+            }
+          }, 1600);
+        },
+      });
 
       return () => {
-        for (const tween of tweens) {
-          tween.scrollTrigger?.kill();
-          tween.kill();
-        }
-        gsap.set(items, { clearProps: "transform" });
+        clearAutoTimer();
+        trigger.kill();
       };
     });
   }
+
+  // Smooth scroll-scrubbed subtle lift on each stage (never hides at opacity: 0)
+  const mm = gsap.matchMedia();
+  mm.add("(prefers-reduced-motion: no-preference)", () => {
+    const tweens = stages.map((stage) =>
+      gsap.fromTo(
+        stage,
+        { y: 26, scale: 0.98 },
+        {
+          y: 0,
+          scale: 1,
+          ease: "none",
+          scrollTrigger: {
+            trigger: stage,
+            start: "top 92%",
+            end: "top 42%",
+            scrub: 0.5,
+          },
+        },
+      ),
+    );
+
+    const previewCleanups = autoPreviewSchedulers.map((schedule) => schedule());
+
+    return () => {
+      for (const tween of tweens) {
+        tween.scrollTrigger?.kill();
+        tween.kill();
+      }
+      for (const cleanup of previewCleanups) cleanup();
+      for (const cancel of cancelAutoCallbacks) cancel();
+      gsap.set(stages, { clearProps: "transform" });
+    };
+  });
 
   scheduleScrollRefresh();
 }

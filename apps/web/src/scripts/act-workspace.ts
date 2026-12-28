@@ -19,11 +19,12 @@ function initWorkspace(): void {
   const tabsWrap = section.querySelector<HTMLElement>("[data-ws-tabs]");
   const stageWrap = section.querySelector<HTMLElement>("[data-ws-stage-wrap]");
   const stage = section.querySelector<HTMLElement>("[data-ws-stage]");
+  const captionEl = section.querySelector<HTMLElement>("[data-ws-caption]");
   const captionCopy = section.querySelector<HTMLElement>("[data-ws-caption-copy]");
   const headlineEl = captionCopy?.querySelector<HTMLElement>("[data-ws-headline]") ?? null;
   const descEl = captionCopy?.querySelector<HTMLElement>("[data-ws-desc]") ?? null;
-  const replacesEl = captionCopy?.querySelector<HTMLElement>("[data-ws-replaces]") ?? null;
-  const docsLinkEl = section.querySelector<HTMLAnchorElement>("[data-ws-docs-link]");
+  const replacesEl = captionEl?.querySelector<HTMLElement>("[data-ws-replaces]") ?? null;
+  const docsLinkEl = captionEl?.querySelector<HTMLAnchorElement>("[data-ws-docs-link]") ?? null;
   const handleEl = section.querySelector<HTMLElement>("[data-ws-split-handle]");
   const tabIndicator = section.querySelector<HTMLElement>("[data-ws-indicator]");
   const modeThumb = section.querySelector<HTMLElement>("[data-ws-mode-thumb]");

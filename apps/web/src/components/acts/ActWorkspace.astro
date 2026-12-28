@@ -181,23 +181,23 @@ function tokenizeFile(code: string, isMarkdown: boolean): CodeToken[][] {
 
     <div class="ws-caption" data-ws-caption aria-live="polite">
       <div class="ws-caption__copy" data-ws-caption-copy>
-        <p class="ws-caption__line">
-          <strong class="ws-caption__headline" data-ws-headline>{firstFeature.headline}</strong>
-          <span class="ws-caption__desc" data-ws-desc>{firstFeature.description}</span>
-        </p>
-        <p class="ws-caption__replaces">
-          Replaces <span data-ws-replaces>{firstFeature.replaces}</span>
-        </p>
+        <p class="ws-caption__line" data-ws-desc>{firstFeature.description}</p>
       </div>
-      <a
-        class="web-link-quiet ws-caption__link"
-        data-ws-docs-link
-        href={firstFeature.docsUrl}
-        target="_blank"
-        rel="noopener noreferrer"
-      >
-        Read guide <span class="web-link-quiet__arrow" aria-hidden="true">→</span>
-      </a>
+      <div class="ws-caption__meta">
+        <span class="ws-caption__replaces">
+          Replaces <span data-ws-replaces>{firstFeature.replaces}</span>
+        </span>
+        <span class="ws-caption__sep" aria-hidden="true">·</span>
+        <a
+          class="web-link-quiet ws-caption__link"
+          data-ws-docs-link
+          href={firstFeature.docsUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Guide <span class="web-link-quiet__arrow" aria-hidden="true">→</span>
+        </a>
+      </div>
     </div>
 
     <div class="ws-stage-wrap" data-ws-stage-wrap>

@@ -21,10 +21,9 @@ export const WORKSPACE_FEATURES: WorkspaceFeature[] = [
   {
     id: "drawing",
     label: "Drawing",
-    headline: "Full Excalidraw canvas with live Markdown embeds.",
-    description:
-      "Sketch diagrams directly in a native drawing pane and embed them inline with ![[diagram.excalidraw.md]] — theme-aware, searchable, and backed by plain Obsidian-compatible files.",
-    replaces: "Excalidraw plugin",
+    headline: "Infinite canvas with live Markdown embeds.",
+    description: "Sketch diagrams in a native Excalidraw canvas and embed live vector previews right inside your notes.",
+    replaces: "Excalidraw",
     filePath: "Essays/Visual Notes.md",
     image: "/screenshots/drawing.png",
     imageAlt:
@@ -50,10 +49,9 @@ Edit the canvas on the left and every embedded preview stays in sync.`,
   {
     id: "dataview",
     label: "Dataview",
-    headline: "Live DQL tables, lists, rollups, and task queries.",
-    description:
-      "Run TABLE, LIST, TASK, GROUP BY, FLATTEN, and SORT queries natively off the UI thread — directly over your plain Markdown notes and YAML frontmatter.",
-    replaces: "Dataview plugin",
+    headline: "Live DQL queries over plain Markdown.",
+    description: "Run live TABLE, LIST, and GROUP BY queries over your YAML properties off the UI thread.",
+    replaces: "Dataview",
     filePath: "Queries/Dataview.md",
     image: "/screenshots/dataview.png",
     imageAlt:
@@ -82,10 +80,9 @@ SORT length(rows) DESC
   {
     id: "tasks",
     label: "Tasks",
-    headline: "Vault-wide task queries with priorities, dates, and recurrence.",
-    description:
-      "Write ordinary Markdown checkboxes anywhere in your vault, then filter, group, sort, and check them off inside live tasks blocks.",
-    replaces: "Tasks plugin",
+    headline: "Vault-wide tasks without a plugin.",
+    description: "Query, prioritize, and check off plain Markdown checkboxes across every note in your vault.",
+    replaces: "Tasks",
     filePath: "Queries/Tasks.md",
     image: "/screenshots/tasks.png",
     imageAlt:
@@ -112,10 +109,9 @@ hide toolbar
   {
     id: "kanban",
     label: "Kanban",
-    headline: "Visual boards that stay plain Markdown files.",
-    description:
-      "Drag cards across columns, track due dates and completion, or flip straight to raw Markdown in one keystroke — 100% Obsidian-compatible.",
-    replaces: "Kanban plugin",
+    headline: "Boards stored as plain Markdown.",
+    description: "Drag cards across lanes or flip straight to raw Markdown in one keystroke.",
+    replaces: "Kanban",
     filePath: "Boards/Studio Sprint.kanban.md",
     image: "/screenshots/kanban.png",
     imageAlt: "Basalt native Kanban board stored as a plain Markdown file",
@@ -141,10 +137,9 @@ kanban-plugin: board
   {
     id: "calendar",
     label: "Calendar",
-    headline: "Schedule events without leaving your vault.",
-    description:
-      "Month, week, day, and agenda views with color-coded events, drag-and-drop rescheduling, and linked notes — stored as standard ICS events inside Markdown.",
-    replaces: "Calendar, Full Calendar & Periodic Notes",
+    headline: "Full calendar stored in your vault.",
+    description: "Month, week, day, and agenda views backed by standard ICS events inside Markdown.",
+    replaces: "Full Calendar & Periodic Notes",
     filePath: "Calendar/Studio Schedule.calendar.md",
     image: "/screenshots/calendar.png",
     imageAlt: "Basalt built-in calendar view showing scheduled events in a clean month grid",
@@ -168,10 +163,9 @@ END:VCALENDAR
   {
     id: "bases",
     label: "Bases",
-    headline: "Live tables, cards, and views over plain YAML properties.",
-    description:
-      "Turn any set of notes into a live editable table, card grid, list, or board with filters, sorting, and summaries backed by portable .base files.",
-    replaces: "Database view plugins",
+    headline: "Live views over YAML frontmatter.",
+    description: "Filter, sort, and edit notes as live tables, cards, or lists backed by portable .base files.",
+    replaces: "Database plugins",
     filePath: "Projects/Roadmap.base",
     image: "/screenshots/bases.png",
     imageAlt: "Basalt Bases table view querying plain Markdown notes and YAML properties",
@@ -192,75 +186,101 @@ views:
   },
 ];
 
-export interface CoreFeature {
+export interface CoreMomentStep {
   id: string;
-  layout: "full" | "half" | "wide-split";
-  kicker: string;
-  title: string;
-  description: string;
+  label: string;
   image: string;
   imageAlt: string;
+}
+
+export interface CoreMoment {
+  id: string;
+  align: "media-right" | "media-left";
+  mediaKind: "macro" | "wide";
+  title: string;
+  description: string;
+  details?: string[];
+  image: string;
+  imageAlt: string;
+  imageWidth: number;
+  imageHeight: number;
+  steps?: CoreMomentStep[];
   docsUrl?: string;
+  docsLabel?: string;
 }
 
 /**
- * Section 3 (#features) — Core workspace features where Basalt pushes UI & ergonomic craft past parity.
+ * Section 3 (#features) — Four calm alternating editorial moments showcasing Basalt's
+ * authoring craft, macro UI details, instant search, and WebGL2 graph.
  */
-export const CORE_FEATURES: CoreFeature[] = [
+export const CORE_MOMENTS: CoreMoment[] = [
   {
     id: "rich-markdown",
-    layout: "full",
-    kicker: "Rich Markdown & Beside-Source Preview",
-    title: "Tables, Math, Mermaid, and live embeds — edit right beside the render.",
+    align: "media-right",
+    mediaKind: "macro",
+    title: "Edit right beside the render.",
     description:
-      "Click any Mermaid diagram, LaTeX block, or embed to reveal its raw source beside the live preview in the same note — paired with crisp upgraded tables and inline media.",
-    image: "/screenshots/editor-rich.png",
+      "Tables stay crisp, equations and Mermaid diagrams render inline, and clicking any block reveals its plain Markdown source right alongside it.",
+    details: ["Tables", "LaTeX Math", "Mermaid", "Image embeds"],
+    image: "/screenshots/editor-rich-macro.png",
     imageAlt:
-      "Basalt single-pane Markdown editor showing an upgraded table, LaTeX math, live beside-source Mermaid preview, and an embedded image",
-    docsUrl: `${SITE.docsBaseUrl}/docs/intro`,
+      "Close-up of Basalt's Markdown editor rendering a table, beside-source LaTeX equation, Mermaid flowchart, and embedded image",
+    imageWidth: 920,
+    imageHeight: 895,
   },
   {
-    id: "insert-menu",
-    layout: "half",
-    kicker: "Native Slash Menu",
-    title: "Type / to insert anything.",
+    id: "quick-insert",
+    align: "media-left",
+    mediaKind: "macro",
+    title: "Insert anything with /.",
     description:
-      "A calm built-in insert menu for headings, callouts, math, Mermaid diagrams, drawings, and tables — no third-party slash plugin needed.",
-    image: "/screenshots/insert-menu.png",
-    imageAlt: "Basalt native slash insert menu floating cleanly inside a quiet Markdown note",
-  },
-  {
-    id: "table-picker",
-    layout: "half",
-    kicker: "Interactive Table Picker",
-    title: "Pick rows and columns visually.",
-    description:
-      "Drag across Basalt's built-in grid picker to choose exact table dimensions and drop a clean Markdown table straight into your note.",
-    image: "/screenshots/table-picker.png",
-    imageAlt:
-      "Basalt interactive table size grid picker highlighting rows and columns before inserting a Markdown table",
+      "Headings, callouts, math, diagrams, or a visual table grid — choose exact rows and columns without ever typing pipe syntax.",
+    image: "/screenshots/insert-menu-macro.png",
+    imageAlt: "Close-up of Basalt's slash insert menu and interactive 5 by 4 table size picker",
+    imageWidth: 860,
+    imageHeight: 720,
+    steps: [
+      {
+        id: "slash",
+        label: "/ Menu",
+        image: "/screenshots/insert-menu-macro.png",
+        imageAlt: "Close-up of Basalt's native slash insert menu floating below the caret",
+      },
+      {
+        id: "table",
+        label: "Table grid",
+        image: "/screenshots/table-picker-macro.png",
+        imageAlt: "Close-up of Basalt's interactive table size picker highlighting 5 by 4 cells",
+      },
+    ],
   },
   {
     id: "search-preview",
-    layout: "half",
-    kicker: "Instant Search",
-    title: "Full-text search with live reading preview.",
+    align: "media-right",
+    mediaKind: "wide",
+    title: "Find any sentence in milliseconds.",
     description:
-      "Find any phrase across 25,000 notes with highlighted matches on the left and a complete rendered note preview on the right.",
+      "Full-text search across 25,000 notes with highlighted matches on the left and a live rendered reading preview right beside them.",
     image: "/screenshots/search.png",
     imageAlt: "Basalt instant search modal with highlighted matches and live rendered note preview",
+    imageWidth: 1502,
+    imageHeight: 814,
     docsUrl: `${SITE.docsBaseUrl}/docs/guides/search`,
+    docsLabel: "Search guide",
   },
   {
     id: "knowledge-graph",
-    layout: "half",
-    kicker: "WebGL2 Graph",
-    title: "Explore your vault at full GPU speed.",
+    align: "media-left",
+    mediaKind: "wide",
+    title: "See how your notes connect.",
     description:
-      "Global and local knowledge graphs powered by native parallel force layout and WebGL2 — pan, zoom, and filter without frame drops.",
+      "A GPU-accelerated knowledge graph that stays fluid from ten notes to twenty-five thousand, with live tag and folder filters.",
     image: "/screenshots/graph.png",
     imageAlt: "Basalt WebGL2 knowledge graph displaying linked notes across the showcase vault",
+    imageWidth: 1502,
+    imageHeight: 814,
     docsUrl: `${SITE.docsBaseUrl}/docs/guides/graph`,
+    docsLabel: "Graph guide",
   },
 ];
 

@@ -45,14 +45,13 @@ Aligned with `.agents/skills/basalt-design-engineer/SKILL.md`:
 - Unencumbered full-width stage displaying fresh captures from the temporary showcase vault (`drawing.png` live Excalidraw canvas + inline `![[...excalidraw.md]]` embed; `dataview.png` and `tasks.png` same-file Source ↔ Rendered splits; `kanban.png`, `calendar.png`, `bases.png`).
 - Quiet frosted floating pill tucked in the bottom-right corner (`App` | `Split` | `Plain file`) smoothly animating a draggable vertical X-Ray lens revealing the plain `.md`, `.base`, `.kanban.md`, or `.calendar.md` file on disk.
 
-### Section 3 — Core Workspace, Refined (`ActCoreFeatures.astro`, `#features`)
-- Balanced 1 + 2 + 2 editorial showcase highlighting Basalt's upgraded core UI & rendering craft:
-  1. **Rich Markdown & Beside-Source Preview** (`editor-rich.png`, full width) — single spacious pane showcasing upgraded Markdown Tables, LaTeX Math, live beside-source Mermaid preview, and inline image embeds.
-  2. **Native Slash Insert Menu** (`insert-menu.png`, half width) — clean built-in `/` popover on an uncluttered canvas.
-  3. **Interactive Table Picker** (`table-picker.png`, half width) — Basalt's visual rows × columns grid picker for inserting clean Markdown tables.
-  4. **Instant Search with Preview** (`search.png`, half width) — full-text search with match highlights and live rendered note preview.
-  5. **WebGL2 Knowledge Graph** (`graph.png`, half width) — native Rayon force layout + GPU-rendered vault graph.
-- Every frame supports a quiet click-to-inspect Lightbox (`Esc` / backdrop close) and scroll-scrubbed GSAP entrance without `opacity: 0` traps.
+### Section 3 — Designed for How You Actually Write (`ActCoreFeatures.astro`, `#features`)
+- Zero uppercase feature kickers, zero 2-column card soup, and zero Lightbox modal.
+- Four alternating 64 / 36 editorial rows pairing calm human typography with properly scaled visuals:
+  1. **Edit right beside the render.** (`editor-rich-macro.png`, `920×895` macro crop) — Tables, beside-source LaTeX Math, Mermaid, and embedded image at crisp readable scale.
+  2. **Insert anything with `/`.** (Interactive 2-step pixel-locked macro stage: `insert-menu-macro.png` ↔ `table-picker-macro.png`, `860×720`) — quiet floating `/` Menu | `Table grid` toggle with GSAP `Flip` pill that morphs in place without shifting the note.
+  3. **Find any sentence in milliseconds.** (`search.png`, 64% wide stage) — Instant Search with live reading preview.
+  4. **See how your notes connect.** (`graph.png`, 64% wide stage) — WebGL2 Knowledge Graph.
 
 ### Section 4 — Built for 25,000 Notes (`ActEngine.astro`, `#speed`)
 - Editorial speed & ownership spread with zero card boxes:
