@@ -39,6 +39,18 @@ export interface EvaluateOptions {
   timeoutMs?: number;
 }
 
+export type ConsoleEventKind = "exception" | "console-error" | "log";
+
+export interface ConsoleEvent {
+  kind: ConsoleEventKind;
+  level?: string;
+  text: string;
+  timestamp?: number;
+  url?: string;
+  lineNumber?: number;
+  columnNumber?: number;
+}
+
 export interface Cdp {
   readonly port: number;
   readonly target: CdpTarget;
@@ -56,8 +68,111 @@ export interface Cdp {
   ): Promise<T>;
   /** Subscribe to a protocol event (`method`). Returns an unsubscribe function. */
   on(method: string, handler: (params: Record<string, unknown>) => void): () => void;
+  /** Recent renderer exceptions and console/log errors in capture order. */
+  consoleTail(limit?: number): ConsoleEvent[];
+  /** Clear the per-connection console/exception ring buffer. */
+  clearConsole(): void;
   /** Close the socket; pending sends reject with `CDP socket closed`. */
   close(): void;
+}
+
+export const CONSOLE_RING_LIMIT = 200;
+
+function remoteObjectText(arg: Record<string, unknown> | undefined): string {
+  if (!arg) return "";
+  if (arg.type === "string" && typeof arg.value === "string") return arg.value;
+  if (typeof arg.value === "string") return arg.value;
+  if (typeof arg.value === "number" || typeof arg.value === "boolean") return String(arg.value);
+  if (typeof arg.description === "string") return arg.description;
+  if (typeof arg.unserializableValue === "string") return arg.unserializableValue;
+  if (arg.value !== undefined) {
+    try {
+      return JSON.stringify(arg.value);
+    } catch {
+      return String(arg.value);
+    }
+  }
+  return String(arg.type ?? "unknown");
+}
+
+export function parseConsoleEvent(
+  method: string,
+  params: Record<string, unknown>,
+): ConsoleEvent | null {
+  if (method === "Runtime.exceptionThrown") {
+    const details = (params.exceptionDetails ?? {}) as Record<string, unknown>;
+    const exception = (details.exception ?? {}) as Record<string, unknown>;
+    const text =
+      (typeof exception.description === "string" && exception.description) ||
+      (typeof details.text === "string" && details.text) ||
+      "uncaught exception";
+    return {
+      kind: "exception",
+      text,
+      timestamp: typeof details.timestamp === "number" ? details.timestamp : undefined,
+      url: typeof details.url === "string" ? details.url : undefined,
+      lineNumber: typeof details.lineNumber === "number" ? details.lineNumber : undefined,
+      columnNumber:
+        typeof details.columnNumber === "number" ? details.columnNumber : undefined,
+    };
+  }
+  if (method === "Runtime.consoleAPICalled") {
+    const type = typeof params.type === "string" ? params.type : "log";
+    if (type !== "error" && type !== "assert") return null;
+    const args = Array.isArray(params.args) ? (params.args as Record<string, unknown>[]) : [];
+    const stack = (params.stackTrace ?? {}) as Record<string, unknown>;
+    const frame = Array.isArray(stack.callFrames)
+      ? (stack.callFrames[0] as Record<string, unknown> | undefined)
+      : undefined;
+    return {
+      kind: "console-error",
+      level: type,
+      text: args.map((arg) => remoteObjectText(arg)).join(" "),
+      timestamp: typeof params.timestamp === "number" ? params.timestamp : undefined,
+      url: typeof frame?.url === "string" ? frame.url : undefined,
+      lineNumber: typeof frame?.lineNumber === "number" ? frame.lineNumber : undefined,
+      columnNumber: typeof frame?.columnNumber === "number" ? frame.columnNumber : undefined,
+    };
+  }
+  if (method === "Log.entryAdded") {
+    const entry = (params.entry ?? {}) as Record<string, unknown>;
+    const level = typeof entry.level === "string" ? entry.level : "info";
+    return {
+      kind: "log",
+      level,
+      text: typeof entry.text === "string" ? entry.text : "",
+      timestamp: typeof entry.timestamp === "number" ? entry.timestamp : undefined,
+      url: typeof entry.url === "string" ? entry.url : undefined,
+      lineNumber: typeof entry.lineNumber === "number" ? entry.lineNumber : undefined,
+    };
+  }
+  return null;
+}
+
+/** Bounded ring buffer for renderer exceptions and console/log errors. */
+export class ConsoleRing {
+  private readonly events: ConsoleEvent[] = [];
+
+  constructor(private readonly limit: number = CONSOLE_RING_LIMIT) {}
+
+  record(method: string, params: Record<string, unknown>): void {
+    const event = parseConsoleEvent(method, params);
+    if (!event) return;
+    this.events.push(event);
+    if (this.events.length > this.limit) {
+      this.events.splice(0, this.events.length - this.limit);
+    }
+  }
+
+  tail(limit = 50): ConsoleEvent[] {
+    const count = Math.max(0, Math.floor(limit));
+    if (count === 0) return [];
+    return this.events.slice(-count);
+  }
+
+  clear(): void {
+    this.events.length = 0;
+  }
 }
 
 function sleep(ms: number): Promise<void> {
@@ -280,6 +395,18 @@ async function attachTarget(port: number, target: CdpTarget): Promise<Cdp> {
     };
   };
 
+  const consoleRing = new ConsoleRing();
+  const recordConsole = (method: string) => (params: Record<string, unknown>) => {
+    consoleRing.record(method, params);
+  };
+  on("Runtime.exceptionThrown", recordConsole("Runtime.exceptionThrown"));
+  on("Runtime.consoleAPICalled", recordConsole("Runtime.consoleAPICalled"));
+  on("Log.entryAdded", recordConsole("Log.entryAdded"));
+  await Promise.allSettled([
+    send("Runtime.enable").catch(() => undefined),
+    send("Log.enable").catch(() => undefined),
+  ]);
+
   return {
     port,
     target,
@@ -287,6 +414,8 @@ async function attachTarget(port: number, target: CdpTarget): Promise<Cdp> {
     send,
     evaluate,
     on,
+    consoleTail: (limit = 50) => consoleRing.tail(limit),
+    clearConsole: () => consoleRing.clear(),
     close: () => {
       if (closed) return;
       closed = true;

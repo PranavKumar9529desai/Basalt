@@ -294,7 +294,8 @@ export function record(cdp: Cdp, options: RecordingOptions): Recording {
       if (frames.length === 0) {
         throw new Error(
           "Witness captured no frames. Was the window visible? " +
-            "Bring the app to the front and check that CDP is attached to a page target.",
+            "Check the off-focus/visible launch (do not use focus-stealing hyprctl commands) " +
+            "and that CDP is attached to a page target.",
         );
       }
       const ffmpeg = findFfmpeg();

@@ -66,10 +66,17 @@ bun run agent:stop [-- --id <id>] [--force] # stop an isolated dev instance (the
 bun run agent:doctor      # can I use the tools? exits 2 with the fix when it cannot
 bun run agent:list        # what can I call, with schemas (`--json` for machines)
 bun run agent:call app_state '{}'
-bun run agent:screenshot [--surface quick-switcher] [--out path.png]
+bun run agent:screenshot [--surface quick-switcher] [--out path.png] \
+  [--clip x,y,w,h] [--viewport WxH] [--dpr N] [--selector css] [--settle] [--strips N]
 bun run agent:run scripts/agent/scenarios/editor-reveal.ts   # many probes, one verdict
 bun run agent:witness --out /tmp/basalt-witness --seconds 5   # video for a human to review
 ```
+
+`--json` on `agent:doctor`, `agent:list`, `agent:call`, `agent:screenshot` and
+`agent:witness` writes strictly JSON to stdout; diagnostics and progress go to
+stderr. `agent:doctor` reports provenance: worktree path, Git HEAD/dirty state,
+active vault, loaded addon and frontmatter WASM hashes/staleness, window
+visibility/focus, and pinned `wasm32-unknown-unknown` availability.
 
 `doctor` is the source of truth for environment state. If it says `usable`, the tools
 work; if it names a red line, that line contains its own fix.
@@ -108,6 +115,19 @@ const state = await api.call("app_state");
 check("has an active note", state.activeNote !== null, JSON.stringify(state.activeNote));
 process.exitCode = report("my.check", Date.now() - started);
 ```
+
+Scratch scripts (outside the worktree) can use the stable `@agent/*` alias
+resolved by `agent:run`: `@agent/session`, `@agent/checks`, `@agent/screenshot`,
+`@agent/input`, `@agent/alias` and `@agent/scenarios/*` map to this worktree's
+`scripts/agent/` with no absolute path embedded. The runner rewrites aliased
+specifiers to absolute module URLs while keeping relative imports next to the
+scratch script working.
+
+The session connection also keeps a bounded console/exception ring buffer over
+`Runtime.exceptionThrown`, `console.error` and `Log.entryAdded`:
+`consoleTail(limit?)` reads it and `clearConsole()` resets it. Both accept an
+optional explicit `Cdp` first; otherwise they use the current `agent:run`
+session. `@agent/session` re-exports them.
 
 Output is one line on success (`PASS my.check — 3 checks, 41ms`) and only the failing
 checks, with expected/actual, on failure. The intermediate state the checks consumed
@@ -175,11 +195,59 @@ capture their own frame. `./screenshot.ts` and `bun run agent:screenshot` own st
 
 ```bash
 bun run agent:screenshot --surface quick-switcher --out /tmp/quick-switcher.png
+bun run agent:screenshot --selector '[role="menu"]' --out /tmp/menu.png --settle
+bun run agent:screenshot --clip 40,80,640,480 --viewport 1280x800 --dpr 2 --settle \
+  --json --out /tmp/clip.png
 ```
 
+`--clip x,y,w,h` captures an arbitrary CSS-pixel rectangle, `--viewport WxH` and
+`--dpr N` override device metrics through `Emulation.setDeviceMetricsOverride`
+and always restore with `Emulation.clearDeviceMetricsOverride` in `finally`,
+`--selector css` targets one element, and `--settle` runs the clean-frame
+routine (blur focus, clear selection, park pointer at `(8,8)`, finish/cancel
+animations, await `document.fonts.ready`, settle two frames). `--json` returns
+`{ path, bytes, width, height, clip, sha256, ... }`; `--strips N` adds
+per-strip pixel hashes.
+
 ```ts
-import { captureElement, captureSurface } from "../screenshot";
-const shot = await captureElement(api.cdp, '[role="menu"]', "/tmp/menu.png", { scale: 2 });
+import {
+  captureElement,
+  captureSurface,
+  captureScreenshot,
+  pixelLock,
+  stripHash,
+  assertPixelLock,
+} from "../screenshot";
+const shot = await captureElement(api.cdp, '[role="menu"]', "/tmp/menu.png", {
+  scale: 2,
+  settle: true,
+});
+const lock = stripHash(shot.path);
+const checkShot = pixelLock(shot.path, lock);
+assertPixelLock("/tmp/menu.png", lock, { label: "menu" });
+```
+
+`captureScreenshot(cdp, out, options)` is the shared pipeline behind
+`captureElement`, `captureSurface` and `captureWindow`; all results carry
+actual PNG `width`/`height` plus `sha256`. `stripHash(input, { strips })` and
+`pixelLock(input, expected)` operate on decoded RGBA pixels, so locks are stable
+across PNG re-encodes.
+
+Pointer and keyboard scenarios use `scripts/agent/input.ts`, built on the same
+CDP client: `pressKeys(cdp, "Meta+P")` / chord arrays, `hoverAt(cdp, x, y)`,
+`clickAt(cdp, x, y)`, and `drag(cdp, from, to, options)`. `drag` always
+releases the pointer in `finally` and sends Escape on failure so a failed drag
+cannot leave app state stuck.
+
+`scripts/agent/web-audit.ts` is the shared static-site visual audit for
+`apps/web` and `apps/docs-web`: it serves a built site, launches headless
+Chromium through `cdp.ts`, applies each theme via the site's real hook, checks
+console errors and horizontal overflow, captures each route/viewport/theme and
+writes a contact sheet plus `report.json`:
+
+```bash
+bun scripts/agent/web-audit.ts --site web --json
+bun scripts/agent/web-audit.ts --site docs --viewports desktop:1440x900,mobile:390x844
 ```
 
 `scenarios/quick-switcher-wrap.ts` seeds a long-filename fixture via `vault_fixture`,
@@ -352,6 +420,8 @@ index. `check:agent-docs` fails the build if the two disagree.
 
 Every call returns `{ ok, tool, ms, data }`, or `{ ok: false, tool, ms, error }`.
 
+- With `--json`, stdout is strictly JSON (no banners or diagnostics; those go
+  to stderr).
 - A failed call never looks like an empty result. `ok: false` means the tool threw;
   read `error`, which is the renderer's message.
 - Lists return `{ items, total, truncated }`. `truncated: true` means narrow the query
@@ -424,8 +494,18 @@ warms both, then alternates the pair 20 times at 200ms. Its `tabs` result
 carries per-switch `layoutReads` (`getBoundingClientRect`/`getComputedStyle`
 during the activation task), `mutatedNodes`, `foreignMutations` outside the
 old/new tab headers and leaf containers, and `activationCommits`; the window
-`gaps` still carry frame timing. Run it in the foreground in dev and
-`VITE_BENCH=1` builds.
+`gaps` still carry frame timing. Run it in dev and `VITE_BENCH=1` builds on an
+off-focus-safe launch; never move another app into the foreground to make a
+probe run.
+
+**Do not steal focus.** Never run `hyprctl dispatch workspace …`,
+`hyprctl dispatch focuswindow …`, or any other focus-stealing Hyprland command
+to bring the app to the foreground. Dev/bench launches stay silent and
+off-focus (the dev launcher uses `hyprctl eval` with a silent workspace and
+never a `dispatch workspace/focus` command); a probe that needs a visible
+surface must use CDP focus emulation or fail fast with an occluded-window
+diagnostic. On a hidden window `rafSamples` below 2 is an invalid sample, not
+a verdict.
 
 For menu comparisons, read `open`/`close` `syncMs` (first sampled frame), `ms`
 (two-frame settle), `rowCount`, named React commits, and `paint_probe`'s paint,
@@ -433,7 +513,9 @@ layout and style-recalc totals. These totals include both transitions in one
 window; compare repeated warm runs and treat the first run separately. Check
 `rafSamples` first: when it is below 2, the window had no frame interval, so
 the sample timings and zero paint/main-frame counts cannot establish visible
-latency. Bring the app to the foreground and rerun. For
+latency. Do not bring the app to the foreground with `hyprctl dispatch
+workspace/focus`; rerun on a visible off-focus launch or enable CDP focus
+emulation. For
 palette and switcher typing, read the four typing-flash signatures off
 `frame_probe` steps: `rowTops` moving
 (a row/height shift), `listClientWidth` changing (scrollbar appear), more than

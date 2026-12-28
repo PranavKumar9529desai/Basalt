@@ -33,13 +33,18 @@ bun run agent:doctor           # environment verdict; each red line names its fi
 bun run agent:list             # catalog + schemas (--json for machines)
 bun run agent:call <tool> '<json-args>'
 bun run agent:run <script.ts>  # several probes, one connection, one verdict
-bun run agent:screenshot [--surface quick-switcher] [--out path.png]
+bun run agent:screenshot [--surface quick-switcher] [--out path.png] \
+  [--clip x,y,w,h] [--viewport WxH] [--dpr N] [--selector css] [--settle] [--strips N]
 bun run agent:profile --tool cpu|dom|layout --ms 2000   # CDP cost capture
 bun run agent:witness --out /tmp/basalt-witness --seconds 5   # video for review
 ```
 
 `doctor` exit codes: `0` usable, `1` tool/registry failure, `2` environment not
-ready (no app, no CDP, release build with no registry).
+ready (no app, no CDP, release build with no registry). `agent:doctor` reports
+worktree path, Git HEAD/dirty state, active vault, loaded native addon and
+`frontmatter.wasm` hash/staleness, window visibility/focus, and pinned Rust
+`wasm32-unknown-unknown` target availability. `--json` on any agent CLI command
+writes strictly JSON to stdout and routes banners/diagnostics to stderr.
 
 ## Session recovery
 
@@ -92,6 +97,17 @@ process.exitCode = report("my.check", Date.now() - started);
 Success prints `PASS <title> — N checks, Mms`; failure prints only the failed checks
 with expected/actual. Set `process.exitCode`, never `process.exit()`.
 
+Scratch scripts can import `@agent/session`, `@agent/checks`,
+`@agent/screenshot`, `@agent/input`, `@agent/alias` and `@agent/scenarios/*`
+through the stable `@agent/*` alias resolved by `agent:run`; no absolute
+worktree path is needed. The session also exposes `consoleTail(limit?)` and
+`clearConsole()` over `Runtime.exceptionThrown`, `console.error` and
+`Log.entryAdded`.
+
+`scripts/agent/input.ts` is the shared pointer/keyboard helper on the one CDP
+client: `pressKeys`, `hoverAt`, `clickAt`, and `drag` (pointer release in
+`finally`, Escape cleanup on failure).
+
 `scripts/agent/scenarios/editor-reveal.ts` is the revealed-marker loop below as one
 command — run it before hand-rolling that loop again.
 
@@ -130,7 +146,8 @@ keystroke; plus named structural flags with observed numbers, diagnostic
 phase spans, and per-spec widget rebuild-vs-reuse),
 `preview_state` (the live-preview build: focus, counts, concealed ranges with
 text + atomicity, overlapping replaces), `preview_reflow` (blurred-vs-focused
-layout geometry), `editor_select` (caret by line/column, focus/blur),
+layout geometry), `lens_arm` (attach/detach the editor recorder),
+`editor_select` (caret by line/column, focus/blur),
 `editor_move` (one real keypress, caret before/after in pixels),
 `editor_type` (real CM6 text insertion/paste/replace-line),
 `editor_scroll` (viewport scroll to top/middle/bottom/line/delta across N frames),
@@ -231,9 +248,21 @@ bun run agent:call layout_audit '{"surface":"quick-switcher"}'
 bun run agent:screenshot --surface quick-switcher --out /tmp/quick-switcher.png
 ```
 
+`agent:screenshot` also takes `--clip x,y,w,h`, `--viewport WxH`, `--dpr N`
+(restored via `Emulation.clearDeviceMetricsOverride` in `finally`),
+`--selector css`, `--settle` (blur, clear selection, park pointer at `(8,8)`,
+finish animations, await fonts), and `--strips N`. Results return
+`{ path, bytes, width, height, clip, sha256 }`; `stripHash` / `pixelLock` /
+`assertPixelLock` in `scripts/agent/screenshot.ts` provide reusable pixel locks.
+
 The scenario is `context-menu-shot.ts` itself — it opens the menu through the
 tool, asserts the rows it must show, captures `[role="menu"]` at 2x, and closes
 it with a protocol Escape. Copy its shape for any other menu, popover or panel.
+
+Static site saves use the shared `scripts/agent/web-audit.ts` helper (static
+server + headless Chromium through the one CDP client + viewports + real theme
+hook + console/overflow checks + contact sheet) for `apps/web` and
+`apps/docs-web` instead of writing a new capture script.
 
 For editor bugs, structure comes from `lens_*` and cost comes from
 `bun run agent:profile`. Do not reach for raw `Runtime.evaluate` or a DOM dump;
@@ -325,7 +354,10 @@ list to one contract. Probe first, record second, and bench for numbers.
    React commits, and paint/layout/style totals across repeated warm runs.
    Check `rafSamples` first: below 2 means there is no frame interval, so the
    sample timings and zero paint/main-frame counts do not establish visible
-   latency. Bring the app to the foreground and rerun.
+   latency. Never call `hyprctl dispatch workspace …` or
+   `hyprctl dispatch focuswindow …` (or any focus-stealing workspace/window
+   command) to bring the app to the foreground; rerun on a visible off-focus
+   launch or use CDP focus emulation.
 4. Editor typing is not a probe surface: use `lens_*` plus
    `dev:editor-benchmark-layout`.
 
@@ -344,6 +376,9 @@ Bench builds only for quotable numbers: `bun run build:debug:quick:bench`
 - `search` shares a cancellation sequence with the quick switcher: zero rows can mean
   "cancelled". The tool retries once; retry yourself before reporting "no such note".
 - Do not add a second protocol client. `scripts/agent/cdp.ts` is the only one.
+- Do not steal focus with `hyprctl dispatch workspace/focus` or any other raw
+  Hyprland window/workspace command. Dev/bench launches stay silent/off-focus;
+  use CDP focus emulation or fail fast on an occluded window.
 - Tools hold no business logic: they call existing stores, commands and IPC.
   If a tool needs behaviour, put it in the feature and have the tool call it.
 

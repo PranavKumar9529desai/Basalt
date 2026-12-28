@@ -1,7 +1,9 @@
 #!/usr/bin/env bun
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
-import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { spawn, spawnSync } from "node:child_process";
 import { arg, flag } from "./args";
 import { connect } from "./cdp";
 import {
@@ -40,6 +42,119 @@ import {
  *  Agent dev instances are automated tooling, so GC stays available to the
  *  suite's quiescence step without touching packaged builds. */
 const BENCH_V8_FLAGS = "--js-flags=--expose-gc";
+
+/** Hyprland launches stay on a silent workspace, never stealing user focus. */
+export const HYPRLAND_SILENT_WORKSPACE = "2 silent";
+
+/** Strip harness-injected Electron switches before spawning any Electron tree. */
+export function sanitizeElectronEnv(
+  source: NodeJS.ProcessEnv = process.env,
+): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...source };
+  delete env.ELECTRON_RUN_AS_NODE;
+  return env;
+}
+
+export function shouldUseHyprlandSilent(env: NodeJS.ProcessEnv = process.env): boolean {
+  return process.platform === "linux" && Boolean(env.HYPRLAND_INSTANCE_SIGNATURE);
+}
+
+/** `hyprctl eval ...` arguments that place the command silently off-focus. */
+export function hyprlandSilentEvalArgs(
+  command: string,
+  workspace: string = HYPRLAND_SILENT_WORKSPACE,
+): string[] {
+  return [
+    "eval",
+    `hl.exec_cmd(${JSON.stringify(command)}, { workspace = ${JSON.stringify(workspace)} })`,
+  ];
+}
+
+function shellQuote(value: string): string {
+  return `'${value.replace(/'/g, `'\\''`)}'`;
+}
+
+function buildHyprlandShellCommand(options: {
+  worktree: string;
+  logFile: string;
+  pidFile: string;
+  env: NodeJS.ProcessEnv;
+}): string {
+  const baseKeys = new Set([
+    "PATH",
+    "HOME",
+    "USER",
+    "SHELL",
+    "DISPLAY",
+    "WAYLAND_DISPLAY",
+    "XDG_RUNTIME_DIR",
+    "XDG_SESSION_TYPE",
+    "DBUS_SESSION_BUS_ADDRESS",
+  ]);
+  const assignments: string[] = [];
+  for (const [key, value] of Object.entries(options.env)) {
+    if (value === undefined || key === "ELECTRON_RUN_AS_NODE") continue;
+    if (baseKeys.has(key) || options.env[key] !== process.env[key]) {
+      assignments.push(`${key}=${value}`);
+    }
+  }
+  const command = [
+    "env",
+    "-u",
+    "ELECTRON_RUN_AS_NODE",
+    ...assignments,
+    "node",
+    "scripts/build/dev-electron.mjs",
+  ];
+  return (
+    `echo $$ > ${shellQuote(options.pidFile)} && ` +
+    `cd ${shellQuote(options.worktree)} && ` +
+    `exec ${command.map(shellQuote).join(" ")} >> ${shellQuote(options.logFile)} 2>&1`
+  );
+}
+
+function launchDetachedViaHyprland(options: {
+  worktree: string;
+  logFile: string;
+  env: NodeJS.ProcessEnv;
+}): number | null {
+  const pidFile = path.join(
+    os.tmpdir(),
+    `basalt-agent-dev-${process.pid}-${Date.now()}.pid`,
+  );
+  fs.rmSync(pidFile, { force: true });
+  const shell = buildHyprlandShellCommand({
+    worktree: options.worktree,
+    logFile: options.logFile,
+    pidFile,
+    env: options.env,
+  });
+  const result = spawnSync(
+    "hyprctl",
+    hyprlandSilentEvalArgs(`bash -lc ${shellQuote(shell)}`),
+    {
+      env: sanitizeElectronEnv(process.env),
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+      timeout: 5_000,
+    },
+  );
+  if (result.status !== 0) return null;
+  const deadline = Date.now() + 3_000;
+  while (Date.now() < deadline) {
+    if (fs.existsSync(pidFile)) {
+      const raw = fs.readFileSync(pidFile, "utf8").trim();
+      const pid = Number(raw);
+      if (Number.isInteger(pid) && pid > 0) {
+        fs.rmSync(pidFile, { force: true });
+        return pid;
+      }
+    }
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
+  }
+  fs.rmSync(pidFile, { force: true });
+  return null;
+}
 
 function printTail(filePath: string, lineCount = 30): void {
   try {
@@ -185,7 +300,7 @@ async function startDevInstance(): Promise<void> {
 
   writePrivateConfig(dataDir, vaultDir);
 
-  const env: NodeJS.ProcessEnv = {
+  const env: NodeJS.ProcessEnv = sanitizeElectronEnv({
     ...process.env,
     PORT: String(vitePort),
     BASALT_CDP_PORT: String(cdpPort),
@@ -203,7 +318,7 @@ async function startDevInstance(): Promise<void> {
     ...(process.env.WAYLAND_DISPLAY && !process.env.ELECTRON_OZONE_PLATFORM_HINT
       ? { ELECTRON_OZONE_PLATFORM_HINT: "auto" }
       : {}),
-  };
+  });
   delete env.ELECTRON_RUN_AS_NODE;
 
   const logFile = getDevInstanceLogPath(worktree, instanceId);
@@ -226,25 +341,34 @@ async function startDevInstance(): Promise<void> {
   console.log(`[agent:dev] Logging to ${logFile}`);
 
   fs.mkdirSync(path.dirname(logFile), { recursive: true });
-  const outFd = fs.openSync(logFile, "a");
-
-  const child = spawn("node", ["scripts/build/dev-electron.mjs"], {
-    cwd: worktree,
-    env,
-    detached: true,
-    stdio: ["ignore", outFd, outFd],
-  });
-
-  const wrapperPid = child.pid!;
-  child.unref();
+  let wrapperPid: number | null = null;
+  if (shouldUseHyprlandSilent(env)) {
+    wrapperPid = launchDetachedViaHyprland({ worktree, logFile, env });
+  }
+  if (wrapperPid === null) {
+    // Non-Hyprland fallback keeps normal detached process-group semantics.
+    // On Hyprland the process is placed on a silent workspace via hyprctl
+    // eval (`hl.exec_cmd(..., { workspace: "2 silent" })`), never through
+    // focus-stealing `hyprctl dispatch workspace/focus` commands.
+    const outFd = fs.openSync(logFile, "a");
+    const child = spawn("node", ["scripts/build/dev-electron.mjs"], {
+      cwd: worktree,
+      env,
+      detached: true,
+      stdio: ["ignore", outFd, outFd],
+    });
+    wrapperPid = child.pid!;
+    child.unref();
+  }
 
   // Register before the readiness wait so the instance is discoverable while
   // it warms up (and still discoverable if readiness fails). The electron pid
   // joins the marker once the runtime marker appears.
+  const wrapperPidValue = wrapperPid!;
   const marker: DevInstanceMarker = {
     id: instanceId,
-    pgid: -wrapperPid,
-    wrapperPid,
+    pgid: -wrapperPidValue,
+    wrapperPid: wrapperPidValue,
     electronPid: undefined,
     vitePid: undefined,
     cdpPort,
@@ -275,7 +399,7 @@ async function startDevInstance(): Promise<void> {
 
   const outcome = await waitForInstanceReady({
     timeoutMs,
-    isAlive: () => isPidAlive(wrapperPid),
+    isAlive: () => isPidAlive(wrapperPidValue),
     onPoll: refreshElectronPid,
     probeReady: async () => {
       const cdp = await connect({ port: cdpPort, waitMs: 500 });
@@ -423,7 +547,13 @@ async function main(): Promise<void> {
   await startDevInstance();
 }
 
-main().catch((err) => {
-  console.error("[agent:dev] Fatal error:", err);
-  process.exit(1);
-});
+const isMain =
+  process.argv[1] !== undefined &&
+  path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+
+if (isMain) {
+  main().catch((err) => {
+    console.error("[agent:dev] Fatal error:", err);
+    process.exit(1);
+  });
+}

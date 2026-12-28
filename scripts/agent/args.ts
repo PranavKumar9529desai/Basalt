@@ -16,6 +16,20 @@ const VALUE_FLAGS: Record<string, true> = {
   seconds: true,
   "max-width": true,
   tool: true,
+  surface: true,
+  scale: true,
+  margin: true,
+  clip: true,
+  viewport: true,
+  dpr: true,
+  selector: true,
+  strips: true,
+  site: true,
+  root: true,
+  themes: true,
+  viewports: true,
+  routes: true,
+  chromium: true,
 };
 
 /** Value of `--name <value>`, or `fallback` when the flag is absent or valueless. */

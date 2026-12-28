@@ -15,6 +15,7 @@
  * script failed, 2 the app or its registry is not usable.
  */
 import path from "node:path";
+import { importWithAgentAlias } from "./alias";
 import { arg, flag, positionals } from "./args";
 import { AgentSessionError, closeSession, resolveAgentPort, session } from "./session";
 
@@ -37,8 +38,9 @@ try {
     port: resolveAgentPort(Number(arg("port")) || undefined, arg("instance")),
   });
   // The script path is chosen at run time, so it cannot be a static import;
-  // this runner exists precisely to load a caller-supplied file.
-  await import(path.resolve(target));
+  // this runner exists precisely to load a caller-supplied file. `@agent/*`
+  // resolves to this worktree's scripts/agent modules for portable scratch scripts.
+  await importWithAgentAlias(path.resolve(target));
 } catch (error) {
   const message = error instanceof Error ? error.message : String(error);
   console.error(`agent:run: ${message}`);
