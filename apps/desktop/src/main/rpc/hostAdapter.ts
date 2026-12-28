@@ -4,6 +4,7 @@ import { app, BrowserWindow, clipboard, ClipboardItem, dialog, nativeImage, sess
 import { coreHost } from '../coreHost';
 import { benchSession } from './benchSession';
 import { applySessionSpellcheckLanguages } from '../spellcheck';
+import { getAppUpdater } from '../updater';
 import { mintWidget, widgetUrl } from '../widgetScheme';
 
 /**
@@ -35,6 +36,11 @@ const HOST_COMMANDS: Record<HostEndpoint, true> = {
   flush_and_close: true,
   get_process_metrics: true,
   host_bench_session: true,
+  host_update_get_state: true,
+  host_update_check: true,
+  host_update_download: true,
+  host_update_install: true,
+  host_update_set_auto_check: true,
 };
 
 export function isHostCommand(command: string): command is HostEndpoint {
@@ -374,6 +380,21 @@ export async function handleHostCommand(
 
     case 'host_bench_session':
       return benchSession.handle(args, window);
+
+    case 'host_update_get_state':
+      return getAppUpdater().getState();
+
+    case 'host_update_check':
+      return getAppUpdater().checkForUpdates({ manual: true });
+
+    case 'host_update_download':
+      return getAppUpdater().downloadUpdate();
+
+    case 'host_update_install':
+      return getAppUpdater().installUpdate();
+
+    case 'host_update_set_auto_check':
+      return getAppUpdater().setAutoCheck(args.enabled === true);
 
     case 'get_process_metrics': {
       const nodeMem = process.memoryUsage();

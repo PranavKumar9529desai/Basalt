@@ -137,6 +137,31 @@ export function createEndpointTables(transport: DirectTransport) {
           "host_bench_session",
           args[0] as Record<string, unknown> | undefined,
         ),
+      host_update_get_state: (...args: RequestArgs<HostEndpoints["host_update_get_state"]["args"]>) =>
+        sendQuery<HostEndpoints["host_update_get_state"]["result"]>(
+          "host_update_get_state",
+          args[0] as Record<string, unknown> | undefined,
+        ),
+      host_update_check: (...args: RequestArgs<HostEndpoints["host_update_check"]["args"]>) =>
+        sendQuery<HostEndpoints["host_update_check"]["result"]>(
+          "host_update_check",
+          args[0] as Record<string, unknown> | undefined,
+        ),
+      host_update_download: (...args: RequestArgs<HostEndpoints["host_update_download"]["args"]>) =>
+        sendQuery<HostEndpoints["host_update_download"]["result"]>(
+          "host_update_download",
+          args[0] as Record<string, unknown> | undefined,
+        ),
+      host_update_install: (...args: RequestArgs<HostEndpoints["host_update_install"]["args"]>) =>
+        sendQuery<HostEndpoints["host_update_install"]["result"]>(
+          "host_update_install",
+          args[0] as Record<string, unknown> | undefined,
+        ),
+      host_update_set_auto_check: (...args: RequestArgs<HostEndpoints["host_update_set_auto_check"]["args"]>) =>
+        sendQuery<HostEndpoints["host_update_set_auto_check"]["result"]>(
+          "host_update_set_auto_check",
+          args[0] as Record<string, unknown> | undefined,
+        ),
     } as const,
     queries: {
       apply_obsidian_import: (...args: RequestArgs<CoreEndpoints["apply_obsidian_import"]["args"]>) =>

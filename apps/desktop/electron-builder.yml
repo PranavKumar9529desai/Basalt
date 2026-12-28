@@ -26,6 +26,13 @@ npmRebuild: false
 nodeGypRebuild: false
 buildDependenciesFromSource: false
 asar: true
+# GitHub Releases update metadata embedded in packaged builds for
+# electron-updater. CI keeps electron-builder's own publisher disabled
+# (`--publish never`) and uploads assets via `gh release upload`.
+publish:
+  provider: github
+  owner: PranavKumar9529desai
+  repo: Basalt
 files:
   - dist/**/*
   - package.json

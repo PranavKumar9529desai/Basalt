@@ -9,6 +9,14 @@ const mocks = vi.hoisted(() => ({
   clipboardRead: vi.fn(),
 }));
 
+const updater = vi.hoisted(() => ({
+  getState: vi.fn(),
+  checkForUpdates: vi.fn(),
+  downloadUpdate: vi.fn(),
+  installUpdate: vi.fn(),
+  setAutoCheck: vi.fn(),
+}));
+
 vi.mock("electron", () => ({
   app: { isPackaged: true, getLocale: () => "en" },
   BrowserWindow: class {},
@@ -27,6 +35,7 @@ vi.mock("../widgetScheme", () => ({
   widgetUrl: vi.fn(),
 }));
 vi.mock("./benchSession", () => ({ benchSession: { handle: mocks.handle } }));
+vi.mock("../updater", () => ({ getAppUpdater: () => updater }));
 
 import { benchSession } from "./benchSession";
 import { handleHostCommand, isHostCommand } from "./hostAdapter";
@@ -57,6 +66,51 @@ describe("host_bench_session dispatch", () => {
     await expect(
       handleHostCommand("host_bench_session", { action: "start" }, null),
     ).rejects.toThrow(/dev and VITE_BENCH builds only/);
+  });
+});
+
+describe("updater host commands dispatch", () => {
+  it("registers every updater endpoint", () => {
+    for (const command of [
+      "host_update_get_state",
+      "host_update_check",
+      "host_update_download",
+      "host_update_install",
+      "host_update_set_auto_check",
+    ]) {
+      expect(isHostCommand(command), command).toBe(true);
+    }
+  });
+
+  it("routes state, check, download, install, and auto-check to the updater", async () => {
+    const snapshot = { status: "idle" };
+    updater.getState.mockReturnValue(snapshot);
+    updater.checkForUpdates.mockResolvedValue(snapshot);
+    updater.downloadUpdate.mockResolvedValue(snapshot);
+    updater.installUpdate.mockResolvedValue(snapshot);
+    updater.setAutoCheck.mockReturnValue(snapshot);
+
+    await expect(
+      handleHostCommand("host_update_get_state", {}, null),
+    ).resolves.toBe(snapshot);
+    await expect(
+      handleHostCommand("host_update_check", {}, null),
+    ).resolves.toBe(snapshot);
+    await expect(
+      handleHostCommand("host_update_download", {}, null),
+    ).resolves.toBe(snapshot);
+    await expect(
+      handleHostCommand("host_update_install", {}, null),
+    ).resolves.toBe(snapshot);
+    await expect(
+      handleHostCommand("host_update_set_auto_check", { enabled: false }, null),
+    ).resolves.toBe(snapshot);
+
+    expect(updater.getState).toHaveBeenCalledOnce();
+    expect(updater.checkForUpdates).toHaveBeenCalledWith({ manual: true });
+    expect(updater.downloadUpdate).toHaveBeenCalledOnce();
+    expect(updater.installUpdate).toHaveBeenCalledOnce();
+    expect(updater.setAutoCheck).toHaveBeenCalledWith(false);
   });
 });
 

@@ -20,7 +20,12 @@ export const hostCommandEndpoints = [
   "open_in_system",
   "flush_and_close",
   "get_process_metrics",
-  "host_bench_session"
+  "host_bench_session",
+  "host_update_get_state",
+  "host_update_check",
+  "host_update_download",
+  "host_update_install",
+  "host_update_set_auto_check"
 ] as const;
 
 export const queryEndpoints = [

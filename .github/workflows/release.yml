@@ -35,7 +35,7 @@ jobs:
         run: |
           gh release view "$TAG_NAME" >/dev/null 2>&1 ||
             gh release create "$TAG_NAME" --draft --title "Basalt $TAG_NAME" \
-              --notes "See release notes for details on this release."
+              --generate-notes
 
   build-and-release:
     name: Build (${{ matrix.platform }})
@@ -120,7 +120,8 @@ jobs:
           shopt -s nullglob
           files=(apps/desktop/dist-packages/*.AppImage apps/desktop/dist-packages/*.deb \
                  apps/desktop/dist-packages/*.exe apps/desktop/dist-packages/*.dmg \
-                 apps/desktop/dist-packages/*.zip apps/desktop/dist-packages/*.yml)
+                 apps/desktop/dist-packages/*.zip apps/desktop/dist-packages/*.yml \
+                 apps/desktop/dist-packages/*.blockmap)
           if [ ${#files[@]} -eq 0 ]; then
             echo "no packaged artifacts found" >&2
             exit 1

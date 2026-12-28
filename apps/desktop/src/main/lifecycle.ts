@@ -7,6 +7,10 @@ const QUIT_FLUSH_SAFETY_TIMEOUT_MS = 1500;
 let closeState: CloseState = 'idle';
 let isAppQuitting = false;
 let safetyTimer: NodeJS.Timeout | null = null;
+let installFlushWaiter: {
+  resolve: (flushed: boolean) => void;
+  timer: NodeJS.Timeout;
+} | null = null;
 
 // Track whether the application is intentionally quitting (Cmd+Q, dock quit, or app.quit())
 app.on('before-quit', () => {
@@ -22,6 +26,48 @@ export function resetWindowLifecycleState(): void {
     clearTimeout(safetyTimer);
     safetyTimer = null;
   }
+  if (installFlushWaiter) {
+    clearTimeout(installFlushWaiter.timer);
+    installFlushWaiter.resolve(false);
+    installFlushWaiter = null;
+  }
+}
+
+/**
+ * Run the same `app://request-close` flush barrier as window close, but wait
+ * for the renderer's explicit confirmation so an update install can call
+ * `quitAndInstall` only after documents and workspace state are persisted.
+ * Resolves `false` (safely aborting the install) when the window is gone,
+ * the renderer hangs past the safety ceiling, or flush goes unconfirmed.
+ */
+export function requestFlushBeforeInstall(
+  win?: BrowserWindow | null,
+): Promise<boolean> {
+  if (installFlushWaiter) return Promise.resolve(false);
+  if (!win || win.isDestroyed() || win.webContents.isCrashed()) {
+    return Promise.resolve(false);
+  }
+  return new Promise<boolean>((resolve) => {
+    closeState = 'flushing';
+    const timer = setTimeout(() => {
+      console.warn('[Lifecycle] Renderer flush timed out; aborting update install');
+      if (installFlushWaiter) {
+        installFlushWaiter = null;
+      }
+      closeState = 'idle';
+      resolve(false);
+    }, QUIT_FLUSH_SAFETY_TIMEOUT_MS);
+    installFlushWaiter = { resolve, timer };
+    try {
+      win.webContents.send('app://request-close');
+    } catch (err) {
+      console.error('[Lifecycle] Failed to send app://request-close for update install:', err);
+      clearTimeout(timer);
+      installFlushWaiter = null;
+      closeState = 'idle';
+      resolve(false);
+    }
+  });
 }
 
 /**
@@ -86,6 +132,16 @@ export function handleFlushAndClose(win?: BrowserWindow | null): void {
   }
 
   closeState = 'ready_to_close';
+
+  // Update install: confirm flush to the waiting updater; quitAndInstall owns
+  // the actual process exit instead of closing the window here.
+  if (installFlushWaiter) {
+    const waiter = installFlushWaiter;
+    installFlushWaiter = null;
+    clearTimeout(waiter.timer);
+    waiter.resolve(true);
+    return;
+  }
 
   if (!win || win.isDestroyed()) {
     if (isAppQuitting) app.quit();

@@ -170,7 +170,12 @@ export {
   expectSuccess,
   TransportCallError,
 } from "./directTransport";
-export type { ClipboardPayload, HostEndpoints } from "./hostEndpoints";
+export type {
+  AppUpdateSnapshot,
+  AppUpdateStatus,
+  ClipboardPayload,
+  HostEndpoints,
+} from "./hostEndpoints";
 export {
   createDirectTransport,
   DEFAULT_TIMEOUT_MS,

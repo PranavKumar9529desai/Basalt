@@ -9,6 +9,15 @@ export const GENERAL_SPECS: readonly SettingItemSpec[] = Object.freeze([
     keywords: ["update", "autoupdate", "check"],
   },
   {
+    key: "autoCheckUpdates",
+    name: "Check for updates automatically",
+    description:
+      "Check GitHub Releases for new Basalt versions in the background after startup.",
+    type: "toggle",
+    hidden: true,
+    keywords: ["update", "updates", "auto", "check"],
+  },
+  {
     key: "earlyAccess",
     name: "Receive early access versions",
     description: "Auto-update to the latest early access version.",

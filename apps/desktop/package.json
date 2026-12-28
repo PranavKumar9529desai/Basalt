@@ -31,7 +31,9 @@
     "build:core": "bun build src/core/index.ts --target=node --format=cjs --outfile=dist/core/index.cjs --external=electron",
     "build:prod:core": "bun build src/core/index.ts --target=node --format=cjs --outfile=dist/core/index.cjs --external=electron --minify"
   },
-  "dependencies": {},
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  },
   "devDependencies": {
     "@babel/core": "^7.29.0",
     "@excalidraw/excalidraw": "^0.18.1",

@@ -16,6 +16,7 @@ import { applyDevCsp, devServerUrl } from './csp';
 import { guardWidgetNavigation, setupWidgetProtocol } from './widgetScheme';
 import { applyGpuPreference, armGpuFallback, reportGpuState } from './gpuPreference';
 import { applySessionSpellcheckLanguages } from './spellcheck';
+import { disposeAppUpdater, getAppUpdater } from './updater';
 import {
   type AppMode,
   readRuntimeMarker,
@@ -206,6 +207,9 @@ async function bootApplication() {
 
   // Wire universal RPC router and streaming asset protocol
   setupRpcRouter(() => mainWindow);
+  // The updater defers its first background check by ~10s after window ready,
+  // keeping cold-start TTI untouched.
+  getAppUpdater().start();
   setupAssetProtocol(getActiveVaultRoot);
   // NOT `__dirname`: bun's bundler keeps `__dirname` pointing at the original
   // `src/main` directory, which does not exist on an installed machine.
@@ -324,6 +328,7 @@ app.on('activate', async () => {
 
 app.on('will-quit', () => {
   removeRuntimeMarker(userDataDir, process.pid);
+  disposeAppUpdater();
   benchSession.end();
   coreHost.shutdown();
 });

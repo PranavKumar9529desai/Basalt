@@ -14,6 +14,29 @@ export interface ProcessMetricSample {
   cpuPercent: number;
 }
 
+export type AppUpdateStatus =
+  | "idle"
+  | "checking"
+  | "available"
+  | "downloading"
+  | "downloaded"
+  | "error";
+
+/** Immutable main-process update state pushed over `app://update-state`. */
+export interface AppUpdateSnapshot {
+  readonly status: AppUpdateStatus;
+  readonly currentVersion: string;
+  readonly availableVersion: string | null;
+  readonly releaseDate: string | null;
+  readonly releaseNotes: string | null;
+  readonly releaseUrl: string | null;
+  readonly progress: number | null;
+  readonly error: string | null;
+  readonly autoCheckUpdates: boolean;
+  readonly canAutoInstall: boolean;
+  readonly supported: boolean;
+}
+
 export interface HostEndpoints {
   host_open_url: { args: { url: string }; result: void };
   host_open_path: { args: { path: string }; result: void };
@@ -50,6 +73,26 @@ export interface HostEndpoints {
     result: ProcessMetricSample[];
   };
   host_bench_session: { args: Record<string, unknown>; result: unknown };
+  host_update_get_state: {
+    args: Record<string, never>;
+    result: AppUpdateSnapshot;
+  };
+  host_update_check: {
+    args: Record<string, never>;
+    result: AppUpdateSnapshot;
+  };
+  host_update_download: {
+    args: Record<string, never>;
+    result: AppUpdateSnapshot;
+  };
+  host_update_install: {
+    args: Record<string, never>;
+    result: AppUpdateSnapshot;
+  };
+  host_update_set_auto_check: {
+    args: { enabled: boolean };
+    result: AppUpdateSnapshot;
+  };
 }
 
 export type HostEndpoint = keyof HostEndpoints;
