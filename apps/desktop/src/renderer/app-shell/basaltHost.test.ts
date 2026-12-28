@@ -373,7 +373,7 @@ describe("BasaltHost", () => {
     expect(host.overlayHost.isTransitionVisible).toBe(false);
   });
 
-  it("blocks requestClose when flush fails and closes cleanly when flush succeeds", async () => {
+  it("blocks requestClose when flush fails and restores active state when flush succeeds", async () => {
     const escape = createMockEscapeRoot();
     transport.setResult("boot", makeBoot({ vault_path: "/vaults/a" }));
     transport.setResult("flush_and_close", undefined);
@@ -398,7 +398,7 @@ describe("BasaltHost", () => {
 
     flushSpy.mockResolvedValue([]);
     await expect(host.requestClose()).resolves.toBe(true);
-    expect(host.state.get()).toBe("closing");
+    expect(host.state.get()).toBe("active");
     expect(transport.callsTo("flush_and_close")).toHaveLength(1);
   });
 
@@ -803,6 +803,7 @@ describe("BasaltHost", () => {
     await host.boot();
     const updates = host.updates;
     expect(updates).toBeDefined();
+    expect(host.runtime!.app.updates).toBe(updates);
     await vi.waitFor(() => {
       expect(host!.updates.getState().autoCheckUpdates).toBe(false);
     });
@@ -837,6 +838,11 @@ describe("BasaltHost", () => {
     host.commands.execute("app:check-for-updates");
     await vi.waitFor(() => {
       expect(transport.callsTo("host_update_check")).toHaveLength(1);
+      expect(
+        host!.overlayHost.notices.notices
+          .get()
+          .map((notice) => notice.message),
+      ).toContain("Update v2.2.0 available");
     });
 
     await host.settings.set("autoCheckUpdates", true);

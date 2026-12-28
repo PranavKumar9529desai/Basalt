@@ -180,6 +180,19 @@ describe("Settings Updates section", () => {
     expect(checkButton(harness.container).disabled).toBe(false);
   });
 
+  it("does not claim up to date on unpackaged builds after a manual check", () => {
+    const harness = mountUpdates({ supported: false });
+
+    checkButton(harness.container).click();
+    harness.emit({ status: "checking" });
+    harness.emit({ status: "idle", supported: false });
+
+    expect(statusText(harness.container)).toBe(
+      "Updates are only available in packaged builds.",
+    );
+    expect(statusText(harness.container)).not.toContain("up to date");
+  });
+
   it("renders an available update with Download update wired to download()", async () => {
     const harness = mountUpdates();
     harness.emit({

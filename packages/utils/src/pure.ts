@@ -69,6 +69,12 @@ export {
 } from "./disposable";
 
 export {
+  clampProgress,
+  formatVersion,
+  safeHttpUrl,
+} from "./updateFormat";
+
+export {
   signal,
   computed,
   effect,

@@ -13,7 +13,9 @@ import {
 } from "@workspace/ui/components/ui/vanilla-primitive";
 import { bindShow } from "@workspace/ui/lib/dom-signals";
 import {
+  clampProgress,
   DisposableStore,
+  formatVersion,
   type ReadonlySignal,
 } from "@workspace/utils/pure";
 import { AUTO_CHECK_UPDATES_SPEC } from "../../lib/specs/general";
@@ -39,17 +41,6 @@ const UPDATE_SEARCH_TEXT = [
   "restart",
   "up to date",
 ].join(" ");
-
-function formatVersion(version: string | null | undefined): string {
-  const raw = (version ?? "").trim();
-  if (!raw) return "";
-  return raw.startsWith("v") ? raw : `v${raw}`;
-}
-
-function clampProgress(value: number | null | undefined): number {
-  if (typeof value !== "number" || !Number.isFinite(value)) return 0;
-  return Math.max(0, Math.min(100, value));
-}
 
 function updatesMatchQuery(query: string): boolean {
   const q = query.trim().toLowerCase();
@@ -127,7 +118,11 @@ function describeStatus(
     default:
       return {
         ...base,
-        message: manualChecked ? "Basalt is up to date" : "",
+        message: manualChecked
+          ? snapshot.supported
+            ? "Basalt is up to date"
+            : "Updates are only available in packaged builds."
+          : "",
       };
   }
 }

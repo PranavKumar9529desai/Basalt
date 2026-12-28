@@ -2,7 +2,8 @@ import {
   commandDeclaration,
   type CommandDeclaration,
 } from "@workspace/commands/pure";
-import type { IDisposable } from "@workspace/utils/pure";
+import type { AppUpdateSnapshot } from "@workspace/platform";
+import { formatVersion, type IDisposable } from "@workspace/utils/pure";
 import { getVaultPresentation } from "../app/vaultPresentation";
 import { getActiveBasaltHost } from "./hostRef";
 import {
@@ -16,6 +17,31 @@ import {
 } from "../hooks/usePeriodicNotes";
 import type { ContributionHost } from "../services/ContributionHost";
 import { featureOwner } from "../services/contributionHostInstance";
+
+function updateCheckNotice(snapshot: AppUpdateSnapshot): string {
+  if (!snapshot.supported) return "Updates unavailable in unpackaged builds";
+  switch (snapshot.status) {
+    case "available": {
+      const version = formatVersion(snapshot.availableVersion);
+      return version ? `Update ${version} available` : "Update available";
+    }
+    case "downloaded": {
+      const version = formatVersion(snapshot.availableVersion);
+      return version
+        ? `Update ${version} ready to install`
+        : "Update ready to install";
+    }
+    case "downloading":
+      return "Update is downloading…";
+    case "checking":
+      return "Checking for updates…";
+    case "error":
+      return snapshot.error?.trim() || "Could not check for updates.";
+    case "idle":
+    default:
+      return "Basalt is up to date";
+  }
+}
 
 export function shellCommandDeclarations(): CommandDeclaration[] {
   const openToday = () =>
@@ -93,7 +119,24 @@ export function shellCommandDeclarations(): CommandDeclaration[] {
     commandDeclaration("app:check-for-updates", {
       available: () => true,
       action: () => {
-        void getActiveBasaltHost()?.updates?.checkNow();
+        const host = getActiveBasaltHost();
+        const updates = host?.updates;
+        if (!host || !updates) return;
+        void updates
+          .checkNow()
+          .then((snapshot) => {
+            host.overlayHost.notices.show({
+              message: updateCheckNotice(snapshot),
+              scope: "host",
+            });
+          })
+          .catch((error: unknown) => {
+            const message =
+              error instanceof Error && error.message.trim()
+                ? error.message
+                : "Could not check for updates.";
+            host.overlayHost.notices.show({ message, scope: "host" });
+          });
       },
     }),
   ];

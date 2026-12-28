@@ -26,6 +26,11 @@ export interface ActiveBasaltHost extends BasaltHost {
   readonly wasm: WasmRuntimeService<unknown>;
   readonly devBridge: HostDevBridge;
   readonly services: { readonly presentation: HostPresentation };
+  readonly overlayHost: {
+    readonly notices: {
+      show(input: { message: string; scope?: "host" | "vault" }): unknown;
+    };
+  };
   trySwitchVault(path: string): Promise<boolean>;
   createNewVault(parentPath: string, name: string): Promise<void>;
   getSwitchSnapshot(): {

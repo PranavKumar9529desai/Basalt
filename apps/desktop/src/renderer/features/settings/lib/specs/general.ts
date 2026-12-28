@@ -11,13 +11,6 @@ export const AUTO_CHECK_UPDATES_SPEC: SettingItemSpec = Object.freeze({
 });
 
 export const GENERAL_SPECS: readonly SettingItemSpec[] = Object.freeze([
-  {
-    key: "autoUpdates",
-    name: "Automatic updates",
-    description: "Turn this off to prevent the app from checking for updates.",
-    type: "toggle",
-    keywords: ["update", "autoupdate", "check"],
-  },
   AUTO_CHECK_UPDATES_SPEC,
   {
     key: "earlyAccess",

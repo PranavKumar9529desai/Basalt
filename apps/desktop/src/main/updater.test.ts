@@ -245,6 +245,25 @@ describe("AppUpdater", () => {
     updater.dispose();
   });
 
+  it("stays idle with no available version when the driver returns the current version", async () => {
+    const driver = createFakeDriver();
+    driver.checkForUpdates.mockResolvedValue({
+      ...availableInfo,
+      version: "0.11.0",
+    });
+    const updater = createUpdater(driver);
+
+    const state = await updater.checkForUpdates({ manual: true });
+    expect(state).toMatchObject({
+      status: "idle",
+      availableVersion: null,
+      releaseNotes: null,
+      releaseUrl: null,
+      error: null,
+    });
+    updater.dispose();
+  });
+
   it("surfaces a human-readable error on manual check failures", async () => {
     const driver = createFakeDriver();
     driver.checkForUpdates.mockRejectedValueOnce(
@@ -379,6 +398,27 @@ describe("AppUpdater", () => {
   });
 });
 
+function createFakeAutoUpdater(
+  checkForUpdates: () => Promise<{
+    isUpdateAvailable?: boolean;
+    updateInfo?: {
+      version: string;
+      releaseDate?: string | null;
+      releaseNotes?: string | null;
+    };
+  } | null> = async () => null,
+) {
+  return {
+    autoDownload: false,
+    autoInstallOnAppQuit: false,
+    checkForUpdates: vi.fn(checkForUpdates),
+    downloadUpdate: vi.fn(async () => {}),
+    quitAndInstall: vi.fn(),
+    on: vi.fn(),
+    removeListener: vi.fn(),
+  };
+}
+
 describe("createElectronUpdaterDriver", () => {
   it("reports unsupported cleanly when the app is unpackaged", async () => {
     const driver = createElectronUpdaterDriver({ packaged: false });
@@ -387,5 +427,91 @@ describe("createElectronUpdaterDriver", () => {
     await expect(driver.checkForUpdates()).resolves.toBeNull();
     await expect(driver.downloadUpdate(() => {})).resolves.toBeUndefined();
     expect(() => driver.quitAndInstall()).not.toThrow();
+  });
+
+  it("returns null when electron-updater reports no available update even with updateInfo", async () => {
+    const updater = createFakeAutoUpdater(async () => ({
+      isUpdateAvailable: false,
+      updateInfo: { version: "0.12.0" },
+    }));
+    const driver = createElectronUpdaterDriver({
+      packaged: true,
+      platform: "linux",
+      currentVersion: "0.11.0",
+      loadAutoUpdater: async () => updater,
+    });
+
+    await expect(driver.checkForUpdates()).resolves.toBeNull();
+  });
+
+  it("suppresses missing-version and same-version updateInfo payloads", async () => {
+    for (const updateInfo of [
+      undefined,
+      { version: "" },
+      { version: "0.11.0" },
+    ]) {
+      const updater = createFakeAutoUpdater(async () => ({
+        isUpdateAvailable: true,
+        ...(updateInfo ? { updateInfo } : {}),
+      }));
+      const driver = createElectronUpdaterDriver({
+        packaged: true,
+        platform: "linux",
+        currentVersion: "0.11.0",
+        loadAutoUpdater: async () => updater,
+      });
+
+      await expect(driver.checkForUpdates()).resolves.toBeNull();
+    }
+  });
+
+  it("normalizes a genuinely newer update", async () => {
+    const updater = createFakeAutoUpdater(async () => ({
+      isUpdateAvailable: true,
+      updateInfo: {
+        version: "0.12.0",
+        releaseDate: "2026-12-01T00:00:00.000Z",
+        releaseNotes: "- Faster startup",
+      },
+    }));
+    const driver = createElectronUpdaterDriver({
+      packaged: true,
+      platform: "linux",
+      currentVersion: "0.11.0",
+      loadAutoUpdater: async () => updater,
+    });
+
+    await expect(driver.checkForUpdates()).resolves.toEqual({
+      version: "0.12.0",
+      releaseDate: "2026-12-01T00:00:00.000Z",
+      releaseNotes: "- Faster startup",
+      releaseUrl:
+        "https://github.com/PranavKumar9529desai/Basalt/releases/tag/v0.12.0",
+    });
+  });
+
+  it("clears a rejected lazy load so a later check can retry", async () => {
+    const updater = createFakeAutoUpdater(async () => ({
+      isUpdateAvailable: true,
+      updateInfo: { version: "0.12.0" },
+    }));
+    const loadAutoUpdater = vi
+      .fn<() => Promise<typeof updater>>()
+      .mockRejectedValueOnce(new Error("transient load failure"))
+      .mockResolvedValueOnce(updater);
+    const driver = createElectronUpdaterDriver({
+      packaged: true,
+      platform: "linux",
+      currentVersion: "0.11.0",
+      loadAutoUpdater,
+    });
+
+    await expect(driver.checkForUpdates()).rejects.toThrow(
+      "transient load failure",
+    );
+    await expect(driver.checkForUpdates()).resolves.toMatchObject({
+      version: "0.12.0",
+    });
+    expect(loadAutoUpdater).toHaveBeenCalledTimes(2);
   });
 });

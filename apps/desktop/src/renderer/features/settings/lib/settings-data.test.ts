@@ -69,7 +69,7 @@ describe("settings scope (ADR-0152 generated schema)", () => {
       "editorFontSize",
       "zoomLevel",
       "language",
-      "autoUpdates",
+      "autoCheckUpdates",
       "earlyAccess",
       "gpuPreference",
     ]) {

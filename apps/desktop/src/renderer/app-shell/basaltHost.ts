@@ -347,11 +347,11 @@ export class BasaltHost implements ActiveBasaltHost {
       return true;
     } catch (error) {
       console.error("[quit] failed to close the window:", error);
-      this.stateSignal.set(previousState);
-      this.vaultMod?.notifyEditorStatus(
-        "Could not close the window. Please try again.",
-      );
+      this.vaultMod?.notifyEditorStatus("Could not close the window. Please try again.");
       return false;
+    } finally {
+      // Restore live state when flush_and_close resolves without exiting.
+      if (this.stateSignal.get() === "closing") this.stateSignal.set(previousState);
     }
   }
 
@@ -420,12 +420,12 @@ export class BasaltHost implements ActiveBasaltHost {
       hostCommands: this.commands, hostKeymap: this.keymap,
       hostScopeManager: this.scopeManager, hostClipboard: this.clipboard,
       hostFileDrag: this.fileDrag, hostDevBridge: this.devBridge,
-      hostWasm: this.wasm, overlayHost: this.overlayHost,
+      hostWasm: this.wasm, updates: this.updates, overlayHost: this.overlayHost,
       getEscapeRoot: () => this.ensureVendorEscapeRoot(),
       listen: this.listen, vaultPath,
       initialSettings: this.settings.getAll(), boot, manageQuitListener: false,
     });
-    runtime.hydrate(boot.workspace ?? null); (runtime.app as { updates?: UpdateController }).updates = this.updates;
+    runtime.hydrate(boot.workspace ?? null);
     runtime.app.vault.setSessionInfo({ vaultPath, bootReady: true });
     runtime.workspace.attachTo(workspaceHostEl);
     this.activeRuntime = runtime;

@@ -10,17 +10,23 @@ import {
   mountVanillaPopover,
 } from "@workspace/ui/components/ui/vanilla-primitive";
 import {
+  clampProgress,
+  DisposableStore,
   formatVersion,
+  safeHttpUrl,
+} from "@workspace/utils/pure";
+import {
   mountUpdateCard,
   type UpdateCardHandle,
 } from "./updateChangelogCard";
 
 export {
   formatRelativeReleaseDate,
-  formatVersion,
   isPlaceholderReleaseNotes,
+  normalizeReleaseNotesText,
   renderReleaseNotes,
 } from "./updateChangelogCard";
+export { formatVersion } from "@workspace/utils/pure";
 
 const HOVER_OPEN_DELAY_MS = 120;
 const HOVER_CLOSE_DELAY_MS = 220;
@@ -97,24 +103,6 @@ function createProgressRing(): RingParts {
   return { element: wrapper, progress };
 }
 
-function clampProgress(value: number | null | undefined): number {
-  if (typeof value !== "number" || !Number.isFinite(value)) return 0;
-  return Math.max(0, Math.min(100, value));
-}
-
-function safeUrl(value: string | null | undefined): string | null {
-  const raw = (value ?? "").trim();
-  if (!raw) return null;
-  try {
-    const url = new URL(raw);
-    return url.protocol === "http:" || url.protocol === "https:"
-      ? url.toString()
-      : null;
-  } catch {
-    return null;
-  }
-}
-
 export function mountUpdateIndicator(
   options: MountUpdateIndicatorOptions,
 ): UpdateIndicatorHandle {
@@ -151,6 +139,8 @@ export function mountUpdateIndicator(
   let bridgeEl: HTMLDivElement | null = null;
   let cardContentEl: HTMLDivElement | null = null;
   let card: UpdateCardHandle | null = null;
+  const listeners = new DisposableStore();
+  let contentListeners: DisposableStore | null = null;
 
   const visible = () => isUpdateIndicatorVisible(lastSnapshot);
 
@@ -172,7 +162,7 @@ export function mountUpdateIndicator(
   };
 
   const openUrl = (url: string) => {
-    const safe = safeUrl(url);
+    const safe = safeHttpUrl(url);
     if (!safe) return;
     void options.endpoints.hostCommands
       .host_open_url({ url: safe })
@@ -209,8 +199,8 @@ export function mountUpdateIndicator(
       bridgeEl.setAttribute("data-basalt-update-bridge", "");
       bridgeEl.setAttribute("aria-hidden", "true");
       bridgeEl.className = "fixed z-40";
-      bridgeEl.addEventListener("pointerenter", handleCardEnter);
-      bridgeEl.addEventListener("pointerleave", handleCardLeave);
+      listeners.addEventListener(bridgeEl, "pointerenter", handleCardEnter);
+      listeners.addEventListener(bridgeEl, "pointerleave", handleCardLeave);
     }
     if (!bridgeEl.isConnected && typeof document !== "undefined") {
       document.body.appendChild(bridgeEl);
@@ -243,10 +233,13 @@ export function mountUpdateIndicator(
   const handleContentChange = (content: HTMLDivElement | null) => {
     card?.dispose();
     card = null;
+    contentListeners?.dispose();
+    contentListeners = null;
     cardContentEl = content;
     if (!content) return;
-    content.addEventListener("pointerenter", handleCardEnter);
-    content.addEventListener("pointerleave", handleCardLeave);
+    contentListeners = new DisposableStore();
+    contentListeners.addEventListener(content, "pointerenter", handleCardEnter);
+    contentListeners.addEventListener(content, "pointerleave", handleCardLeave);
     card = mountUpdateCard(content, lastSnapshot, {
       now,
       openUrl,
@@ -367,9 +360,17 @@ export function mountUpdateIndicator(
     }
   }
 
-  button.element.addEventListener("pointerenter", handleTriggerEnter);
-  button.element.addEventListener("pointerleave", handleTriggerLeave);
-  button.element.addEventListener("keydown", handleTriggerKeydown);
+  listeners.addEventListener(
+    button.element,
+    "pointerenter",
+    handleTriggerEnter,
+  );
+  listeners.addEventListener(
+    button.element,
+    "pointerleave",
+    handleTriggerLeave,
+  );
+  listeners.addEventListener(button.element, "keydown", handleTriggerKeydown);
 
   const render = () => {
     lastSnapshot = options.controller.state.get();
@@ -433,9 +434,9 @@ export function mountUpdateIndicator(
       destroyed = true;
       clearTimers();
       unsubscribe();
-      button.element.removeEventListener("pointerenter", handleTriggerEnter);
-      button.element.removeEventListener("pointerleave", handleTriggerLeave);
-      button.element.removeEventListener("keydown", handleTriggerKeydown);
+      listeners.dispose();
+      contentListeners?.dispose();
+      contentListeners = null;
       removeBridge();
       bridgeEl = null;
       card?.dispose();

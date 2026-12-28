@@ -287,8 +287,11 @@ describe("settings BasaltView integration", () => {
       expect(sectionButton(container, id), id).toBeNull();
     }
     expect(heading(container)).toBe("General");
-    expect(container.textContent).toContain("Automatic updates");
+    expect(container.textContent).not.toContain("Automatic updates");
     expect(container.textContent).toContain("Graphics acceleration");
+    expect(
+      container.querySelector('[data-setting-key="autoUpdates"]'),
+    ).toBeNull();
     expect(container.textContent).not.toContain("Core plugin enabled state");
     expect(
       container.querySelector('[data-setting-key="gpuPreference"]'),
@@ -310,17 +313,17 @@ describe("settings BasaltView integration", () => {
     sectionButton(container, "general")!.click();
     await vi.waitFor(() => expect(heading(container)).toBe("General"));
     const row = container.querySelector<HTMLElement>(
-      '[data-setting-key="autoUpdates"]',
+      '[data-setting-key="earlyAccess"]',
     )!;
-    const autoUpdatesSwitch =
+    const earlyAccessSwitch =
       row.querySelector<HTMLButtonElement>('button[role="switch"]')!;
-    expect(autoUpdatesSwitch.className).toContain(
+    expect(earlyAccessSwitch.className).toContain(
       "relative inline-block h-5 w-9",
     );
-    autoUpdatesSwitch.click();
+    earlyAccessSwitch.click();
     await vi.waitFor(() => {
-      expect(harness!.settings.writes).toContainEqual(["autoUpdates", false]);
-      expect(harness!.settingsData.get("autoUpdates")).toBe(false);
+      expect(harness!.settings.writes).toContainEqual(["earlyAccess", true]);
+      expect(harness!.settingsData.get("earlyAccess")).toBe(true);
     });
   });
 

@@ -22,6 +22,26 @@ const CORE_PLUGIN_STATE_SPECS: readonly SettingItemSpec[] = Object.freeze([
   },
 ]);
 
+const APPEARANCE_MANAGED_SPECS: readonly SettingItemSpec[] = Object.freeze([
+  {
+    key: "theme",
+    name: "Theme",
+    description: "Color scheme selected through the theme picker.",
+    type: "text",
+    hidden: true,
+    keywords: ["theme", "palette", "dark", "light"],
+  },
+  {
+    key: "themeTransitionShape",
+    name: "Theme transition shape",
+    description:
+      "Geometry used when animating between themes, chosen in the theme picker.",
+    type: "text",
+    hidden: true,
+    keywords: ["theme", "transition", "animation", "shape"],
+  },
+]);
+
 /**
  * Aggregated declarative specs map — section id → item specs
  * (ADR-030 §2 / spec §8). Custom-component sections (hotkeys, plugin
@@ -29,7 +49,7 @@ const CORE_PLUGIN_STATE_SPECS: readonly SettingItemSpec[] = Object.freeze([
  */
 export const CORE_SPECS: Record<string, readonly SettingItemSpec[]> = Object.freeze({
   general: GENERAL_SPECS,
-  appearance: APPEARANCE_SPECS,
+  appearance: [...APPEARANCE_SPECS, ...APPEARANCE_MANAGED_SPECS],
   editor: EDITOR_SPECS,
   "files-links": FILES_LINKS_SPECS,
   "core-plugins": CORE_PLUGIN_STATE_SPECS,

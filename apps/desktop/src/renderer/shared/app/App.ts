@@ -1,6 +1,7 @@
 import type {
   AppHub,
   DocumentAuthority,
+  HostUpdateController,
   ViewStateRegistry,
 } from "@workspace/app-api";
 import type {
@@ -42,6 +43,7 @@ export interface App extends AppHub {
   readonly fileDrag?: unknown;
   readonly wasm?: unknown;
   readonly devBridge?: unknown;
+  readonly updates?: HostUpdateController;
   readonly editorControllers?: EditorControllersLike;
   requestFocusCheck(): void;
   resetIngressEpoch(reason?: string): void;

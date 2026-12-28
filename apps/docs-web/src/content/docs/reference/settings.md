@@ -26,7 +26,7 @@ The UI groups below follow the settings sections; the `Scope` column is authorit
 
 | Key | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
-| `autoUpdates` | boolean | `true` | Check for and download stable updates. |
+| `autoCheckUpdates` | boolean | `true` | Check GitHub Releases for new Basalt versions in the background after startup. |
 | `earlyAccess` | boolean | `false` | Auto-update to early-access builds. |
 | `language` | string | `"en"` | Display language code (currently English UI option). |
 | `gpuPreference` | string | `"auto"` | GPU selection preference (`auto`, `discrete`). |

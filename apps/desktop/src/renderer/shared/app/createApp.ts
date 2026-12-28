@@ -2,6 +2,7 @@ import { DisposableStore } from "@workspace/utils/pure";
 import {
   DocumentAuthority,
   ViewStateRegistry,
+  type HostUpdateController,
 } from "@workspace/app-api";
 import type { App } from "./App";
 import { EventBus } from "./EventBus";
@@ -61,6 +62,8 @@ export interface CreateAppOptions {
   wasm?: unknown;
   /** Host-owned dev bridge slot, filled by the wiring layer. */
   devBridge?: unknown;
+  /** Host-lifetime update controller exposed to vault views. */
+  updates?: HostUpdateController;
   /** Editor controller registry slot, filled by the wiring layer. */
   editorControllers?: EditorControllersLike;
   /** Optional vault-lifetime presentation bundle (defaults to a fresh one). */
@@ -159,6 +162,7 @@ export function createApp(options: CreateAppOptions): App {
     fileDrag: options.fileDrag,
     wasm: options.wasm,
     devBridge: options.devBridge,
+    updates: options.updates,
     editorControllers: options.editorControllers,
     views,
     documentAuthority,

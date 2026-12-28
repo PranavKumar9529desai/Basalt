@@ -59,7 +59,7 @@ describe("native Settings content", () => {
       description: "Specs description",
       specs: [
         { key: "theme", name: "Theme choice", description: "Pick a theme", type: "dropdown", options: [{ label: "Dark", value: "dark" }, { label: "Light", value: "light" }] },
-        { key: "autoUpdates", name: "Automatic updates", description: "Install updates", type: "toggle" },
+        { key: "autoCheckUpdates", name: "Automatic update checks", description: "Check for updates", type: "toggle" },
         { key: "fontSize", name: "Font size", description: "Base size", type: "slider", min: 12, max: 24, step: 1 },
       ],
     });

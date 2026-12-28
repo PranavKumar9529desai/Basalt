@@ -280,11 +280,6 @@ impl SettingsSchema {
         default_json: "\"\"",
     },
     SettingDefinition {
-        key: "autoUpdates",
-        scope: SettingScope::App,
-        default_json: "true",
-    },
-    SettingDefinition {
         key: "autoCheckUpdates",
         scope: SettingScope::App,
         default_json: "true",

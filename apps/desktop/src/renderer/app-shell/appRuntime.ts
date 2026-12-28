@@ -9,7 +9,7 @@ import type { ContributionHost } from "../shared/services/ContributionHost";
 import { createContributionHost } from "../shared/services/contributionHostInstance";
 import { createWasmRuntimeService, type WasmRuntimeService } from "../shared/session/wasmService";
 import { DisposableStore } from "@workspace/utils/pure";
-import type { VaultResetRegistry, VaultRuntime } from "@workspace/app-api";
+import type { HostUpdateController, VaultResetRegistry, VaultRuntime } from "@workspace/app-api";
 import { installAppearanceEffects, registerSettingsSections } from "../features/settings";
 import type { BootResult, FileSortOrder } from "../features/vault";
 import { configureBasesHost } from "../features/bases";
@@ -116,6 +116,7 @@ export interface CreateAppRuntimeOptions {
   hostFileDrag?: FileDragService;
   hostDevBridge?: HostDevBridge;
   hostWasm?: WasmRuntimeService<unknown>;
+  updates?: HostUpdateController;
   overlayHost?: OverlayHost;
   getEscapeRoot?: VendorEscapeRootLoader;
   listen?: IngressListen;
@@ -164,6 +165,7 @@ export function createAppRuntime(
     settings: options.hostSettings,
     listen: options.listen,
     initialSettings: options.initialSettings,
+    updates: options.updates,
     editorControllers,
   });
   (app as { hostPresentation?: HostPresentation }).hostPresentation =

@@ -7,6 +7,7 @@ const QUIT_FLUSH_SAFETY_TIMEOUT_MS = 1500;
 let closeState: CloseState = 'idle';
 let isAppQuitting = false;
 let safetyTimer: NodeJS.Timeout | null = null;
+let installFlushTimedOut = false;
 let installFlushWaiter: {
   resolve: (flushed: boolean) => void;
   timer: NodeJS.Timeout;
@@ -22,6 +23,7 @@ app.on('before-quit', () => {
  */
 export function resetWindowLifecycleState(): void {
   closeState = 'idle';
+  installFlushTimedOut = false;
   if (safetyTimer) {
     clearTimeout(safetyTimer);
     safetyTimer = null;
@@ -43,15 +45,17 @@ export function resetWindowLifecycleState(): void {
 export function requestFlushBeforeInstall(
   win?: BrowserWindow | null,
 ): Promise<boolean> {
-  if (installFlushWaiter) return Promise.resolve(false);
+  if (closeState !== 'idle' || installFlushWaiter) return Promise.resolve(false);
   if (!win || win.isDestroyed() || win.webContents.isCrashed()) {
     return Promise.resolve(false);
   }
   return new Promise<boolean>((resolve) => {
     closeState = 'flushing';
+    installFlushTimedOut = false;
     const timer = setTimeout(() => {
       console.warn('[Lifecycle] Renderer flush timed out; aborting update install');
       if (installFlushWaiter) {
+        installFlushTimedOut = true;
         installFlushWaiter = null;
       }
       closeState = 'idle';
@@ -64,6 +68,7 @@ export function requestFlushBeforeInstall(
       console.error('[Lifecycle] Failed to send app://request-close for update install:', err);
       clearTimeout(timer);
       installFlushWaiter = null;
+      installFlushTimedOut = false;
       closeState = 'idle';
       resolve(false);
     }
@@ -98,6 +103,7 @@ export function wireWindowLifecycle(win: BrowserWindow): void {
     }
 
     closeState = 'flushing';
+    installFlushTimedOut = false;
 
     // 4. Main-Process Safety Ceiling: force-close if renderer hangs or deadlocks
     safetyTimer = setTimeout(() => {
@@ -129,6 +135,13 @@ export function handleFlushAndClose(win?: BrowserWindow | null): void {
   if (safetyTimer) {
     clearTimeout(safetyTimer);
     safetyTimer = null;
+  }
+
+  // Ignore a late flush from a timed-out install request.
+  if (installFlushTimedOut) {
+    installFlushTimedOut = false;
+    closeState = 'idle';
+    return;
   }
 
   closeState = 'ready_to_close';

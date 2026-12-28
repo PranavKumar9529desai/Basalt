@@ -77,8 +77,15 @@ describe("General settings section", () => {
       container.querySelector("[data-basalt-update-current-version]")
         ?.textContent,
     ).toBe("v0.11.0");
-    expect(container.textContent).toContain("Automatic updates");
+    expect(container.textContent).toContain("Check for updates automatically");
+    expect(container.textContent).not.toContain("Automatic updates");
     expect(container.textContent).toContain("Graphics acceleration");
+    expect(
+      container.querySelector('[data-setting-key="autoUpdates"]'),
+    ).toBeNull();
+    expect(
+      container.querySelectorAll('[data-setting-key="autoCheckUpdates"]'),
+    ).toHaveLength(1);
 
     container.querySelector<HTMLButtonElement>("[data-basalt-update-check]")!.click();
     await Promise.resolve();

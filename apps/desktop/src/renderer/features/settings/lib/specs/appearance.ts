@@ -21,23 +21,6 @@ const ACCENT_PRESETS: readonly SettingOption[] = Object.freeze([
 
 export const APPEARANCE_SPECS: readonly SettingItemSpec[] = Object.freeze([
     {
-      key: "theme",
-      name: "Theme",
-      description: "Color scheme selected through the theme picker.",
-      type: "text",
-      hidden: true,
-      keywords: ["theme", "palette", "dark", "light"],
-    },
-    {
-      key: "themeTransitionShape",
-      name: "Theme transition shape",
-      description:
-        "Geometry used when animating between themes, chosen in the theme picker.",
-      type: "text",
-      hidden: true,
-      keywords: ["theme", "transition", "animation", "shape"],
-    },
-    {
       key: "themeContrast",
       name: "Text contrast",
       description:

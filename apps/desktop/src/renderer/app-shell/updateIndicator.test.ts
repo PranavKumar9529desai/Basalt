@@ -15,6 +15,7 @@ import {
   formatVersion,
   isPlaceholderReleaseNotes,
   mountUpdateIndicator,
+  normalizeReleaseNotesText,
   type UpdateIndicatorHandle,
 } from "./updateIndicator";
 
@@ -296,12 +297,12 @@ describe("UpdateIndicator", () => {
     expect(notesSection).not.toBeNull();
     expect(notesSection!.querySelector("img")).toBeNull();
     expect(notesSection!.querySelector("script")).toBeNull();
-    expect(notesSection!.textContent).toContain(
-      "<img src=x onerror=alert(1)> support",
-    );
-    expect(notesSection!.textContent).toContain(
-      "<script>globalThis.__xss = 1</script>",
-    );
+    expect(notesSection!.textContent).toContain("Added support");
+    expect(notesSection!.textContent).toContain("Fixed **bold** issue");
+    expect(notesSection!.textContent).not.toContain("<img");
+    expect(notesSection!.textContent).not.toContain("<script");
+    expect(notesSection!.textContent).not.toContain("__xss");
+    expect((globalThis as { __xss?: unknown }).__xss).toBeUndefined();
     const notesBody = notesSection!.querySelector<HTMLElement>(
       "[data-basalt-update-notes-body]",
     );
@@ -423,6 +424,75 @@ describe("UpdateIndicator", () => {
     expect(formatRelativeReleaseDate("not-a-date", FIXED_NOW)).toBeNull();
     expect(isPlaceholderReleaseNotes("")).toBe(true);
     expect(isPlaceholderReleaseNotes("  TBD ")).toBe(true);
+    expect(isPlaceholderReleaseNotes("<p>No release notes</p>")).toBe(true);
     expect(isPlaceholderReleaseNotes("## Notes\n- Added a feature")).toBe(false);
+  });
+
+  it("strips GitHub HTML release bodies into readable text without raw tags", async () => {
+    const html = [
+      "<h2>What's Changed</h2>",
+      "<ul>",
+      '<li>Added <a href="https://example.com">faster sync</a></li>',
+      "<li>Fixed <strong>crash &amp; hang</strong><br>on startup</li>",
+      "</ul>",
+      "<p>Thanks&nbsp;for updating!</p>",
+      "<script>globalThis.__xss = 1</script>",
+    ].join("\n");
+    const normalized = normalizeReleaseNotesText(html);
+    expect(normalized).toContain("## What's Changed");
+    expect(normalized).toContain("- Added faster sync");
+    expect(normalized).toContain("- Fixed crash & hang");
+    expect(normalized).toContain("on startup");
+    expect(normalized).toContain("Thanks for updating!");
+    expect(normalized).not.toContain("<");
+    expect(normalized).not.toContain("__xss");
+
+    const harness = await mountIndicator(
+      makeSnapshot({
+        status: "available",
+        availableVersion: "2.0.0",
+        releaseNotes: html,
+        releaseUrl:
+          "https://github.com/PranavKumar9529desai/Basalt/releases/tag/v2.0.0",
+      }),
+    );
+    const card = await openCardViaClick(harness.indicator.element);
+    const notesSection = card.querySelector<HTMLElement>(
+      "[data-basalt-update-notes]",
+    )!;
+    expect(notesSection.textContent).toContain("What's Changed");
+    expect(notesSection.textContent).toContain("Added faster sync");
+    expect(notesSection.textContent).not.toContain("<a ");
+    expect(notesSection.textContent).not.toContain("<script");
+    expect(notesSection.querySelectorAll("li")).toHaveLength(2);
+    expect(notesSection.querySelector("a")).toBeNull();
+  });
+
+  it("disposes DOM event listeners on destroy", async () => {
+    const removeSpy = vi.spyOn(EventTarget.prototype, "removeEventListener");
+    try {
+      const harness = await mountIndicator(
+        makeSnapshot({
+          status: "available",
+          availableVersion: "2.0.0",
+          releaseUrl:
+            "https://github.com/PranavKumar9529desai/Basalt/releases/tag/v2.0.0",
+        }),
+      );
+      await openCardViaClick(harness.indicator.element);
+      removeSpy.mockClear();
+      harness.indicator.destroy();
+      const removedTypes = removeSpy.mock.calls.map((call) => call[0]);
+      expect(removedTypes).toEqual(
+        expect.arrayContaining([
+          "pointerenter",
+          "pointerleave",
+          "keydown",
+          "click",
+        ]),
+      );
+    } finally {
+      removeSpy.mockRestore();
+    }
   });
 });

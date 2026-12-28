@@ -182,9 +182,9 @@ describe("native settings controls visual state", () => {
     const fields = mountSettingsFields({
       specs: [
         {
-          key: "autoUpdates",
-          name: "Automatic updates",
-          description: "Install updates",
+          key: "autoCheckUpdates",
+          name: "Automatic update checks",
+          description: "Check for updates",
           type: "toggle",
         },
         {

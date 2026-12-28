@@ -6,7 +6,12 @@ import {
   type VanillaControl,
   type VanillaProgress,
 } from "@workspace/ui/components/ui/vanilla-primitive";
-import { DisposableStore } from "@workspace/utils/pure";
+import {
+  clampProgress,
+  DisposableStore,
+  formatVersion,
+  safeHttpUrl,
+} from "@workspace/utils/pure";
 
 const PLACEHOLDER_NOTES =
   /^(?:no (?:release )?notes(?: available)?|n\/a|none|tbd|todo|coming soon|placeholder)\.?$/i;
@@ -35,10 +40,65 @@ interface CardRefs {
   primaryButton: VanillaControl<VanillaButtonOptions>;
 }
 
-export function formatVersion(version: string | null | undefined): string {
-  const raw = (version ?? "").trim();
-  if (!raw) return "";
-  return raw.startsWith("v") ? raw : `v${raw}`;
+const NAMED_HTML_ENTITIES: Readonly<Record<string, string>> = Object.freeze({
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+  nbsp: " ",
+});
+
+function decodeHtmlEntities(text: string): string {
+  return text.replace(/&(#x?[0-9a-f]+|[a-z]+);/gi, (match, raw: string) => {
+    const key = raw.toLowerCase();
+    if (key in NAMED_HTML_ENTITIES) return NAMED_HTML_ENTITIES[key];
+    if (key.startsWith("#")) {
+      const code =
+        key.startsWith("#x")
+          ? Number.parseInt(key.slice(2), 16)
+          : Number.parseInt(key.slice(1), 10);
+      if (!Number.isFinite(code) || code <= 0 || code > 0x10ffff) return match;
+      try {
+        return String.fromCodePoint(code);
+      } catch {
+        return match;
+      }
+    }
+    return match;
+  });
+}
+
+/**
+ * Normalize HTML or Markdown release bodies into plain lines for `textContent`:
+ * strips tags and script/style content and keeps list items and headings.
+ */
+export function normalizeReleaseNotesText(notes: string): string {
+  let text = notes.replace(/\r\n?/g, "\n");
+  text = text.replace(/<!--[\s\S]*?-->/g, "");
+  text = text.replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, "");
+  text = text.replace(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi, "");
+  text = text.replace(/<br\s*\/?>/gi, "\n");
+  text = text.replace(/<hr\b[^>]*>/gi, "\n");
+  text = text.replace(/<li\b[^>]*>/gi, "\n- ");
+  text = text.replace(/<\/li\s*>/gi, "\n");
+  text = text.replace(/<\/?(?:ul|ol)\b[^>]*>/gi, "\n");
+  text = text.replace(/<h([1-6])\b[^>]*>/gi, (_match, level: string) => {
+    const depth = Number(level) <= 2 ? 2 : 3;
+    return `\n${"#".repeat(depth)} `;
+  });
+  text = text.replace(/<\/h[1-6]\s*>/gi, "\n");
+  text = text.replace(
+    /<\/?(?:p|div|section|article|header|footer|tr|table|blockquote)\b[^>]*>/gi,
+    "\n",
+  );
+  text = text.replace(/<[^>]+>/g, "");
+  text = decodeHtmlEntities(text);
+  return text
+    .split("\n")
+    .map((line) => line.replace(/[ \t]+/g, " ").trim())
+    .filter((line) => line.length > 0)
+    .join("\n");
 }
 
 export function formatRelativeReleaseDate(
@@ -70,7 +130,7 @@ export function formatRelativeReleaseDate(
 export function isPlaceholderReleaseNotes(
   notes: string | null | undefined,
 ): boolean {
-  const raw = (notes ?? "").trim();
+  const raw = normalizeReleaseNotesText(notes ?? "");
   if (!raw) return true;
   const lines = raw
     .split(/\r?\n/)
@@ -83,7 +143,7 @@ export function isPlaceholderReleaseNotes(
 export function renderReleaseNotes(notes: string, container: HTMLElement): void {
   container.replaceChildren();
   let list: HTMLUListElement | null = null;
-  for (const rawLine of notes.replace(/\r\n?/g, "\n").split("\n")) {
+  for (const rawLine of normalizeReleaseNotesText(notes).split("\n")) {
     const line = rawLine.trim();
     if (!line) {
       list = null;
@@ -119,24 +179,6 @@ export function renderReleaseNotes(notes: string, container: HTMLElement): void 
     paragraph.textContent = line;
     container.appendChild(paragraph);
   }
-}
-
-function safeHttpUrl(value: string | null | undefined): string | null {
-  const raw = (value ?? "").trim();
-  if (!raw) return null;
-  try {
-    const url = new URL(raw);
-    return url.protocol === "http:" || url.protocol === "https:"
-      ? url.toString()
-      : null;
-  } catch {
-    return null;
-  }
-}
-
-function clampProgress(value: number | null | undefined): number {
-  if (typeof value !== "number" || !Number.isFinite(value)) return 0;
-  return Math.max(0, Math.min(100, value));
 }
 
 function releaseKeyOf(snapshot: AppUpdateSnapshot): string {
@@ -262,7 +304,7 @@ export function mountUpdateCard(
       link.target = "_blank";
       link.rel = "noreferrer noopener";
       link.textContent = "View on GitHub";
-      link.addEventListener("click", (event) => {
+      store.addEventListener(link, "click", (event) => {
         event.preventDefault();
         actions.openUrl(releaseUrl);
       });
