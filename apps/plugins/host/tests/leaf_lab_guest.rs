@@ -192,6 +192,7 @@ const LEAF_TYPE: &str = "basalt.leaflab.dashboard";
 const LEAF_CHANNEL: &str = "basalt.leaflab:leaf:basalt.leaflab.dashboard";
 
 #[test]
+#[ignore = "requires wasm32-wasip2 guest build; run locally with --ignored"]
 fn leaf_lab_registers_custom_leaf_and_streams_live_snapshots() {
     let wasm = guest_component();
     let (_tmp, plugins_dir) = plugin_dir(&wasm);

@@ -420,6 +420,7 @@ fn assert_denied(lines: &[String], needle: &str) {
 // Tests ---------------------------------------------------------------------
 
 #[test]
+#[ignore = "requires wasm32-wasip2 guest build; run locally with --ignored"]
 fn capability_boundary_minimal_guest_denied() {
     let fx = fixture();
     let p = install_all(&fx);
@@ -473,6 +474,7 @@ fn capability_boundary_minimal_guest_denied() {
 }
 
 #[test]
+#[ignore = "requires wasm32-wasip2 guest build; run locally with --ignored"]
 fn capability_boundary_full_rogue_write_storage_net_denied() {
     let fx = fixture();
     let p = install_all(&fx);
@@ -512,6 +514,7 @@ fn capability_boundary_full_rogue_write_storage_net_denied() {
 }
 
 #[test]
+#[ignore = "requires wasm32-wasip2 guest build; run locally with --ignored"]
 fn directory_traversal_vault_escape_rejected() {
     let fx = fixture();
     let p = install_all(&fx);
@@ -565,6 +568,7 @@ fn directory_traversal_vault_escape_rejected() {
 }
 
 #[test]
+#[ignore = "requires wasm32-wasip2 guest build; run locally with --ignored"]
 fn write_path_confined_via_symlinked_parent() {
     let fx = fixture();
     let p = install_all(&fx);
@@ -611,6 +615,7 @@ fn write_path_confined_via_symlinked_parent() {
 }
 
 #[test]
+#[ignore = "requires wasm32-wasip2 guest build; run locally with --ignored"]
 fn runaway_guest_trapped_and_isolated() {
     let fx = fixture();
     let p = install_all(&fx);
@@ -643,6 +648,7 @@ fn runaway_guest_trapped_and_isolated() {
 }
 
 #[test]
+#[ignore = "requires wasm32-wasip2 guest build; run locally with --ignored"]
 fn memory_exhaustion_marks_failed_host_survives() {
     let fx = fixture();
     let p = install_all(&fx);
