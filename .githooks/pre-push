@@ -3,6 +3,9 @@ set -euo pipefail
 
 ROOT="$(git rev-parse --show-toplevel)"
 cd "$ROOT"
+# Clear hook-inherited GIT_* variables so child tests creating temp git repos
+# never accidentally target this worktree.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
 
 # Bounded verification only: frozen-lockfile install when dependencies changed
 # or node_modules is missing, lint, typecheck, and the impacted suites for the
