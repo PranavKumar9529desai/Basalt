@@ -194,9 +194,9 @@ scope: app-shell | editor | tabs | vault | search | settings | ui | packages | r
 
 ## 15. Doc Economy
 
-`AGENTS.md` and `CONVENTIONS.md` load every session; `GLOSSARY.md` is read on demand and stays at the root (skills resolve it by that path). Everything else is lazy detail under `docs/conventions/` and `docs/adr/`.
+`AGENTS.md` and `ARCHITECTURE.md` load every session; `CONVENTIONS.md` is a lazy doc read before touching renderer/`packages/` code; `GLOSSARY.md` is read on demand and stays at the root (skills resolve it by that path). Everything else is lazy detail under `docs/conventions/`, `docs/architecture/`, and `docs/adr/`.
 
-- Cap: this file ≤ 24 KiB, `AGENTS.md` ≤ 16 KiB (`check-context-docs.mjs` in `bun run lint`).
+- Cap: this file ≤ 24 KiB, `AGENTS.md` ≤ 16 KiB, `AGENTS.md` + `ARCHITECTURE.md` ≤ 32 KiB combined (`check-context-docs.mjs` in `bun run lint`).
 - Only behavior-changing rules belong here; examples/rationale go to `docs/conventions/frontend.md`; domain terms to `GLOSSARY.md`.
 - Critical rules stay near the top.
 

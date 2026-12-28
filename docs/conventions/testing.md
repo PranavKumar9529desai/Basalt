@@ -42,7 +42,7 @@ builds or Rust checks; those stay with CI and the orchestrator's serial pass.
 unchanged; only what `bun run test:affected` selects behind its interface
 changed — it no longer runs only suites whose own path changed. For an
 existing range it diffs `remote..local`; for a new branch (all-zero
-remote sha) it diffs `merge-base(feat/test-infra-programme, local)..local`
+remote sha) it diffs `merge-base(main, local)..local`
 instead of the whole tree. Renames and copies resolve to the new path;
 deletions stay tagged as deleted. Selection is a pure, deterministic
 function of the changed-path set (repo-relative, forward slashes) plus
