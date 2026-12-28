@@ -13,6 +13,7 @@ import { getAppRuntime } from "../../actions/appRuntimeRef";
 import { openDockView } from "../../actions/workspaceLeaves";
 import { requireView } from "./preview";
 import { contextMenuOpen } from "./ui";
+import { isElementVisible } from "./overlayState";
 
 interface SlashProbeState {
   path: string;
@@ -111,6 +112,97 @@ function restoreContextProbe(): void {
 function openDockSurface(viewType: string): void {
   const workspace = getAppRuntime()?.workspace;
   if (workspace) openDockView(workspace, "left", viewType);
+}
+
+function openTablePicker(): void {
+  if (!document.querySelector('[data-slot="context-menu-content"]')) {
+    openContextMenu();
+  }
+  const rows = Array.from(
+    document.querySelectorAll<HTMLElement>(
+      '[data-slot="context-menu-content"] [role^="menuitem"]',
+    ),
+  );
+  const tableRow = rows.find(
+    (row) => row.getAttribute("aria-label") === "Table",
+  );
+  if (!tableRow) throw new Error("table-picker probe could not find the Table menu row");
+  tableRow.dispatchEvent(
+    new PointerEvent("pointerenter", { bubbles: true, cancelable: true }),
+  );
+}
+
+function closeTablePicker(): void {
+  const menu = document.querySelector<HTMLElement>(
+    '[data-slot="context-menu-content"]',
+  );
+  if (menu) closeWithEscape(menu);
+  const grid = document.querySelector<HTMLElement>(
+    ".prompt-grid[data-menu-grid]",
+  );
+  if (grid) closeWithEscape(grid);
+}
+
+function cleanupTablePicker(): void {
+  if (contextProbe && document.querySelector('[data-slot="context-menu-content"]')) {
+    closeWithEscape(document.querySelector('[data-slot="context-menu-content"]'));
+  }
+  restoreContextProbe();
+}
+
+function topDialog(): HTMLElement | null {
+  const dialogs = Array.from(
+    document.querySelectorAll<HTMLElement>(
+      '[role="dialog"], [role="alertdialog"]',
+    ),
+  ).filter(isElementVisible);
+  return dialogs[dialogs.length - 1] ?? null;
+}
+
+export function rowsForSurface(
+  surfaceId: string,
+  list: HTMLElement | null,
+): HTMLElement[] {
+  if (!list) return [];
+  if (surfaceId === "context-menu") {
+    return Array.from(
+      list.querySelectorAll<HTMLElement>(
+        ':scope > [role="menuitem"], :scope > [role="menuitemcheckbox"]',
+      ),
+    );
+  }
+  const selector =
+    surfaceId === "bookmarks"
+      ? '[data-bookmark-row="true"]'
+      : surfaceId === "recent"
+        ? "li[data-recent-path]"
+        : surfaceId === "insert-menu"
+          ? "[data-insert-index]"
+          : surfaceId === "table-picker"
+            ? ".prompt-grid-cell"
+            : ROW_SELECTOR;
+  return Array.from(list.querySelectorAll<HTMLElement>(selector));
+}
+
+export function rowKeyForRow(surfaceId: string, row: HTMLElement): string {
+  if (surfaceId === "bookmarks") {
+    return (
+      row.closest<HTMLElement>("[data-bookmark-id]")?.dataset.bookmarkId ??
+      row.getAttribute("aria-label") ??
+      (row.textContent ?? "").trim().slice(0, 24)
+    );
+  }
+  if (surfaceId === "recent") {
+    return row.dataset.recentPath ?? (row.textContent ?? "").trim().slice(0, 24);
+  }
+  if (surfaceId === "insert-menu") {
+    return row.dataset.insertIndex ?? (row.textContent ?? "").trim().slice(0, 24);
+  }
+  return (
+    row.getAttribute("aria-label") ||
+    row.getAttribute("data-index") ||
+    (row.textContent ?? "").trim().slice(0, 24)
+  );
 }
 
 export interface SurfaceDescriptor {
@@ -282,6 +374,49 @@ export const SURFACES: Record<string, SurfaceDescriptor> = {
   theme: {
     ready: () => true,
     anchor: () => document.querySelector<HTMLElement>("#root"),
+  },
+  bookmarks: {
+    open: () => openDockSurface("bookmarks"),
+    ready: () =>
+      document.querySelector('[data-bookmark-tree="true"]') !== null ||
+      document.querySelector('[data-view-type="bookmarks"]') !== null,
+    list: () =>
+      document.querySelector<HTMLElement>('[data-bookmark-tree="true"]') ??
+      document.querySelector<HTMLElement>('[data-view-type="bookmarks"]'),
+  },
+  recent: {
+    open: () => openDockSurface("recent-files"),
+    ready: () =>
+      document.querySelector("li[data-recent-path]") !== null ||
+      document.querySelector('[data-view-type="recent-files"]') !== null,
+    list: () =>
+      document
+        .querySelector<HTMLElement>("li[data-recent-path]")
+        ?.parentElement?.parentElement ??
+      document.querySelector<HTMLElement>('[data-view-type="recent-files"]'),
+  },
+  "table-picker": {
+    menu: true,
+    open: openTablePicker,
+    ready: () =>
+      Array.from(
+        document.querySelectorAll<HTMLElement>(
+          ".prompt-grid[data-menu-grid]",
+        ),
+      ).some(isElementVisible),
+    list: () =>
+      Array.from(
+        document.querySelectorAll<HTMLElement>(
+          ".prompt-grid[data-menu-grid]",
+        ),
+      ).find(isElementVisible) ?? null,
+    close: closeTablePicker,
+    cleanup: cleanupTablePicker,
+  },
+  dialog: {
+    ready: () => topDialog() !== null,
+    list: () => topDialog(),
+    anchor: () => topDialog(),
   },
 };
 

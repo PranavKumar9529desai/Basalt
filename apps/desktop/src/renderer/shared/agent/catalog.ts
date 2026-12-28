@@ -148,7 +148,7 @@ export const AGENT_TOOLS: readonly AgentToolSpec[] = [
   {
     name: "app_state",
     description:
-      "Read the workspace shape: leaves, their tabs, active pane, active note, vault-wide tab count. Returns compact JSON, not DOM. Use before clicking anything; use list_tabs when you only need tabs.",
+      "Read the workspace shape: leaves, tabs, active pane, active note, tab count, per-pane geometry and split orientation. Returns compact JSON, not DOM. Use before clicking anything; use list_tabs for tabs.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     annotations: readOnly(),
     runtime: "renderer",
@@ -412,7 +412,7 @@ export const AGENT_TOOLS: readonly AgentToolSpec[] = [
         surface: {
           type: "string",
           description:
-            "context-menu | insert-menu | palette | switcher | canvas-note-picker | canvas-asset-picker | search | search-view | settings | inline-title | properties | tag-autocomplete | file-tree | sash | tabs | app | theme.",
+            "context-menu | insert-menu | palette | switcher | canvas-note-picker | canvas-asset-picker | search | search-view | settings | inline-title | properties | tag-autocomplete | file-tree | sash | tabs | app | theme | bookmarks | recent | table-picker | dialog.",
         },
         action: {
           type: "string",
@@ -457,7 +457,7 @@ export const AGENT_TOOLS: readonly AgentToolSpec[] = [
   {
     name: "workspace_chrome",
     description:
-      "Read measured workspace geometry: region boxes, header slot order, dock-toggle host, tab width limits and leaf-title alignment. Returns rounded pixels for layout parity. Use app_state for workspace state instead.",
+      "Read measured workspace geometry: region boxes, per-pane boxes and split orientation, header slots, dock toggles, tab widths and title alignment. Returns rounded pixels for layout parity. Use app_state for workspace state.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     annotations: readOnly(true),
     runtime: "renderer",

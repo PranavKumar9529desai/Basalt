@@ -2,6 +2,8 @@
  * Programmatic layout audit for mounted UI surfaces (`layout_audit`).
  */
 
+import { collectAnimations, collectDragEvidence } from "./motionEvidence";
+
 export const AUDIT_SURFACES = [
   "quick-switcher",
   "command-palette",
@@ -12,6 +14,11 @@ export const AUDIT_SURFACES = [
   "sidebar-right",
   "tab-bar",
   "workspace",
+  "bookmarks",
+  "recent",
+  "insert-menu",
+  "table-picker",
+  "dialog",
 ] as const;
 
 export type AuditSurface = (typeof AUDIT_SURFACES)[number];
@@ -91,13 +98,66 @@ function resolveSurfaceRoot(surface: string): HTMLElement | null {
       return document.querySelector<HTMLElement>(
         "[data-basalt-workspace-frame]",
       );
+    case "bookmarks":
+      return (
+        document.querySelector<HTMLElement>('[data-bookmark-tree="true"]') ??
+        document.querySelector<HTMLElement>('[data-view-type="bookmarks"]')
+      );
+    case "recent": {
+      const first = document.querySelector<HTMLElement>(
+        "li[data-recent-path]",
+      );
+      return (
+        first?.parentElement?.parentElement ??
+        document.querySelector<HTMLElement>('[data-view-type="recent-files"]')
+      );
+    }
+    case "insert-menu":
+      return document.querySelector<HTMLElement>(".basalt-insert-menu");
+    case "table-picker": {
+      const grids = Array.from(
+        document.querySelectorAll<HTMLElement>(".prompt-grid[data-menu-grid]"),
+      );
+      return grids.find((grid) => isVisible(grid)) ?? null;
+    }
+    case "dialog": {
+      const dialogs = Array.from(
+        document.querySelectorAll<HTMLElement>(
+          '[role="dialog"], [role="alertdialog"]',
+        ),
+      ).filter((dialog) => isVisible(dialog));
+      return dialogs[dialogs.length - 1] ?? null;
+    }
   }
 }
 
 function isVisible(el: HTMLElement): boolean {
-  if (el.closest('[aria-hidden="true"], [hidden]')) return false;
-  const style = getComputedStyle(el);
-  return style.display !== "none" && style.visibility !== "hidden";
+  if (el.hidden || el.closest('[aria-hidden="true"], [hidden]')) return false;
+  let current: HTMLElement | null = el;
+  while (current && current !== document.body) {
+    const style = getComputedStyle(current);
+    if (
+      style.display === "none" ||
+      style.visibility === "hidden" ||
+      style.visibility === "collapse"
+    ) {
+      return false;
+    }
+    current = current.parentElement;
+  }
+  return true;
+}
+
+const SURFACE_ROW_SELECTORS: Record<string, string> = {
+  bookmarks: '[data-bookmark-row="true"]',
+  recent: "li[data-recent-path]",
+  "insert-menu": "[data-insert-index]",
+  "table-picker": ".prompt-grid-cell",
+};
+
+function rowElementsFor(surface: string, root: HTMLElement): HTMLElement[] {
+  const selector = SURFACE_ROW_SELECTORS[surface] ?? ROW_SELECTOR;
+  return Array.from(root.querySelectorAll<HTMLElement>(selector));
 }
 
 function isSrOnly(
@@ -163,7 +223,19 @@ export function layoutAudit(args: {
     Math.min(100, Math.trunc(args.maxIssues ?? 25)),
   );
   const root = resolveSurfaceRoot(args.surface);
+  const motion = () => {
+    const animations = collectAnimations(root, 40);
+    const drag = collectDragEvidence();
+    return {
+      animations,
+      animationCount: animations.length,
+      dragGhosts: drag.dragGhosts,
+      dropIndicators: drag.dropIndicators,
+      dragShield: drag.dragShield,
+    };
+  };
   if (!root) {
+    const emptyMotion = motion();
     return {
       surface: args.surface,
       mounted: false,
@@ -183,6 +255,7 @@ export function layoutAudit(args: {
       zeroSizeInteractive: [],
       overlappingSiblings: [],
       truncated: false,
+      ...emptyMotion,
     };
   }
 
@@ -262,7 +335,7 @@ export function layoutAudit(args: {
     Array<{ el: HTMLElement; rect: DOMRect }>
   >();
 
-  for (const row of root.querySelectorAll<HTMLElement>(ROW_SELECTOR)) {
+  for (const row of rowElementsFor(args.surface, root)) {
     if (!isVisible(row) || row.closest("[data-closing-overlay]")) continue;
     rows += 1;
     const rect = row.getBoundingClientRect();
@@ -354,5 +427,6 @@ export function layoutAudit(args: {
     zeroSizeInteractive,
     overlappingSiblings,
     truncated,
+    ...motion(),
   };
 }

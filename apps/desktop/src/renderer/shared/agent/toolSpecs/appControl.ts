@@ -30,7 +30,7 @@ export const APP_CONTROL_TOOL_SPECS: readonly AgentToolSpec[] = [
   {
     name: "ui_state",
     description:
-      "Read open overlays, modal flags, side dock open state and widths, and focused element metadata. Returns one compact UI state snapshot. Do not use it for tab structure or geometry; use app_state or workspace_chrome.",
+      "Read open overlays, modal flags, theme and settings section, side dock state and widths, active views and focused element metadata. Returns one compact UI state snapshot. Use app_state or workspace_chrome for tab structure and geometry.",
     inputSchema: {
       type: "object",
       properties: {},
@@ -48,7 +48,7 @@ export const APP_CONTROL_TOOL_SPECS: readonly AgentToolSpec[] = [
   {
     name: "vault_fixture",
     description:
-      "Seed, list, or clean up deterministic test notes under _agent_fixtures/ for UI and editor probes. Returns created or removed vault-relative paths. Do not use it to edit user notes; use note_open and editor tools.",
+      "Seed, list, or clean up deterministic files under _agent_fixtures/ for probes. `files` accepts nested paths with text, base64 or preset content. Returns created paths; use note_open for user notes.",
     inputSchema: {
       type: "object",
       properties: {
@@ -70,6 +70,21 @@ export const APP_CONTROL_TOOL_SPECS: readonly AgentToolSpec[] = [
         content: { type: "string" },
         lines: { type: "number" },
         open: { type: "boolean" },
+        files: {
+          type: "array",
+          description:
+            "Seed explicit nested files under _agent_fixtures/ (text, base64, .base, .md variants).",
+          items: {
+            type: "object",
+            properties: {
+              path: { type: "string" },
+              content: { type: "string" },
+              base64: { type: "string" },
+            },
+            required: ["path"],
+            additionalProperties: false,
+          },
+        },
       },
       required: ["action"],
       additionalProperties: false,

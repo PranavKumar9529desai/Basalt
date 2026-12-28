@@ -7,7 +7,15 @@ import { createHostDevBridge, type HostDevBridge } from "../../dev";
 import type { ReactProbeStats } from "../../perf/reactCommitProbe";
 import type { ObservationProbe } from "./probe-observe";
 import { motionRow, runningAnimations } from "./probe-reflow";
-import { ROW_SELECTOR, listFor } from "./probe-surfaces";
+import { listFor, rowKeyForRow, rowsForSurface } from "./probe-surfaces";
+import {
+  collectAnimations,
+  collectDragEvidence,
+  type AnimationRecord,
+  type DragGhostRecord,
+  type DragShieldRecord,
+  type DropIndicatorRecord,
+} from "./motionEvidence";
 
 const inputIds = new Map<HTMLInputElement, number>();
 let nextInputId = 1;
@@ -27,6 +35,10 @@ export interface Snapshot {
   rowCount: number | null;
   activeAnimations: number;
   rowAnimations: number[];
+  animationRecords: AnimationRecord[];
+  dragGhosts: DragGhostRecord[];
+  dropIndicators: DropIndicatorRecord[];
+  dragShield: DragShieldRecord;
 }
 
 function identity(element: HTMLInputElement): number {
@@ -58,18 +70,9 @@ export function snapshot(
 ): Snapshot {
   return observation.withSelfReads(() => {
     const list = listFor(surfaceId, surfaceInput);
-    // Listbox options and treeitems are the row contracts; `list.children` is the
-    // sizing spacer, which would hide every row shift.
-    const options = list
-      ? Array.from(
-          list.querySelectorAll<HTMLElement>(
-            surfaceId === "context-menu"
-              ? ':scope > [role="menuitem"]'
-              : ROW_SELECTOR,
-          ),
-        )
-      : [];
+    const options = rowsForSurface(surfaceId, list);
     const rows = options.slice(0, 3);
+    const drag = collectDragEvidence();
     const react = nowReact();
     return {
       commits: react ? react.commits : null,
@@ -82,18 +85,17 @@ export function snapshot(
       listTop: list ? Math.round(list.getBoundingClientRect().top * 10) / 10 : null,
       listScrollTop: list ? Math.round(list.scrollTop * 10) / 10 : null,
       rowTops: rows.map((row) => Math.round(row.getBoundingClientRect().top)),
-      rowKeys: rows.map(
-        (row) =>
-          row.getAttribute("aria-label") ||
-          row.getAttribute("data-index") ||
-          (row.textContent ?? "").trim().slice(0, 24),
-      ),
+      rowKeys: rows.map((row) => rowKeyForRow(surfaceId, row)),
       rowCount: list ? options.length : null,
       activeAnimations: options.reduce(
         (total, row) => total + runningAnimations(motionRow(row)),
         0,
       ),
       rowAnimations: rows.map((row) => runningAnimations(motionRow(row))),
+      animationRecords: collectAnimations(list ?? document.body, 40),
+      dragGhosts: drag.dragGhosts,
+      dropIndicators: drag.dropIndicators,
+      dragShield: drag.dragShield,
     };
   });
 }

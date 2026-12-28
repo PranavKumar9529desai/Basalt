@@ -1,5 +1,6 @@
 /**
  * `workspace_chrome` — geometry of the workspace regions and their headers.
+
  *
  * The layout contract is DOM, not store state: which header owns the edge
  * toggle, what order the tab-header slots sit in, and the measured widths that
@@ -13,6 +14,9 @@
  * Basalt's `data-workspace-control`, `data-leaf-id`,
  * `data-basalt-workspace-frame`, and `data-vault-profile` markers stay intact.
  */
+import { getAppRuntime } from "../../actions/appRuntimeRef";
+import { workspaceGeometrySummary } from "./paneGeometry";
+
 interface Box {
   x: number;
   y: number;
@@ -76,19 +80,43 @@ export function workspaceChrome(): unknown {
     box: box(el),
     width: Math.round(el.getBoundingClientRect().width),
   }));
+  const runtimeWorkspace = getAppRuntime()?.workspace ?? null;
+  const geometry = runtimeWorkspace
+    ? workspaceGeometrySummary(runtimeWorkspace)
+    : null;
+  const paneById = new Map(
+    (geometry?.panes ?? []).map((pane) => [pane.paneId, pane]),
+  );
   const leaves = Array.from(
     document.querySelectorAll<HTMLElement>(".workspace-leaf[data-leaf-id]"),
-  ).map((el) => ({
-    leafId: el.dataset.leafId ?? null,
-    side: el.closest(".mod-sidedock.mod-left-split")
-      ? "left"
-      : el.closest(".mod-sidedock.mod-right-split")
-        ? "right"
-        : "main",
-    active: el.classList.contains("mod-active"),
-    hidden: el.hidden,
-    box: box(el),
-  }));
+  ).map((el) => {
+    const leafId = el.dataset.leafId ?? null;
+    const leaf = runtimeWorkspace && leafId
+      ? runtimeWorkspace.getLeafById(leafId)
+      : null;
+    const paneId =
+      leaf?.parent && "id" in leaf.parent
+        ? ((leaf.parent as { id?: string }).id ?? null)
+        : null;
+    const pane = paneId ? paneById.get(paneId) : undefined;
+    return {
+      leafId,
+      paneId,
+      side: el.closest(".mod-sidedock.mod-left-split")
+        ? "left"
+        : el.closest(".mod-sidedock.mod-right-split")
+          ? "right"
+          : "main",
+      active: el.classList.contains("mod-active"),
+      hidden: el.hidden,
+      box: box(el),
+      x: pane?.x ?? 0,
+      y: pane?.y ?? 0,
+      width: pane?.width ?? 0,
+      height: pane?.height ?? 0,
+      ratio: pane?.ratio ?? 1,
+    };
+  });
 
   const headers = Array.from(
     document.querySelectorAll<HTMLElement>(".workspace-tab-header-container"),
@@ -196,6 +224,9 @@ export function workspaceChrome(): unknown {
     rootSplit: box(root),
     docks: sidedocks,
     sidedocks,
+    panes: geometry?.panes ?? [],
+    splitOrientation: geometry?.splitOrientation ?? "single",
+    splitRatio: geometry?.splitRatio ?? 1,
     leaves,
     headers,
     toggles,

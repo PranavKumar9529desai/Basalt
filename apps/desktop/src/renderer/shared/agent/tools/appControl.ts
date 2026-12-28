@@ -5,7 +5,8 @@ import { getActiveCommands } from "../../actions/activeServices";
 import { getHostPresentation } from "../../app/hostPresentation";
 import { getVaultPresentation } from "../../app/vaultPresentation";
 import { getAppRuntime } from "../../actions/appRuntimeRef";
-import { sidedockOfLeaf } from "../../actions/workspaceLeaves";
+import { sidedockOfLeaf, tabsOfLeaf } from "../../actions/workspaceLeaves";
+import { themeMode } from "@workspace/theme/manifest";
 
 export async function searchModal(args: {
   open?: boolean;
@@ -133,12 +134,18 @@ function dockSnapshot(side: "left" | "right") {
       ? runtime.workspace.leftSplit
       : runtime.workspace.rightSplit;
   const active = runtime.workspace.activeLeaf;
-  const activeView =
-    active && sidedockOfLeaf(active) === sidedock
-      ? active.viewType
-      : (runtime.workspace
-          .getAllLeaves()
-          .find((leaf) => sidedockOfLeaf(leaf) === sidedock)?.viewType ?? null);
+  let activeView: string | null = null;
+  if (active && sidedockOfLeaf(active) === sidedock) {
+    activeView = active.viewType;
+  } else {
+    const dockLeaves = runtime.workspace
+      .getAllLeaves()
+      .filter((leaf) => sidedockOfLeaf(leaf) === sidedock);
+    const paneActive = dockLeaves.find(
+      (leaf) => tabsOfLeaf(leaf)?.getActiveLeaf() === leaf,
+    );
+    activeView = paneActive?.viewType ?? dockLeaves[0]?.viewType ?? null;
+  }
   return {
     open: !sidedock.collapsed,
     width: sidedock.width,
@@ -181,8 +188,19 @@ export function uiState(): unknown {
     document.activeElement !== document.body
       ? document.activeElement
       : null;
+  const rawTheme = host.settingsData.getRaw("theme");
+  const theme =
+    document.documentElement.getAttribute("data-theme") ??
+    (typeof rawTheme === "string" ? rawTheme : null);
+  const resolvedThemeMode =
+    document.documentElement.dataset.themeMode ??
+    (theme ? themeMode(theme) : null);
 
   return {
+    theme,
+    themeMode: resolvedThemeMode,
+    settingsOpen: Boolean(settingsLeaf),
+    settingsSection,
     quickSwitcher: {
       open: search?.isSwitcherOpen ?? false,
       query: search?.switcherQuery ?? "",

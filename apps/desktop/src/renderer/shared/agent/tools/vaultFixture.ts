@@ -12,8 +12,14 @@ import { expectSuccess, trashPaths } from "@workspace/platform";
 import { getAppRuntime } from "../../actions/appRuntimeRef";
 import { leafPath } from "../../actions/workspaceLeaves";
 import { openNote, refreshTree } from "../../actions/workspaceActions";
+import {
+  FIXTURE_DIR,
+  seedFixtureFiles,
+  validateFixtureFiles,
+  type FixtureFileRecord,
+} from "./vaultFixtureFiles";
 
-export const FIXTURE_DIR = "_agent_fixtures";
+export { FIXTURE_DIR };
 
 export const FIXTURE_PRESETS = [
   "long-filename",
@@ -179,6 +185,7 @@ export async function vaultFixture(args: {
   content?: string;
   lines?: number;
   open?: boolean;
+  files?: unknown;
 }): Promise<unknown> {
   if (args.action === "list") {
     return {
@@ -210,73 +217,117 @@ export async function vaultFixture(args: {
     );
   }
 
-  const preset = (args.preset ?? "long-filename") as FixturePreset;
-  if (!(FIXTURE_PRESETS as readonly string[]).includes(preset)) {
-    throw new Error(
-      `vault_fixture: unknown preset "${String(args.preset)}"; valid: ${FIXTURE_PRESETS.join(", ")}`,
-    );
-  }
+  const hasFiles = args.files !== undefined;
+  const parsedFiles = hasFiles ? validateFixtureFiles(args.files) : [];
+  let preset: FixturePreset | null = null;
+  let presetSeeded: { path: string; lines: number; chars: number } | null = null;
 
-  const spec = resolveFixtureSpec({
-    preset,
-    name: args.name,
-    content: args.content,
-    lines: args.lines,
-  });
-
-  try {
-    await getLiveEndpoints().queries
-      .create_folder({ name: FIXTURE_DIR, parent: null })
-      .then(expectSuccess);
-  } catch {
-    // Fixture folder already exists.
-  }
-
-  const existing = await getLiveEndpoints().queries
-    .search_files({ query: spec.name, limit: 20, channel: "agent" })
-    .then(expectSuccess);
-  const stale = Array.isArray(existing)
-    ? existing
-        .filter(
-          (row) =>
-            dirname(row.path) === FIXTURE_DIR &&
-            basenameWithoutMd(row.path) === spec.name,
-        )
-        .map((row) => row.path)
-    : [];
-  const stalePrefix = joinPath(FIXTURE_DIR, spec.name);
-  closeTabsUnderFixture((path) => stale.includes(path) || path === stalePrefix);
-  for (const path of stale) {
-    getAppRuntime()?.app.documentAuthority.discardPath(path);
-  }
-  if (stale.length > 0) {
-    try {
-      await trashPaths(getLiveEndpoints(), stale);
-    } catch {
-      // File may already be absent.
+  if (!hasFiles || args.preset !== undefined) {
+    preset = (args.preset ?? "long-filename") as FixturePreset;
+    if (!(FIXTURE_PRESETS as readonly string[]).includes(preset)) {
+      throw new Error(
+        `vault_fixture: unknown preset "${String(args.preset)}"; valid: ${FIXTURE_PRESETS.join(", ")}`,
+      );
     }
+
+    const spec = resolveFixtureSpec({
+      preset,
+      name: args.name,
+      content: args.content,
+      lines: args.lines,
+    });
+
+    try {
+      await getLiveEndpoints().queries
+        .create_folder({ name: FIXTURE_DIR, parent: null })
+        .then(expectSuccess);
+    } catch {
+      // Fixture folder already exists.
+    }
+
+    const existing = await getLiveEndpoints().queries
+      .search_files({ query: spec.name, limit: 20, channel: "agent" })
+      .then(expectSuccess);
+    const stale = Array.isArray(existing)
+      ? existing
+          .filter(
+            (row) =>
+              dirname(row.path) === FIXTURE_DIR &&
+              basenameWithoutMd(row.path) === spec.name,
+          )
+          .map((row) => row.path)
+      : [];
+    const stalePrefix = joinPath(FIXTURE_DIR, spec.name);
+    closeTabsUnderFixture((path) => stale.includes(path) || path === stalePrefix);
+    for (const path of stale) {
+      getAppRuntime()?.app.documentAuthority.discardPath(path);
+    }
+    if (stale.length > 0) {
+      try {
+        await trashPaths(getLiveEndpoints(), stale);
+      } catch {
+        // File may already be absent.
+      }
+    }
+
+    const created = await getLiveEndpoints().queries
+      .create_note({ name: spec.name, parent: FIXTURE_DIR })
+      .then(expectSuccess);
+    await getLiveEndpoints().queries
+      .save_note({ path: created.path, content: spec.content })
+      .then(expectSuccess);
+
+    seededPaths.add(created.path);
+    presetSeeded = {
+      path: created.path,
+      lines: spec.content.split("\n").length,
+      chars: spec.content.length,
+    };
   }
 
-  const created = await getLiveEndpoints().queries
-    .create_note({ name: spec.name, parent: FIXTURE_DIR })
-    .then(expectSuccess);
-  await getLiveEndpoints().queries
-    .save_note({ path: created.path, content: spec.content })
-    .then(expectSuccess);
-
-  seededPaths.add(created.path);
+  let fileRecords: FixtureFileRecord[] = [];
+  if (hasFiles && parsedFiles.length > 0) {
+    fileRecords = await seedFixtureFiles(parsedFiles, {
+      closePaths: (paths) =>
+        closeTabsUnderFixture((path) => paths.includes(path)),
+      discardPath: (path) =>
+        getAppRuntime()?.app.documentAuthority.discardPath(path),
+      seededPaths,
+    });
+  }
   await refreshTree();
 
-  if (args.open === true) {
-    await openNote(created.path, { mode: "tab" });
+  const openTarget =
+    args.open === true
+      ? (presetSeeded?.path ?? fileRecords[0]?.path ?? null)
+      : null;
+  if (openTarget) {
+    await openNote(openTarget, { mode: "tab" });
+  }
+
+  if (hasFiles) {
+    return {
+      action: "seed",
+      preset,
+      path: presetSeeded?.path ?? fileRecords[0]?.path ?? null,
+      files: fileRecords,
+      paths: [
+        ...(presetSeeded ? [presetSeeded.path] : []),
+        ...fileRecords.map((record) => record.path),
+      ],
+      lines: presetSeeded?.lines ?? null,
+      chars: presetSeeded?.chars ?? null,
+      opened: openTarget !== null,
+      openedPath: openTarget,
+    };
   }
 
   return {
     action: "seed",
     preset,
-    path: created.path,
-    lines: spec.content.split("\n").length,
-    chars: spec.content.length,
+    path: presetSeeded!.path,
+    lines: presetSeeded!.lines,
+    chars: presetSeeded!.chars,
     opened: args.open === true,
   };
 }

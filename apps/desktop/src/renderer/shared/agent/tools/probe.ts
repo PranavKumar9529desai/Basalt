@@ -28,6 +28,7 @@ import { TabsProbe } from "./probe-tabs";
 import type { ProbeRun, ProbeStep } from "./probe-types";
 import { ObservationProbe } from "./probe-observe";
 import { nowReact, snapshot as snapshotFrame, type Snapshot } from "./probe-snapshot";
+import { collectAnimations, collectDragEvidence } from "./motionEvidence";
 
 interface ProbeHandle {
   begin: (surface: string) => void;
@@ -106,7 +107,11 @@ function toStep(
     syncListClientWidth: first.listClientWidth,
     syncInputId: first.inputId,
     syncMs: Math.round((firstFrameMs - startedMs) * 10) / 10,
-    dragShield: document.querySelector("[data-drag-shield]") !== null,
+    dragShield: second.dragShield.present,
+    dragShieldBox: second.dragShield.box,
+    dragGhosts: second.dragGhosts,
+    dropIndicators: second.dropIndicators,
+    animationRecords: second.animationRecords,
     activeAnimations: second.activeAnimations,
     rowAnimations: second.rowAnimations,
   };
@@ -160,11 +165,10 @@ export function begin(surface: string): void {
     rafSamples += 1;
     if (lastFrame > 0) gaps.push(Math.round((time - lastFrame) * 10) / 10);
     lastFrame = time;
-    if (surfaceId === "palette" || surfaceId === "switcher") {
-      observation.withSelfReads(() =>
-        reflowSampler.sample(listFor(surfaceId, inputFor(surfaceId))),
-      );
-    }
+    observation.withSelfReads(() => {
+      const list = listFor(surfaceId, inputFor(surfaceId));
+      if (list) reflowSampler.sample(list, surfaceId);
+    });
     rafId = requestAnimationFrame(tick);
   };
   rafId = requestAnimationFrame(tick);
@@ -411,6 +415,7 @@ export function finish(): ProbeRun {
   probeActive = false;
   if (cleanupFailure !== undefined) throw cleanupFailure;
   const ids = [...new Set(steps.map((step) => step.inputId).filter((id): id is number => id !== null))];
+  const drag = collectDragEvidence();
   return {
     surface: surfaceId,
     gaps,
@@ -431,6 +436,15 @@ export function finish(): ProbeRun {
     reflowTrace: reflowSampler.finish(),
     observe,
     tabs,
+    motion: {
+      animations: collectAnimations(
+        listFor(surfaceId, inputFor(surfaceId)) ?? document.body,
+        40,
+      ),
+      dragGhosts: drag.dragGhosts,
+      dropIndicators: drag.dropIndicators,
+      dragShield: drag.dragShield,
+    },
   };
 }
 
