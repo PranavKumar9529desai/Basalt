@@ -7,6 +7,9 @@ fn main() {
     #[cfg(target_os = "linux")]
     {
         println!("cargo::rustc-link-arg=-Wl,--unresolved-symbols=ignore-all");
+        // Defer Node-API symbol lookup until call time so test binaries run on
+        // Linux runners whose linker defaults to `-z now` (eager binding).
+        println!("cargo::rustc-link-arg=-Wl,-z,lazy");
     }
     #[cfg(target_os = "macos")]
     {
