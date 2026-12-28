@@ -34,9 +34,9 @@ done
 if [ "${#lint_files[@]}" -gt 0 ]; then
   echo "== pre-commit: oxlint (staged) =="
   if [ -x "node_modules/.bin/oxlint" ]; then
-    node_modules/.bin/oxlint "${lint_files[@]}" || fail=1
+    node_modules/.bin/oxlint --no-error-on-unmatched-pattern "${lint_files[@]}" || fail=1
   else
-    bunx oxlint "${lint_files[@]}" || fail=1
+    bunx oxlint --no-error-on-unmatched-pattern "${lint_files[@]}" || fail=1
   fi
 fi
 

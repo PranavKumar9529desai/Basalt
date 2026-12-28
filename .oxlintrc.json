@@ -80,6 +80,7 @@
     "apps/desktop/src/renderer/routeTree.gen.ts",
     "packages/theme/src/generated/**",
     "apps/docs-web/**",
-    "apps/web/**"
+    "apps/web/**",
+    ".agents/**"
   ]
 }
