@@ -191,26 +191,41 @@
 }
 
 .themes-rail__list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
   display: flex;
   flex-direction: column;
   gap: 2px;
+  min-width: 0;
 }
 
 .themes-rail__item {
+  appearance: none;
   display: flex;
   align-items: center;
   gap: 8px;
+  width: 100%;
+  min-width: 0;
   padding: 7px 10px;
+  border: 0;
   border-radius: var(--sat-radius-md);
+  background: transparent;
+  font-family: var(--sat-font-sans);
   font-size: var(--sat-type-compact);
+  font-weight: 450;
   line-height: 1.3;
+  letter-spacing: -0.006em;
+  text-align: left;
   color: var(--sat-text-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  transition:
+    background var(--sat-motion-fast) var(--sat-motion-ease-out),
+    color var(--sat-motion-fast) var(--sat-motion-ease-out);
+}
+
+.themes-rail__item:hover {
+  background: var(--sat-wash-hover);
+  color: var(--sat-text-primary);
 }
 
 .themes-rail__item.is-active {
@@ -302,6 +317,10 @@
   text-wrap: balance;
 }
 
+.themes-sheet__title:focus {
+  outline: none;
+}
+
 .themes-sheet__prose {
   margin: 20px 0 0;
   font-family: var(--sat-font-sans);
@@ -313,12 +332,29 @@
 }
 
 .themes-wikilink {
-  color: var(--sat-accent-primary);
+  appearance: none;
+  display: inline;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
   font-weight: 510;
+  vertical-align: baseline;
+  color: var(--sat-accent-primary);
   text-decoration: underline;
   text-decoration-color: color-mix(in oklch, var(--sat-accent-primary) 34%, transparent);
   text-underline-offset: 3px;
   text-decoration-thickness: 1px;
+  cursor: pointer;
+  transition:
+    color var(--sat-motion-fast) var(--sat-motion-ease-out),
+    text-decoration-color var(--sat-motion-fast) var(--sat-motion-ease-out);
+}
+
+.themes-wikilink:hover {
+  color: color-mix(in oklch, var(--sat-accent-primary) 82%, var(--sat-text-primary));
+  text-decoration-color: var(--sat-accent-primary);
 }
 
 .themes-wikilink__bracket {
@@ -427,7 +463,32 @@
   }
 
   .themes-rail {
+    padding: 10px 12px;
+    border-right: 0;
+    border-bottom: 1px solid var(--sat-layout-border-subtle);
+    gap: 0;
+  }
+
+  .themes-rail__head {
     display: none;
+  }
+
+  .themes-rail__list {
+    flex-direction: row;
+    gap: 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .themes-rail__list::-webkit-scrollbar {
+    display: none;
+  }
+
+  .themes-rail__item {
+    flex: 0 0 auto;
+    width: auto;
+    padding: 6px 10px;
   }
 
   .themes-sheet__cmdk {
@@ -446,7 +507,9 @@
 @media (prefers-reduced-motion: reduce) {
   .theme-swatch,
   .theme-swatch__circle,
-  .themes-sheet__cmdk {
+  .themes-sheet__cmdk,
+  .themes-rail__item,
+  .themes-wikilink {
     transition: none;
   }
 

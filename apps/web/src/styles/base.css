@@ -32,14 +32,7 @@
 html {
   background: var(--sat-surface-0);
   color: var(--sat-text-primary);
-  scroll-behavior: smooth;
   -webkit-text-size-adjust: 100%;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  html {
-    scroll-behavior: auto;
-  }
 }
 
 body {
@@ -195,30 +188,18 @@ svg {
 }
 
 .web-btn--primary {
-  background: linear-gradient(
-    to bottom,
-    color-mix(in oklch, var(--sat-surface-2) 92%, var(--sat-text-primary) 8%),
-    var(--sat-surface-1)
-  );
-  border-color: color-mix(in oklch, var(--sat-text-primary) 16%, var(--sat-layout-border));
-  color: var(--sat-text-primary);
-  box-shadow:
-    inset 0 1px 0 var(--web-specular),
-    var(--sat-shadow-md);
+  background: var(--sat-text-primary);
+  border-color: var(--sat-text-primary);
+  color: var(--sat-surface-0);
+  box-shadow: var(--sat-shadow-md);
 }
 
 .web-btn--primary:hover {
-  background: linear-gradient(
-    to bottom,
-    color-mix(in oklch, var(--sat-surface-2) 84%, var(--sat-text-primary) 16%),
-    var(--sat-surface-2)
-  );
-  border-color: color-mix(in oklch, var(--sat-text-primary) 26%, var(--sat-layout-border));
-  color: var(--sat-text-primary);
+  background: color-mix(in oklch, var(--sat-text-primary) 88%, var(--sat-surface-0));
+  border-color: color-mix(in oklch, var(--sat-text-primary) 88%, var(--sat-surface-0));
+  color: var(--sat-surface-0);
   transform: translateY(-1px);
-  box-shadow:
-    inset 0 1px 0 color-mix(in oklch, var(--sat-text-primary) 20%, transparent),
-    var(--sat-shadow-md);
+  box-shadow: var(--sat-shadow-md);
 }
 
 :root[data-theme-mode="light"] .web-btn--primary {

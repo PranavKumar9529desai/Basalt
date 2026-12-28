@@ -1,5 +1,10 @@
 import { themes, type ThemeId } from "@workspace/theme/manifest";
 import { SITE } from "../data/site";
+import {
+  ensureGsapPlugins,
+  scheduleScrollRefresh,
+  scrollToTarget,
+} from "../lib/motion";
 import { applyTheme, getActiveThemeId, THEME_CHANGE_EVENT } from "../lib/theme";
 
 interface CommandItem {
@@ -11,6 +16,33 @@ interface CommandItem {
   run: () => void;
 }
 
+function resolveAnchorTarget(hash: string): HTMLElement | null {
+  if (!hash.startsWith("#") || hash.length < 2) return null;
+  const raw = hash.slice(1);
+  let id = raw;
+  try {
+    id = decodeURIComponent(raw);
+  } catch {
+    id = raw;
+  }
+  return document.getElementById(id);
+}
+
+function navigateToAnchor(hash: string): void {
+  const target = resolveAnchorTarget(hash);
+  if (!target) return;
+  scrollToTarget(target, true);
+  if (window.location.hash !== hash) {
+    window.history.replaceState(null, "", hash);
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+  }
+}
+
+function jumpTo(hash: string, close: () => void): void {
+  close();
+  navigateToAnchor(hash);
+}
+
 function buildCommands(close: () => void, setStatus: (msg: string) => void): CommandItem[] {
   const navCommands: CommandItem[] = [
     {
@@ -19,10 +51,7 @@ function buildCommands(close: () => void, setStatus: (msg: string) => void): Com
       label: "Top",
       meta: "#top",
       keywords: "hero top home intro",
-      run: () => {
-        close();
-        document.getElementById("top")?.scrollIntoView({ behavior: "smooth" });
-      },
+      run: () => jumpTo("#top", close),
     },
     {
       id: "jump-workspace",
@@ -30,10 +59,7 @@ function buildCommands(close: () => void, setStatus: (msg: string) => void): Com
       label: "Everything Built In — Drawing, Dataview, Tasks, Kanban, Calendar, Bases",
       meta: "#workspace",
       keywords: "workspace drawing excalidraw dataview dql tasks kanban calendar bases x-ray",
-      run: () => {
-        close();
-        document.getElementById("workspace")?.scrollIntoView({ behavior: "smooth" });
-      },
+      run: () => jumpTo("#workspace", close),
     },
     {
       id: "jump-features",
@@ -41,10 +67,7 @@ function buildCommands(close: () => void, setStatus: (msg: string) => void): Com
       label: "Core Features — Tables, Math, Mermaid, Insert Menu, Search, Graph",
       meta: "#features",
       keywords: "features editor tables math mermaid image embed slash insert menu search graph",
-      run: () => {
-        close();
-        document.getElementById("features")?.scrollIntoView({ behavior: "smooth" });
-      },
+      run: () => jumpTo("#features", close),
     },
     {
       id: "jump-speed",
@@ -52,10 +75,7 @@ function buildCommands(close: () => void, setStatus: (msg: string) => void): Com
       label: "Built for 25,000 Notes",
       meta: "#speed",
       keywords: "speed fast rust 25000 performance local plain files",
-      run: () => {
-        close();
-        document.getElementById("speed")?.scrollIntoView({ behavior: "smooth" });
-      },
+      run: () => jumpTo("#speed", close),
     },
     {
       id: "jump-themes",
@@ -63,10 +83,7 @@ function buildCommands(close: () => void, setStatus: (msg: string) => void): Com
       label: "Themes",
       meta: "#themes",
       keywords: "themes dark light palette basalt alabaster paper",
-      run: () => {
-        close();
-        document.getElementById("themes")?.scrollIntoView({ behavior: "smooth" });
-      },
+      run: () => jumpTo("#themes", close),
     },
     {
       id: "jump-download",
@@ -74,10 +91,7 @@ function buildCommands(close: () => void, setStatus: (msg: string) => void): Com
       label: "Download Basalt",
       meta: "#download",
       keywords: "download install linux macos windows source release",
-      run: () => {
-        close();
-        document.getElementById("download")?.scrollIntoView({ behavior: "smooth" });
-      },
+      run: () => jumpTo("#download", close),
     },
   ];
 
@@ -148,19 +162,126 @@ function buildCommands(close: () => void, setStatus: (msg: string) => void): Com
   return [...navCommands, ...actionCommands, ...themeCommands];
 }
 
+function initSmoothScroll(): void {
+  const { gsap, ScrollSmoother } = ensureGsapPlugins();
+  const mm = gsap.matchMedia();
+
+  mm.add(
+    "(prefers-reduced-motion: no-preference) and (min-width: 1024px)",
+    () => {
+      const wrapper = document.querySelector<HTMLElement>("#smooth-wrapper");
+      const content = document.querySelector<HTMLElement>("#smooth-content");
+      if (!wrapper || !content) return;
+
+      // CSS smooth scrolling fights ScrollSmoother's own translation loop.
+      const root = document.documentElement;
+      const previousScrollBehavior = root.style.scrollBehavior;
+      root.style.scrollBehavior = "auto";
+
+      const smoother = ScrollSmoother.create({
+        wrapper: "#smooth-wrapper",
+        content: "#smooth-content",
+        smooth: 0.78,
+        smoothTouch: 0,
+        effects: false,
+        normalizeScroll: false,
+      });
+
+      scheduleScrollRefresh();
+
+      return () => {
+        smoother.kill();
+        root.style.scrollBehavior = previousScrollBehavior;
+        scheduleScrollRefresh();
+      };
+    },
+  );
+}
+
 function initNavScrollState(): void {
   const nav = document.querySelector<HTMLElement>("[data-web-nav]");
   if (!nav) return;
 
-  const update = () => {
-    nav.dataset.scrolled = window.scrollY > 18 ? "true" : "false";
+  const { ScrollTrigger, ScrollSmoother } = ensureGsapPlugins();
+
+  const setScrolled = (scrolled: boolean) => {
+    nav.dataset.scrolled = scrolled ? "true" : "false";
   };
-  update();
-  window.addEventListener("scroll", update, { passive: true });
+
+  const sync = () => {
+    const y = Math.max(window.scrollY, ScrollSmoother.get()?.scrollTop() ?? 0);
+    setScrolled(y > 18);
+  };
+
+  sync();
+
+  ScrollTrigger.create({
+    start: 20,
+    end: "max",
+    onEnter: () => setScrolled(true),
+    onLeaveBack: () => setScrolled(false),
+    onUpdate: sync,
+    onRefresh: sync,
+  });
+}
+
+function initAnchorNavigation(): void {
+  document.addEventListener("click", (event) => {
+    if (event.defaultPrevented || event.button !== 0) return;
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const origin = event.target;
+    if (!(origin instanceof Element)) return;
+    const anchor = origin.closest<HTMLAnchorElement>('a[href^="#"]');
+    if (!anchor || anchor.target === "_blank" || anchor.hasAttribute("download")) return;
+    const href = anchor.getAttribute("href");
+    if (!href) return;
+    const target = resolveAnchorTarget(href);
+    if (!target) return;
+    event.preventDefault();
+    navigateToAnchor(href);
+  });
+}
+
+function initInitialHash(): void {
+  const hash = window.location.hash;
+  if (!hash || hash.length < 2) return;
+  const target = resolveAnchorTarget(hash);
+  if (!target) return;
+
+  const { ScrollTrigger } = ensureGsapPlugins();
+  let userScrolled = false;
+  const markScrolled = () => {
+    userScrolled = true;
+  };
+
+  window.addEventListener("wheel", markScrolled, { passive: true, once: true });
+  window.addEventListener("touchstart", markScrolled, { passive: true, once: true });
+  window.addEventListener("keydown", markScrolled, { once: true });
+
+  const jump = () => {
+    if (userScrolled) return;
+    ScrollTrigger.refresh();
+    scrollToTarget(target, false);
+    scheduleScrollRefresh();
+  };
+
+  window.requestAnimationFrame(jump);
+  if (document.readyState !== "complete") {
+    window.addEventListener(
+      "load",
+      () => {
+        window.requestAnimationFrame(jump);
+      },
+      { once: true },
+    );
+  }
 }
 
 export function initChrome(): void {
+  initSmoothScroll();
   initNavScrollState();
+  initAnchorNavigation();
+  initInitialHash();
 
   const root = document.querySelector<HTMLElement>("[data-cmdk]");
   const input = root?.querySelector<HTMLInputElement>("[data-cmdk-input]");

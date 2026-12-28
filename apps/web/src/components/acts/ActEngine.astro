@@ -34,7 +34,46 @@ function parseMetricValue(raw: string): {
     </header>
 
     <div class="speed-metrics-wrap">
-      <div class="speed-rule speed-rule--primary" aria-hidden="true" data-speed-rule="primary"></div>
+      <svg
+        class="speed-rule speed-rule--primary"
+        viewBox="0 0 1000 4"
+        preserveAspectRatio="none"
+        height="4"
+        aria-hidden="true"
+        focusable="false"
+        data-speed-rule="primary"
+      >
+        <path
+          class="speed-rule__line"
+          data-speed-draw="line"
+          d="M0 2H1000"
+          vector-effect="non-scaling-stroke"
+        />
+        <path
+          class="speed-rule__accent"
+          data-speed-draw="accent"
+          d="M0 2H48"
+          vector-effect="non-scaling-stroke"
+        />
+        <path
+          class="speed-rule__tick"
+          data-speed-draw="tick"
+          d="M0 0V4"
+          vector-effect="non-scaling-stroke"
+        />
+        <path
+          class="speed-rule__tick"
+          data-speed-draw="tick"
+          d="M333.3 0V4"
+          vector-effect="non-scaling-stroke"
+        />
+        <path
+          class="speed-rule__tick"
+          data-speed-draw="tick"
+          d="M666.7 0V4"
+          vector-effect="non-scaling-stroke"
+        />
+      </svg>
 
       <ul class="speed-metrics" role="list" data-speed-metrics>
         {SPEED_METRICS.map((metric) => {
@@ -72,7 +111,22 @@ function parseMetricValue(raw: string): {
     </div>
 
     <div class="speed-formats" data-speed-formats>
-      <div class="speed-rule speed-rule--formats" aria-hidden="true" data-speed-rule="formats"></div>
+      <svg
+        class="speed-rule speed-rule--formats"
+        viewBox="0 0 1000 4"
+        preserveAspectRatio="none"
+        height="4"
+        aria-hidden="true"
+        focusable="false"
+        data-speed-rule="formats"
+      >
+        <path
+          class="speed-rule__line"
+          data-speed-draw="line"
+          d="M0 2H1000"
+          vector-effect="non-scaling-stroke"
+        />
+      </svg>
 
       <div class="speed-formats__header">
         <p class="speed-formats__title">Your vault stays plain files</p>
@@ -89,7 +143,7 @@ function parseMetricValue(raw: string): {
 
       <ul class="speed-formats__list" role="list" aria-label="Open plain-file formats">
         {OPEN_FORMATS.map((format) => (
-          <li class="speed-formats__item" data-speed-format>
+          <li class="speed-formats__item" data-speed-format tabindex="0">
             <span class="speed-formats__ext">{format.ext}</span>
             <span class="speed-formats__name">{format.label}</span>
           </li>

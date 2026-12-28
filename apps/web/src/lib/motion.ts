@@ -1,7 +1,9 @@
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
+import { ScrollSmoother } from "gsap/ScrollSmoother";
 import { Flip } from "gsap/Flip";
 import { SplitText } from "gsap/SplitText";
+import { DrawSVGPlugin } from "gsap/DrawSVGPlugin";
 
 let registered = false;
 let refreshWired = false;
@@ -13,11 +15,19 @@ export const BASALT_UI_EASE = "power3.out";
 export function ensureGsapPlugins(): {
   gsap: typeof gsap;
   ScrollTrigger: typeof ScrollTrigger;
+  ScrollSmoother: typeof ScrollSmoother;
   Flip: typeof Flip;
   SplitText: typeof SplitText;
+  DrawSVGPlugin: typeof DrawSVGPlugin;
 } {
   if (!registered && typeof window !== "undefined") {
-    gsap.registerPlugin(ScrollTrigger, Flip, SplitText);
+    gsap.registerPlugin(
+      ScrollTrigger,
+      ScrollSmoother,
+      Flip,
+      SplitText,
+      DrawSVGPlugin,
+    );
     ScrollTrigger.config({ ignoreMobileResize: true });
     registered = true;
   }
@@ -34,7 +44,25 @@ export function ensureGsapPlugins(): {
     window.addEventListener("hashchange", debouncedRefresh);
     document.fonts?.ready?.then(debouncedRefresh).catch(() => {});
   }
-  return { gsap, ScrollTrigger, Flip, SplitText };
+  return { gsap, ScrollTrigger, ScrollSmoother, Flip, SplitText, DrawSVGPlugin };
+}
+
+export function scrollToTarget(target: string | Element, smooth = true): void {
+  if (typeof window === "undefined") return;
+  const smoother = ScrollSmoother.get();
+  if (smoother) {
+    smoother.scrollTo(target, smooth && !prefersReducedMotion(), "top top");
+    return;
+  }
+  const el =
+    typeof target === "string"
+      ? document.querySelector<HTMLElement>(target)
+      : target;
+  if (el instanceof HTMLElement) {
+    el.scrollIntoView({
+      behavior: smooth && !prefersReducedMotion() ? "smooth" : "auto",
+    });
+  }
 }
 
 export function scheduleScrollRefresh(): void {

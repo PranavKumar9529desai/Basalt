@@ -71,10 +71,14 @@ const {
   <body id="top">
     <a class="skip-link" href="#main-content">Skip to content</a>
     <TopNav />
-    <main id="main-content">
-      <slot />
-    </main>
-    <Footer />
+    <div id="smooth-wrapper">
+      <div id="smooth-content">
+        <main id="main-content">
+          <slot />
+        </main>
+        <Footer />
+      </div>
+    </div>
     <CommandPalette />
     <script>
       import "../scripts/chrome";

@@ -4,6 +4,30 @@ import { SITE } from "../../data/site";
 ---
 
 <section class="act-hero" aria-labelledby="hero-heading">
+  <div class="act-hero__backdrop" aria-hidden="true">
+    <img
+      class="act-hero__plate act-hero__plate--dark"
+      src="/studio/hero-seq/f00.webp"
+      alt=""
+      aria-hidden="true"
+      width="1120"
+      height="630"
+      fetchpriority="high"
+      decoding="async"
+    />
+    <canvas class="act-hero__canvas" data-hero-canvas aria-hidden="true"></canvas>
+    <img
+      class="act-hero__plate act-hero__plate--light"
+      src="/studio/hero-light.webp"
+      alt=""
+      aria-hidden="true"
+      width="1120"
+      height="630"
+      loading="lazy"
+      decoding="async"
+    />
+  </div>
+
   <div class="web-container act-hero__inner">
     <div class="act-hero__header" data-hero-header>
       <h1 id="hero-heading" class="web-display act-hero__title">

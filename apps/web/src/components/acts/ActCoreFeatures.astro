@@ -16,130 +16,145 @@ import { CORE_MOMENTS } from "../../data/acts";
       </p>
     </header>
 
-    <div class="core-list">
-      {
-        CORE_MOMENTS.map((moment) => {
-          const hasSteps = Boolean(moment.steps && moment.steps.length > 0);
-          const stageStyle = `--core-aspect: ${moment.imageWidth} / ${moment.imageHeight}`;
+    <div class="core-corridor" data-core-corridor>
+      <div class="core-chapters" data-core-chapters>
+        {
+          CORE_MOMENTS.map((moment, index) => {
+            const hasSteps = Boolean(moment.steps && moment.steps.length > 0);
+            const stageStyle =
+              `--core-aspect: ${moment.imageWidth} / ${moment.imageHeight}; ` +
+              `--core-ratio: ${moment.imageWidth / moment.imageHeight}`;
 
-          return (
-            <article
-              class:list={["core-moment", `core-moment--${moment.align}`]}
-              data-core-moment
-              data-core-id={moment.id}
-            >
-              <div class="core-copy">
-                <h3 class="core-title">{moment.title}</h3>
-                <p class="core-desc">{moment.description}</p>
+            return (
+              <article
+                class="core-moment"
+                data-core-moment
+                data-core-id={moment.id}
+                data-core-has-steps={hasSteps ? "true" : "false"}
+              >
+                <div class="core-copy">
+                  <h3 class="core-title">{moment.title}</h3>
+                  <p class="core-desc">{moment.description}</p>
 
-                {moment.details && moment.details.length > 0 && (
-                  <ul class="core-details" aria-label="Included inline formats">
-                    {moment.details.map((detail) => (
-                      <li class="core-details__item">{detail}</li>
-                    ))}
-                  </ul>
-                )}
-
-                {moment.docsUrl && !hasSteps && (
-                  <a
-                    class="web-link-quiet core-link"
-                    href={moment.docsUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    {moment.docsLabel ?? "Read guide"}{" "}
-                    <span class="web-link-quiet__arrow" aria-hidden="true">
-                      →
-                    </span>
-                  </a>
-                )}
-              </div>
-
-              <div class="core-media">
-                {hasSteps && moment.steps ? (
-                  <div
-                    class:list={[
-                      "core-stage",
-                      `core-stage--${moment.mediaKind}`,
-                      "core-stage--interactive",
-                    ]}
-                    style={stageStyle}
-                    data-core-stage
-                    data-core-step-root
-                  >
-                    <div
-                      class="core-stage__stack"
-                      id={`core-step-stage-${moment.id}`}
-                      aria-live="polite"
-                    >
-                      {moment.steps.map((step, idx) => (
-                        <img
-                          class:list={["core-stage__img", "core-stage__img--step", idx === 0 && "is-active"]}
-                          src={step.image}
-                          alt={step.imageAlt}
-                          width={moment.imageWidth}
-                          height={moment.imageHeight}
-                          loading="lazy"
-                          decoding="async"
-                          aria-hidden={idx === 0 ? "false" : "true"}
-                          data-core-step-img={idx}
-                          data-core-step-id={step.id}
-                        />
+                  {moment.details && moment.details.length > 0 && (
+                    <ul class="core-details" aria-label="Included inline formats">
+                      {moment.details.map((detail) => (
+                        <li class="core-details__item">{detail}</li>
                       ))}
-                    </div>
+                    </ul>
+                  )}
 
-                    <div
-                      class="core-step-pill"
-                      role="tablist"
-                      aria-label="Quick insert previews"
-                      data-core-step-pill
+                  {moment.docsUrl && !hasSteps && (
+                    <a
+                      class="web-link-quiet core-link"
+                      href={moment.docsUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
                     >
-                      {moment.steps.map((step, idx) => (
-                        <button
-                          type="button"
-                          class:list={["core-step-btn", idx === 0 && "is-active"]}
-                          id={`core-step-tab-${moment.id}-${step.id}`}
-                          role="tab"
-                          aria-selected={idx === 0 ? "true" : "false"}
-                          aria-controls={`core-step-stage-${moment.id}`}
-                          tabindex={idx === 0 ? 0 : -1}
-                          data-core-step-btn={idx}
-                          data-core-step-id={step.id}
-                        >
-                          {idx === 0 && (
-                            <span
-                              class="core-step-thumb"
-                              data-core-step-thumb
-                              aria-hidden="true"
-                            />
-                          )}
-                          <span class="core-step-label">{step.label}</span>
-                        </button>
-                      ))}
+                      {moment.docsLabel ?? "Read guide"}{" "}
+                      <span class="web-link-quiet__arrow" aria-hidden="true">
+                        →
+                      </span>
+                    </a>
+                  )}
+                </div>
+
+                <div class="core-media" data-core-media>
+                  {hasSteps && moment.steps ? (
+                    <div
+                      class:list={[
+                        "core-stage",
+                        `core-stage--${moment.mediaKind}`,
+                        "core-stage--interactive",
+                      ]}
+                      style={stageStyle}
+                      data-core-stage
+                      data-core-stage-index={index}
+                      data-core-step-root
+                    >
+                      <div
+                        class="core-stage__stack"
+                        id={`core-step-stage-${moment.id}`}
+                        aria-live="polite"
+                      >
+                        {moment.steps.map((step, idx) => (
+                          <img
+                            class:list={[
+                              "core-stage__img",
+                              "core-stage__img--step",
+                              idx === 0 && "is-active",
+                            ]}
+                            src={step.image}
+                            alt={step.imageAlt}
+                            width={moment.imageWidth}
+                            height={moment.imageHeight}
+                            loading="lazy"
+                            decoding="async"
+                            aria-hidden={idx === 0 ? "false" : "true"}
+                            data-core-step-img={idx}
+                            data-core-step-id={step.id}
+                          />
+                        ))}
+                      </div>
+
+                      <div
+                        class="core-step-pill"
+                        role="tablist"
+                        aria-label={`${moment.title} preview steps`}
+                        data-core-step-pill
+                      >
+                        {moment.steps.map((step, idx) => (
+                          <button
+                            type="button"
+                            class:list={["core-step-btn", idx === 0 && "is-active"]}
+                            id={`core-step-tab-${moment.id}-${step.id}`}
+                            role="tab"
+                            aria-selected={idx === 0 ? "true" : "false"}
+                            aria-controls={`core-step-stage-${moment.id}`}
+                            tabindex={idx === 0 ? 0 : -1}
+                            data-core-step-btn={idx}
+                            data-core-step-id={step.id}
+                          >
+                            {idx === 0 && (
+                              <span
+                                class="core-step-thumb"
+                                data-core-step-thumb
+                                aria-hidden="true"
+                              />
+                            )}
+                            <span class="core-step-label">{step.label}</span>
+                          </button>
+                        ))}
+                      </div>
                     </div>
-                  </div>
-                ) : (
-                  <div
-                    class:list={["core-stage", `core-stage--${moment.mediaKind}`]}
-                    style={stageStyle}
-                    data-core-stage
-                  >
-                    <img
-                      class="core-stage__img"
-                      src={moment.image}
-                      alt={moment.imageAlt}
-                      width={moment.imageWidth}
-                      height={moment.imageHeight}
-                      loading="lazy"
-                      decoding="async"
-                    />
-                  </div>
-                )}
-              </div>
-            </article>
-          );
-        })
-      }
+                  ) : (
+                    <div
+                      class:list={["core-stage", `core-stage--${moment.mediaKind}`]}
+                      style={stageStyle}
+                      data-core-stage
+                      data-core-stage-index={index}
+                    >
+                      <img
+                        class="core-stage__img"
+                        src={moment.image}
+                        alt={moment.imageAlt}
+                        width={moment.imageWidth}
+                        height={moment.imageHeight}
+                        loading="lazy"
+                        decoding="async"
+                      />
+                    </div>
+                  )}
+                </div>
+              </article>
+            );
+          })
+        }
+      </div>
+
+      <div class="core-pin-rail">
+        <div class="core-pin" data-core-pin-stage></div>
+      </div>
     </div>
   </div>
 </section>

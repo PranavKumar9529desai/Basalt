@@ -190,7 +190,7 @@
   z-index: 0;
   pointer-events: none;
   user-select: none;
-  will-change: opacity, transform;
+  will-change: opacity, transform, clip-path;
 }
 
 .ws-shot.is-active {
@@ -231,6 +231,7 @@
   z-index: 0;
   background: var(--sat-editor-code-bg);
   pointer-events: none;
+  will-change: opacity, transform, clip-path;
 }
 
 .ws-disk__layer.is-active {
@@ -353,6 +354,7 @@
     var(--sat-shadow-md);
   transition:
     border-color var(--sat-motion-fast) var(--sat-motion-ease-out),
+    opacity var(--sat-motion-fast) var(--sat-motion-ease-out),
     transform var(--sat-motion-fast) var(--sat-motion-ease-out);
 }
 
@@ -361,6 +363,12 @@
 .ws-stage.is-dragging .ws-split-handle__grip {
   border-color: var(--sat-accent-primary);
   transform: scale(1.04);
+}
+
+.ws-stage.is-peeking .ws-split-handle__grip {
+  opacity: 0;
+  transform: scale(0.84);
+  pointer-events: none;
 }
 
 .ws-split-handle:focus-visible .ws-split-handle__grip {

@@ -8,11 +8,17 @@ import {
 const root = document.querySelector<HTMLElement>("[data-speed-root]");
 
 if (root) {
-  const primaryRule = root.querySelector<HTMLElement>(
+  const primaryRule = root.querySelector<SVGSVGElement>(
     '[data-speed-rule="primary"]',
   );
-  const formatsRule = root.querySelector<HTMLElement>(
+  const formatsRule = root.querySelector<SVGSVGElement>(
     '[data-speed-rule="formats"]',
+  );
+  const primaryPaths = Array.from(
+    primaryRule?.querySelectorAll<SVGPathElement>("[data-speed-draw]") ?? [],
+  );
+  const formatsPaths = Array.from(
+    formatsRule?.querySelectorAll<SVGPathElement>("[data-speed-draw]") ?? [],
   );
   const metrics = Array.from(
     root.querySelectorAll<HTMLElement>("[data-speed-metric]"),
@@ -34,6 +40,63 @@ if (root) {
     });
   };
 
+  // --- Typographic focus-dimming on the plain-file formats ---
+  let pointerFormat: HTMLElement | null = null;
+  let focusFormat: HTMLElement | null = null;
+
+  const syncFormatFocus = () => {
+    const active = pointerFormat ?? focusFormat;
+    formats.forEach((item) => {
+      item.classList.toggle("is-active", item === active);
+      item.classList.toggle("is-dimmed", active !== null && item !== active);
+    });
+  };
+
+  formatsRoot?.addEventListener("pointerover", (event) => {
+    if (event.pointerType === "touch") return;
+    const target = (event.target as Element | null)?.closest<HTMLElement>(
+      "[data-speed-format]",
+    );
+    pointerFormat = target && formatsRoot.contains(target) ? target : null;
+    syncFormatFocus();
+  });
+
+  formatsRoot?.addEventListener("pointerleave", (event) => {
+    if (event.pointerType === "touch") return;
+    pointerFormat = null;
+    syncFormatFocus();
+  });
+
+  formats.forEach((item) => {
+    item.addEventListener("focus", () => {
+      focusFormat = item;
+      syncFormatFocus();
+    });
+    item.addEventListener("blur", () => {
+      if (focusFormat === item) focusFormat = null;
+      syncFormatFocus();
+    });
+  });
+
+  const drawRule = (paths: SVGPathElement[], instant: boolean) => {
+    if (paths.length === 0) return;
+    gsap.killTweensOf(paths);
+    if (instant) {
+      gsap.set(paths, { drawSVG: "100%" });
+      return;
+    }
+    gsap.fromTo(
+      paths,
+      { drawSVG: "0%" },
+      {
+        drawSVG: "100%",
+        duration: 0.9,
+        ease: BASALT_EASE,
+        stagger: 0.055,
+      },
+    );
+  };
+
   const mm = gsap.matchMedia();
 
   mm.add("(prefers-reduced-motion: no-preference)", () => {
@@ -45,11 +108,11 @@ if (root) {
       return rect.top < window.innerHeight * threshold;
     };
 
-    // --- Band 1: Primary rule draw-in + monumental figures + numeric ticks ---
+    // --- Band 1: Primary hairline draw-in + monumental figures + numeric ticks ---
     let metricsPlayed = false;
 
-    if (primaryRule) {
-      gsap.set(primaryRule, { scaleX: 0, transformOrigin: "left center" });
+    if (primaryPaths.length > 0) {
+      gsap.set(primaryPaths, { drawSVG: "0%" });
     }
     if (metrics.length > 0) {
       gsap.set(metrics, { y: 32, opacity: 0 });
@@ -60,21 +123,14 @@ if (root) {
       metricsPlayed = true;
 
       if (instant) {
-        if (primaryRule) gsap.set(primaryRule, { clearProps: "transform" });
+        drawRule(primaryPaths, true);
         if (metrics.length > 0)
           gsap.set(metrics, { clearProps: "transform,opacity" });
         restoreFinalCounters();
         return;
       }
 
-      if (primaryRule) {
-        gsap.to(primaryRule, {
-          scaleX: 1,
-          duration: 0.85,
-          ease: BASALT_EASE,
-          clearProps: "transform",
-        });
-      }
+      drawRule(primaryPaths, false);
 
       if (metrics.length > 0) {
         gsap.to(metrics, {
@@ -132,6 +188,7 @@ if (root) {
           trigger: metricsAnchor,
           start: "top 86%",
           once: true,
+          invalidateOnRefresh: true,
           onEnter: () => playMetrics(false),
         }),
       );
@@ -140,8 +197,8 @@ if (root) {
     // --- Band 2: Plain-file ownership rule + staggered format strip ---
     let formatsPlayed = false;
 
-    if (formatsRule) {
-      gsap.set(formatsRule, { scaleX: 0, transformOrigin: "left center" });
+    if (formatsPaths.length > 0) {
+      gsap.set(formatsPaths, { drawSVG: "0%" });
     }
     if (formats.length > 0) {
       gsap.set(formats, { y: 16, opacity: 0 });
@@ -152,20 +209,13 @@ if (root) {
       formatsPlayed = true;
 
       if (instant) {
-        if (formatsRule) gsap.set(formatsRule, { clearProps: "transform" });
+        drawRule(formatsPaths, true);
         if (formats.length > 0)
           gsap.set(formats, { clearProps: "transform,opacity" });
         return;
       }
 
-      if (formatsRule) {
-        gsap.to(formatsRule, {
-          scaleX: 1,
-          duration: 0.85,
-          ease: BASALT_EASE,
-          clearProps: "transform",
-        });
-      }
+      drawRule(formatsPaths, false);
 
       if (formats.length > 0) {
         gsap.to(formats, {
@@ -190,6 +240,7 @@ if (root) {
             trigger: formatsRoot,
             start: "top 88%",
             once: true,
+            invalidateOnRefresh: true,
             onEnter: () => playFormats(false),
           }),
         );
@@ -217,19 +268,14 @@ if (root) {
       window.removeEventListener("hashchange", onHashChange);
       triggers.forEach((t) => t.kill());
       proxyTweens.forEach((t) => t.kill());
-      if (primaryRule) gsap.killTweensOf(primaryRule);
-      if (formatsRule) gsap.killTweensOf(formatsRule);
+      gsap.killTweensOf([...primaryPaths, ...formatsPaths]);
+      drawRule(primaryPaths, true);
+      drawRule(formatsPaths, true);
       gsap.killTweensOf(metrics);
       gsap.killTweensOf(formats);
-      gsap.set(
-        [
-          ...(primaryRule ? [primaryRule] : []),
-          ...(formatsRule ? [formatsRule] : []),
-          ...metrics,
-          ...formats,
-        ],
-        { clearProps: "transform,opacity" },
-      );
+      gsap.set([...metrics, ...formats], {
+        clearProps: "transform,opacity",
+      });
       restoreFinalCounters();
     };
   });

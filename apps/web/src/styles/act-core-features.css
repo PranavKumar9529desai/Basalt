@@ -1,6 +1,9 @@
-/* Section 3 (#features): Serene alternating editorial moments & interactive macro stage. */
+/* Section 3 (#features): Pinned sticky editorial cinema & scroll-scrubbed macro stages. */
 
 .act-core {
+  --core-pin-h: clamp(440px, 62vh, 620px);
+  --core-chapter-tall: 74vh;
+  --core-chapter-short: 56vh;
   background: var(--sat-surface-0);
   padding-top: 0;
   overflow-x: clip;
@@ -21,31 +24,37 @@
   text-align: center;
   max-width: 680px;
   margin-inline: auto;
-  margin-bottom: clamp(64px, 7.5vw, 108px);
+  margin-bottom: clamp(56px, 7vw, 96px);
 }
 
 .core-head__lead {
   margin-inline: auto;
 }
 
-/* Alternating editorial moments list */
+/* Corridor: stacked editorial fallback by default (mobile, reduced motion, pre-JS) */
 
-.core-list {
+.core-corridor {
+  position: relative;
+}
+
+.core-chapters {
   display: flex;
   flex-direction: column;
-  gap: clamp(80px, 9vw, 132px);
+  gap: 0;
+  min-width: 0;
 }
 
 .core-moment {
-  display: grid;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
-  align-items: center;
-  gap: clamp(32px, 4.5vw, 68px);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: clamp(24px, 4vw, 36px);
   min-width: 0;
 }
 
 .core-moment + .core-moment {
-  padding-top: clamp(64px, 7vw, 96px);
+  margin-top: clamp(72px, 8vw, 112px);
+  padding-top: clamp(56px, 6vw, 84px);
   border-top: 1px solid var(--web-hairline-subtle);
 }
 
@@ -54,36 +63,19 @@
   min-width: 0;
 }
 
-/* 12-column asymmetric split: calm copy (~33%), generous stage (~67%) */
-
-.core-moment--media-right .core-copy {
-  grid-column: 1 / span 4;
-  order: 1;
-}
-
-.core-moment--media-right .core-media {
-  grid-column: 5 / span 8;
-  order: 2;
-}
-
-.core-moment--media-left .core-media {
-  grid-column: 1 / span 8;
-  order: 1;
-}
-
-.core-moment--media-left .core-copy {
-  grid-column: 9 / span 4;
-  order: 2;
-}
-
-/* Editorial copy column — pure restraint, zero noise */
-
 .core-copy {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 16px;
+  max-width: 62ch;
 }
+
+.core-media {
+  width: 100%;
+}
+
+/* Editorial copy — pure restraint, zero noise */
 
 .core-title {
   margin: 0;
@@ -104,7 +96,7 @@
 
 .core-desc {
   margin: 0;
-  max-width: 34ch;
+  max-width: 48ch;
   font-family: var(--sat-font-sans);
   font-size: var(--sat-type-body);
   line-height: 1.6;
@@ -159,7 +151,6 @@
   background: var(--sat-surface-1);
   box-shadow: var(--sat-shadow-lg);
   isolation: isolate;
-  will-change: transform;
   transform-origin: center center;
 }
 
@@ -174,18 +165,12 @@
   z-index: 4;
 }
 
-/* Macro stages preserve 100% natural crop at crisp scale, aligned flush to outer edge */
+/* Stacked fallback: macro stages keep their natural crop, centered; wide spans full width */
 
 .core-stage--macro {
-  max-width: 680px;
-}
-
-.core-moment--media-right .core-stage--macro {
-  margin-left: auto;
-}
-
-.core-moment--media-left .core-stage--macro {
-  margin-right: auto;
+  width: 100%;
+  max-width: min(680px, 100%);
+  margin-inline: auto;
 }
 
 .core-stage--wide {
@@ -196,13 +181,13 @@
   display: block;
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  object-position: top left;
+  object-fit: contain;
+  object-position: center;
   user-select: none;
   pointer-events: none;
 }
 
-/* Pixel-locked stacked images for Moment 2 (/ Menu ↔ Table grid) */
+/* Pixel-locked stacked images for scrubbed 4-step macro flows */
 
 .core-stage__stack {
   position: absolute;
@@ -227,7 +212,7 @@
   z-index: 2;
 }
 
-/* Whisper-quiet frosted 2-step toggle pill (matches Section 2 materiality) */
+/* Whisper-quiet frosted step pill (matches Section 2 materiality) */
 
 .core-step-pill {
   position: absolute;
@@ -297,36 +282,136 @@
   z-index: 1;
 }
 
-/* Responsive stacking */
+/* Pin rail stays out of flow until desktop cinema mode is armed by matchMedia */
 
-@media (max-width: 900px) {
-  .core-moment {
-    grid-template-columns: minmax(0, 1fr);
-    gap: clamp(24px, 4vw, 32px);
-  }
-
-  .core-moment--media-right .core-copy,
-  .core-moment--media-left .core-copy {
-    grid-column: 1 / -1;
-    order: 1;
-  }
-
-  .core-moment--media-right .core-media,
-  .core-moment--media-left .core-media {
-    grid-column: 1 / -1;
-    order: 2;
-  }
-
-  .core-desc {
-    max-width: 56ch;
-  }
-
-  .core-moment--media-right .core-stage--macro,
-  .core-moment--media-left .core-stage--macro {
-    max-width: 100%;
-    margin-inline: auto;
-  }
+.core-pin-rail {
+  display: none;
 }
+
+/* Desktop pinned editorial cinema (class toggled inside gsap.matchMedia) */
+
+.core-corridor.is-cinema {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  column-gap: clamp(24px, 3.2vw, 44px);
+  align-items: start;
+}
+
+.core-corridor.is-cinema .core-chapters {
+  grid-column: 1 / span 4;
+  display: block;
+  min-width: 0;
+}
+
+.core-corridor.is-cinema .core-moment {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 16px;
+  min-height: var(--core-chapter-short);
+  padding-block: clamp(32px, 6vh, 64px);
+  cursor: pointer;
+  opacity: 0.28;
+  transition: opacity 520ms var(--web-ease);
+  scroll-margin-top: 22vh;
+}
+
+.core-corridor.is-cinema .core-moment[data-core-has-steps="true"] {
+  min-height: var(--core-chapter-tall);
+  scroll-margin-top: 10vh;
+}
+
+.core-corridor.is-cinema .core-moment + .core-moment {
+  margin-top: 0;
+  padding-top: clamp(32px, 6vh, 64px);
+  border-top: 0;
+}
+
+.core-corridor.is-cinema .core-moment.is-active,
+.core-corridor.is-cinema .core-moment:focus-within {
+  opacity: 1;
+}
+
+.core-corridor.is-cinema .core-moment:not(.is-active):hover {
+  opacity: 0.58;
+}
+
+.core-corridor.is-cinema .core-copy {
+  width: 100%;
+  max-width: none;
+}
+
+.core-corridor.is-cinema .core-desc {
+  max-width: 34ch;
+}
+
+.core-corridor.is-cinema .core-media {
+  display: none;
+}
+
+.core-corridor.is-cinema .core-pin-rail {
+  display: block;
+  grid-column: 5 / span 8;
+  align-self: stretch;
+  min-width: 0;
+}
+
+.core-corridor.is-cinema .core-pin {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: var(--core-pin-h);
+  overflow: visible;
+}
+
+/* All four moment stages stack in the single pinned frame */
+
+.core-corridor.is-cinema .core-pin > .core-stage {
+  grid-area: 1 / 1;
+  align-self: center;
+  justify-self: center;
+  margin: 0;
+  max-width: 100%;
+  visibility: hidden;
+  pointer-events: none;
+  opacity: 1;
+  will-change: clip-path, transform;
+}
+
+.core-corridor.is-cinema .core-pin > .core-stage.is-current,
+.core-corridor.is-cinema .core-pin > .core-stage.is-leaving {
+  visibility: visible;
+}
+
+.core-corridor.is-cinema .core-pin > .core-stage.is-current {
+  pointer-events: auto;
+  z-index: 2;
+}
+
+.core-corridor.is-cinema .core-pin > .core-stage.is-leaving {
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* Macro crops preserve exact natural aspect ratio inside the pinned frame */
+
+.core-corridor.is-cinema .core-pin > .core-stage--macro {
+  width: min(100%, calc(var(--core-pin-h) * var(--core-ratio)));
+  max-width: 100%;
+  aspect-ratio: var(--core-aspect);
+}
+
+/* Wide captures span the full editorial column */
+
+.core-corridor.is-cinema .core-pin > .core-stage--wide {
+  width: 100%;
+  max-height: var(--core-pin-h);
+  aspect-ratio: var(--core-aspect);
+}
+
+/* Small screens */
 
 @media (max-width: 640px) {
   .core-stage {
@@ -345,6 +430,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .core-moment,
   .core-step-btn {
     transition: none;
   }

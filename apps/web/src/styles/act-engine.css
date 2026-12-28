@@ -23,23 +23,36 @@
   margin-bottom: clamp(44px, 6vw, 76px);
 }
 
-/* Horizontal architectural hairline rules */
+/* Architectural SVG hairlines — drawn by DrawSVGPlugin */
 
 .speed-rule {
-  position: relative;
+  display: block;
   width: 100%;
-  height: 1px;
-  background: var(--web-hairline-subtle);
-  transform-origin: left center;
+  height: 4px;
+  overflow: visible;
+  pointer-events: none;
 }
 
-.speed-rule--primary::before {
-  content: "";
-  position: absolute;
-  inset-block: 0;
-  left: 0;
-  width: 48px;
-  background: color-mix(in oklch, var(--sat-accent-primary) 76%, transparent);
+.speed-rule__line {
+  fill: none;
+  stroke: var(--web-hairline-subtle);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.speed-rule__accent {
+  fill: none;
+  stroke: var(--sat-accent-primary);
+  stroke-opacity: 0.78;
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.speed-rule__tick {
+  fill: none;
+  stroke: var(--web-hairline);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
 }
 
 /* Three monumental typographic figures — open space, zero card boxes */
@@ -176,6 +189,7 @@
   gap: 6px;
   min-width: 0;
   padding: 6px 20px 6px 0;
+  transition: opacity 240ms var(--web-ease);
 }
 
 .speed-formats__item + .speed-formats__item {
@@ -187,6 +201,18 @@
   padding-right: 0;
 }
 
+.speed-formats__item.is-dimmed {
+  opacity: 0.42;
+}
+
+.speed-formats__item.is-active .speed-formats__ext {
+  color: color-mix(in oklch, var(--sat-accent-primary) 58%, var(--sat-text-primary));
+}
+
+.speed-formats__item.is-active .speed-formats__name {
+  color: var(--sat-text-secondary);
+}
+
 .speed-formats__ext {
   font-family: var(--sat-font-mono);
   font-size: var(--sat-type-body);
@@ -195,6 +221,7 @@
   letter-spacing: -0.015em;
   font-variant-numeric: tabular-nums;
   color: var(--sat-text-primary);
+  transition: color 240ms var(--web-ease);
 }
 
 .speed-formats__name {
@@ -202,6 +229,7 @@
   font-size: var(--sat-type-compact);
   line-height: 1.4;
   color: var(--sat-text-muted);
+  transition: color 240ms var(--web-ease);
 }
 
 /* Responsive layout */
@@ -261,7 +289,10 @@
 
 @media (prefers-reduced-motion: reduce) {
   .speed-formats__link,
-  .speed-formats__link .web-link-quiet__arrow {
+  .speed-formats__link .web-link-quiet__arrow,
+  .speed-formats__item,
+  .speed-formats__ext,
+  .speed-formats__name {
     transition: none;
   }
 }

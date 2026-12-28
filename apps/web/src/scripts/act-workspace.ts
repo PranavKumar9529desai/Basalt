@@ -1,5 +1,6 @@
-// Section 2 (#workspace): Flip tab underline, silky lens X-Ray split, scroll-scrubbed stage arrival.
+// Section 2 (#workspace): Flip tab underline, directional aperture wipes, X-Ray peek, damped split drag, scroll-scrubbed arrival.
 import {
+  BASALT_EASE,
   BASALT_UI_EASE,
   ensureGsapPlugins,
   prefersReducedMotion,
@@ -48,7 +49,7 @@ function initWorkspace(): void {
     if (Number.isFinite(index)) diskLayers.set(index, layer);
   });
 
-  const { gsap, Flip } = ensureGsapPlugins();
+  const { gsap, ScrollTrigger, Flip } = ensureGsapPlugins();
 
   let activeIndex = 0;
   let activeMode: ViewMode = "rendered";
@@ -57,6 +58,10 @@ function initWorkspace(): void {
   let activePointerId: number | null = null;
   const lensState = { split: 100 };
   let lensTween: gsap.core.Tween | null = null;
+  let dragQuickTo: gsap.QuickToFunc | null = null;
+  let peekTl: gsap.core.Timeline | null = null;
+  let peekActive = false;
+  let peekConsumed = false;
 
   function setVisualSplit(percent: number): void {
     const clamped = Math.max(0, Math.min(100, percent));
@@ -64,10 +69,35 @@ function initWorkspace(): void {
     stage?.style.setProperty("--ws-split", `${clamped}%`);
   }
 
+  function stopLensMotion(): void {
+    if (lensTween) {
+      lensTween.kill();
+      lensTween = null;
+    }
+    if (dragQuickTo) {
+      dragQuickTo.tween.kill();
+      dragQuickTo = null;
+    }
+    gsap.killTweensOf(lensState);
+  }
+
+  function beginDragMotion(): void {
+    if (prefersReducedMotion()) return;
+    if (dragQuickTo) {
+      dragQuickTo.tween.kill();
+      dragQuickTo = null;
+    }
+    dragQuickTo = gsap.quickTo(lensState, "split", {
+      duration: 0.14,
+      ease: "power3.out",
+      onUpdate: () => setVisualSplit(lensState.split),
+    });
+  }
+
   function settleLayers(layers: Map<number, HTMLElement>, active: number): void {
     for (const [index, layer] of layers) {
       gsap.killTweensOf(layer);
-      gsap.set(layer, { clearProps: "opacity,transform,zIndex" });
+      gsap.set(layer, { clearProps: "opacity,transform,zIndex,clipPath" });
       layer.classList.toggle("is-active", index === active);
       layer.classList.remove("is-incoming");
     }
@@ -89,10 +119,12 @@ function initWorkspace(): void {
     }
 
     const fromLayer = layers.get(previous);
+    const forward = next > previous;
+
     for (const [index, layer] of layers) {
       gsap.killTweensOf(layer);
       if (index !== previous && index !== next) {
-        gsap.set(layer, { clearProps: "opacity,transform,zIndex" });
+        gsap.set(layer, { clearProps: "opacity,transform,zIndex,clipPath" });
         layer.classList.remove("is-active", "is-incoming");
       }
     }
@@ -100,32 +132,56 @@ function initWorkspace(): void {
     if (fromLayer) {
       fromLayer.classList.add("is-active");
       fromLayer.classList.remove("is-incoming");
-      gsap.set(fromLayer, { opacity: 1, zIndex: 1 });
+      gsap.set(fromLayer, {
+        clipPath: "inset(0 0% 0 0%)",
+        opacity: 1,
+        zIndex: 1,
+        ...(withScale ? { scale: 1 } : {}),
+      });
     }
 
     nextLayer.classList.remove("is-active");
     nextLayer.classList.add("is-incoming");
     gsap.set(nextLayer, {
-      opacity: 0,
-      scale: withScale ? 1.015 : 1,
+      clipPath: forward ? "inset(0 0 0 100%)" : "inset(0 100% 0 0)",
+      opacity: 1,
       zIndex: 2,
+      ...(withScale ? { scale: 1.02 } : {}),
     });
 
-    gsap.to(nextLayer, {
-      opacity: 1,
-      scale: 1,
-      duration: 0.48,
-      ease: BASALT_UI_EASE,
-      onComplete: () => {
-        nextLayer.classList.add("is-active");
-        nextLayer.classList.remove("is-incoming");
-        gsap.set(nextLayer, { clearProps: "opacity,transform,zIndex" });
-        if (fromLayer && fromLayer !== nextLayer) {
-          fromLayer.classList.remove("is-active");
-          gsap.set(fromLayer, { clearProps: "opacity,transform,zIndex" });
-        }
+    const finalize = () => {
+      nextLayer.classList.add("is-active");
+      nextLayer.classList.remove("is-incoming");
+      gsap.set(nextLayer, { clearProps: "opacity,transform,zIndex,clipPath" });
+      if (fromLayer && fromLayer !== nextLayer) {
+        fromLayer.classList.remove("is-active");
+        gsap.set(fromLayer, { clearProps: "opacity,transform,zIndex,clipPath" });
+      }
+    };
+
+    const tl = gsap.timeline({ onComplete: finalize });
+    tl.to(
+      nextLayer,
+      {
+        clipPath: "inset(0 0% 0 0%)",
+        ...(withScale ? { scale: 1 } : {}),
+        duration: 0.52,
+        ease: BASALT_EASE,
       },
-    });
+      0,
+    );
+    if (fromLayer && fromLayer !== nextLayer) {
+      tl.to(
+        fromLayer,
+        {
+          opacity: 0.45,
+          ...(withScale ? { scale: 0.985 } : {}),
+          duration: 0.52,
+          ease: BASALT_EASE,
+        },
+        0,
+      );
+    }
   }
 
   function moveTabIndicator(next: number, animate: boolean): void {
@@ -240,6 +296,82 @@ function initWorkspace(): void {
     });
   }
 
+  function stopPeekTimeline(): boolean {
+    const wasActive = peekActive || peekTl !== null;
+    if (peekTl) {
+      peekTl.kill();
+      peekTl = null;
+    }
+    if (peekActive) {
+      peekActive = false;
+      stage?.classList.remove("is-peeking");
+      gsap.set(handle, { clearProps: "opacity" });
+    }
+    return wasActive;
+  }
+
+  function interruptPeek(): void {
+    peekConsumed = true;
+    const wasActive = stopPeekTimeline();
+    if (!wasActive) return;
+    if (activeMode === "rendered") {
+      stopLensMotion();
+      setVisualSplit(100);
+    }
+    handle.hidden = activeMode !== "split";
+  }
+
+  function playXrayPeek(): void {
+    if (peekConsumed || peekActive || activeMode !== "rendered" || dragging) {
+      peekConsumed = true;
+      return;
+    }
+
+    peekConsumed = true;
+    peekActive = true;
+    stopLensMotion();
+    setVisualSplit(100);
+    handle.hidden = false;
+    stage?.classList.add("is-peeking");
+    gsap.set(handle, { opacity: 0 });
+
+    const tl = gsap.timeline({
+      onComplete: () => {
+        peekTl = null;
+        peekActive = false;
+        stage?.classList.remove("is-peeking");
+        gsap.set(handle, { clearProps: "opacity" });
+        setVisualSplit(100);
+        if (activeMode !== "split") handle.hidden = true;
+      },
+    });
+    peekTl = tl;
+
+    // Pause 0.35s -> glide 100% -> 74% (0.65s) -> hold 0.65s -> glide back 74% -> 100% (0.55s)
+    tl.to(handle, { opacity: 1, duration: 0.28, ease: BASALT_UI_EASE }, 0.35)
+      .to(
+        lensState,
+        {
+          split: 74,
+          duration: 0.65,
+          ease: BASALT_UI_EASE,
+          onUpdate: () => setVisualSplit(lensState.split),
+        },
+        0.35,
+      )
+      .to(
+        lensState,
+        {
+          split: 100,
+          duration: 0.55,
+          ease: BASALT_UI_EASE,
+          onUpdate: () => setVisualSplit(lensState.split),
+        },
+        1.65,
+      )
+      .to(handle, { opacity: 0, duration: 0.3, ease: BASALT_UI_EASE }, 1.9);
+  }
+
   function setMode(mode: ViewMode, options: { animate?: boolean } = {}): void {
     const previousMode = activeMode;
     activeMode = mode;
@@ -260,10 +392,7 @@ function initWorkspace(): void {
     if (diskEl) diskEl.setAttribute("aria-hidden", mode === "rendered" ? "true" : "false");
 
     const targetSplit = mode === "rendered" ? 100 : mode === "disk" ? 0 : splitPercent;
-    if (lensTween) {
-      lensTween.kill();
-      lensTween = null;
-    }
+    stopLensMotion();
 
     gsap.killTweensOf(handle);
 
@@ -303,18 +432,28 @@ function initWorkspace(): void {
   function updateSplit(value: number): void {
     if (!Number.isFinite(value)) return;
     splitPercent = Math.max(8, Math.min(92, value));
-    if (lensTween) {
-      lensTween.kill();
-      lensTween = null;
-    }
+    stopLensMotion();
     setVisualSplit(splitPercent);
     handle.setAttribute("aria-valuenow", String(Math.round(splitPercent)));
+  }
+
+  function updateSplitFromPointer(value: number): void {
+    if (!Number.isFinite(value)) return;
+    splitPercent = Math.max(8, Math.min(92, value));
+    handle.setAttribute("aria-valuenow", String(Math.round(splitPercent)));
+    if (prefersReducedMotion()) {
+      stopLensMotion();
+      setVisualSplit(splitPercent);
+      return;
+    }
+    if (!dragQuickTo) beginDragMotion();
+    dragQuickTo?.(splitPercent);
   }
 
   function updateSplitFromClientX(clientX: number): void {
     const rect = stage?.getBoundingClientRect();
     if (!rect || rect.width <= 0) return;
-    updateSplit(((clientX - rect.left) / rect.width) * 100);
+    updateSplitFromPointer(((clientX - rect.left) / rect.width) * 100);
   }
 
   function endDrag(event: PointerEvent): void {
@@ -329,7 +468,11 @@ function initWorkspace(): void {
   }
 
   tabs.forEach((tab, index) => {
-    tab.addEventListener("click", () => selectFeature(index));
+    tab.addEventListener("pointerdown", interruptPeek);
+    tab.addEventListener("click", () => {
+      interruptPeek();
+      selectFeature(index);
+    });
     tab.addEventListener("keydown", (event) => {
       let target: number | null = null;
       switch (event.key) {
@@ -351,12 +494,15 @@ function initWorkspace(): void {
           return;
       }
       event.preventDefault();
+      interruptPeek();
       selectFeature(target, { focus: true });
     });
   });
 
   for (const button of modeButtons) {
+    button.addEventListener("pointerdown", interruptPeek);
     button.addEventListener("click", () => {
+      interruptPeek();
       const mode = button.dataset.wsMode;
       if (isViewMode(mode)) setMode(mode);
     });
@@ -365,6 +511,23 @@ function initWorkspace(): void {
   handle.addEventListener("pointerdown", (event) => {
     if (event.button !== 0 && event.pointerType === "mouse") return;
     event.preventDefault();
+
+    const wasPeeking = peekActive || peekTl !== null;
+    if (wasPeeking) {
+      peekConsumed = true;
+      stopPeekTimeline();
+      if (activeMode === "rendered") {
+        splitPercent = Math.max(8, Math.min(92, lensState.split));
+        setMode("split", { animate: false });
+      }
+    } else {
+      interruptPeek();
+      if (activeMode === "rendered") setMode("split", { animate: false });
+    }
+
+    stopLensMotion();
+    beginDragMotion();
+
     dragging = true;
     activePointerId = event.pointerId;
     stage.classList.add("is-dragging");
@@ -411,19 +574,22 @@ function initWorkspace(): void {
         return;
     }
     event.preventDefault();
+    interruptPeek();
     updateSplit(next);
   });
+
+  section.addEventListener("keydown", interruptPeek, true);
 
   // Initial state
   selectFeature(0, { animate: false });
   setMode("rendered", { animate: false });
 
-  // Butter-smooth scroll-scrubbed stage arrival (no pin, no opacity: 0 hide)
+  // Butter-smooth scroll-scrubbed stage arrival + one-shot X-Ray self-demo (no pin, no opacity: 0 hide)
   const mm = gsap.matchMedia();
   mm.add("(prefers-reduced-motion: no-preference)", () => {
     const tween = gsap.fromTo(
       stageWrap,
-      { y: 36, scale: 0.96 },
+      { y: 28, scale: 0.975 },
       {
         y: 0,
         scale: 1,
@@ -433,13 +599,30 @@ function initWorkspace(): void {
           start: "top 92%",
           end: "top 32%",
           scrub: 0.5,
+          invalidateOnRefresh: true,
         },
       },
     );
 
+    const peekTrigger = ScrollTrigger.create({
+      trigger: stage,
+      start: "top 65%",
+      once: true,
+      onEnter: () => {
+        playXrayPeek();
+      },
+    });
+
     return () => {
       tween.scrollTrigger?.kill();
       tween.kill();
+      peekTrigger.kill();
+      stopPeekTimeline();
+      stopLensMotion();
+      stage.classList.remove("is-peeking");
+      gsap.set(handle, { clearProps: "opacity" });
+      handle.hidden = activeMode !== "split";
+      setVisualSplit(activeMode === "rendered" ? 100 : activeMode === "disk" ? 0 : splitPercent);
       gsap.set(stageWrap, { clearProps: "transform" });
     };
   });

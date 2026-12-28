@@ -1,13 +1,52 @@
 // Section 4 (#themes): Minimal floating swatch dock with GSAP Flip pill,
-// live-themed writing surface reveal ripple, and scroll-scrubbed elevation.
+// live-themed writing surface reveal ripple, interactive notebook notes, and
+// scroll-scrubbed canvas elevation.
 import { themes, type ThemeId } from "@workspace/theme/manifest";
 import { applyTheme, getActiveThemeId, THEME_CHANGE_EVENT } from "../lib/theme";
 import {
+  BASALT_EASE,
   BASALT_UI_EASE,
   ensureGsapPlugins,
   prefersReducedMotion,
   scheduleScrollRefresh,
 } from "../lib/motion";
+
+interface NotebookNote {
+  id: string;
+  label: string;
+  folder: string;
+  title: string;
+  prose: string;
+  quote: string;
+}
+
+function supportsViewTransition(): boolean {
+  if (typeof document === "undefined") return false;
+  const doc = document as Document & { startViewTransition?: unknown };
+  return typeof doc.startViewTransition === "function";
+}
+
+function parseNotebookNotes(raw: string | undefined): NotebookNote[] {
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((item): item is NotebookNote => {
+      if (!item || typeof item !== "object") return false;
+      const note = item as Record<string, unknown>;
+      return (
+        typeof note.id === "string" &&
+        typeof note.label === "string" &&
+        typeof note.folder === "string" &&
+        typeof note.title === "string" &&
+        typeof note.prose === "string" &&
+        typeof note.quote === "string"
+      );
+    });
+  } catch {
+    return [];
+  }
+}
 
 function setupThemes(): void {
   const { gsap, Flip } = ensureGsapPlugins();
@@ -20,14 +59,23 @@ function setupThemes(): void {
   const canvas = section.querySelector<HTMLElement>("[data-theme-canvas]");
   const ripple = section.querySelector<HTMLElement>("[data-theme-ripple]");
   const sheetBody = section.querySelector<HTMLElement>("[data-theme-sheet-body]");
+  const sheetTitle = section.querySelector<HTMLElement>("[data-theme-sheet-title]");
+  const sheetProse = section.querySelector<HTMLElement>("[data-theme-sheet-prose]");
+  const sheetQuote = section.querySelector<HTMLElement>("[data-theme-sheet-quote]");
+  const crumbFolder = section.querySelector<HTMLElement>("[data-theme-crumb-folder]");
+  const crumbCurrent = section.querySelector<HTMLElement>("[data-theme-crumb-current]");
   const metaEl = section.querySelector<HTMLElement>("[data-theme-meta]");
   const activeNameEl = section.querySelector<HTMLElement>("[data-theme-active-name]");
   const feelEl = section.querySelector<HTMLElement>("[data-theme-feel]");
+  const tablist = section.querySelector<HTMLElement>("[data-theme-tabs]");
+  const railTabs = Array.from(section.querySelectorAll<HTMLButtonElement>("[data-theme-note]"));
+  const notes = parseNotebookNotes(section.dataset.themeNotes);
 
   let currentId: ThemeId | null = null;
   let activeSwatch: HTMLButtonElement | null = null;
   let pillVisible = false;
   let pendingOrigin: { x: number; y: number } | null = null;
+  let currentNoteId: string | null = null;
 
   function positionPill(target: HTMLButtonElement | null, animate: boolean): void {
     if (!pill || !dock) return;
@@ -64,8 +112,176 @@ function setupThemes(): void {
     pillVisible = true;
   }
 
+  // --- Interactive notebook rail & live writing sheet ---
+
+  function renderNoteProse(container: HTMLElement, prose: string): void {
+    container.textContent = "";
+    const pattern = /\[\[([^\]]+)\]\]/g;
+    let lastIndex = 0;
+    let match: RegExpExecArray | null;
+
+    while ((match = pattern.exec(prose)) !== null) {
+      if (match.index > lastIndex) {
+        container.append(document.createTextNode(prose.slice(lastIndex, match.index)));
+      }
+
+      const label = match[1].trim();
+      const target = notes.find((note) => note.label.toLowerCase() === label.toLowerCase());
+
+      if (target) {
+        const link = document.createElement("button");
+        link.type = "button";
+        link.className = "themes-wikilink";
+        link.dataset.noteLink = target.id;
+
+        const openBracket = document.createElement("span");
+        openBracket.className = "themes-wikilink__bracket";
+        openBracket.setAttribute("aria-hidden", "true");
+        openBracket.textContent = "[[";
+        link.append(openBracket, document.createTextNode(label));
+
+        const closeBracket = document.createElement("span");
+        closeBracket.className = "themes-wikilink__bracket";
+        closeBracket.setAttribute("aria-hidden", "true");
+        closeBracket.textContent = "]]";
+        link.append(closeBracket);
+
+        container.append(link);
+      } else {
+        container.append(document.createTextNode(`[[${label}]]`));
+      }
+
+      lastIndex = pattern.lastIndex;
+    }
+
+    if (lastIndex < prose.length) {
+      container.append(document.createTextNode(prose.slice(lastIndex)));
+    }
+  }
+
+  function selectNote(noteId: string, options: { animate: boolean; focusTitle?: boolean }): void {
+    const note = notes.find((item) => item.id === noteId);
+    if (!note) return;
+
+    const changed = currentNoteId !== noteId;
+    currentNoteId = noteId;
+
+    railTabs.forEach((tab) => {
+      const isActive = tab.dataset.themeNote === noteId;
+      tab.classList.toggle("is-active", isActive);
+      tab.setAttribute("aria-selected", isActive ? "true" : "false");
+      tab.tabIndex = isActive ? 0 : -1;
+    });
+
+    if (crumbFolder) crumbFolder.textContent = note.folder;
+    if (crumbCurrent) crumbCurrent.textContent = note.label;
+    if (sheetTitle) sheetTitle.textContent = note.title;
+    if (sheetProse) renderNoteProse(sheetProse, note.prose);
+    if (sheetQuote) sheetQuote.textContent = note.quote;
+
+    if (sheetBody) {
+      sheetBody.setAttribute("aria-labelledby", `themes-tab-${note.id}`);
+      if (changed && options.animate && !prefersReducedMotion()) {
+        const items = Array.from(sheetBody.children);
+        gsap.killTweensOf(items);
+        gsap.fromTo(
+          items,
+          { y: 8, opacity: 0.35 },
+          {
+            y: 0,
+            opacity: 1,
+            duration: 0.32,
+            stagger: 0.035,
+            ease: BASALT_UI_EASE,
+            clearProps: "transform,opacity",
+          },
+        );
+      }
+    }
+
+    if (options.focusTitle) {
+      sheetTitle?.focus({ preventScroll: true });
+    }
+  }
+
+  railTabs.forEach((tab) => {
+    tab.addEventListener("click", () => {
+      const noteId = tab.dataset.themeNote;
+      if (noteId) selectNote(noteId, { animate: true });
+    });
+  });
+
+  tablist?.addEventListener("keydown", (event) => {
+    if (railTabs.length === 0) return;
+    const target = (event.target as Element | null)?.closest<HTMLButtonElement>(
+      "[data-theme-note]",
+    );
+    const currentIndex = target ? railTabs.indexOf(target) : -1;
+    if (currentIndex < 0) return;
+
+    let nextIndex: number | null = null;
+    if (event.key === "ArrowDown" || event.key === "ArrowRight") {
+      nextIndex = (currentIndex + 1) % railTabs.length;
+    } else if (event.key === "ArrowUp" || event.key === "ArrowLeft") {
+      nextIndex = (currentIndex - 1 + railTabs.length) % railTabs.length;
+    } else if (event.key === "Home") {
+      nextIndex = 0;
+    } else if (event.key === "End") {
+      nextIndex = railTabs.length - 1;
+    }
+
+    if (nextIndex === null) return;
+    event.preventDefault();
+    const nextTab = railTabs[nextIndex];
+    const nextId = nextTab?.dataset.themeNote;
+    if (!nextTab || !nextId) return;
+    nextTab.focus();
+    selectNote(nextId, { animate: true });
+  });
+
+  sheetBody?.addEventListener("click", (event) => {
+    const link = (event.target as Element | null)?.closest<HTMLButtonElement>(
+      "[data-note-link]",
+    );
+    if (!link || !sheetBody.contains(link)) return;
+    const noteId = link.dataset.noteLink;
+    if (!noteId) return;
+    selectNote(noteId, { animate: true, focusTitle: true });
+  });
+
+  // --- Theme switching, pill glide, and polarity wipe fallback ---
+
+  function runCanvasClipReveal(origin: { x: number; y: number } | null): void {
+    if (!canvas || !origin || prefersReducedMotion() || supportsViewTransition()) return;
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+
+    const x = origin.x - rect.left;
+    const y = origin.y - rect.top;
+    const maxRadius = Math.max(
+      Math.hypot(x, y),
+      Math.hypot(rect.width - x, y),
+      Math.hypot(x, rect.height - y),
+      Math.hypot(rect.width - x, rect.height - y),
+    );
+
+    gsap.killTweensOf(canvas, "clipPath");
+    gsap.fromTo(
+      canvas,
+      { clipPath: `circle(0px at ${x.toFixed(1)}px ${y.toFixed(1)}px)` },
+      {
+        clipPath: `circle(${Math.ceil(maxRadius)}px at ${x.toFixed(1)}px ${y.toFixed(1)}px)`,
+        duration: 0.58,
+        ease: BASALT_EASE,
+        clearProps: "clipPath",
+      },
+    );
+  }
+
   function runCanvasRipple(origin: { x: number; y: number } | null): void {
     if (prefersReducedMotion()) return;
+
+    runCanvasClipReveal(origin);
 
     if (ripple && canvas) {
       const rect = canvas.getBoundingClientRect();
@@ -196,6 +412,7 @@ function setupThemes(): void {
             start: "top 94%",
             end: "top 40%",
             scrub: 0.5,
+            invalidateOnRefresh: true,
           },
         },
       );
@@ -204,6 +421,13 @@ function setupThemes(): void {
 
   if (dock) {
     syncTheme(getActiveThemeId(), { animate: false });
+  }
+
+  const initialNoteId =
+    railTabs.find((tab) => tab.classList.contains("is-active"))?.dataset.themeNote ??
+    notes[0]?.id;
+  if (initialNoteId) {
+    selectNote(initialNoteId, { animate: false });
   }
 
   scheduleScrollRefresh();

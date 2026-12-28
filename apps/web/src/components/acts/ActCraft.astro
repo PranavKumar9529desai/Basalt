@@ -23,16 +23,107 @@ const THEME_FEEL: Partial<Record<string, string>> = {
 };
 const initialFeel = THEME_FEEL[initialTheme.id] ?? initialTheme.description ?? "";
 
-const NOTEBOOK_ITEMS = [
-  { label: "Welcome", active: false },
-  { label: "Field Notes", active: true },
-  { label: "Designing Calm Tools", active: false },
-  { label: "Reading Atlas", active: false },
-  { label: "Studio Sprint", active: false },
-] as const;
+interface NotebookNote {
+  id: string;
+  label: string;
+  folder: string;
+  title: string;
+  prose: string;
+  quote: string;
+}
+
+const NOTEBOOK_NOTES: NotebookNote[] = [
+  {
+    id: "welcome",
+    label: "Welcome",
+    folder: "Start",
+    title: "Welcome to Your Vault",
+    prose:
+      "Your notes stay as plain Markdown files in the folder you already keep. Open it in Basalt and start writing — no import step, no account, and nothing locking your thinking away. When you are ready, wander into [[Field Notes]].",
+    quote: "A quiet tool should feel like a well-made desk, not a dashboard.",
+  },
+  {
+    id: "field-notes",
+    label: "Field Notes",
+    folder: "Essays",
+    title: "Field Notes on Local-First Software",
+    prose:
+      "Good tools disappear once your hands hit the keyboard. When your notes live as plain Markdown files on disk, your thinking belongs to you — whether you are drafting on a flight, reviewing [[Designing Calm Tools]], or opening the same folder ten years from now.",
+    quote: "Your workspace should adapt to the room, never fight your eyes.",
+  },
+  {
+    id: "designing-calm-tools",
+    label: "Designing Calm Tools",
+    folder: "Essays",
+    title: "Designing Calm Tools",
+    prose:
+      "Calm software is mostly restraint. Keystrokes land inside a frame, chrome recedes while you type, and the theme in front of you stays legible in both a dark study and a bright kitchen. We wrote these rules down while drafting [[Field Notes]] and testing them against a 25,000-note archive.",
+    quote: "Calm is a feature: every pixel earns its place, and the rest steps back.",
+  },
+  {
+    id: "reading-atlas",
+    label: "Reading Atlas",
+    folder: "Notebook",
+    title: "Reading Atlas",
+    prose:
+      "A reading notebook is a map of attention. Link passages to the essays they shape, follow backlinks across years of margin notes, and let the index regenerate as your library grows. Start with [[Field Notes]] when a passage wants to become an argument.",
+    quote: "Read widely, link deliberately, and let the index stay out of sight.",
+  },
+  {
+    id: "studio-sprint",
+    label: "Studio Sprint",
+    folder: "Projects",
+    title: "Studio Sprint",
+    prose:
+      "The whole sprint lives in one plain Markdown board — backlog, work in progress, and shipped lanes readable in any editor. Drag cards across columns in Basalt, or flip to the raw file and edit the same lines by hand; the rules behind it are in [[Designing Calm Tools]].",
+    quote: "Small lanes, plain text, and enough slack to finish the sentence.",
+  },
+];
+
+const INITIAL_NOTE_ID = "field-notes";
+const initialNote =
+  NOTEBOOK_NOTES.find((note) => note.id === INITIAL_NOTE_ID) ?? NOTEBOOK_NOTES[0];
+
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+function noteIdForLabel(label: string): string {
+  const match = NOTEBOOK_NOTES.find(
+    (note) => note.label.toLowerCase() === label.trim().toLowerCase(),
+  );
+  return match?.id ?? label.trim();
+}
+
+function renderProseHtml(prose: string): string {
+  const pattern = /\[\[([^\]]+)\]\]/g;
+  let html = "";
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+
+  while ((match = pattern.exec(prose)) !== null) {
+    html += escapeHtml(prose.slice(lastIndex, match.index));
+    const label = match[1].trim();
+    const targetId = noteIdForLabel(label);
+    html += `<button type="button" class="themes-wikilink" data-note-link="${escapeHtml(targetId)}"><span class="themes-wikilink__bracket" aria-hidden="true">[[</span>${escapeHtml(label)}<span class="themes-wikilink__bracket" aria-hidden="true">]]</span></button>`;
+    lastIndex = pattern.lastIndex;
+  }
+
+  html += escapeHtml(prose.slice(lastIndex));
+  return html;
+}
 ---
 
-<section id="themes" class="web-section act-themes" aria-labelledby="themes-heading">
+<section
+  id="themes"
+  class="web-section act-themes"
+  aria-labelledby="themes-heading"
+  data-theme-notes={JSON.stringify(NOTEBOOK_NOTES)}
+>
   <div class="web-container">
     <header class="themes-head">
       <h2 id="themes-heading" class="web-section-title themes-title">
@@ -73,66 +164,89 @@ const NOTEBOOK_ITEMS = [
       <div class="themes-canvas__ripple" aria-hidden="true" data-theme-ripple></div>
 
       <div class="themes-canvas__shell">
-        <aside class="themes-rail" aria-hidden="true">
-          <div class="themes-rail__head">Notebook</div>
-          <ul class="themes-rail__list">
+        <aside class="themes-rail">
+          <div class="themes-rail__head" id="themes-rail-label">Notebook</div>
+          <div
+            class="themes-rail__list"
+            role="tablist"
+            aria-labelledby="themes-rail-label"
+            aria-orientation="vertical"
+            data-theme-tabs
+          >
             {
-              NOTEBOOK_ITEMS.map((item) => (
-                <li class:list={["themes-rail__item", item.active && "is-active"]}>
-                  <svg
-                    class="themes-rail__icon"
-                    width="13"
-                    height="13"
-                    viewBox="0 0 16 16"
-                    fill="none"
-                    aria-hidden="true"
+              NOTEBOOK_NOTES.map((note) => {
+                const isActive = note.id === initialNote.id;
+                return (
+                  <button
+                    type="button"
+                    role="tab"
+                    class:list={["themes-rail__item", isActive && "is-active"]}
+                    id={`themes-tab-${note.id}`}
+                    aria-selected={isActive ? "true" : "false"}
+                    aria-controls="themes-note-panel"
+                    tabindex={isActive ? 0 : -1}
+                    data-theme-note={note.id}
                   >
-                    <path
-                      d="M4.25 2.5h5.2L12.5 5.55v7.95a1 1 0 0 1-1 1h-7.25a1 1 0 0 1-1-1v-10a1 1 0 0 1 1-1Z"
-                      stroke="currentColor"
-                      stroke-width="1.2"
-                      stroke-linejoin="round"
-                    />
-                    <path
-                      d="M9.25 2.5v3.25H12.5"
-                      stroke="currentColor"
-                      stroke-width="1.2"
-                      stroke-linejoin="round"
-                    />
-                  </svg>
-                  <span class="themes-rail__label">{item.label}</span>
-                </li>
-              ))
+                    <svg
+                      class="themes-rail__icon"
+                      width="13"
+                      height="13"
+                      viewBox="0 0 16 16"
+                      fill="none"
+                      aria-hidden="true"
+                    >
+                      <path
+                        d="M4.25 2.5h5.2L12.5 5.55v7.95a1 1 0 0 1-1 1h-7.25a1 1 0 0 1-1-1v-10a1 1 0 0 1 1-1Z"
+                        stroke="currentColor"
+                        stroke-width="1.2"
+                        stroke-linejoin="round"
+                      />
+                      <path
+                        d="M9.25 2.5v3.25H12.5"
+                        stroke="currentColor"
+                        stroke-width="1.2"
+                        stroke-linejoin="round"
+                      />
+                    </svg>
+                    <span class="themes-rail__label">{note.label}</span>
+                  </button>
+                );
+              })
             }
-          </ul>
+          </div>
         </aside>
 
         <div class="themes-sheet">
           <div class="themes-sheet__meta">
             <span class="themes-sheet__crumb">
-              <span>Essays</span>
+              <span data-theme-crumb-folder>{initialNote.folder}</span>
               <span class="themes-sheet__sep" aria-hidden="true">/</span>
-              <span class="themes-sheet__crumb-current">Field Notes</span>
+              <span class="themes-sheet__crumb-current" data-theme-crumb-current>
+                {initialNote.label}
+              </span>
             </span>
             <span class="themes-sheet__mode" data-theme-meta>
               {initialTheme.label} · {initialModeLabel}
             </span>
           </div>
 
-          <div class="themes-sheet__body" data-theme-sheet-body>
-            <h3 class="themes-sheet__title">Field Notes on Local-First Software</h3>
-            <p class="themes-sheet__prose">
-              Good tools disappear once your hands hit the keyboard. When your notes live as plain
-              Markdown files on disk, your thinking belongs to you — whether you are drafting on a
-              flight, reviewing{" "}
-              <span class="themes-wikilink">
-                <span class="themes-wikilink__bracket" aria-hidden="true">[[</span>Designing Calm
-                Tools<span class="themes-wikilink__bracket" aria-hidden="true">]]</span>
-              </span>
-              , or opening the same folder ten years from now.
-            </p>
+          <div
+            class="themes-sheet__body"
+            id="themes-note-panel"
+            role="tabpanel"
+            aria-labelledby={`themes-tab-${initialNote.id}`}
+            data-theme-sheet-body
+          >
+            <h3 class="themes-sheet__title" tabindex="-1" data-theme-sheet-title>
+              {initialNote.title}
+            </h3>
+            <p
+              class="themes-sheet__prose"
+              data-theme-sheet-prose
+              set:html={renderProseHtml(initialNote.prose)}
+            ></p>
             <blockquote class="themes-callout">
-              <p>Your workspace should adapt to the room, never fight your eyes.</p>
+              <p data-theme-sheet-quote>{initialNote.quote}</p>
             </blockquote>
           </div>
 

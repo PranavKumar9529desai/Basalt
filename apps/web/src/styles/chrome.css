@@ -1,11 +1,12 @@
 /* Top navigation (borderless floating bar), Footer, and global Cmd+K Command Palette */
 
 .web-nav {
-  position: sticky;
-  top: 0;
+  position: fixed;
+  inset: 0 0 auto 0;
   z-index: 90;
   height: var(--web-nav-height);
   background: transparent;
+  box-shadow: 0 1px 0 transparent;
   transition:
     background 220ms var(--web-ease),
     backdrop-filter 220ms var(--web-ease),
@@ -13,9 +14,9 @@
 }
 
 .web-nav[data-scrolled="true"] {
-  background: color-mix(in oklch, var(--sat-surface-0) 76%, transparent);
-  backdrop-filter: blur(16px) saturate(1.1);
-  -webkit-backdrop-filter: blur(16px) saturate(1.1);
+  background: color-mix(in oklch, var(--sat-surface-0) 78%, transparent);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
   box-shadow: 0 1px 0 color-mix(in oklch, var(--sat-layout-border-subtle) 55%, transparent);
 }
 
@@ -90,7 +91,26 @@
   min-height: 32px;
   padding: 0 14px;
   font-size: var(--sat-type-compact);
-  font-weight: 520;
+  font-weight: 500;
+}
+
+/* The navbar download link stays a quiet secondary hairline button; the hero
+   and finale CTAs own the single high-contrast primary action. */
+.web-nav .web-nav__cta,
+:root[data-theme-mode="light"] .web-nav .web-nav__cta {
+  background: transparent;
+  border-color: var(--sat-layout-border);
+  color: var(--sat-text-secondary);
+  box-shadow: none;
+}
+
+.web-nav .web-nav__cta:hover,
+:root[data-theme-mode="light"] .web-nav .web-nav__cta:hover {
+  background: var(--sat-wash-hover);
+  border-color: var(--sat-layout-divider);
+  color: var(--sat-text-primary);
+  box-shadow: none;
+  transform: none;
 }
 
 @media (max-width: 820px) {
