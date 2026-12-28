@@ -3,7 +3,7 @@ export const SITE = {
   version: "v0.9.0",
   tagline: "Your Obsidian vault. Without the plugin stack.",
   description:
-    "A native local-first Markdown workspace with writing, databases, kanban, calendar, search, and knowledge graph built in. Open your existing folder as-is.",
+    "A native local-first Markdown workspace with drawing, Dataview, tasks, kanban, calendar, bases, search, and knowledge graph built in. Open your existing folder as-is.",
   docsUrl: "https://basalt-docs-83p.pages.dev/docs/intro",
   docsBaseUrl: "https://basalt-docs-83p.pages.dev",
   githubUrl: "https://github.com/PranavKumar9529desai/Basalt",
@@ -27,7 +27,8 @@ export interface NavItem {
 }
 
 export const NAV_ITEMS: NavItem[] = [
-  { id: "workspace", label: "Workspace", href: "#workspace" },
+  { id: "workspace", label: "Built-in", href: "#workspace" },
+  { id: "features", label: "Features", href: "#features" },
   { id: "speed", label: "Speed", href: "#speed" },
   { id: "themes", label: "Themes", href: "#themes" },
   { id: "docs", label: "Docs", href: SITE.docsUrl, external: true },
@@ -42,7 +43,8 @@ export const FOOTER_COLUMNS: FooterColumn[] = [
   {
     heading: "Product",
     links: [
-      { label: "Workspace", href: "#workspace" },
+      { label: "Native Plugin Stack", href: "#workspace" },
+      { label: "Core Features", href: "#features" },
       { label: "Speed & Plain Files", href: "#speed" },
       { label: "Themes", href: "#themes" },
       { label: `Download (${SITE.version})`, href: "#download" },
@@ -52,8 +54,9 @@ export const FOOTER_COLUMNS: FooterColumn[] = [
     heading: "Guides",
     links: [
       { label: "Getting Started", href: SITE.docsUrl, external: true },
-      { label: "Bases & Queries", href: `${SITE.docsBaseUrl}/docs/guides/bases`, external: true },
-      { label: "Kanban & Calendar", href: `${SITE.docsBaseUrl}/docs/guides/kanban`, external: true },
+      { label: "Drawing & Canvas", href: `${SITE.docsBaseUrl}/docs/guides/drawing`, external: true },
+      { label: "DQL & Bases", href: `${SITE.docsBaseUrl}/docs/guides/bases`, external: true },
+      { label: "Tasks, Kanban & Calendar", href: `${SITE.docsBaseUrl}/docs/guides/kanban`, external: true },
       { label: "Architecture & Benchmarks", href: SITE.benchmarksUrl, external: true },
     ],
   },

@@ -1,0 +1,146 @@
+---
+import "../../styles/act-core-features.css";
+import { CORE_FEATURES } from "../../data/acts";
+---
+
+<section id="features" class="web-section act-core" aria-labelledby="features-heading">
+  <div class="web-container">
+    <div class="core-divider" aria-hidden="true"></div>
+
+    <header class="core-head">
+      <p class="core-kicker core-head__kicker">Everyday essentials</p>
+      <h2 id="features-heading" class="web-section-title core-head__title">
+        Core workspace, refined.
+      </h2>
+      <p class="web-lead core-head__lead">
+        Even the everyday essentials — tables, math, Mermaid, slash insert, search, and graph —
+        redesigned for calm clarity.
+      </p>
+    </header>
+
+    <div class="core-grid">
+      {
+        CORE_FEATURES.map((feature) => (
+          <article
+            class:list={["core-item", `core-item--${feature.layout}`]}
+            data-core-item
+            data-core-id={feature.id}
+          >
+            <div class="core-media">
+              <button
+                type="button"
+                class="core-frame"
+                data-core-zoom
+                data-core-src={feature.image}
+                data-core-alt={feature.imageAlt}
+                data-core-kicker={feature.kicker}
+                data-core-title={feature.title}
+                data-core-desc={feature.description}
+                data-core-docs={feature.docsUrl ?? ""}
+                aria-label={`Inspect ${feature.kicker}: ${feature.title}`}
+              >
+                <img
+                  class="core-frame__img"
+                  src={feature.image}
+                  alt={feature.imageAlt}
+                  width="1502"
+                  height="814"
+                  loading="lazy"
+                  decoding="async"
+                />
+                <span class="core-frame__hint" aria-hidden="true">
+                  <svg viewBox="0 0 16 16" width="12" height="12" fill="none">
+                    <path
+                      d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5L9.25 6.75M2.5 13.5l4.25-4.25"
+                      stroke="currentColor"
+                      stroke-width="1.4"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    />
+                  </svg>
+                  <span>Expand</span>
+                </span>
+              </button>
+            </div>
+
+            <div class="core-caption">
+              <div class="core-caption__lead">
+                <span class="core-kicker">{feature.kicker}</span>
+                <h3 class="core-caption__title">{feature.title}</h3>
+              </div>
+
+              <div class="core-caption__body">
+                <p class="core-caption__desc">{feature.description}</p>
+                {feature.docsUrl && (
+                  <a
+                    class="web-link-quiet core-caption__link"
+                    href={feature.docsUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Read guide <span class="web-link-quiet__arrow" aria-hidden="true">→</span>
+                  </a>
+                )}
+              </div>
+            </div>
+          </article>
+        ))
+      }
+    </div>
+  </div>
+
+  <div
+    class="core-lightbox"
+    data-core-lightbox
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="core-lightbox-title"
+    hidden
+  >
+    <div class="core-lightbox__backdrop" data-core-lightbox-backdrop></div>
+    <div class="core-lightbox__dialog" data-core-lightbox-dialog>
+      <div class="core-lightbox__stage">
+        <img class="core-lightbox__img" data-core-lightbox-img alt="" decoding="async" />
+      </div>
+      <div class="core-lightbox__bar">
+        <div class="core-lightbox__meta">
+          <span class="core-kicker" data-core-lightbox-kicker></span>
+          <h3 id="core-lightbox-title" class="core-lightbox__title" data-core-lightbox-title></h3>
+          <p class="core-lightbox__desc" data-core-lightbox-desc></p>
+        </div>
+        <div class="core-lightbox__actions">
+          <a
+            class="web-link-quiet core-lightbox__docs"
+            data-core-lightbox-docs
+            href="#"
+            target="_blank"
+            rel="noopener noreferrer"
+            hidden
+          >
+            Read guide <span class="web-link-quiet__arrow" aria-hidden="true">→</span>
+          </a>
+          <button
+            type="button"
+            class="core-lightbox__close"
+            data-core-lightbox-close
+            aria-label="Close preview"
+          >
+            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
+              <path
+                d="M4 4l8 8M12 4l-8 8"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+              />
+            </svg>
+            <span>Close</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+  import "../../scripts/act-core-features";
+</script>

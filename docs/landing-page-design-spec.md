@@ -24,12 +24,12 @@ Aligned with `.agents/skills/basalt-design-engineer/SKILL.md`:
 
 ---
 
-## 3. Page Architecture — 5 Product-First Sections
+## 3. Page Architecture — 6 Product-First Sections
 
 ### Top Navigation (`TopNav.astro`)
 - Borderless sticky header: transparent over the Hero, frosting smoothly on scroll (`data-scrolled="true"`).
 - Left: Basalt monolith mark + `Basalt`.
-- Center: `Workspace` · `Speed` · `Themes` · `Docs`.
+- Center: `Built-in` · `Features` · `Speed` · `Themes` · `Docs`.
 - Right: `GitHub` + machined tonal `Download` CTA.
 - Global `⌘K` / `Ctrl+K` Command Palette (`CommandPalette.astro`) opens via keyboard to jump sections, switch any of the 11 live themes, copy `bun run install:local`, or open Docs/Releases.
 
@@ -39,25 +39,34 @@ Aligned with `.agents/skills/basalt-design-engineer/SKILL.md`:
 - **GSAP motion:** `SplitText` masked line entrance + scroll-scrubbed sculptural lift (`scale`, `y`, `rotateX` → crisp flat focus).
 
 ### Section 2 — Everything Built In (`ActWorkspace.astro`, `#workspace`)
-- Borderless horizontal 6-tab bar (`Write` · `Bases` · `Kanban` · `Calendar` · `Search` · `Graph`) with a `2px` `--sat-accent-primary` active underline glided by **GSAP `Flip`**.
+- Focused strictly on native replacements for the Obsidian community plugin stack.
+- Borderless horizontal 6-tab bar (`Drawing` · `Dataview` · `Tasks` · `Kanban` · `Calendar` · `Bases`) with a `2px` `--sat-accent-primary` active underline glided by **GSAP `Flip`**.
 - Fluid caption row with active headline, description, replaced-plugins note, and `Read guide →` link.
-- Unencumbered full-width stage displaying fresh `1502×814` captures from a clean 10-file showcase vault (`workspace.png`, `bases.png`, `kanban.png`, `calendar.png`, `search.png`, `graph.png`).
-- Quiet frosted floating pill tucked in the bottom-right corner (`App` | `Split` | `Plain file`) smoothly animating a draggable vertical X-Ray lens revealing the plain `.md`, `.base`, `.kanban.md`, or `.calendar.md` file on disk (plus vault layout/link structure for Search and Graph).
+- Unencumbered full-width stage displaying fresh captures from the temporary showcase vault (`drawing.png` live Excalidraw canvas + inline `![[...excalidraw.md]]` embed; `dataview.png` and `tasks.png` same-file Source ↔ Rendered splits; `kanban.png`, `calendar.png`, `bases.png`).
+- Quiet frosted floating pill tucked in the bottom-right corner (`App` | `Split` | `Plain file`) smoothly animating a draggable vertical X-Ray lens revealing the plain `.md`, `.base`, `.kanban.md`, or `.calendar.md` file on disk.
 
-### Section 3 — Built for 25,000 Notes (`ActEngine.astro`, `#speed`)
+### Section 3 — Core Workspace, Refined (`ActCoreFeatures.astro`, `#features`)
+- Asymmetric 12-column editorial showcase highlighting Basalt's upgraded core UI & rendering craft:
+  1. **Rich Markdown** (`editor-rich.png`, full width) — same-file Source ↔ Rendered split showcasing upgraded Markdown Tables, inline & display KaTeX Math, Mermaid diagrams, and live image embeds.
+  2. **Native Slash Insert Menu** (`insert-menu.png`, half width) — built-in `/` popover for headings, tables, callouts, math, and media.
+  3. **Instant Search with Preview** (`search.png`, half width) — full-text search with match highlights and live rendered note preview.
+  4. **WebGL2 Knowledge Graph** (`graph.png`, wide asymmetric split) — native Rayon force layout + GPU-rendered vault graph.
+- Every frame supports a quiet click-to-inspect Lightbox (`Esc` / backdrop close) and scroll-scrubbed GSAP entrance without `opacity: 0` traps.
+
+### Section 4 — Built for 25,000 Notes (`ActEngine.astro`, `#speed`)
 - Editorial speed & ownership spread with zero card boxes:
   - Headline: *"Fast at 25 notes. Still fast at 25,000."*
   - Three monumental hairline-divided figures: **`<16 ms`** typing budget · **`10.9 ms`** binary note load (`10.88–10.95 ms` mean for a `1.59 MB` `open_note_bundle` in the 25k-note archive) · **`0`** lock-in or accounts.
   - Borderless open-formats ownership strip (`.md`, `.base`, `.kanban.md`, `.canvas`, `.excalidraw.md`) + quiet link to the repo's 25k-note benchmarks archive.
 - **GSAP motion:** Horizontal hairline draw-in (`scaleX`), staggered typographic rise, and smooth numeric count-up (`10.9 ms`, `<16 ms`).
 
-### Section 4 — Themes (`ActCraft.astro`, `#themes`)
+### Section 5 — Themes (`ActCraft.astro`, `#themes`)
 - Headline: *"Crafted for dark rooms and bright mornings."*
 - Minimal centered floating pill swatch dock for 8 curated live themes (`Basalt`, `Amoled`, `Graphite`, `Espresso`, `Slate` | `Alabaster`, `Paper`, `Stone`) with a **GSAP `Flip`** active pill indicator.
 - Generous live-themed writing canvas displaying a real human note (*Field Notes on Local-First Software*) rendered with Basalt's real `--sat-editor-*` tokens.
 - Clicking any swatch re-themes the entire site live via View Transition radial wipe (plus GSAP canvas settle fallback for browsers without View Transitions).
 
-### Section 5 — Quiet Trust & Open Your Vault (`ActDownload.astro`, `#download`)
+### Section 6 — Quiet Trust & Open Your Vault (`ActDownload.astro`, `#download`)
 - Borderless 3-column trust strip separated by vertical hairlines: **Plain files on disk** · **Sandboxed extensions** (WebAssembly with explicit permissions) · **Native & open source** (MIT).
 - Centered closing CTA with Basalt mark, OS-detected primary download button, inline `Linux · macOS · Windows` links, copyable `$ bun run install:local` command, borderless keyboard shortcuts row (`⌘O`, `⌘P`, `⌘⇧F`, `⌘⇧D`), and concise pre-1.0 transparency note.
 - Minimal 3-column `Footer.astro`.

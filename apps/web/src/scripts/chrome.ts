@@ -27,12 +27,23 @@ function buildCommands(close: () => void, setStatus: (msg: string) => void): Com
     {
       id: "jump-workspace",
       group: "Navigate",
-      label: "Workspace — Write, Bases, Kanban, Calendar, Search, Graph",
+      label: "Everything Built In — Drawing, Dataview, Tasks, Kanban, Calendar, Bases",
       meta: "#workspace",
-      keywords: "workspace write bases kanban calendar search graph markdown x-ray",
+      keywords: "workspace drawing excalidraw dataview dql tasks kanban calendar bases x-ray",
       run: () => {
         close();
         document.getElementById("workspace")?.scrollIntoView({ behavior: "smooth" });
+      },
+    },
+    {
+      id: "jump-features",
+      group: "Navigate",
+      label: "Core Features — Tables, Math, Mermaid, Insert Menu, Search, Graph",
+      meta: "#features",
+      keywords: "features editor tables math mermaid image embed slash insert menu search graph",
+      run: () => {
+        close();
+        document.getElementById("features")?.scrollIntoView({ behavior: "smooth" });
       },
     },
     {
