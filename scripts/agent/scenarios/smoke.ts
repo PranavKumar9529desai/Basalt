@@ -15,11 +15,14 @@ async function main() {
   const api = await openSession();
   try {
     const appState = await api.call<{
-      vaultPath?: string;
-      panes?: unknown[];
-      activeNote?: string | null;
+      panes?: number;
+      leaves?: unknown[];
+      activeNote?: unknown;
     }>("app_state");
-    check("app_state returns panes", Array.isArray(appState.panes));
+    check(
+      "app_state returns pane count and leaves",
+      typeof appState.panes === "number" && Array.isArray(appState.leaves),
+    );
 
     const uiState = await api.call<{
       theme?: string;

@@ -95,7 +95,11 @@ async function applyTrustVault(): Promise<void> {
 }
 
 function collectImages(root: HTMLElement) {
-  const images = Array.from(root.querySelectorAll<HTMLImageElement>("img"));
+  const images = Array.from(root.querySelectorAll<HTMLImageElement>("img")).filter(
+    (image) =>
+      !image.classList.contains("cm-widgetBuffer") &&
+      (image.getAttribute("src") ?? "").trim().length > 0,
+  );
   let loaded = 0;
   let pending = 0;
   let broken = 0;

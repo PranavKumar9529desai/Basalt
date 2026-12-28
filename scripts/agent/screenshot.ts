@@ -403,7 +403,14 @@ const SETTLE_EXPRESSION = `(async () => {
   if (document.fonts && document.fonts.ready) {
     try { await document.fonts.ready; } catch {}
   }
-  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))));
+  if (document.hidden !== true) {
+    await new Promise((resolve) => {
+      let settled = false;
+      const done = () => { if (!settled) { settled = true; clearTimeout(timer); resolve(true); } };
+      const timer = setTimeout(done, 400);
+      requestAnimationFrame(() => requestAnimationFrame(done));
+    });
+  }
   return true;
 })()`;
 
