@@ -1,6 +1,6 @@
 export const SITE = {
   name: "Basalt",
-  version: "v0.9.0",
+  version: "v0.11.0",
   tagline: "Your Obsidian vault. Without the plugin stack.",
   description:
     "A native local-first Markdown workspace with drawing, Dataview, tasks, kanban, calendar, bases, search, and knowledge graph built in. Open your existing folder as-is.",

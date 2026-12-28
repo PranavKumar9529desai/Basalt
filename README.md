@@ -16,6 +16,7 @@
 </p>
 
 <p align="center">
+  <a href="https://basalt-web.pages.dev"><strong>Website</strong></a> ·
   <a href="https://github.com/PranavKumar9529desai/Basalt/releases/latest"><strong>Download latest release</strong></a> ·
   <a href="https://basalt-web.pages.dev/docs/intro"><strong>Read the docs</strong></a> ·
   <a href="#install">Install from source</a>
@@ -23,7 +24,7 @@
 
 Basalt is a desktop knowledge workspace built for Obsidian vaults. Open your folder as-is — plain Markdown, `[[wikilinks]]`, YAML frontmatter, `.canvas`, `.kanban.md`, `.excalidraw.md`, `.base` — and get the workflows people usually assemble from a stack of community plugins: drawing, DQL queries, Bases, Kanban, tasks, calendar, templates, tags, folder browsing, preview search and graph are built in.
 
-**Status:** pre-1.0, actively developed. The latest published release is [v0.9.0](https://github.com/PranavKumar9529desai/Basalt/releases/latest); `main` may be ahead of it.
+**Status:** pre-1.0, actively developed. The latest published release is [v0.11.0](https://github.com/PranavKumar9529desai/Basalt/releases/latest); `main` may be ahead of it.
 
 ## Table of contents
 
