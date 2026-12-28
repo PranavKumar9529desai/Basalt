@@ -164,20 +164,25 @@ function initCoreFeatures(): void {
       clearAutoTimer();
     });
 
-    // Queue a single calm preview transition into Table grid when scrolled into view
+    // Queue a single calm walk through all steps (0 -> 1 -> ... -> last) on first scroll entry
     autoPreviewSchedulers.push(() => {
+      const scheduleNextStep = () => {
+        if (userInteracted || activeIndex >= buttons.length - 1) return;
+        autoTimer = window.setTimeout(() => {
+          autoTimer = undefined;
+          if (userInteracted || activeIndex >= buttons.length - 1) return;
+          activateStep(activeIndex + 1, true, false);
+          scheduleNextStep();
+        }, 1350);
+      };
+
       const trigger = ScrollTrigger.create({
         trigger: root,
         start: "top 68%",
         once: true,
         onEnter: () => {
           if (userInteracted || activeIndex !== 0) return;
-          autoTimer = window.setTimeout(() => {
-            autoTimer = undefined;
-            if (!userInteracted && activeIndex === 0) {
-              activateStep(1, true, false);
-            }
-          }, 1600);
+          scheduleNextStep();
         },
       });
 

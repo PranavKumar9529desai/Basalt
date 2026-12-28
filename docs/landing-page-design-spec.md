@@ -48,8 +48,8 @@ Aligned with `.agents/skills/basalt-design-engineer/SKILL.md`:
 ### Section 3 — Designed for How You Actually Write (`ActCoreFeatures.astro`, `#features`)
 - Zero uppercase feature kickers, zero 2-column card soup, and zero Lightbox modal.
 - Four alternating 64 / 36 editorial rows pairing calm human typography with properly scaled visuals:
-  1. **Edit right beside the render.** (`editor-rich-macro.png`, `920×895` macro crop) — Tables, beside-source LaTeX Math, Mermaid, and embedded image at crisp readable scale.
-  2. **Insert anything with `/`.** (Interactive 2-step pixel-locked macro stage: `insert-menu-macro.png` ↔ `table-picker-macro.png`, `860×720`) — quiet floating `/` Menu | `Table grid` toggle with GSAP `Flip` pill that morphs in place without shifting the note.
+  1. **Edit right beside the render.** (`editor-rich-macro.png`, `920×895` macro crop) — Tables, click-highlighted beside-source LaTeX Math, Mermaid, and embedded image at crisp readable scale.
+  2. **Insert anything with `/`.** (Interactive 4-step pixel-locked macro stage: `/` → `/table` → `Pick grid` → `Table`, `860×720`) — quiet floating 4-step pill with GSAP `Flip` thumb that walks smoothly through the complete table-creation gesture in place.
   3. **Find any sentence in milliseconds.** (`search.png`, 64% wide stage) — Instant Search with live reading preview.
   4. **See how your notes connect.** (`graph.png`, 64% wide stage) — WebGL2 Knowledge Graph.
 
