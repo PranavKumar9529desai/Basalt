@@ -17,7 +17,7 @@
 
 <p align="center">
   <a href="https://github.com/PranavKumar9529desai/Basalt/releases/latest"><strong>Download latest release</strong></a> ·
-  <a href="https://basalt-docs-83p.pages.dev"><strong>Read the docs</strong></a> ·
+  <a href="https://basalt-web.pages.dev/docs/intro"><strong>Read the docs</strong></a> ·
   <a href="#install">Install from source</a>
 </p>
 

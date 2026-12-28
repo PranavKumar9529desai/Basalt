@@ -1,6 +1,6 @@
 # Basalt Landing Page Design Spec (`apps/web`)
 
-> Standalone marketing and launch site for **Basalt** (`apps/web`), deployed independently to Cloudflare Pages alongside [`apps/docs-web`](../apps/docs-web/) (`https://basalt-docs-83p.pages.dev/docs/intro`).
+> Standalone marketing and launch site for **Basalt** (`apps/web`), deployed independently to Cloudflare Pages alongside [`apps/docs-web`](../apps/docs-web/) (`https://basalt-web.pages.dev/docs/intro`).
 
 ---
 
@@ -78,4 +78,4 @@ Aligned with `.agents/skills/basalt-design-engineer/SKILL.md`:
 - **Framework:** Astro (`output: "static"`) + GSAP `^3.13.0` (`ScrollTrigger`, `Flip`, `SplitText`).
 - **Motion safety:** All animations scoped via `gsap.matchMedia("(prefers-reduced-motion: no-preference)")` with `ScrollTrigger.refresh()` wired to fonts/load/hashchange so direct hash navigation (e.g. `/#themes`) never traps elements at `opacity: 0`.
 - **Machine gates:** Enforced in `bun run lint` via `scripts/checks/check-tokens.mjs` and `scripts/checks/check-web-design.mjs`, plus `bun run --cwd apps/web typecheck` and `bun run --cwd apps/web build`.
-- **Deployment:** `bun run deploy:web` (`wrangler pages deploy dist --project-name basalt-web`).
+- **Deployment:** `bun run deploy:web` builds the landing and docs sites, merges `apps/docs-web/dist` under `/docs` into `apps/web/dist`, and deploys to Cloudflare Pages project `basalt-web`.

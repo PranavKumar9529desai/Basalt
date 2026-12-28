@@ -1,7 +1,7 @@
 import type { APIRoute } from "astro";
 import { docUrl, getDocs, getRawMarkdown } from "../lib/docs";
 
-const SITE = "https://basalt-docs-83p.pages.dev";
+const SITE = "https://basalt-web.pages.dev";
 
 export const GET: APIRoute = async () => {
   const docs = await getDocs();

@@ -12,13 +12,12 @@ bun run --cwd apps/docs-web dev      # Astro dev server
 bun run build:docs-web               # static build + Pagefind index → apps/docs-web/dist
 bun run --cwd apps/docs-web preview  # preview the built site
 bun run --cwd apps/docs-web typecheck # astro check
-bun run deploy:docs-web              # build + deploy to Cloudflare Pages
 ```
 
 ## Deploy
 
-Cloudflare Pages — root directory `apps/docs-web`, build command
-`bun run build`, output `dist`.
+Deployed as part of the landing site at `https://basalt-web.pages.dev/docs/intro`
+via `bun run deploy:web` (the docs build is merged into `apps/web/dist`).
 
 Content lives in [`src/content/docs/`](./src/content/docs) (Markdown/MDX with
 strict frontmatter: `title`, `description`, `section`, `archetype`, `order`,

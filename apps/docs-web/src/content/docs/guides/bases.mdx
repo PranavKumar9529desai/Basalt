@@ -11,9 +11,11 @@ import ProductFrame from "../../../components/docs/ProductFrame.astro";
 A `.base` file is a small YAML document that lives in your vault next to your notes — there is no external database file, and your notes remain the source of truth.
 
 <ProductFrame
-  src="/screenshots/bases.png"
+  src="/_docs/screenshots/bases.png"
   alt="Basalt Bases table view showing a project database over Markdown notes"
   caption="Bases in Basalt — a native database view over plain Markdown, YAML frontmatter, inline fields and tasks. Captured in the dark Basalt theme; the same view adapts to all 11 themes."
+  width={1502}
+  height={814}
 />
 
 The engine runs in native Rust (`crates/basalt-bases`): it evaluates filters and formulas, sorts and groups rows, applies summaries, and returns one page to the renderer. Toolbar edits are Rust-owned typed config patches (`BaseConfigPatch`), so unknown keys, key order and comments survive edits.

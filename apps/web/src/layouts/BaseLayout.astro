@@ -18,9 +18,47 @@ interface Props {
 }
 
 const {
-  title = `${SITE.name} — ${SITE.tagline}`,
+  title = SITE.name,
   description = SITE.description,
 } = Astro.props;
+
+const origin = Astro.site ?? new URL("https://basalt-web.pages.dev");
+const canonical = new URL(Astro.url.pathname, origin);
+const siteUrl = new URL("/", origin).href;
+const socialImage = new URL("/img/basalt-banner.png", origin);
+const socialImageAlt = `${SITE.name} — ${SITE.tagline}`;
+const structuredData = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "@id": `${siteUrl}#website`,
+      name: SITE.name,
+      url: siteUrl,
+      description: SITE.description,
+      inLanguage: "en",
+    },
+    {
+      "@type": "SoftwareApplication",
+      "@id": `${siteUrl}#software`,
+      name: SITE.name,
+      url: siteUrl,
+      description: SITE.description,
+      applicationCategory: "ProductivityApplication",
+      operatingSystem: "Linux, macOS, Windows",
+      softwareVersion: SITE.version.replace(/^v/, ""),
+      license: SITE.licenseUrl,
+      downloadUrl: SITE.releasesUrl,
+      sameAs: [SITE.githubUrl],
+      screenshot: new URL("/screenshots/workspace.png", origin).href,
+      offers: {
+        "@type": "Offer",
+        price: "0",
+        priceCurrency: "USD",
+      },
+    },
+  ],
+};
 ---
 
 <!doctype html>
@@ -30,14 +68,35 @@ const {
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
     <meta name="description" content={description} />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
     <meta name="color-scheme" content="dark light" />
+    <link rel="canonical" href={canonical.href} />
+    <link rel="sitemap" type="application/xml" href="/sitemap.xml" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180" />
+    <meta property="og:site_name" content={SITE.name} />
+    <meta property="og:locale" content="en_US" />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
     <meta property="og:type" content="website" />
-    <meta property="og:image" content="/img/basalt-banner.png" />
+    <meta property="og:url" content={canonical.href} />
+    <meta property="og:image" content={socialImage.href} />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1280" />
+    <meta property="og:image:height" content="640" />
+    <meta property="og:image:alt" content={socialImageAlt} />
     <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={socialImage.href} />
+    <meta name="twitter:image:alt" content={socialImageAlt} />
     <meta name="generator" content={Astro.generator} />
-    <link rel="icon" href="/img/favicon.ico" />
+    <script
+      type="application/ld+json"
+      is:inline
+      set:html={JSON.stringify(structuredData).replace(/</g, "\\u003c")}
+    ></script>
     <script is:inline>
       (() => {
         const modes = {

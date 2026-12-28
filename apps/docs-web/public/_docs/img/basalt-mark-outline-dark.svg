@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" role="img" aria-label="Basalt logo">
+  <defs>
+    <radialGradient id="basalt-outline-ember-glow" cx="16.0" cy="16.15" r="3.2" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ff7a33" stop-opacity="0.65"/>
+      <stop offset="55%" stop-color="#f05a1a" stop-opacity="0.20"/>
+      <stop offset="100%" stop-color="#f05a1a" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="basalt-outline-crevice">
+      <polygon points="16.0,14.1 18.73,9.33 18.73,15.37 16.0,18.2"/>
+    </clipPath>
+  </defs>
+
+  <!-- Central warm accent glow strictly confined to the inner crevice -->
+  <circle cx="16.0" cy="16.15" r="3.2" fill="url(#basalt-outline-ember-glow)" clip-path="url(#basalt-outline-crevice)"/>
+
+  <!-- Central seam accent (inherits --sat-accent-primary when inlined) -->
+  <line x1="16.00" y1="14.65" x2="16.00" y2="17.65" stroke="#f0753a" stroke-width="1.25" stroke-linecap="round"/>
+
+  <!-- Crisp hexagonal column outlines (100% transparent faces, no parent card) -->
+  <g stroke="#eceef3" stroke-width="1.05" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <!-- 1. Back-center tall column (visible unoccluded edges only) -->
+    <polygon points="10.55,6.50 13.28,3.67 18.73,3.67 21.45,6.50 18.73,9.33 13.28,9.33"/>
+    <line x1="10.55" y1="6.50" x2="10.55" y2="11.27"/>
+    <line x1="13.28" y1="9.33" x2="13.28" y2="11.27"/>
+    <line x1="18.73" y1="9.33" x2="18.73" y2="15.37"/>
+    <line x1="21.45" y1="6.50" x2="21.45" y2="15.37"/>
+
+    <!-- 2. Front-left medium column -->
+    <polygon points="5.10,14.10 7.83,11.27 13.28,11.27 16.00,14.10 13.28,16.93 7.83,16.93"/>
+    <polyline points="5.10,14.10 5.10,25.50 7.83,28.33 13.28,28.33 16.00,25.50"/>
+    <line x1="7.83" y1="16.93" x2="7.83" y2="28.33"/>
+    <line x1="13.28" y1="16.93" x2="13.28" y2="28.33"/>
+
+    <!-- 3. Front-right short column -->
+    <polygon points="16.00,18.20 18.72,15.37 24.18,15.37 26.90,18.20 24.18,21.03 18.72,21.03"/>
+    <polyline points="16.00,18.20 16.00,25.50 18.72,28.33 24.18,28.33 26.90,25.50 26.90,18.20"/>
+    <line x1="18.72" y1="21.03" x2="18.72" y2="28.33"/>
+    <line x1="24.18" y1="21.03" x2="24.18" y2="28.33"/>
+  </g>
+</svg>

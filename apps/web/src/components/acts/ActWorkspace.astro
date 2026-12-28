@@ -218,6 +218,8 @@ function tokenizeFile(code: string, isMarkdown: boolean): CodeToken[][] {
                 data-ws-feature={feature.id}
                 src={feature.image}
                 alt={feature.imageAlt}
+                width={feature.imageWidth}
+                height={feature.imageHeight}
                 loading={idx === 0 ? "eager" : "lazy"}
                 decoding="async"
               />

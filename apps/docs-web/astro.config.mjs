@@ -8,8 +8,13 @@ import { createBasaltShikiTheme } from "./src/lib/shiki-theme.mjs";
  * shipped `--sat-syntax-*` tokens so code blocks recolor with every Basalt theme.
  */
 export default defineConfig({
-  site: "https://basalt-docs-83p.pages.dev",
+  site: "https://basalt-web.pages.dev",
   output: "static",
+  trailingSlash: "never",
+  build: {
+    format: "file",
+    assets: "_docs-astro",
+  },
   integrations: [mdx()],
   markdown: {
     shikiConfig: {

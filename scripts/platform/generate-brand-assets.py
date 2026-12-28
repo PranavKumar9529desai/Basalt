@@ -26,7 +26,8 @@ ASSETS_BRANDING = REPO_ROOT / "assets" / "branding"
 APP_ICONS = REPO_ROOT / "apps" / "desktop" / "build"
 RENDERER_PUBLIC = REPO_ROOT / "apps" / "desktop" / "src" / "renderer" / "public"
 RENDERER_ASSETS = REPO_ROOT / "apps" / "desktop" / "src" / "renderer" / "assets" / "branding"
-DOCS_IMG = REPO_ROOT / "apps" / "docs-web" / "static" / "img"
+WEB_PUBLIC = REPO_ROOT / "apps" / "web" / "public"
+DOCS_IMG = REPO_ROOT / "apps" / "docs-web" / "public" / "_docs" / "img"
 SCRATCH = Path(tempfile.mkdtemp(prefix="basalt-brand-"))
 
 DARK_BG = "#0d0e12"
@@ -46,7 +47,7 @@ ICO_SIZES = (16, 20, 24, 30, 32, 36, 40, 48, 60, 64, 72, 80, 96, 128, 256)
 LINUX_SIZES = (16, 22, 24, 32, 48, 64, 96, 128, 256, 512, 1024)
 
 def ensure_dirs():
-    for d in [ASSETS_BRANDING, APP_ICONS, RENDERER_PUBLIC, RENDERER_ASSETS, SCRATCH]:
+    for d in [ASSETS_BRANDING, APP_ICONS, RENDERER_PUBLIC, RENDERER_ASSETS, WEB_PUBLIC, DOCS_IMG, SCRATCH]:
         d.mkdir(parents=True, exist_ok=True)
 
 def read_ppm(path):
@@ -96,8 +97,246 @@ def mark_artwork():
         sys.exit("basalt-mark-transparent.png has no visible pixels")
     return image.crop(box)
 
+def _hex_column_svg_parts(prefix, cx, cy, r, h, ky=0.58):
+    """Return exact SVG polygon point strings for a flat-top 6-sided hexagonal
+    basalt column (cap + 3 visible vertical faces: left, center, right).
+    """
+    import math
+    ry = r * (math.sqrt(3) / 2.0) * ky
+    pts = [
+        (cx - r, cy),          # 0: left
+        (cx - r * 0.5, cy - ry),  # 1: top-left
+        (cx + r * 0.5, cy - ry),  # 2: top-right
+        (cx + r, cy),          # 3: right
+        (cx + r * 0.5, cy + ry),  # 4: bottom-right
+        (cx - r * 0.5, cy + ry),  # 5: bottom-left
+    ]
+    def fmt(p):
+        return f"{p[0]:.2f},{p[1]:.2f}"
+    def poly(ps):
+        return " ".join(fmt(p) for p in ps)
+    def down(p):
+        return (p[0], p[1] + h)
+
+    return {
+        "top": poly(pts),
+        "left": poly([pts[0], pts[5], down(pts[5]), down(pts[0])]),
+        "center": poly([pts[5], pts[4], down(pts[4]), down(pts[5])]),
+        "right": poly([pts[4], pts[3], down(pts[3]), down(pts[4])]),
+        "rim_top": poly([pts[0], pts[1], pts[2], pts[3]]),
+        "rim_front": poly([pts[0], pts[5], pts[4], pts[3]]),
+        "pts": pts,
+    }
+
+
+def desktop_icon_svg(label="Basalt"):
+    """Free-floating vector SVG of the Stepped Basalt Monolith for Windows and
+    Linux icons (no squircle background plate). Uses true 6-sided flat-top
+    hexagonal basalt columns with studio-lit slate facets, subtle rim edges,
+    and a recessed warm volcanic ember glow shining strictly from inside the
+    central crevice so the silhouette pops on both #000 launchers and light
+    taskbars.
+    """
+    # Tightly clustered 3-column hexagonal monolith matching icon-mac.png.
+    # Back-center tall, front-left medium, front-right short.
+    r = 5.45
+    back = _hex_column_svg_parts("back", cx=16.0, cy=6.5, r=r, h=15.0, ky=0.60)
+    left = _hex_column_svg_parts("left", cx=10.55, cy=14.1, r=r, h=11.4, ky=0.60)
+    right = _hex_column_svg_parts("right", cx=21.45, cy=18.2, r=r, h=7.3, ky=0.60)
+
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" role="img" aria-label="{label}">
+  <defs>
+    <!-- Top hexagonal caps: bright machined cool-slate so the silhouette pops on #000 -->
+    <linearGradient id="cap-back" x1="10.5" y1="3.4" x2="21.5" y2="9.6" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#c3cbd8"/>
+      <stop offset="100%" stop-color="#7c8799"/>
+    </linearGradient>
+    <linearGradient id="cap-left" x1="5.1" y1="11.0" x2="16.0" y2="17.2" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#dde3ee"/>
+      <stop offset="100%" stop-color="#929db0"/>
+    </linearGradient>
+    <linearGradient id="cap-right" x1="16.0" y1="15.1" x2="26.9" y2="21.3" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ccd3e0"/>
+      <stop offset="100%" stop-color="#7e899c"/>
+    </linearGradient>
+
+    <!-- Back column vertical faces -->
+    <linearGradient id="b-left" x1="10.5" y1="6.5" x2="13.3" y2="21.5" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6e7788"/>
+      <stop offset="100%" stop-color="#3c424f"/>
+    </linearGradient>
+    <linearGradient id="b-center" x1="13.3" y1="9.6" x2="18.7" y2="21.5" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#586171"/>
+      <stop offset="100%" stop-color="#2c313b"/>
+    </linearGradient>
+    <linearGradient id="b-right" x1="18.7" y1="6.5" x2="21.5" y2="21.5" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3f4654"/>
+      <stop offset="100%" stop-color="#232730"/>
+    </linearGradient>
+
+    <!-- Front-left column vertical faces -->
+    <linearGradient id="l-left" x1="5.1" y1="14.1" x2="7.8" y2="25.5" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7c8698"/>
+      <stop offset="100%" stop-color="#484f5d"/>
+    </linearGradient>
+    <linearGradient id="l-center" x1="7.8" y1="17.2" x2="13.3" y2="25.5" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#5f6878"/>
+      <stop offset="100%" stop-color="#343a45"/>
+    </linearGradient>
+    <linearGradient id="l-right" x1="13.3" y1="14.1" x2="16.0" y2="25.5" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#424957"/>
+      <stop offset="100%" stop-color="#22262f"/>
+    </linearGradient>
+
+    <!-- Front-right column vertical faces -->
+    <linearGradient id="r-left" x1="16.0" y1="18.2" x2="18.7" y2="25.5" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6b7485"/>
+      <stop offset="100%" stop-color="#3e4452"/>
+    </linearGradient>
+    <linearGradient id="r-center" x1="18.7" y1="21.3" x2="24.2" y2="25.5" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#505868"/>
+      <stop offset="100%" stop-color="#2b303a"/>
+    </linearGradient>
+    <linearGradient id="r-right" x1="24.2" y1="18.2" x2="26.9" y2="25.5" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3a404d"/>
+      <stop offset="100%" stop-color="#20242d"/>
+    </linearGradient>
+
+    <!-- Recessed volcanic ember glow shining softly out from inside the valley -->
+    <radialGradient id="ember-bounce" cx="16.0" cy="18.6" r="4.8" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffaa55" stop-opacity="0.98"/>
+      <stop offset="30%" stop-color="#ff641a" stop-opacity="0.82"/>
+      <stop offset="68%" stop-color="#b83108" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#b83108" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="ember-edge" cx="16.0" cy="18.2" r="2.6" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ff9a42" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#ff5a14" stop-opacity="0"/>
+    </radialGradient>
+
+    <clipPath id="clip-back-body">
+      <polygon points="{back['left']}"/>
+      <polygon points="{back['center']}"/>
+      <polygon points="{back['right']}"/>
+    </clipPath>
+    <clipPath id="clip-left-right">
+      <polygon points="{left['right']}"/>
+    </clipPath>
+    <clipPath id="clip-right-left">
+      <polygon points="{right['left']}"/>
+    </clipPath>
+  </defs>
+
+  <!-- 1. Back-center tall hexagonal column -->
+  <g stroke="#14171e" stroke-opacity="0.24" stroke-width="0.22" stroke-linejoin="round">
+    <polygon points="{back['left']}" fill="url(#b-left)"/>
+    <polygon points="{back['center']}" fill="url(#b-center)"/>
+    <polygon points="{back['right']}" fill="url(#b-right)"/>
+    <polygon points="{back['top']}" fill="url(#cap-back)"/>
+  </g>
+  <!-- Ember bounce strictly on the back column's lower recessed faces -->
+  <circle cx="16.0" cy="18.6" r="4.8" fill="url(#ember-bounce)" clip-path="url(#clip-back-body)"/>
+
+  <!-- Subtle specular rim on back cap -->
+  <polyline points="{back['rim_top']}" stroke="#f0f4fa" stroke-opacity="0.48" stroke-width="0.28" stroke-linejoin="round" fill="none"/>
+  <polyline points="{back['rim_front']}" stroke="#f0f4fa" stroke-opacity="0.22" stroke-width="0.22" stroke-linejoin="round" fill="none"/>
+
+  <!-- 2. Front-left medium hexagonal column -->
+  <g stroke="#14171e" stroke-opacity="0.24" stroke-width="0.22" stroke-linejoin="round">
+    <polygon points="{left['left']}" fill="url(#l-left)"/>
+    <polygon points="{left['center']}" fill="url(#l-center)"/>
+    <polygon points="{left['right']}" fill="url(#l-right)"/>
+    <polygon points="{left['top']}" fill="url(#cap-left)"/>
+  </g>
+  <!-- Subtle warm bounce kissing the inside shadow face of front-left -->
+  <circle cx="16.0" cy="18.2" r="2.6" fill="url(#ember-edge)" clip-path="url(#clip-left-right)"/>
+  <polyline points="{left['rim_top']}" stroke="#f5f8fd" stroke-opacity="0.56" stroke-width="0.28" stroke-linejoin="round" fill="none"/>
+  <polyline points="{left['rim_front']}" stroke="#f5f8fd" stroke-opacity="0.28" stroke-width="0.22" stroke-linejoin="round" fill="none"/>
+
+  <!-- 3. Front-right short hexagonal column -->
+  <g stroke="#14171e" stroke-opacity="0.24" stroke-width="0.22" stroke-linejoin="round">
+    <polygon points="{right['left']}" fill="url(#r-left)"/>
+    <polygon points="{right['center']}" fill="url(#r-center)"/>
+    <polygon points="{right['right']}" fill="url(#r-right)"/>
+    <polygon points="{right['top']}" fill="url(#cap-right)"/>
+  </g>
+  <!-- Subtle warm bounce kissing the inside left face of front-right -->
+  <circle cx="16.0" cy="18.2" r="2.6" fill="url(#ember-edge)" clip-path="url(#clip-right-left)"/>
+  <polyline points="{right['rim_top']}" stroke="#f2f6fc" stroke-opacity="0.50" stroke-width="0.28" stroke-linejoin="round" fill="none"/>
+  <polyline points="{right['rim_front']}" stroke="#f2f6fc" stroke-opacity="0.24" stroke-width="0.22" stroke-linejoin="round" fill="none"/>
+</svg>
+"""
+
+
+def render_desktop_vector(size, content_ratio=DESKTOP_CONTENT):
+    """Rasterize the free-floating desktop vector SVG directly at `size` px
+    via rsvg-convert so 16 px through 1024 px are all razor-sharp with zero
+    background plate and zero downscaling blur.
+    """
+    svg_file = SCRATCH / "desktop-icon.svg"
+    svg_file.write_text(desktop_icon_svg())
+    box = max(1, min(size, round(size * content_ratio)))
+    raw = SCRATCH / f"desktop_vec_{size}.png"
+    subprocess.run(
+        ["rsvg-convert", "-w", str(box), "-h", str(box), str(svg_file), "-o", str(raw)],
+        check=True,
+    )
+    content = Image.open(raw).convert("RGBA")
+    canvas = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    canvas.paste(content, ((size - content.width) // 2, (size - content.height) // 2), content)
+    return canvas
+
+
+def write_desktop_ico(path, sizes, content_ratio=DESKTOP_CONTENT):
+    frames = []
+    for size in sizes:
+        frame = SCRATCH / f"desktop_icon_{size}.png"
+        render_desktop_vector(size, content_ratio).save(frame)
+        frames.append(str(frame))
+    subprocess.run(['magick', *frames, str(path)], check=True)
+
+
+def render_favicon(size, content_ratio=DESKTOP_CONTENT, background=None):
+    """Rasterize the transparent monolith, trimmed to its visible bounds and
+    fit to standard favicon proportions (no baked parent plate)."""
+    svg_file = SCRATCH / "desktop-icon.svg"
+    svg_file.write_text(desktop_icon_svg())
+    render_size = max(size * 4, 256)
+    raw = SCRATCH / f"favicon_vec_{size}.png"
+    subprocess.run(
+        ["rsvg-convert", "-w", str(render_size), "-h", str(render_size), str(svg_file), "-o", str(raw)],
+        check=True,
+    )
+    art = Image.open(raw).convert("RGBA")
+    bbox = art.getchannel("A").getbbox()
+    if bbox is None:
+        sys.exit("desktop icon SVG rendered empty")
+    art = art.crop(bbox)
+    target = max(1, min(size, round(size * content_ratio)))
+    scale = target / max(art.width, art.height)
+    content = resize_rgba(
+        art,
+        (max(1, round(art.width * scale)), max(1, round(art.height * scale))),
+    )
+    canvas = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    canvas.paste(content, ((size - content.width) // 2, (size - content.height) // 2))
+    if background is None:
+        return canvas
+    flat = Image.new("RGBA", (size, size), background)
+    return Image.alpha_composite(flat, canvas).convert("RGB")
+
+
+def write_favicon_ico(path, sizes, content_ratio=DESKTOP_CONTENT):
+    frames = []
+    for size in sizes:
+        frame = SCRATCH / f"favicon_{size}.png"
+        render_favicon(size, content_ratio).save(frame)
+        frames.append(str(frame))
+    subprocess.run(['magick', *frames, str(path)], check=True)
+
+
 def render_mark(size, content_ratio, background=None):
-    """Render the mark on a square canvas at a platform-specific content box."""
+    """Render the squircle-framed master mark (macOS icon & opaque web plates)."""
     art = mark_artwork()
     box = max(1, min(size - 2, int(size * content_ratio)))
     scale = box / max(art.width, art.height)
@@ -279,6 +518,63 @@ def process_wordmark():
     
     return wm_dark, wm_light
 
+def outline_mark_svg(
+    label="Basalt Emblem",
+    *,
+    ink="currentColor",
+    accent="var(--sat-accent-primary, #f0753a)",
+    glow_color="var(--sat-accent-primary, #ff7a33)",
+    glow_outer="var(--sat-accent-primary, #f05a1a)",
+):
+    """Pure transparent-background outline SVG of the Stepped Basalt Monolith:
+    no rounded/squircle parent container, no opaque face fills — only crisp
+    hexagonal column outlines plus the central accent seam. Every back-column
+    edge is clipped cleanly against the front columns' exact mathematical
+    junctions so 100% of the background shows through cleanly.
+    """
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" role="img" aria-label="{label}">
+  <defs>
+    <radialGradient id="basalt-outline-ember-glow" cx="16.0" cy="16.15" r="3.2" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="{glow_color}" stop-opacity="0.65"/>
+      <stop offset="55%" stop-color="{glow_outer}" stop-opacity="0.20"/>
+      <stop offset="100%" stop-color="{glow_outer}" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="basalt-outline-crevice">
+      <polygon points="16.0,14.1 18.73,9.33 18.73,15.37 16.0,18.2"/>
+    </clipPath>
+  </defs>
+
+  <!-- Central warm accent glow strictly confined to the inner crevice -->
+  <circle cx="16.0" cy="16.15" r="3.2" fill="url(#basalt-outline-ember-glow)" clip-path="url(#basalt-outline-crevice)"/>
+
+  <!-- Central seam accent (inherits --sat-accent-primary when inlined) -->
+  <line x1="16.00" y1="14.65" x2="16.00" y2="17.65" stroke="{accent}" stroke-width="1.25" stroke-linecap="round"/>
+
+  <!-- Crisp hexagonal column outlines (100% transparent faces, no parent card) -->
+  <g stroke="{ink}" stroke-width="1.05" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <!-- 1. Back-center tall column (visible unoccluded edges only) -->
+    <polygon points="10.55,6.50 13.28,3.67 18.73,3.67 21.45,6.50 18.73,9.33 13.28,9.33"/>
+    <line x1="10.55" y1="6.50" x2="10.55" y2="11.27"/>
+    <line x1="13.28" y1="9.33" x2="13.28" y2="11.27"/>
+    <line x1="18.73" y1="9.33" x2="18.73" y2="15.37"/>
+    <line x1="21.45" y1="6.50" x2="21.45" y2="15.37"/>
+
+    <!-- 2. Front-left medium column -->
+    <polygon points="5.10,14.10 7.83,11.27 13.28,11.27 16.00,14.10 13.28,16.93 7.83,16.93"/>
+    <polyline points="5.10,14.10 5.10,25.50 7.83,28.33 13.28,28.33 16.00,25.50"/>
+    <line x1="7.83" y1="16.93" x2="7.83" y2="28.33"/>
+    <line x1="13.28" y1="16.93" x2="13.28" y2="28.33"/>
+
+    <!-- 3. Front-right short column -->
+    <polygon points="16.00,18.20 18.72,15.37 24.18,15.37 26.90,18.20 24.18,21.03 18.72,21.03"/>
+    <polyline points="16.00,18.20 16.00,25.50 18.72,28.33 24.18,28.33 26.90,25.50 26.90,18.20"/>
+    <line x1="18.72" y1="21.03" x2="18.72" y2="28.33"/>
+    <line x1="24.18" y1="21.03" x2="24.18" y2="28.33"/>
+  </g>
+</svg>
+"""
+
+
 def generate_svgs():
     print("Generating SVGs...")
     # 1. Wordmark SVG
@@ -320,12 +616,15 @@ def generate_svgs():
     (ASSETS_BRANDING / "basalt-wordmark.svg").write_text(wordmark_svg_content)
     (RENDERER_ASSETS / "basalt-wordmark.svg").write_text(wordmark_svg_content)
 
-    # 2. Emblem SVG & Favicon SVG — true crisp geometric vectors of the
-    #    Stepped Basalt Monolith (no embedded raster PNGs).
+    # 2. Emblem SVG, Transparent Outline SVG & Favicon SVG — true crisp
+    #    geometric vectors of the Stepped Basalt Monolith (no embedded rasters).
     emblem_svg_content = monolith_svg("Basalt Emblem", favicon=False)
+    outline_svg_content = outline_mark_svg("Basalt Emblem")
     favicon_mark = monolith_svg("Basalt Emblem", favicon=True)
     (ASSETS_BRANDING / "basalt-mark.svg").write_text(emblem_svg_content)
     (RENDERER_ASSETS / "basalt-mark.svg").write_text(emblem_svg_content)
+    (ASSETS_BRANDING / "basalt-mark-outline.svg").write_text(outline_svg_content)
+    (RENDERER_ASSETS / "basalt-mark-outline.svg").write_text(outline_svg_content)
     (RENDERER_PUBLIC / "favicon.svg").write_text(favicon_mark)
 
 def generate_lockups(emblem_dark, wm_dark, emblem_light, wm_light):
@@ -384,18 +683,19 @@ def generate_lockups(emblem_dark, wm_dark, emblem_light, wm_light):
 
 def generate_icons():
     print("Generating Desktop & Web Icons...")
+    # Windows & Linux: free-floating transparent Stepped Basalt Monolith
+    # rendered directly from vector SVG (no macOS squircle background plate).
     # Generic 1024 master for any tool that auto-discovers build/icon.png.
-    render_mark(1024, DESKTOP_CONTENT).save(APP_ICONS / "icon.png")
-    # macOS: let electron-builder convert the 1024 PNG to .icns. The artwork
-    # stays inside Apple's 824 px grid box; the transparent margin is part of
-    # the icon, not padding electron-builder can add later.
+    render_desktop_vector(1024, DESKTOP_CONTENT).save(APP_ICONS / "icon.png")
+    # macOS: Apple's 1024 grid expects a squircle tile inside the 824 px box
+    # (100 px transparent margin all round); electron-builder converts it to .icns.
     render_mark(1024, MAC_CONTENT).save(APP_ICONS / "icon-mac.png")
 
-    # Windows: every target-size frame, so the shell never has to scale up.
-    write_ico(APP_ICONS / "icon.ico", ICO_SIZES)
+    # Windows: every target-size frame, free-floating transparent silhouette.
+    write_desktop_ico(APP_ICONS / "icon.ico", ICO_SIZES)
 
-    # Linux: an explicit hicolor set, so 16 px and 512 px are both rendered
-    # from the master instead of resampled by electron-builder from one PNG.
+    # Linux: explicit hicolor set, free-floating transparent silhouette so it
+    # sits natively beside Firefox, Docker, and Gemini in app launchers.
     icons_dir = APP_ICONS / "icons"
     icons_dir.mkdir(parents=True, exist_ok=True)
     expected = {f"{size}x{size}.png" for size in LINUX_SIZES}
@@ -403,19 +703,49 @@ def generate_icons():
         if stale.name not in expected:
             stale.unlink()
     for size in LINUX_SIZES:
-        render_mark(size, DESKTOP_CONTENT).save(icons_dir / f"{size}x{size}.png")
+        render_desktop_vector(size, DESKTOP_CONTENT).save(icons_dir / f"{size}x{size}.png")
 
-    # Browser surfaces. apple-touch-icon must be opaque: iOS fills transparency
-    # with black, so the dark plate is part of the asset.
-    render_mark(32, DESKTOP_CONTENT).save(RENDERER_PUBLIC / "favicon.png")
+    # Browser surfaces. favicons are free-floating transparent; apple-touch-icon
+    # must stay opaque because iOS fills transparency with black.
+    render_desktop_vector(32, DESKTOP_CONTENT).save(RENDERER_PUBLIC / "favicon.png")
     render_mark(180, 0.78, DARK_BG).save(RENDERER_PUBLIC / "apple-touch-icon.png")
-    write_ico(RENDERER_PUBLIC / "favicon.ico", (16, 32, 48))
+    write_desktop_ico(RENDERER_PUBLIC / "favicon.ico", (16, 32, 48))
 
-    # Docs site still shipped the retired hexagon favicon and marks.
+    # Web + docs browser icons: the same transparent monolith, trimmed to its
+    # visible bounds so the mark fills standard tab-icon space at 16/32 px.
+    for surface in (WEB_PUBLIC, DOCS_IMG):
+        surface.mkdir(parents=True, exist_ok=True)
+        (surface / "favicon.svg").write_text(desktop_icon_svg())
+        render_favicon(180, 0.78, DARK_BG).save(surface / "apple-touch-icon.png")
+        write_favicon_ico(surface / "favicon.ico", (16, 32, 48))
+    (WEB_PUBLIC / "img" / "favicon.ico").unlink(missing_ok=True)
+
+    # Docs site marks & favicon: transparent outline SVGs match Docusaurus's
+    # manual light/dark toggle without baked square backgrounds.
     DOCS_IMG.mkdir(parents=True, exist_ok=True)
-    render_mark(512, 0.82, DARK_BG).save(DOCS_IMG / "basalt-mark-dark.png")
-    render_mark(512, 0.82, "#ffffff").save(DOCS_IMG / "basalt-mark-light.png")
-    write_ico(DOCS_IMG / "favicon.ico", (16, 32, 48))
+    (DOCS_IMG / "basalt-mark-outline-light.svg").write_text(
+        outline_mark_svg(
+            "Basalt logo",
+            ink="#191b22",
+            accent="#d95d24",
+            glow_color="#f0753a",
+            glow_outer="#d95d24",
+        )
+    )
+    (DOCS_IMG / "basalt-mark-outline-dark.svg").write_text(
+        outline_mark_svg(
+            "Basalt logo",
+            ink="#eceef3",
+            accent="#f0753a",
+            glow_color="#ff7a33",
+            glow_outer="#f05a1a",
+        )
+    )
+    for stale_doc_mark in (
+        DOCS_IMG / "basalt-mark-dark.png",
+        DOCS_IMG / "basalt-mark-light.png",
+    ):
+        stale_doc_mark.unlink(missing_ok=True)
     banner = ASSETS_BRANDING / "basalt-banner.png"
     if banner.exists():
         subprocess.run(['cp', str(banner), str(DOCS_IMG / "basalt-banner.png")], check=True)

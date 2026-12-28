@@ -4,8 +4,8 @@ export const SITE = {
   tagline: "Your Obsidian vault. Without the plugin stack.",
   description:
     "A native local-first Markdown workspace with drawing, Dataview, tasks, kanban, calendar, bases, search, and knowledge graph built in. Open your existing folder as-is.",
-  docsUrl: "https://basalt-docs-83p.pages.dev/docs/intro",
-  docsBaseUrl: "https://basalt-docs-83p.pages.dev",
+  docsUrl: "https://basalt-web.pages.dev/docs/intro",
+  docsBaseUrl: "https://basalt-web.pages.dev",
   githubUrl: "https://github.com/PranavKumar9529desai/Basalt",
   releasesUrl: "https://github.com/PranavKumar9529desai/Basalt/releases/latest",
   issuesUrl: "https://github.com/PranavKumar9529desai/Basalt/issues",

@@ -12,10 +12,12 @@ import "../styles/site.css";
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Page not found · Basalt Docs</title>
-    <meta name="robots" content="noindex" />
+    <title>Page not found · Basalt</title>
+    <meta name="robots" content="noindex, follow" />
     <meta name="color-scheme" content="dark light" />
-    <link rel="icon" href="/img/favicon.ico" />
+    <link rel="icon" href="/_docs/img/favicon.ico" sizes="any" />
+    <link rel="icon" href="/_docs/img/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/_docs/img/apple-touch-icon.png" sizes="180x180" />
     <script is:inline>
       (() => {
         const modes = {
@@ -51,11 +53,11 @@ import "../styles/site.css";
         <div class="sat-type-label not-found__eyebrow">404 · Not Found</div>
         <h1 class="page-title not-found__title">Page not found</h1>
         <p class="not-found__desc">
-          That documentation route does not exist or may have moved.
+          That page does not exist or may have moved.
         </p>
         <div class="not-found__actions">
-          <a class="page-action not-found__primary" href="/docs/intro">Return to Docs</a>
-          <a class="page-action" href="/docs/reference/commands">Commands Reference</a>
+          <a class="page-action not-found__primary" href="/">Return home</a>
+          <a class="page-action" href="/docs/intro">Read the docs</a>
         </div>
       </div>
     </main>

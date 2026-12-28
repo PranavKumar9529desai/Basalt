@@ -1,0 +1,121 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" role="img" aria-label="Basalt">
+  <defs>
+    <!-- Top hexagonal caps: bright machined cool-slate so the silhouette pops on #000 -->
+    <linearGradient id="cap-back" x1="10.5" y1="3.4" x2="21.5" y2="9.6" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#c3cbd8"/>
+      <stop offset="100%" stop-color="#7c8799"/>
+    </linearGradient>
+    <linearGradient id="cap-left" x1="5.1" y1="11.0" x2="16.0" y2="17.2" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#dde3ee"/>
+      <stop offset="100%" stop-color="#929db0"/>
+    </linearGradient>
+    <linearGradient id="cap-right" x1="16.0" y1="15.1" x2="26.9" y2="21.3" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ccd3e0"/>
+      <stop offset="100%" stop-color="#7e899c"/>
+    </linearGradient>
+
+    <!-- Back column vertical faces -->
+    <linearGradient id="b-left" x1="10.5" y1="6.5" x2="13.3" y2="21.5" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6e7788"/>
+      <stop offset="100%" stop-color="#3c424f"/>
+    </linearGradient>
+    <linearGradient id="b-center" x1="13.3" y1="9.6" x2="18.7" y2="21.5" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#586171"/>
+      <stop offset="100%" stop-color="#2c313b"/>
+    </linearGradient>
+    <linearGradient id="b-right" x1="18.7" y1="6.5" x2="21.5" y2="21.5" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3f4654"/>
+      <stop offset="100%" stop-color="#232730"/>
+    </linearGradient>
+
+    <!-- Front-left column vertical faces -->
+    <linearGradient id="l-left" x1="5.1" y1="14.1" x2="7.8" y2="25.5" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7c8698"/>
+      <stop offset="100%" stop-color="#484f5d"/>
+    </linearGradient>
+    <linearGradient id="l-center" x1="7.8" y1="17.2" x2="13.3" y2="25.5" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#5f6878"/>
+      <stop offset="100%" stop-color="#343a45"/>
+    </linearGradient>
+    <linearGradient id="l-right" x1="13.3" y1="14.1" x2="16.0" y2="25.5" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#424957"/>
+      <stop offset="100%" stop-color="#22262f"/>
+    </linearGradient>
+
+    <!-- Front-right column vertical faces -->
+    <linearGradient id="r-left" x1="16.0" y1="18.2" x2="18.7" y2="25.5" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6b7485"/>
+      <stop offset="100%" stop-color="#3e4452"/>
+    </linearGradient>
+    <linearGradient id="r-center" x1="18.7" y1="21.3" x2="24.2" y2="25.5" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#505868"/>
+      <stop offset="100%" stop-color="#2b303a"/>
+    </linearGradient>
+    <linearGradient id="r-right" x1="24.2" y1="18.2" x2="26.9" y2="25.5" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3a404d"/>
+      <stop offset="100%" stop-color="#20242d"/>
+    </linearGradient>
+
+    <!-- Recessed volcanic ember glow shining softly out from inside the valley -->
+    <radialGradient id="ember-bounce" cx="16.0" cy="18.6" r="4.8" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffaa55" stop-opacity="0.98"/>
+      <stop offset="30%" stop-color="#ff641a" stop-opacity="0.82"/>
+      <stop offset="68%" stop-color="#b83108" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#b83108" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="ember-edge" cx="16.0" cy="18.2" r="2.6" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ff9a42" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#ff5a14" stop-opacity="0"/>
+    </radialGradient>
+
+    <clipPath id="clip-back-body">
+      <polygon points="10.55,6.50 13.28,9.33 13.28,24.33 10.55,21.50"/>
+      <polygon points="13.28,9.33 18.73,9.33 18.73,24.33 13.28,24.33"/>
+      <polygon points="18.73,9.33 21.45,6.50 21.45,21.50 18.73,24.33"/>
+    </clipPath>
+    <clipPath id="clip-left-right">
+      <polygon points="13.28,16.93 16.00,14.10 16.00,25.50 13.28,28.33"/>
+    </clipPath>
+    <clipPath id="clip-right-left">
+      <polygon points="16.00,18.20 18.72,21.03 18.72,28.33 16.00,25.50"/>
+    </clipPath>
+  </defs>
+
+  <!-- 1. Back-center tall hexagonal column -->
+  <g stroke="#14171e" stroke-opacity="0.24" stroke-width="0.22" stroke-linejoin="round">
+    <polygon points="10.55,6.50 13.28,9.33 13.28,24.33 10.55,21.50" fill="url(#b-left)"/>
+    <polygon points="13.28,9.33 18.73,9.33 18.73,24.33 13.28,24.33" fill="url(#b-center)"/>
+    <polygon points="18.73,9.33 21.45,6.50 21.45,21.50 18.73,24.33" fill="url(#b-right)"/>
+    <polygon points="10.55,6.50 13.28,3.67 18.73,3.67 21.45,6.50 18.73,9.33 13.28,9.33" fill="url(#cap-back)"/>
+  </g>
+  <!-- Ember bounce strictly on the back column's lower recessed faces -->
+  <circle cx="16.0" cy="18.6" r="4.8" fill="url(#ember-bounce)" clip-path="url(#clip-back-body)"/>
+
+  <!-- Subtle specular rim on back cap -->
+  <polyline points="10.55,6.50 13.28,3.67 18.73,3.67 21.45,6.50" stroke="#f0f4fa" stroke-opacity="0.48" stroke-width="0.28" stroke-linejoin="round" fill="none"/>
+  <polyline points="10.55,6.50 13.28,9.33 18.73,9.33 21.45,6.50" stroke="#f0f4fa" stroke-opacity="0.22" stroke-width="0.22" stroke-linejoin="round" fill="none"/>
+
+  <!-- 2. Front-left medium hexagonal column -->
+  <g stroke="#14171e" stroke-opacity="0.24" stroke-width="0.22" stroke-linejoin="round">
+    <polygon points="5.10,14.10 7.83,16.93 7.83,28.33 5.10,25.50" fill="url(#l-left)"/>
+    <polygon points="7.83,16.93 13.28,16.93 13.28,28.33 7.83,28.33" fill="url(#l-center)"/>
+    <polygon points="13.28,16.93 16.00,14.10 16.00,25.50 13.28,28.33" fill="url(#l-right)"/>
+    <polygon points="5.10,14.10 7.83,11.27 13.28,11.27 16.00,14.10 13.28,16.93 7.83,16.93" fill="url(#cap-left)"/>
+  </g>
+  <!-- Subtle warm bounce kissing the inside shadow face of front-left -->
+  <circle cx="16.0" cy="18.2" r="2.6" fill="url(#ember-edge)" clip-path="url(#clip-left-right)"/>
+  <polyline points="5.10,14.10 7.83,11.27 13.28,11.27 16.00,14.10" stroke="#f5f8fd" stroke-opacity="0.56" stroke-width="0.28" stroke-linejoin="round" fill="none"/>
+  <polyline points="5.10,14.10 7.83,16.93 13.28,16.93 16.00,14.10" stroke="#f5f8fd" stroke-opacity="0.28" stroke-width="0.22" stroke-linejoin="round" fill="none"/>
+
+  <!-- 3. Front-right short hexagonal column -->
+  <g stroke="#14171e" stroke-opacity="0.24" stroke-width="0.22" stroke-linejoin="round">
+    <polygon points="16.00,18.20 18.72,21.03 18.72,28.33 16.00,25.50" fill="url(#r-left)"/>
+    <polygon points="18.72,21.03 24.18,21.03 24.18,28.33 18.72,28.33" fill="url(#r-center)"/>
+    <polygon points="24.18,21.03 26.90,18.20 26.90,25.50 24.18,28.33" fill="url(#r-right)"/>
+    <polygon points="16.00,18.20 18.72,15.37 24.18,15.37 26.90,18.20 24.18,21.03 18.72,21.03" fill="url(#cap-right)"/>
+  </g>
+  <!-- Subtle warm bounce kissing the inside left face of front-right -->
+  <circle cx="16.0" cy="18.2" r="2.6" fill="url(#ember-edge)" clip-path="url(#clip-right-left)"/>
+  <polyline points="16.00,18.20 18.72,15.37 24.18,15.37 26.90,18.20" stroke="#f2f6fc" stroke-opacity="0.50" stroke-width="0.28" stroke-linejoin="round" fill="none"/>
+  <polyline points="16.00,18.20 18.72,21.03 24.18,21.03 26.90,18.20" stroke="#f2f6fc" stroke-opacity="0.24" stroke-width="0.22" stroke-linejoin="round" fill="none"/>
+</svg>

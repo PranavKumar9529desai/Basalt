@@ -8,8 +8,7 @@
     "start": "astro dev",
     "build": "astro build && pagefind --site dist",
     "preview": "astro preview",
-    "typecheck": "astro check",
-    "deploy": "bun run build && bunx wrangler pages deploy dist --project-name basalt-docs --branch main --commit-dirty=true"
+    "typecheck": "astro check"
   },
   "dependencies": {
     "@astrojs/mdx": "^4.3.14",

@@ -9,6 +9,8 @@ export interface WorkspaceFeature {
   filePath: string;
   image: string;
   imageAlt: string;
+  imageWidth: number;
+  imageHeight: number;
   docsUrl: string;
   onDiskCode: string;
 }
@@ -28,6 +30,8 @@ export const WORKSPACE_FEATURES: WorkspaceFeature[] = [
     image: "/screenshots/drawing.png",
     imageAlt:
       "Basalt split workspace with a live Excalidraw drawing canvas on the left and its embedded preview inside Markdown on the right",
+    imageWidth: 1878,
+    imageHeight: 1018,
     docsUrl: `${SITE.docsBaseUrl}/docs/guides/drawing`,
     onDiskCode: `---
 status: active
@@ -56,6 +60,8 @@ Edit the canvas on the left and every embedded preview stays in sync.`,
     image: "/screenshots/dataview.png",
     imageAlt:
       "Basalt same-file split of Dataview.md with raw DQL queries in Source Mode on the left and rendered live tables on the right",
+    imageWidth: 1878,
+    imageHeight: 1018,
     docsUrl: `${SITE.docsBaseUrl}/docs/reference/dql-syntax`,
     onDiskCode: `### Active Projects
 
@@ -87,6 +93,8 @@ SORT length(rows) DESC
     image: "/screenshots/tasks.png",
     imageAlt:
       "Basalt same-file split of Tasks.md with raw tasks query blocks in Source Mode on the left and the rendered native task table on the right",
+    imageWidth: 1878,
+    imageHeight: 1018,
     docsUrl: `${SITE.docsBaseUrl}/docs/reference/task-queries`,
     onDiskCode: `### Due This Week
 
@@ -115,6 +123,8 @@ hide toolbar
     filePath: "Boards/Studio Sprint.kanban.md",
     image: "/screenshots/kanban.png",
     imageAlt: "Basalt native Kanban board stored as a plain Markdown file",
+    imageWidth: 1502,
+    imageHeight: 814,
     docsUrl: `${SITE.docsBaseUrl}/docs/guides/kanban`,
     onDiskCode: `---
 kanban-plugin: board
@@ -143,6 +153,8 @@ kanban-plugin: board
     filePath: "Calendar/Studio Schedule.calendar.md",
     image: "/screenshots/calendar.png",
     imageAlt: "Basalt built-in calendar view showing scheduled events in a clean month grid",
+    imageWidth: 1502,
+    imageHeight: 814,
     docsUrl: `${SITE.docsBaseUrl}/docs/guides/calendar`,
     onDiskCode: `---
 calendar-plugin: calendar
@@ -169,6 +181,8 @@ END:VCALENDAR
     filePath: "Projects/Roadmap.base",
     image: "/screenshots/bases.png",
     imageAlt: "Basalt Bases table view querying plain Markdown notes and YAML properties",
+    imageWidth: 1502,
+    imageHeight: 814,
     docsUrl: `${SITE.docsBaseUrl}/docs/guides/bases`,
     onDiskCode: `filters:
   file.hasProperty("status")
