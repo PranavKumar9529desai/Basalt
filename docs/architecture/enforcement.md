@@ -23,6 +23,8 @@ Active final gates in `bun run lint` / `package.json`:
 - `scripts/checks/check-ui-contract.mjs` (deleted legacy modules absent,
   `InputClearButton` importer allowlist, reduced-motion & floating-surface
   checks, `.tsx`/`.jsx` banned under first-party `packages/ui/src` and renderer
+- `scripts/checks/check-asset-marks.mjs` (brand SVG marks stay vector-only, no
+  embedded raster `<image>` or `data:image/` payloads)
   outside exact vendor islands, React/JSX import ban across `apps/desktop/src`
   outside `features/canvas`, `features/drawing`, and
   `app-shell/vendorEscapeRoot.tsx`, removed legacy service-locator/bridge symbol

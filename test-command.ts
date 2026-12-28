@@ -1507,7 +1507,7 @@ function prepareAffectedRun(options: {
   readonly fail: (diagnostic: string, detail: string) => number;
 }): AffectedPreparation {
   const { flags, env, logDir, deps, fail } = options;
-  const pushInput = readFileSync(0, "utf8");
+  const pushInput = process.stdin.isTTY ? "" : readFileSync(0, "utf8");
   if (pushInput.trim().length === 0) {
     persistSummary(
       logDir,

@@ -33,12 +33,7 @@ import {
   DEFAULT_REPORT_FILE,
   watchedReportPath,
 } from "./report-path";
-import {
-  evaluateEnvironment,
-  parseRafTimeoutsFromMarkdown,
-  readBenchValidity,
-  readHostLoadavg,
-} from "./environment";
+import { resolveBenchEnvironment } from "./environment";
 
 const root = resolve(import.meta.dir, "../..");
 const defaultBinary = resolve(
@@ -292,18 +287,7 @@ if (existsSync(watchedPath)) {
       label.replace(/[^a-z0-9_.-]+/gi, "-"),
       "result.json",
     );
-    const recorded = readBenchValidity(resultPath);
-    const environment = recorded?.environment
-      ? {
-          ...recorded.environment,
-          valid: recorded.valid,
-          invalidReasons: recorded.invalidReasons,
-        }
-      : evaluateEnvironment({
-          loadavg: readHostLoadavg(),
-          window: null,
-          rafTimeouts: parseRafTimeoutsFromMarkdown(reportText),
-        });
+    const environment = resolveBenchEnvironment(resultPath, reportText);
     const valid = environment.valid;
     const invalidReasons = environment.invalidReasons;
     if (!valid) {

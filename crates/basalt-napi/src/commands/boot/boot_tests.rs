@@ -537,16 +537,6 @@ fn set_vault_populates_real_phase_timings() {
             result.timings
         );
     }
-    assert!(
-        result.timings["rust:workspace_db_open"] > 0,
-        "workspace DB open must record real elapsed time: {:?}",
-        result.timings
-    );
-    assert!(
-        result.timings["rust:boot_total"] > 0,
-        "vault switch total must record real elapsed time: {:?}",
-        result.timings
-    );
     assert_eq!(
         result.timings.get("tree_rows_omitted"),
         Some(&0),

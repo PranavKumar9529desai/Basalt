@@ -43,8 +43,8 @@ bun run agent:witness --out /tmp/basalt-witness --seconds 5   # video for review
 ready (no app, no CDP, release build with no registry). `agent:doctor` reports
 worktree path, Git HEAD/dirty state, active vault, loaded native addon and
 `frontmatter.wasm` hash/staleness, window visibility/focus, and pinned Rust
-`wasm32-unknown-unknown` target availability. `--json` on any agent CLI command
-writes strictly JSON to stdout and routes banners/diagnostics to stderr.
+`wasm32-unknown-unknown` target availability. `--json` on `agent:doctor`, `agent:list`, `agent:call`, `agent:screenshot`, and
+`web-audit` writes strictly JSON to stdout and routes banners/diagnostics to stderr.
 
 ## Session recovery
 

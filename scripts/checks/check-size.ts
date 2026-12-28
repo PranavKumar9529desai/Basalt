@@ -11,7 +11,7 @@
  *   - hooks (use*.{ts,tsx}, /hooks/)-> 150 lines
  * Stores/services/utils are not line-budgeted here.
  *
- * Run via `bun run check:size`.
+ * Run directly via `bun scripts/checks/check-size.ts`.
  */
 import { readdir, readFile } from "node:fs/promises";
 import { join, relative } from "node:path";

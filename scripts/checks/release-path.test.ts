@@ -145,7 +145,7 @@ describe("release workflow gating", () => {
     for (const gate of [
       "bun run lint",
       "bun run --cwd apps/desktop typecheck",
-      "cargo clippy --workspace --all-targets -- -D warnings",
+      "bun run lint:rust",
       "cargo fmt --all -- --check",
       "bun run test:full",
     ]) {

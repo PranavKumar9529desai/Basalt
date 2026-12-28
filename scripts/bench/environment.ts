@@ -2,7 +2,8 @@
  * Benchmark measurement-validity checks shared by the memory-attribution
  * harness, the packaged prod-bench runner, and the editor-isolation runner.
  *
- * A benchmark number is only meaningful when the host was not overloaded,
+ * [derived] From Basalt's benchmark validity protocol (`scripts/bench/README.md`):
+ * a benchmark number is only meaningful when the host was not overloaded,
  * the window was visible, and the rAF-driven frame probes did not fall back
  * to their timeout path. Every artifact therefore records the host loadavg,
  * the window visibility/focus samples, and the rAF timeout count, and flags
@@ -373,4 +374,24 @@ export function readBenchValidity(path: string): BenchValidityArtifact | null {
   } catch {
     return null;
   }
+}
+
+/** Resolve recorded validity from `result.json` or evaluate current host state. */
+export function resolveBenchEnvironment(
+  resultPath: string,
+  reportText: string,
+): BenchEnvironment {
+  const recorded = readBenchValidity(resultPath);
+  if (recorded?.environment) {
+    return {
+      ...recorded.environment,
+      valid: recorded.valid,
+      invalidReasons: recorded.invalidReasons,
+    };
+  }
+  return evaluateEnvironment({
+    loadavg: readHostLoadavg(),
+    window: null,
+    rafTimeouts: parseRafTimeoutsFromMarkdown(reportText),
+  });
 }

@@ -14,7 +14,7 @@ export function isDocumentHidden(): boolean {
 export function occludedWindowError(operation: string, detail?: string): Error {
   const suffix = detail ? ` (${detail})` : "";
   return new Error(
-    `${operation}: window is hidden or occluded${suffix}; animation frames cannot run. Bring the window to the foreground, then retry.`,
+    `${operation}: window is hidden or occluded${suffix}; animation frames cannot run. Enable CDP focus emulation (Emulation.setFocusEmulationEnabled) or ask the user to show the window before retrying — do not run focus-stealing window commands.`,
   );
 }
 

@@ -262,20 +262,13 @@ export async function editorRenderState(args: {
   if (args.trustVault === true) {
     await applyTrustVault();
     trustedAction = true;
-    const cleared = await waitForConditionSafe(
+    await waitForConditionSafe(
       () =>
         target.root.querySelector(".cm-mermaid-container.is-guarded") === null &&
         target.root.querySelector(".mermaid-guard-header") === null,
       "editor_render_state",
       1200,
     );
-    if (!cleared) {
-      await waitForConditionSafe(
-        () => true,
-        "editor_render_state",
-        0,
-      );
-    }
   }
   const math = collectMath(target.root);
   const mermaid = collectMermaid(target.root);

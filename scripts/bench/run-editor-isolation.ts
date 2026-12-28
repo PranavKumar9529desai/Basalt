@@ -37,10 +37,7 @@ import {
   watchedReportPath,
 } from "./report-path";
 import {
-  evaluateEnvironment,
-  parseRafTimeoutsFromMarkdown,
-  readBenchValidity,
-  readHostLoadavg,
+  resolveBenchEnvironment,
   type BenchEnvironment,
 } from "./environment";
 
@@ -207,18 +204,10 @@ async function runEditorIsolation(
     cli.label.replace(/[^a-z0-9_.-]+/gi, "-"),
     "result.json",
   );
-  const recorded = readBenchValidity(resultPath);
-  const environment: BenchEnvironment = recorded?.environment
-    ? {
-        ...recorded.environment,
-        valid: recorded.valid,
-        invalidReasons: recorded.invalidReasons,
-      }
-    : evaluateEnvironment({
-        loadavg: readHostLoadavg(),
-        window: null,
-        rafTimeouts: parseRafTimeoutsFromMarkdown(reportText),
-      });
+  const environment: BenchEnvironment = resolveBenchEnvironment(
+    resultPath,
+    reportText,
+  );
   if (!environment.valid) {
     console.warn(
       `[editor-isolation] warning: measurement invalid: ${environment.invalidReasons.join("; ")}`,
