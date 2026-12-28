@@ -19,7 +19,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 const DEFAULT_ROOT = path.resolve(import.meta.dirname, "../..");
-const STEERING_FILE = "AGENTS.md";
+const STEERING_FILE = "docs/agents/implementer-contract.md";
 const START = "<!-- finish-contract:start -->";
 const END = "<!-- finish-contract:end -->";
 const NO_LIVE_PHRASE = "never end a turn while a command is still running";
