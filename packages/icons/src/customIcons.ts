@@ -87,6 +87,11 @@ export const STATIC_CUSTOM_ICONS = Object.freeze({
       },
     ],
   ],
+  "app-update": [
+    ["rect", { x: "3", y: "3", width: "18", height: "18", rx: "4" }],
+    ["path", { d: "M12 16V8" }],
+    ["path", { d: "m8 12 4-4 4 4" }],
+  ],
 } as const satisfies Record<string, readonly CustomSvgPart[]>);
 
 /** Frame overrides for custom icons that are not 24x24 outline glyphs. */

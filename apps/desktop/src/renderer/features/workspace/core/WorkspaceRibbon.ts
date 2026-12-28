@@ -1,4 +1,3 @@
-import { createBasaltMarkIcon } from "@workspace/ui/components/brand";
 import {
   createDockToggleIcon,
   createIconSvg,
@@ -58,11 +57,10 @@ export interface RibbonButtonOptions {
   onClick: () => void;
 }
 
-/** Semantic ribbon icon identity; `brand` is the non-glyph brand mark. */
-export type RibbonItemIcon = IconName | "brand";
+/** Semantic ribbon icon identity. */
+export type RibbonItemIcon = IconName;
 
 function createRibbonIcon(icon: RibbonItemIcon): Node {
-  if (icon === "brand") return createBasaltMarkIcon(20);
   return (
     createIconSvg(icon, { size: 16, stroke: 2 }) ??
     document.createDocumentFragment()
@@ -95,6 +93,7 @@ export class WorkspaceRibbon {
   readonly bodyEl: HTMLElement;
   readonly topEl: HTMLElement;
   readonly bottomEl: HTMLElement;
+  readonly updateSlotEl: HTMLDivElement;
   readonly leftDockToggleEl: HTMLButtonElement;
   onToggleLeftDock: (() => void) | null = null;
   private collapsedState = false;
@@ -129,6 +128,8 @@ export class WorkspaceRibbon {
     this.bodyEl = createDomElement("div", "workspace-ribbon-body");
     this.topEl = createDomElement("div", "workspace-ribbon-top side-dock-actions");
     this.bottomEl = createDomElement("div", "workspace-ribbon-bottom side-dock-settings");
+    this.updateSlotEl = createDomElement("div", "workspace-ribbon-update-slot");
+    this.bottomEl.append(this.updateSlotEl);
     this.bodyEl.append(this.topEl, this.bottomEl);
 
     this.containerEl.append(this.headerEl, this.bodyEl);
@@ -189,6 +190,7 @@ export class WorkspaceRibbon {
       this.bottomEl,
       [...this.bottomItems, ...this.registeredItems.filter((i) => this.isSettingsItem(i))],
       "bottom",
+      [this.updateSlotEl],
     );
   }
 
@@ -236,6 +238,7 @@ export class WorkspaceRibbon {
     container: HTMLElement,
     items: WorkspaceRibbonItem[],
     section: "top" | "bottom",
+    leading: Node[] = [],
   ): void {
     if (section === "top") {
       this.topStore.dispose();
@@ -254,7 +257,7 @@ export class WorkspaceRibbon {
         store: targetStore,
       }),
     );
-    container.replaceChildren(...buttons);
+    container.replaceChildren(...leading, ...buttons);
     this.applyActiveState();
   }
 

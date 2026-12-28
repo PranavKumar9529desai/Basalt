@@ -432,6 +432,12 @@
     "icon": "settings"
   },
   {
+    "id": "app:check-for-updates",
+    "name": "Check for Updates",
+    "category": "App",
+    "icon": "app-update"
+  },
+  {
     "id": "onboarding:import-obsidian",
     "name": "Import Obsidian Settings",
     "category": "App",

@@ -45,7 +45,7 @@ function toggleRightDockView(
 
 /**
  * Populate `workspace.leftRibbon` with Basalt's workbench actions, dynamic
- * plugin ribbon items, bottom brand/settings controls, and active right-dock
+ * plugin ribbon items, bottom settings controls, and active right-dock
  * highlight tracking. Returns a disposer for all subscriptions.
  */
 export function bindWorkspaceRibbon(
@@ -133,12 +133,6 @@ export function bindWorkspaceRibbon(
   ];
 
   const bottomItems: WorkspaceRibbonItem[] = [
-    {
-      id: "brand",
-      icon: "brand",
-      label: "Basalt",
-      onClick: () => void commands.execute("app:open-settings"),
-    },
     {
       id: "settings",
       icon: "settings",

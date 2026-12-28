@@ -79,6 +79,7 @@ export const COMMAND_IDS = [
   "switcher:open",
   "app:open-recent",
   "app:open-settings",
+  "app:check-for-updates",
   "onboarding:import-obsidian",
   "onboarding:revert-obsidian-import",
   "dev:editor-benchmark",
