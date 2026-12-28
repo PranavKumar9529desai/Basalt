@@ -45,6 +45,16 @@ export function isCommandId(value: string): value is CommandId {
 `;
 }
 
+/** Return a drift message when the on-disk file differs from rendered output. */
+export function commandIdsDrift(
+  existing: string | null,
+  expected: string,
+): string | null {
+  if (existing === null) return "generated command id module is missing";
+  if (existing !== expected) return "generated command id module is out of date";
+  return null;
+}
+
 const manifestPath = fileURLToPath(
   new URL("../../packages/commands/src/commands.json", import.meta.url),
 );
@@ -53,10 +63,33 @@ const outputPath = fileURLToPath(
 );
 
 if (import.meta.main) {
-  const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as ManifestEntry[];
+  const checkOnly = process.argv.includes("--check");
+  const unknown = process.argv.slice(2).filter((arg) => arg !== "--check");
+  if (unknown.length > 0) {
+    console.error(`gen-command-ids: unknown argument(s): ${unknown.join(" ")}`);
+    process.exit(2);
+  }
   try {
-    const ids = manifestCommandIds(manifest);
-    writeFileSync(outputPath, renderCommandIdsFile(ids));
+    const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as ManifestEntry[];
+    const rendered = renderCommandIdsFile(manifestCommandIds(manifest));
+    if (checkOnly) {
+      let existing: string | null = null;
+      try {
+        existing = readFileSync(outputPath, "utf8");
+      } catch {
+        existing = null;
+      }
+      const drift = commandIdsDrift(existing, rendered);
+      if (drift) {
+        console.error(
+          `gen-command-ids: ${drift}; run \`bun scripts/checks/gen-command-ids.ts\` to regenerate`,
+        );
+        process.exit(1);
+      }
+      console.log("gen-command-ids: OK (generated command ids are current)");
+    } else {
+      writeFileSync(outputPath, rendered);
+    }
   } catch (error) {
     console.error(
       `gen-command-ids: ${error instanceof Error ? error.message : String(error)}`,

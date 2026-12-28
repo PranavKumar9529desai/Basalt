@@ -2,8 +2,9 @@
  * Per-frame reflow evidence for the typing probes. Owns only DOM sampling: the
  * probe engine decides when a window begins and which surface it watches.
  */
-import { ROW_SELECTOR } from "./probe-surfaces";
+import { rowKeyForRow, rowsForSurface } from "./probe-surfaces";
 import type { ReflowFrame } from "./probe-types";
+import { collectAnimations, collectDragEvidence } from "./motionEvidence";
 
 const MAX_FRAMES = 240;
 const MAX_ROWS = 4;
@@ -33,10 +34,15 @@ export interface SampledReflowFrame extends ReflowFrame {
   reducedMotion: boolean;
 }
 
-function rowKey(row: HTMLElement): string {
+function rowKey(
+  surfaceId: string,
+  row: HTMLElement,
+  element: HTMLElement,
+): string {
   return (
-    row.getAttribute("data-reflow-key") ||
+    element.getAttribute("data-reflow-key") ||
     row.id ||
+    rowKeyForRow(surfaceId, row) ||
     (row.textContent ?? "").trim().slice(0, 24)
   );
 }
@@ -60,15 +66,15 @@ export class ReflowSampler {
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   }
 
-  sample(list: HTMLElement | null): void {
+  sample(list: HTMLElement | null, surfaceId = "palette"): void {
     if (!list || this.frames.length >= MAX_FRAMES) return;
-    const rows = Array.from(list.querySelectorAll<HTMLElement>(ROW_SELECTOR)).slice(0, MAX_ROWS);
+    const rows = rowsForSurface(surfaceId, list).slice(0, MAX_ROWS);
     if (rows.length === 0) return;
     const sampled = rows.map((row) => {
       const element = motionRow(row);
       const rect = element.getBoundingClientRect();
       return {
-        key: rowKey(element),
+        key: rowKey(surfaceId, row, element),
         x: Math.round(rect.left),
         y: Math.round(rect.top),
         animations: runningAnimations(element),
@@ -99,10 +105,15 @@ export class ReflowSampler {
       this.previous.set(row.key, point);
     }
 
+    const drag = collectDragEvidence();
     this.frames.push({
       t: Math.round(performance.now() - this.startedAt),
       rows: sampled,
       activeAnimations: sampled.reduce((total, row) => total + row.animations, 0),
+      animationRecords: collectAnimations(list, 20),
+      dragGhosts: drag.dragGhosts,
+      dropIndicators: drag.dropIndicators,
+      dragShield: drag.dragShield,
       displacement,
       stepDisplacement,
       reducedMotion: this.reducedMotion,

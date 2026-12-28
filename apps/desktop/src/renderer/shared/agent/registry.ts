@@ -48,6 +48,10 @@ import {
   graphState,
 } from "./tools/graphCanvas";
 import { layoutAudit } from "./tools/layoutAudit";
+import { workspaceLayout } from "./tools/workspaceLayout";
+import { settingsSet, themeSet } from "./tools/themeSettings";
+import { editorRenderState } from "./tools/editorRender";
+import { overlayState } from "./tools/overlayState";
 import { previewAudit, type PreviewAuditScope } from "./tools/previewAudit";
 import { vaultFixture } from "./tools/vaultFixture";
 import { switchVaultOrchestrated } from "../session/vaultSwitch";
@@ -217,6 +221,37 @@ const IMPLEMENTATIONS: Record<string, ToolImpl> = Object.freeze({
       args: Array.isArray(args.args) ? args.args : undefined,
     }),
   ui_state: () => uiState(),
+  workspace_layout: (args) =>
+    workspaceLayout({
+      docks:
+        args.docks && typeof args.docks === "object"
+          ? (args.docks as { left?: boolean; right?: boolean })
+          : undefined,
+      panes:
+        args.panes === "single" || args.panes === "split"
+          ? args.panes
+          : (args.panes as undefined),
+      paths: args.paths as string[] | undefined,
+      splitRatio:
+        typeof args.splitRatio === "number" ? args.splitRatio : undefined,
+      leftSourceMode:
+        typeof args.leftSourceMode === "boolean"
+          ? args.leftSourceMode
+          : undefined,
+      rightMode:
+        args.rightMode === "live" || args.rightMode === "source"
+          ? args.rightMode
+          : (args.rightMode as undefined),
+    }),
+  theme_set: (args) => themeSet({ id: stringArg(args, "id") }),
+  settings_set: (args) =>
+    settingsSet({ key: stringArg(args, "key"), value: args.value }),
+  editor_render_state: (args) =>
+    editorRenderState({
+      path: stringArg(args, "path") || undefined,
+      trustVault: boolArg(args, "trustVault"),
+    }),
+  overlay_state: () => overlayState(),
   vault_fixture: (args) =>
     vaultFixture({
       action: stringArg(args, "action") as "seed" | "cleanup" | "list",
@@ -225,6 +260,7 @@ const IMPLEMENTATIONS: Record<string, ToolImpl> = Object.freeze({
       content: typeof args.content === "string" ? args.content : undefined,
       lines: numberArg(args, "lines"),
       open: boolArg(args, "open"),
+      files: args.files as never,
     }),
   layout_audit: (args) =>
     layoutAudit({

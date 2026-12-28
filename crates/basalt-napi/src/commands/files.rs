@@ -1440,7 +1440,17 @@ mod tests {
             .expect("open_note_bundle trace span");
         assert_eq!(span.payload_format, "binary");
         assert_eq!(span.payload_bytes, large.len());
+        assert!(
+            span.rust_total_us > 0,
+            "open_note_bundle trace must report real non-zero latency: {span:?}"
+        );
+        assert!(
+            span.disk_io_us > 0,
+            "open_note_bundle trace must attribute the read phase: {span:?}"
+        );
         assert!(span.rust_total_us >= span.disk_io_us);
         assert!(span.rust_total_us >= span.serialize_us);
+        assert_eq!(span.lock_wait_us, 0);
+        assert_eq!(span.parse_us, 0);
     }
 }
