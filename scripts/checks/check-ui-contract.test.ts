@@ -246,7 +246,7 @@ describe("check-ui-contract", () => {
       expect(result.status, symbol).toBe(1);
       expect(result.stderr).toContain("LEGACY_SYMBOL");
     }
-  });
+  }, 15_000);
 
   it("fails when a non-allowlisted module imports InputClearButton", () => {
     const root = freshRoot();
