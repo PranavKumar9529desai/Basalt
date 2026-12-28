@@ -2,90 +2,11 @@
 
 .act-hero {
   position: relative;
-  isolation: isolate;
   overflow: clip;
   background: var(--sat-surface-0);
   padding-top: calc(var(--web-nav-height) + clamp(30px, 4.5vw, 56px));
   padding-bottom: clamp(76px, 10vw, 128px);
   scroll-margin-top: calc(var(--web-nav-height) + 12px);
-}
-
-/* Bloodshot architectural obsidian backdrop: static plate first paint, canvas
-   scrub on desktop dark mode, alabaster still in light mode. */
-.act-hero__backdrop {
-  position: absolute;
-  inset: 0 0 auto 0;
-  height: clamp(540px, 84vh, 860px);
-  z-index: 0;
-  pointer-events: none;
-  overflow: hidden;
-  background: var(--sat-surface-0);
-}
-
-.act-hero__plate,
-.act-hero__canvas {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-
-.act-hero__plate {
-  object-fit: cover;
-  object-position: center;
-  user-select: none;
-}
-
-.act-hero__plate--light {
-  display: none;
-}
-
-.act-hero__canvas {
-  visibility: hidden;
-}
-
-.act-hero__backdrop[data-canvas-ready="true"] .act-hero__canvas[data-ready="true"] {
-  visibility: visible;
-}
-
-.act-hero__backdrop[data-canvas-ready="true"] .act-hero__plate--dark {
-  display: none;
-}
-
-:root[data-theme-mode="light"] .act-hero__plate--dark {
-  display: none;
-}
-
-:root[data-theme-mode="light"] .act-hero__plate--light {
-  display: block;
-}
-
-:root[data-theme-mode="light"] .act-hero__canvas {
-  display: none;
-}
-
-/* Seamless edge dissolve into the page surface, zero rectangular seam. */
-.act-hero__backdrop::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background:
-    linear-gradient(
-      to bottom,
-      var(--sat-surface-0) 0%,
-      color-mix(in oklch, var(--sat-surface-0) 58%, transparent) 8%,
-      transparent 20%,
-      transparent 56%,
-      color-mix(in oklch, var(--sat-surface-0) 70%, transparent) 84%,
-      var(--sat-surface-0) 100%
-    ),
-    radial-gradient(
-      ellipse 66% 80% at 50% 40%,
-      transparent 40%,
-      color-mix(in oklch, var(--sat-surface-0) 58%, transparent) 72%,
-      var(--sat-surface-0) 94%
-    );
 }
 
 .act-hero__inner {

@@ -7,13 +7,6 @@ import {
 } from "../lib/motion";
 import { detectVisitorOS } from "../lib/theme";
 
-const HERO_FRAME_COUNT = 20;
-const HERO_FRAME_PREFIX = "/studio/hero-seq/f";
-
-function heroFrameSource(index: number): string {
-  return `${HERO_FRAME_PREFIX}${String(index).padStart(2, "0")}.webp`;
-}
-
 function initDownloadControls(): void {
   const os = detectVisitorOS();
   const platform =
@@ -257,13 +250,9 @@ function initMotion(): void {
       const hero = document.querySelector<HTMLElement>(".act-hero");
       const frame = document.querySelector<HTMLElement>("[data-hero-frame]");
       const header = document.querySelector<HTMLElement>("[data-hero-header]");
-      const backdrop = document.querySelector<HTMLElement>(".act-hero__backdrop");
-      const canvas = backdrop?.querySelector<HTMLCanvasElement>("[data-hero-canvas]");
-      const context = canvas?.getContext("2d") ?? null;
       if (!hero) return;
 
       const scrubbed: gsap.core.Tween[] = [];
-      const disposers: Array<() => void> = [];
 
       if (frame) {
         const frameTween = gsap.fromTo(
@@ -306,103 +295,9 @@ function initMotion(): void {
         scrubbed.push(headerTween);
       }
 
-      if (canvas && backdrop && context) {
-        const frames: Array<HTMLImageElement | undefined> = new Array(HERO_FRAME_COUNT);
-        let currentFrame = 0;
-        let started = false;
-        let disposed = false;
-
-        const drawCover = (img: HTMLImageElement): boolean => {
-          const rect = canvas.getBoundingClientRect();
-          if (rect.width <= 0 || rect.height <= 0) return false;
-          const dpr = Math.min(window.devicePixelRatio || 1, 2);
-          const width = Math.max(1, Math.round(rect.width * dpr));
-          const height = Math.max(1, Math.round(rect.height * dpr));
-          if (canvas.width !== width || canvas.height !== height) {
-            canvas.width = width;
-            canvas.height = height;
-          }
-          const scale = Math.max(width / img.naturalWidth, height / img.naturalHeight);
-          const drawWidth = img.naturalWidth * scale;
-          const drawHeight = img.naturalHeight * scale;
-          const offsetX = (width - drawWidth) / 2;
-          const offsetY = (height - drawHeight) / 2;
-          context.clearRect(0, 0, width, height);
-          context.drawImage(img, offsetX, offsetY, drawWidth, drawHeight);
-          return true;
-        };
-
-        const paintCurrent = (): boolean => {
-          const img = frames[currentFrame] ?? frames[0];
-          if (!img) return false;
-          return drawCover(img);
-        };
-
-        const renderFrame = (index: number) => {
-          currentFrame = Math.max(0, Math.min(HERO_FRAME_COUNT - 1, index));
-          paintCurrent();
-        };
-
-        const revealCanvas = () => {
-          if (disposed || !started) return;
-          if (!paintCurrent()) return;
-          canvas.dataset.ready = "true";
-          backdrop.dataset.canvasReady = "true";
-        };
-
-        for (let index = 0; index < HERO_FRAME_COUNT; index += 1) {
-          const img = new Image();
-          img.decoding = "async";
-          img.onload = () => {
-            if (disposed) return;
-            frames[index] = img;
-            if (!started) {
-              if (index !== 0) return;
-              started = true;
-              revealCanvas();
-              return;
-            }
-            if (index === currentFrame) revealCanvas();
-          };
-          img.onerror = () => {};
-          img.src = heroFrameSource(index);
-        }
-
-        const resizeObserver =
-          typeof ResizeObserver !== "undefined" ? new ResizeObserver(revealCanvas) : null;
-        resizeObserver?.observe(canvas);
-        window.addEventListener("resize", revealCanvas);
-
-        disposers.push(() => {
-          disposed = true;
-          resizeObserver?.disconnect();
-          window.removeEventListener("resize", revealCanvas);
-          delete canvas.dataset.ready;
-          delete backdrop.dataset.canvasReady;
-          context.clearRect(0, 0, canvas.width, canvas.height);
-        });
-
-        const seq = { frame: 0 };
-        const sequenceTween = gsap.to(seq, {
-          frame: HERO_FRAME_COUNT - 1,
-          snap: "frame",
-          ease: "none",
-          scrollTrigger: {
-            trigger: hero,
-            start: "top top",
-            end: "55% top",
-            scrub: 0.5,
-            invalidateOnRefresh: true,
-          },
-          onUpdate: () => renderFrame(Math.round(seq.frame)),
-        });
-        scrubbed.push(sequenceTween);
-      }
-
       scheduleScrollRefresh();
 
       return () => {
-        disposers.forEach((dispose) => dispose());
         scrubbed.forEach((tween) => {
           tween.scrollTrigger?.kill();
           tween.kill();
