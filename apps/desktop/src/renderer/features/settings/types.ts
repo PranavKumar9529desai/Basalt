@@ -1,3 +1,4 @@
+import type { HostUpdateController } from "@workspace/app-api";
 import type { KeybindingService } from "@workspace/keybindings/pure";
 import type { ReadonlySignal } from "@workspace/utils/pure";
 import type { SettingsDataStore } from "./lib/settings-data";
@@ -77,6 +78,8 @@ export interface SettingsSectionMountContext {
   readonly getEndpoints?: () => import("@workspace/platform").EndpointTables | null;
   /** Host-owned live settings projection for direct writes/subscriptions. */
   readonly settingsData?: SettingsDataStore;
+  /** Host-lifetime update controller (app-scoped, survives vault switches). */
+  readonly updates?: HostUpdateController;
   /** Switch the owning Settings view to another registered section. */
   readonly setActiveSection?: (sectionId: string) => void;
 }

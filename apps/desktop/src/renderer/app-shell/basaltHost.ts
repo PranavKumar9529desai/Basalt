@@ -425,7 +425,7 @@ export class BasaltHost implements ActiveBasaltHost {
       listen: this.listen, vaultPath,
       initialSettings: this.settings.getAll(), boot, manageQuitListener: false,
     });
-    runtime.hydrate(boot.workspace ?? null);
+    runtime.hydrate(boot.workspace ?? null); (runtime.app as { updates?: UpdateController }).updates = this.updates;
     runtime.app.vault.setSessionInfo({ vaultPath, bootReady: true });
     runtime.workspace.attachTo(workspaceHostEl);
     this.activeRuntime = runtime;

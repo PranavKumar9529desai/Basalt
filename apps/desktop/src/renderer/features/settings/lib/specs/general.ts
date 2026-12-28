@@ -1,5 +1,15 @@
 import type { SettingItemSpec } from "../../types";
 
+export const AUTO_CHECK_UPDATES_SPEC: SettingItemSpec = Object.freeze({
+  key: "autoCheckUpdates",
+  name: "Check for updates automatically",
+  description:
+    "Check GitHub Releases for new Basalt versions in the background after startup.",
+  type: "toggle",
+  hidden: true,
+  keywords: ["update", "updates", "auto", "check"],
+});
+
 export const GENERAL_SPECS: readonly SettingItemSpec[] = Object.freeze([
   {
     key: "autoUpdates",
@@ -8,15 +18,7 @@ export const GENERAL_SPECS: readonly SettingItemSpec[] = Object.freeze([
     type: "toggle",
     keywords: ["update", "autoupdate", "check"],
   },
-  {
-    key: "autoCheckUpdates",
-    name: "Check for updates automatically",
-    description:
-      "Check GitHub Releases for new Basalt versions in the background after startup.",
-    type: "toggle",
-    hidden: true,
-    keywords: ["update", "updates", "auto", "check"],
-  },
+  AUTO_CHECK_UPDATES_SPEC,
   {
     key: "earlyAccess",
     name: "Receive early access versions",

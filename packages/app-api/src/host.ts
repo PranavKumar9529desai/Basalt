@@ -188,6 +188,7 @@ export interface AppHub {
   readonly workspace?: unknown;
   readonly keymap?: unknown;
   readonly editorControllers?: EditorControllersLike;
+  readonly updates?: HostUpdateController;
   requestFocusCheck(): void;
   resetIngressEpoch(reason?: string): void;
   dispose(): void;

@@ -4,6 +4,7 @@ import {
   mountCorePluginsSection,
 } from "../components/sections/CorePluginsSection.native";
 import { mountCommunityPluginsSection } from "../components/sections/CommunityPluginsSection.native";
+import { mountGeneralSection } from "../components/sections/GeneralSection.native";
 import { mountHotkeysSection } from "../components/sections/HotkeysSection.native";
 import type { SettingsRegistry } from "./registry";
 import type { SettingsDataStore } from "./settings-data";
@@ -15,7 +16,6 @@ import {
   DAILIES_SPECS,
   EDITOR_SPECS,
   FILES_LINKS_SPECS,
-  GENERAL_SPECS,
   PERIODIC_NOTES_SPECS,
   TASKS_SPECS,
   TEMPLATES_SPECS,
@@ -57,7 +57,14 @@ register({
   icon: "settings",
   order: 0,
   description: "App version, updates, language, and help.",
-  specs: GENERAL_SPECS,
+  mount: (container, ctx) =>
+    mountGeneralSection(container, {
+      query: ctx.query,
+      container: ctx.container,
+      getEndpoints: ctx.getEndpoints,
+      settingsData,
+      updates: ctx.updates,
+    }),
 });
 
 register({

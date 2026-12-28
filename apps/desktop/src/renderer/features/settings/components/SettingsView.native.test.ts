@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import type {
   AppHub,
+  HostUpdateController,
   ViewMountContext,
   WorkspaceLeafHandle,
 } from "@workspace/app-api";
-import type { EndpointTables } from "@workspace/platform";
+import type { AppUpdateSnapshot, EndpointTables } from "@workspace/platform";
 import { createAgent } from "@workspace/ui/components/ui/agent";
-import { DisposableStore } from "@workspace/utils/pure";
+import { DisposableStore, signal } from "@workspace/utils/pure";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { settingsCommandDeclarations } from "../lib/commands";
 import { createCommunityRosterStore } from "../lib/communityPluginContext";
@@ -82,7 +83,10 @@ interface SettingsViewHarness {
   cleanup(): void;
 }
 
-function makeHarness(initialState: Record<string, unknown> = {}): SettingsViewHarness {
+function makeHarness(
+  initialState: Record<string, unknown> = {},
+  options: { updates?: HostUpdateController } = {},
+): SettingsViewHarness {
   const settingsRegistry = createSettingsRegistry();
   const settingsData = createSettingsDataStore();
   const settings = createFakeSettingsClient();
@@ -134,7 +138,7 @@ function makeHarness(initialState: Record<string, unknown> = {}): SettingsViewHa
   } as unknown as WorkspaceLeafHandle;
   const disposables = new DisposableStore();
   const ctx: ViewMountContext = {
-    app: { endpoints } as unknown as AppHub,
+    app: { endpoints, ...(options.updates ? { updates: options.updates } : {}) } as unknown as AppHub,
     leaf,
     disposables,
   };
@@ -504,6 +508,81 @@ describe("settings BasaltView integration", () => {
     expect(container.querySelector("[data-settings-nav]")).not.toBeNull();
     expect(container.querySelector("[data-settings-topbar]")).toBeNull();
     expect(heading(container)).toBe("Editor");
+  });
+
+  it("renders the Updates group from the host app update controller and wires actions", async () => {
+    const state = signal<AppUpdateSnapshot>({
+      status: "idle",
+      currentVersion: "0.11.0",
+      availableVersion: null,
+      releaseDate: null,
+      releaseNotes: null,
+      releaseUrl: null,
+      progress: null,
+      error: null,
+      autoCheckUpdates: true,
+      canAutoInstall: true,
+      supported: true,
+    });
+    const calls: string[] = [];
+    const updates: HostUpdateController = {
+      state,
+      getState: () => state.peek(),
+      async checkNow() {
+        calls.push("check");
+        state.set({
+          ...state.peek(),
+          status: "checking",
+        });
+        return state.peek();
+      },
+      async download() {
+        calls.push("download");
+        return state.peek();
+      },
+      async installOrOpenRelease() {
+        calls.push("install");
+        return state.peek();
+      },
+      async setAutoCheckUpdates(enabled: boolean) {
+        calls.push(`auto:${enabled}`);
+        state.set({ ...state.peek(), autoCheckUpdates: enabled });
+      },
+    };
+    harness = makeHarness({}, { updates });
+    const container = harness.contentEl;
+
+    expect(container.textContent).toContain("Updates");
+    expect(
+      container.querySelector("[data-basalt-update-current-version]")
+        ?.textContent,
+    ).toBe("v0.11.0");
+
+    container
+      .querySelector<HTMLButtonElement>("[data-basalt-update-auto-check]")!
+      .click();
+    await vi.waitFor(() => expect(calls).toContain("auto:false"));
+
+    container
+      .querySelector<HTMLButtonElement>("[data-basalt-update-check]")!
+      .click();
+    await vi.waitFor(() => {
+      expect(calls).toContain("check");
+      expect(container.textContent).toContain("Checking for updates…");
+    });
+
+    state.set({
+      ...state.peek(),
+      status: "available",
+      availableVersion: "0.12.0",
+    });
+    await vi.waitFor(() =>
+      expect(container.textContent).toContain("Update v0.12.0 available"),
+    );
+    container
+      .querySelector<HTMLButtonElement>("[data-basalt-update-primary]")!
+      .click();
+    await vi.waitFor(() => expect(calls).toContain("download"));
   });
 
   it("keeps settings controls agent-legible through ui_snapshot and ui_act", async () => {

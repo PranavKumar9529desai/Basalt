@@ -7,7 +7,11 @@
  * view state persisted through `getViewState()`/`updateState()` and the
  * workspace snapshot.
  */
-import type { BasaltView, ViewMountContext } from "@workspace/app-api";
+import type {
+  BasaltView,
+  HostUpdateController,
+  ViewMountContext,
+} from "@workspace/app-api";
 import type { KeybindingService } from "@workspace/keybindings/pure";
 import type { EndpointTables } from "@workspace/platform";
 import { DisposableStore } from "@workspace/utils/pure";
@@ -38,6 +42,7 @@ export interface CreateSettingsBasaltViewOptions {
   readonly settingsData?: SettingsDataStore;
   readonly keymap?: KeybindingService;
   readonly getEndpoints?: () => EndpointTables | null;
+  readonly updates?: HostUpdateController;
 }
 
 interface SettingsMountHandle {
@@ -97,6 +102,7 @@ export function createSettingsBasaltView(
         options.keymap ??
         ((ctx.app as { keymap?: KeybindingService }).keymap ?? undefined);
       const getEndpoints = options.getEndpoints ?? (() => ctx.app.endpoints);
+      const updates = options.updates ?? ctx.app.updates;
 
       const root = document.createElement("div");
       root.setAttribute("data-basalt-settings", "");
@@ -225,6 +231,7 @@ export function createSettingsBasaltView(
         keymap,
         container: root,
         getEndpoints,
+        updates,
         controller: viewController,
         settingsData,
         registry,

@@ -3,6 +3,7 @@
  * native section body (declarative spec cards or a section mount) mounted
  * once per active section and swapped with clean disposal.
  */
+import type { HostUpdateController } from "@workspace/app-api";
 import type { KeybindingService } from "@workspace/keybindings/pure";
 import type { EndpointTables } from "@workspace/platform";
 import {
@@ -28,6 +29,7 @@ export interface NativeSettingsContentOptions {
   keymap?: KeybindingService;
   container?: HTMLElement;
   getEndpoints?: () => EndpointTables | null;
+  updates?: HostUpdateController;
   controller?: SettingsViewController;
   settingsData?: SettingsDataStore;
   registry?: SettingsRegistry;
@@ -124,6 +126,7 @@ export function mountSettingsContent(
         container: options.container,
         getEndpoints: options.getEndpoints,
         settingsData,
+        updates: options.updates,
         setActiveSection: (id) => controller.setActiveSection(id),
       });
       return;
