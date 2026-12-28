@@ -4,5 +4,5 @@
 # only holds when every builder uses the same rustc. Bump deliberately, then
 # rebuild and commit both artifacts (`bun run build:wasm`).
 [toolchain]
-channel = "1.100.1"
+channel = "1.101.0"
 targets = ["wasm32-unknown-unknown"]

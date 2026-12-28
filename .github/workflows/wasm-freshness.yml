@@ -51,7 +51,7 @@ jobs:
       - name: Install pinned Rust toolchain
         uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: "1.100.1"
+          toolchain: "1.101.0"
           targets: wasm32-unknown-unknown
 
       - name: Rebuild and hash-compare the committed artifact
