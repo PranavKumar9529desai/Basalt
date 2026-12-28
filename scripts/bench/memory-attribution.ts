@@ -29,6 +29,16 @@ import {
   DEFAULT_REPORT_FILE,
 } from "./report-path";
 import {
+  collectRafTimeoutsSince,
+  evaluateEnvironment,
+  maxLoadavg,
+  parseWindowState,
+  readHostLoadavg,
+  snapshotReportMtimes,
+  summarizeWindowStates,
+  type WindowStateSample,
+} from "./environment";
+import {
   closeSync,
   mkdirSync,
   openSync,
@@ -230,6 +240,9 @@ function verifyArgs(root: number, args: string[]): string[] {
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+const WINDOW_STATE_EXPR =
+  "({visibilityState: document.visibilityState, hidden: document.hidden, hasFocus: document.hasFocus()})";
 
 type Sample = {
   /** ms since the sampler started. */
@@ -572,6 +585,7 @@ async function main() {
   const watchedPath = join(assertReportDirConsistent(env), cli.reportFile);
   const appLog = join(outDir, "app.log");
   const appLogFd = openSync(appLog, "w");
+  const loadBefore = readHostLoadavg();
   const proc = Bun.spawn([cli.binary, ...spawnArgs], {
     env,
     cwd: resolve("."),
@@ -611,12 +625,24 @@ async function main() {
   let failure: unknown = null;
   try {
     cdp = await connect({ port: cli.port, waitMs: 90_000 });
+    const windowSamples: WindowStateSample[] = [];
+    const sampleWindow = async () => {
+      if (!cdp) return;
+      const raw = await cdp
+        .evaluate<unknown>(WINDOW_STATE_EXPR)
+        .catch(() => null);
+      const sample = parseWindowState(raw);
+      if (sample) windowSamples.push(sample);
+    };
 
     if (cli.waitLog) {
       console.log(`[memory] waiting for app log: /${cli.waitLog}/`);
       await waitForLog(appLog, new RegExp(cli.waitLog, "m"), proc);
       console.log("[memory] app log marker seen");
     }
+    await sampleWindow();
+    const reportsDir = dirname(watchedPath);
+    const reportMtimesBefore = snapshotReportMtimes(reportsDir);
 
     let benchBefore = 0;
     try {
@@ -649,6 +675,7 @@ async function main() {
         "typeof window.runBench === 'function'",
       );
       if (!binaryHasBench) throw new Error("runBench missing: build with VITE_BENCH=1");
+      await sampleWindow();
       console.log(`[memory] starting bench:${cli.bench}`);
       const benchOpts =
         cli.tiers.length > 0 ? `, ${JSON.stringify({ tierFilter: cli.tiers })}` : "";
@@ -746,6 +773,7 @@ async function main() {
         );
       }
       console.log("[memory] benchmark finished");
+      await sampleWindow();
       await sleep(2000);
     }
 
@@ -774,8 +802,24 @@ async function main() {
           .catch(() => null)) ?? null)
       : null;
 
+    await sampleWindow();
     const roles = await fetchProcessRoles(cli.port);
     const resource = await measure(rootPid, curve ? 2 : cli.seconds, roles);
+    const loadAfter = readHostLoadavg();
+    const raf = collectRafTimeoutsSince(reportsDir, reportMtimesBefore);
+    const windowSummary = summarizeWindowStates(windowSamples);
+    const evaluated = evaluateEnvironment({
+      loadavg: maxLoadavg(loadBefore, loadAfter),
+      window: windowSummary,
+      rafTimeouts: raf.rafTimeouts,
+      rafTimeoutSources: raf.sources,
+    });
+    const environment = {
+      loadavgBefore: loadBefore,
+      loadavgAfter: loadAfter,
+      ...evaluated,
+      windowSamples,
+    };
     const curveSummary = curve
       ? {
           interval: cli.interval,
@@ -805,9 +849,14 @@ async function main() {
       dom,
       resource,
       curve: curveSummary,
+      environment,
+      valid: evaluated.valid,
+      invalidReasons: evaluated.invalidReasons,
     };
     writeFileSync(join(outDir, "result.json"), JSON.stringify(result, null, 2));
 
+    const formatLoad = (load: typeof loadBefore) =>
+      `${load.one.toFixed(2)}/${load.five.toFixed(2)}/${load.fifteen.toFixed(2)} (${load.cpus} CPUs)`;
     const lines = [
       `# Memory attribution — ${cli.label}`,
       "",
@@ -816,6 +865,11 @@ async function main() {
       `- Args: ${cli.args.length ? `\`${cli.args.join(" ")}\`` : "none"}`,
       `- Bench: ${cli.bench ?? "none"}`,
       `- GC: ${cli.gc}`,
+      `- Valid: ${evaluated.valid ? "yes" : "no"}`,
+      `- Host loadavg (1/5/15m): ${formatLoad(evaluated.loadavg ?? loadAfter)}; before ${formatLoad(loadBefore)}; after ${formatLoad(loadAfter)}`,
+      `- Window: ${windowSummary.samples} samples, visibility=[${windowSummary.visibilityStates.join(", ")}], hidden=${windowSummary.hiddenSamples}, unfocused=${windowSummary.unfocusedSamples}`,
+      `- rAF timeouts: ${raf.rafTimeouts}${raf.sources.length ? ` (${raf.sources.join(", ")})` : ""}`,
+      ...evaluated.invalidReasons.map((reason) => `- Invalid reason: ${reason}`),
       `- Tabs: ${page?.tabs ?? "?"}; editors: ${page?.editors ?? "?"}`,
       `- JS heap: ${page?.heap ? `${mb(page.heap.used)} / ${mb(page.heap.total)} MB used/total` : "?"}`,
       `- DOM: ${dom ? `${dom.nodes} nodes, ${dom.documents} docs, ${dom.jsEventListeners} listeners` : "?"}`,

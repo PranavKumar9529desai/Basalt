@@ -36,6 +36,13 @@ import {
   ISOLATION_REPORT_FILE,
   watchedReportPath,
 } from "./report-path";
+import {
+  evaluateEnvironment,
+  parseRafTimeoutsFromMarkdown,
+  readBenchValidity,
+  readHostLoadavg,
+  type BenchEnvironment,
+} from "./environment";
 
 const ROOT = resolve(import.meta.dirname, "../..");
 const HARNESS = join(ROOT, "scripts/bench/memory-attribution.ts");
@@ -100,8 +107,9 @@ export function archiveRun(args: {
   manifest: VaultManifest;
   reportText: string;
   label: string;
+  environment?: BenchEnvironment | null;
 }): void {
-  const { outDir, watchedPath, manifest, reportText, label } = args;
+  const { outDir, watchedPath, manifest, reportText, label, environment } = args;
   mkdirSync(outDir, { recursive: true });
   copyFileSync(watchedPath, join(outDir, REPORT_FILE));
   writeFileSync(join(outDir, VAULT_MANIFEST_FILE), serializeManifest(manifest));
@@ -112,6 +120,13 @@ export function archiveRun(args: {
     reportSha256: createHash("sha256").update(reportText).digest("hex"),
     manifestSha256: createHash("sha256").update(serializeManifest(manifest)).digest("hex"),
     vault: manifest,
+    ...(environment
+      ? {
+          environment,
+          valid: environment.valid,
+          invalidReasons: environment.invalidReasons,
+        }
+      : {}),
   };
   writeFileSync(join(outDir, "run.json"), `${JSON.stringify(run, null, 2)}\n`);
 }
@@ -186,7 +201,37 @@ async function runEditorIsolation(
   ], ROOT);
 
   const reportText = observeReport(watchedPath, before);
-  archiveRun({ outDir: cli.out, watchedPath, manifest, reportText, label: cli.label });
+  const resultPath = join(
+    ROOT,
+    "target/mem-attribution",
+    cli.label.replace(/[^a-z0-9_.-]+/gi, "-"),
+    "result.json",
+  );
+  const recorded = readBenchValidity(resultPath);
+  const environment: BenchEnvironment = recorded?.environment
+    ? {
+        ...recorded.environment,
+        valid: recorded.valid,
+        invalidReasons: recorded.invalidReasons,
+      }
+    : evaluateEnvironment({
+        loadavg: readHostLoadavg(),
+        window: null,
+        rafTimeouts: parseRafTimeoutsFromMarkdown(reportText),
+      });
+  if (!environment.valid) {
+    console.warn(
+      `[editor-isolation] warning: measurement invalid: ${environment.invalidReasons.join("; ")}`,
+    );
+  }
+  archiveRun({
+    outDir: cli.out,
+    watchedPath,
+    manifest,
+    reportText,
+    label: cli.label,
+    environment,
+  });
   console.log(`[editor-isolation] archived ${join(cli.out, REPORT_FILE)} and manifest`);
 }
 
