@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Commit-message contract: conventional `type(scope): description` subject and
+# no Co-Authored-By trailers. Merge commits are left alone.
+set -euo pipefail
+
+msg_file="${1:-}"
+if [ -z "$msg_file" ] || [ ! -f "$msg_file" ]; then
+  echo "commit-msg: missing commit message file argument" >&2
+  exit 1
+fi
+
+if grep -qiE '^[[:space:]]*Co-Authored-By:' "$msg_file"; then
+  echo "commit-msg: Co-Authored-By trailers are banned" >&2
+  exit 1
+fi
+
+subject=$(grep -v '^[[:space:]]*#' "$msg_file" | sed -n '/[^[:space:]]/ {p;q;}')
+if [ -z "$subject" ]; then
+  echo "commit-msg: empty commit message" >&2
+  exit 1
+fi
+
+case "$subject" in
+  "Merge "* | 'Revert "'*) exit 0 ;;
+esac
+
+if ! [[ "$subject" =~ ^(feat|fix|refactor|chore|docs|style|perf|test|ci|build)\([A-Za-z0-9][A-Za-z0-9._/-]*\):\ .+ ]]; then
+  echo "commit-msg: subject must match 'type(scope): description' with type feat|fix|refactor|chore|docs|style|perf|test|ci|build" >&2
+  echo "commit-msg: got: $subject" >&2
+  exit 1
+fi

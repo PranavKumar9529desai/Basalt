@@ -87,6 +87,25 @@ export const FLOATING_SURFACE_OWNERS = [
   "apps/desktop/src/renderer/features/editor/lib/popover/manager.ts",
 ];
 
+/** Filenames that splinter type declarations into sidecar files. */
+export const LEGACY_TYPES_FILENAME_ALLOWLIST = new Set([
+  "apps/desktop/src/renderer/shared/agent/tools/probe-types.ts",
+  "packages/editor/src/block-widgets/dql-types.ts",
+  "packages/editor/src/block-widgets/query-types.ts",
+  "packages/editor/src/block-widgets/task-query-types.ts",
+]);
+const TYPES_FILENAME_SCAN_ROOTS = [
+  "apps/desktop/src",
+  "packages",
+  "scripts",
+];
+
+/** The vanilla primitive mount surface and its mandatory agent-parity test. */
+export const VANILLA_PRIMITIVE_DIR =
+  "packages/ui/src/components/ui/vanilla-primitive";
+export const VANILLA_PRIMITIVE_AGENT_TEST =
+  "packages/ui/src/components/ui/vanilla-primitive.agent.test.ts";
+
 /**
  * Statements that bind or forward InputClearButton, including multi-line ones:
  * a direct import, a named re-export, and a star re-export of the clear
@@ -347,6 +366,74 @@ export function checkLegacySymbols(root) {
   return problems;
 }
 
+/** Sidecar `*.types.ts` / `*-types.ts` modules are banned; keep types beside their owner. */
+export function checkForbiddenTypesFilenames(root) {
+  const problems = [];
+  for (const sourceRoot of TYPES_FILENAME_SCAN_ROOTS) {
+    for (const file of walk(path.join(root, sourceRoot))) {
+      const base = path.basename(file);
+      if (!base.endsWith(".types.ts") && !base.endsWith("-types.ts")) continue;
+      const rel = path.relative(root, file).split(path.sep).join("/");
+      if (LEGACY_TYPES_FILENAME_ALLOWLIST.has(rel)) continue;
+      problems.push(
+        `FORBIDDEN_TYPES_FILENAME: ${rel} uses a banned .types.ts/-types.ts sidecar filename`,
+      );
+    }
+  }
+  return problems;
+}
+
+/** Every vanilla-primitive mount must be exercised by the agent parity test. */
+export function checkVanillaPrimitiveAgentParity(root) {
+  const problems = [];
+  const mounts = new Set();
+  const primitiveDir = path.join(root, VANILLA_PRIMITIVE_DIR);
+  if (existsSync(primitiveDir)) {
+    for (const file of walk(primitiveDir)) {
+      if (/\.(?:test|spec)\.[cm]?[jt]sx?$/.test(file)) continue;
+      const contents = readFileSync(file, "utf8");
+      for (const match of contents.matchAll(
+        /export\s+(?:async\s+)?function\s+(mountVanilla[A-Za-z0-9_]*)/g,
+      )) {
+        mounts.add(match[1]);
+      }
+      for (const match of contents.matchAll(
+        /export\s+const\s+(mountVanilla[A-Za-z0-9_]*)\s*=/g,
+      )) {
+        mounts.add(match[1]);
+      }
+    }
+  }
+  for (const sourceRoot of ["apps/desktop/src", "packages/ui/src", "packages/editor/src"]) {
+    for (const file of walk(path.join(root, sourceRoot))) {
+      const rel = path.relative(root, file).split(path.sep).join("/");
+      if (rel === VANILLA_PRIMITIVE_AGENT_TEST) continue;
+      if (!/\.(?:[cm]?[jt]sx?)$/.test(file)) continue;
+      const contents = readFileSync(file, "utf8");
+      for (const match of contents.matchAll(/\bmountVanilla[A-Z][A-Za-z0-9_]*\b/g)) {
+        mounts.add(match[0]);
+      }
+    }
+  }
+  if (mounts.size === 0) return problems;
+  const parityPath = path.join(root, VANILLA_PRIMITIVE_AGENT_TEST);
+  if (!existsSync(parityPath)) {
+    problems.push(
+      `VANILLA_PRIMITIVE_AGENT_PARITY: ${VANILLA_PRIMITIVE_AGENT_TEST} is missing`,
+    );
+    return problems;
+  }
+  const parity = readFileSync(parityPath, "utf8");
+  for (const mount of [...mounts].sort()) {
+    if (!new RegExp(`\\b${mount}\\b`).test(parity)) {
+      problems.push(
+        `VANILLA_PRIMITIVE_AGENT_PARITY: ${mount} is not exercised in ${VANILLA_PRIMITIVE_AGENT_TEST}`,
+      );
+    }
+  }
+  return problems;
+}
+
 export function checkUiContract(root) {
   return [
     ...checkDeletedModules(root),
@@ -356,6 +443,8 @@ export function checkUiContract(root) {
     ...checkFirstPartyFileTypes(root),
     ...checkFirstPartyReact(root),
     ...checkLegacySymbols(root),
+    ...checkForbiddenTypesFilenames(root),
+    ...checkVanillaPrimitiveAgentParity(root),
   ];
 }
 

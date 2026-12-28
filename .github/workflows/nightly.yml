@@ -337,8 +337,17 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install Rust stable
-        uses: dtolnay/rust-toolchain@stable
+      - name: Resolve pinned Rust toolchain
+        id: rust-toolchain
+        run: |
+          channel=$(awk -F'"' '/^channel =/ {print $2; exit}' rust-toolchain.toml)
+          test -n "$channel"
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
+
+      - name: Install pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.rust-toolchain.outputs.channel }}
 
       - name: Rust cache
         uses: Swatinem/rust-cache@v2

@@ -549,6 +549,29 @@ function runAffectedFixture(
 }
 
 describe("affected impact selection", () => {
+  it("uses main as the integration ref", () => {
+    expect(INTEGRATION_REF).toBe("main");
+  });
+
+  it("fails with a clear diagnostic when affected receives empty stdin", () => {
+    const dir = freshDir();
+    const { result, runnerArgs } = runAffectedFixture(
+      dir,
+      ["src/foo.ts"],
+      impactInputs(),
+      { pushInput: "" },
+    );
+
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain(DIAGNOSTICS.EMPTY_STDIN);
+    expect(runnerArgs).toEqual([]);
+    expect(readSummary(dir).selection).toEqual({
+      changedPathCount: 0,
+      selectedSuiteCounts: { typescript: 0, rust: 0 },
+      diagnostics: [DIAGNOSTICS.EMPTY_STDIN],
+    });
+  });
+
   it("selects colocated and import-related suites for a source-only change", () => {
     const selection = selectImpactedSuites(["src/foo.ts"], impactInputs());
 
