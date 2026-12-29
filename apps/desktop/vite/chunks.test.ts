@@ -162,9 +162,9 @@ describe("manual chunk boundaries", () => {
     ["/x/node_modules/@base-ui/react/button/dist/index.js", undefined],
     ["/x/node_modules/tabbable/dist/index.esm.js", undefined],
     ["/x/node_modules/reselect/dist/reselect.js", undefined],
-    // dompurify is entry-graph vendor (editor-controller/mermaid import it):
-    // it moved from the deleted ui-vendor bucket into app-shared.
-    ["/x/node_modules/dompurify/dist/purify.js", "app-shared"],
+    // dompurify is only needed by lazy editor-controller/mermaid preview paths,
+    // not the eager boot entry.
+    ["/x/node_modules/dompurify/dist/purify.js", undefined],
     ["/x/node_modules/@ui-sdk/core/dist/components/button/button.js", "ui-sdk-core"],
     ["/x/node_modules/@ui-sdk/core/dist/components/tooltip/tooltip.js", "ui-sdk-core"],
     ["/x/node_modules/@ui-sdk/core/dist/components/menu/menu.js", "ui-sdk-core"],

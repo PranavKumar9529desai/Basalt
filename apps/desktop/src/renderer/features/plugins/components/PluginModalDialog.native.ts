@@ -6,7 +6,6 @@ import {
   type VanillaDialog,
 } from "@workspace/ui/components/ui/vanilla-primitive";
 import { DIALOG_CONTENT_CLASS, DIALOG_OVERLAY_CLASS } from "@workspace/ui/lib/dialogClasses";
-import { cn } from "@workspace/ui/lib/utils";
 
 import { createPluginsStore, type PluginsStore } from "../store";
 import type { PluginModalPayload } from "../types";
@@ -19,10 +18,9 @@ export interface PluginModalDialogOptions {
   store?: PluginsStore;
 }
 
-const MODAL_CONTENT_CLASS = cn(
-  DIALOG_CONTENT_CLASS,
-  "sm:max-w-[400px] bg-[var(--sat-surface-2)] border-[var(--sat-layout-border)]",
-);
+const MODAL_CONTENT_CLASS = DIALOG_CONTENT_CLASS
+  .replace("bg-[var(--sat-editor-popover-bg)]", "bg-[var(--sat-surface-2)]")
+  .replace("sm:max-w-[560px]", "sm:max-w-[400px]");
 
 const PRIMARY_BUTTON_CLASS =
   "inline-flex h-[30px] min-w-0 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-[6px] border border-transparent bg-[var(--sat-accent-fill)] px-3 sat-type-body text-[var(--sat-text-on-accent)] outline-hidden hover:brightness-110";

@@ -3,4 +3,4 @@
  * Preserves the existing app-shell import surface while keeping shared benchmark
  * code downward-compliant (shared never imports app-shell).
  */
-export * from "../shared/benchmarks/tti";
+export { forceLayoutFlush, ttiMark } from "../shared/benchmarks/tti/marks";

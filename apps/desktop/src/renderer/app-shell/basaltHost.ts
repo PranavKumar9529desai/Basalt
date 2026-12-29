@@ -27,7 +27,7 @@ import { startThemeSync } from "../shared/session/themeSync";
 import { executeHostVaultSwitch, type BasaltHostOptions, type BasaltHostState, type VaultSwitchSnapshot } from "./hostSwitch";
 import { OverlayHost, shouldDeferEscapeToNestedSdkPopup } from "./overlayHost";
 import type { VendorEscapeRoot } from "./vendorEscapeRoot";
-import { ttiMark, writeTtiReport } from "./tti";
+import { ttiMark } from "./tti";
 
 type HostVaultModule = typeof import("./hostVaultLoader");
 
@@ -118,7 +118,7 @@ export class BasaltHost implements ActiveBasaltHost {
     this.loadVendorEscapeRoot = options.loadVendorEscapeRoot ?? (async (containerEl) => (await import("./vendorEscapeRoot")).createVendorEscapeRoot({ rootEl: containerEl }));
     this.runContributionsOverride = options.runContributions;
     this.schedulePreloads = options.schedulePreloads ?? scheduleDeferredPreloads;
-    this.writeReport = options.writeReport ?? writeTtiReport;
+    this.writeReport = options.writeReport ?? ((payload) => import("../shared/benchmarks/tti/report").then((m) => m.writeTtiReport(payload)));
     setActiveBasaltHost(this);
     this.store.add(() => clearActiveBasaltHost(this));
     this.store.add(startThemeSync(this.settings));

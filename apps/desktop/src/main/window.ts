@@ -50,6 +50,7 @@ export function createApplicationWindow(): BrowserWindow {
       contextIsolation: true,
       nodeIntegration: false,
       spellcheck: true,
+      v8CacheOptions: 'bypassHeatCheck',
     },
   });
 

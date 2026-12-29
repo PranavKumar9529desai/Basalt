@@ -13,6 +13,7 @@ import path from "node:path";
  * it does for `file://` in the real process.
  */
 const handlers = new Map<string, (request: { url: string }) => Promise<Response>>();
+const sources = new Map<string, { routes: Array<{ match?: { host?: string; path?: string }; source: { type: string; root: string; index?: string; headers?: Record<string, string> } }> }>();
 const { registerSchemesMock } = vi.hoisted(() => ({
   registerSchemesMock: vi.fn(),
 }));
@@ -22,6 +23,9 @@ vi.mock("electron", () => ({
     registerSchemesAsPrivileged: registerSchemesMock,
     handle: (scheme: string, handler: (request: { url: string }) => Promise<Response>) => {
       handlers.set(scheme, handler);
+    },
+    registerSource: (scheme: string, source: { routes: Array<{ match?: { host?: string; path?: string }; source: { type: string; root: string; index?: string; headers?: Record<string, string> } }> }) => {
+      sources.set(scheme, source);
     },
   },
   net: {
@@ -55,12 +59,6 @@ beforeAll(async () => {
   setupAppProtocol(rendererRoot);
   setupAssetProtocol(() => vault);
 });
-
-function serveApp(url: string) {
-  const handler = handlers.get("app");
-  if (!handler) throw new Error("app protocol was not registered");
-  return handler({ url });
-}
 
 function serve(url: string) {
   const handler = handlers.get("asset");
@@ -140,25 +138,27 @@ describe("app:// V8 code cache and cache headers", () => {
     expect(appScheme?.privileges.codeCache).toBe(true);
   });
 
-  it("serves hashed /assets/ responses as immutable and keeps index.html non-immutable", async () => {
-    const jsRes = await serveApp("app://app/assets/index-AbCdEf12.js");
-    expect(jsRes.status).toBe(200);
-    expect(jsRes.headers.get("cache-control")).toBe(
+  it("registers declarative app:// routes with immutable /assets/ and no-cache root", () => {
+    const appSource = sources.get("app");
+    expect(appSource).toBeDefined();
+    expect(appSource?.routes).toHaveLength(2);
+
+    const assetsRoute = appSource?.routes[0];
+    expect(assetsRoute?.match).toEqual({ host: "app", path: "/assets/" });
+    expect(assetsRoute?.source.type).toBe("directory");
+    expect(assetsRoute?.source.root).toBe(path.join(rendererRoot, "assets"));
+    expect(assetsRoute?.source.index).toBe("");
+    expect(assetsRoute?.source.headers?.["Cache-Control"]).toBe(
       "public, max-age=31536000, immutable",
     );
+    expect(assetsRoute?.source.headers?.["Timing-Allow-Origin"]).toBe("*");
 
-    const cssRes = await serveApp("app://app/assets/index-AbCdEf12.css");
-    expect(cssRes.status).toBe(200);
-    expect(cssRes.headers.get("cache-control")).toBe(
-      "public, max-age=31536000, immutable",
-    );
-
-    const htmlRes = await serveApp("app://app/index.html");
-    expect(htmlRes.status).toBe(200);
-    expect(htmlRes.headers.get("cache-control")).toBe("no-cache");
-
-    const spaRes = await serveApp("app://app/");
-    expect(spaRes.status).toBe(200);
-    expect(spaRes.headers.get("cache-control")).toBe("no-cache");
+    const rootRoute = appSource?.routes[1];
+    expect(rootRoute?.match).toEqual({ host: "app", path: "/" });
+    expect(rootRoute?.source.type).toBe("directory");
+    expect(rootRoute?.source.root).toBe(rendererRoot);
+    expect(rootRoute?.source.index).toBe("index.html");
+    expect(rootRoute?.source.headers?.["Cache-Control"]).toBe("no-cache");
+    expect(rootRoute?.source.headers?.["Timing-Allow-Origin"]).toBe("*");
   });
 });

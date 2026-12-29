@@ -28,15 +28,15 @@ interface ChunkRule {
 const APP_SHARED_TEST = new RegExp(
   [
     String.raw`[\\/]packages[\\/]ui[\\/]src[\\/]index\.ts`,
-    String.raw`[\\/]packages[\\/]ui[\\/]src[\\/]lib[\\/](?:paths|utils|media|format|theme|theme-transition|theme-bundle|contrast-level|dom-hit|dom-signals|sashBorder|afterPaint|reducedMotion)\.ts`,
+    String.raw`[\\/]packages[\\/]ui[\\/]src[\\/]lib[\\/](?:paths|media|format|theme|theme-transition|theme-bundle|contrast-level|dom-hit|dom-signals|sashBorder|afterPaint|reducedMotion)\.ts`,
     String.raw`[\\/]packages[\\/]ui[\\/]src[\\/]lib[\\/]asset-formats\.generated\.ts`,
     String.raw`[\\/]packages[\\/]app-api[\\/]src[\\/](?:domain|events)\.ts`,
     String.raw`[\\/]packages[\\/]editor[\\/]src[\\/]pure[\\/]`,
     String.raw`[\\/]packages[\\/]editor[\\/]src[\\/](?:lib[\\/]task-line|input[\\/]task-signifier(?:s|-schema))\.ts`,
     String.raw`[\\/]packages[\\/](?:utils|commands|keybindings|icons|theme)[\\/]`,
-    String.raw`[\\/]node_modules[\\/](?:clsx|tailwind-merge|class-variance-authority|dompurify)[\\/]`,
+    String.raw`[\\/]node_modules[\\/](?:clsx|class-variance-authority)[\\/]`,
     String.raw`vite\/wasm-helper`,
-    String.raw`[\\/]renderer[\\/]shared[\\/](?:session[\\/](?:hostRef|liveEndpoints|themeSync|vaultSwitchState|wasmService)|actions[\\/](?:appRuntimeRef|openSettings)|dev[\\/]noopDevBridge|file-dnd[\\/]|services[\\/](?:contributionHostInstance|ContributionHost|clipboardService)|app[\\/](?:hostPresentation|SettingsClient)|benchmarks[\\/]tti[\\/])`,
+    String.raw`[\\/]renderer[\\/]shared[\\/](?:session[\\/](?:hostRef|liveEndpoints|themeSync|vaultSwitchState|wasmService)|actions[\\/](?:appRuntimeRef|openSettings)|dev[\\/]noopDevBridge|file-dnd[\\/]|services[\\/](?:contributionHostInstance|ContributionHost|clipboardService)|app[\\/](?:hostPresentation|SettingsClient)|benchmarks[\\/]tti[\\/](?:marks|clock)\.ts)`,
     String.raw`[\\/]renderer[\\/]app-shell[\\/]tti\.ts$`,
     String.raw`[\\/]renderer[\\/]features[\\/]settings[\\/](?:runtime\.ts|lib[\\/](?:contrast-level|theme-bundle|settingsCore|editorWheelZoom|appearance-effects|commands|liveThemePreviewCore|communityPluginContext|settings-data|registry)\.ts)`,
     String.raw`[\\/]renderer[\\/]features[\\/]editor[\\/](?:runtime\.ts|store[\\/]commandPaletteStore\.ts|lib[\\/](?:editorRuntime|registry|generationFlight|noteIOCache|pasteAsPicker)\.ts)`,
