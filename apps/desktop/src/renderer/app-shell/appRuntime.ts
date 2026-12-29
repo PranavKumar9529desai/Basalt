@@ -10,10 +10,10 @@ import { createContributionHost } from "../shared/services/contributionHostInsta
 import { createWasmRuntimeService, type WasmRuntimeService } from "../shared/session/wasmService";
 import { DisposableStore } from "@workspace/utils/pure";
 import type { HostUpdateController, VaultResetRegistry, VaultRuntime } from "@workspace/app-api";
-import { installAppearanceEffects, registerSettingsSections } from "../features/settings";
+import { installSettingsAppearanceEffects } from "../features/settings/runtime";
 import type { BootResult, FileSortOrder } from "../features/vault";
-import { configureBasesHost } from "../features/bases";
-import { setTaskContext } from "../features/tasks";
+import { bindBasesHost } from "../features/bases/runtime";
+import { bindTaskContext } from "../features/tasks/runtime";
 import { getActiveNote } from "../shared/hooks/useActiveNote";
 import { createPreviewDeps } from "../shared/hooks/usePreviewDeps";
 import { mountNativeOverlays } from "./nativeOverlays";
@@ -290,7 +290,6 @@ export function createAppRuntime(
 
   disposables.add(bindWorkspaceRibbon(workspace, app.events, activeCommands));
   const drag = new DragController(workspace);
-  registerSettingsSections(hostPresentation);
   disposables.add(hostPresentation.bindSettingsClient(app.settings));
   const { overlayHost: activeOverlayHost, pluginUi } = attachVaultPluginHosts({
     app,
@@ -334,11 +333,11 @@ export function createAppRuntime(
     getVaultPath: () => options.vaultPath ?? null,
     getTransport: () => app.directTransport,
   });
-  configureBasesHost({
+  bindBasesHost({
     endpoints: () => app.endpoints,
     services: viewServices.services,
   });
-  setTaskContext({
+  bindTaskContext({
     getActivePath: () => getActiveNote()?.path ?? null,
     getQueries: () => ({
       getTaskLine: (args) =>
@@ -370,7 +369,7 @@ export function createAppRuntime(
   publishCommunityRoster();
   disposables.add(app.plugins.subscribe(publishCommunityRoster));
   disposables.add(() => hostPresentation.communityRoster.set(null));
-  disposables.add(installAppearanceEffects(hostPresentation));
+  disposables.add(installSettingsAppearanceEffects(hostPresentation));
 
   let fallbackEscapeRoot: VendorEscapeRoot | null = null;
   let fallbackEscapeRootPromise: Promise<VendorEscapeRoot> | null = null;

@@ -29,6 +29,7 @@ export {
   installTasksFeatureState,
   type TasksFeatureState,
 } from "./lib/tasksFeatureState";
+export { setTaskContext as bindTaskContext } from "./lib/taskContext";
 
 export interface TasksRuntimeOptions {
   queries?: () => TaskRowQueriesPort;

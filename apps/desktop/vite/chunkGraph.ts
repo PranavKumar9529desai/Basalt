@@ -35,6 +35,12 @@ export interface ChunkGraphPolicy {
   entryForbiddenPrefixes: readonly string[];
   /** [source prefix, forbidden prefix] pairs checked over static closures. */
   forbiddenPairs: ReadonlyArray<readonly [string, string]>;
+  /**
+   * [source normalized name, forbidden normalized name] pairs checked over
+   * static closures without substring/prefix collisions (e.g. `search` vs
+   * `search-label`).
+   */
+  forbiddenChunkNames?: ReadonlyArray<readonly [string, string]>;
   /** Per-band byte ceilings over files starting with `<band>-`. */
   bandCeilings: ReadonlyArray<readonly [string, number]>;
   /** Ceiling for the entry chunk size; omitted means unchecked. */
@@ -388,6 +394,30 @@ export function checkChunkGraph(
         severity: "error",
         kind: "forbidden-pair",
         message: `static chain ${fromPrefix} -> ${toPrefix}: ${chain}`,
+        chain,
+      });
+    }
+  }
+
+  for (const [fromName, toName] of policy.forbiddenChunkNames ?? []) {
+    const sources = graph.files.filter(
+      (file) => normalizeChunkName(file) === fromName,
+    );
+    if (sources.length === 0) continue;
+    const closure = walkClosure(graph, sources, false);
+    let offender: string | undefined;
+    for (const file of closure.parent.keys()) {
+      if (normalizeChunkName(file) === toName) {
+        offender = file;
+        break;
+      }
+    }
+    if (offender !== undefined) {
+      const chain = chainOf(closure.parent, offender);
+      diagnostics.push({
+        severity: "error",
+        kind: "forbidden-pair",
+        message: `static chain ${fromName} -> ${toName}: ${chain}`,
         chain,
       });
     }

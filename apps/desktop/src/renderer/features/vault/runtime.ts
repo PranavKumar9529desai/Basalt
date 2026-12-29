@@ -31,6 +31,7 @@ export {
 } from "./store/explorer";
 export type { LinkKeyRules } from "./lib/treeIndex";
 export { filterVisibleRows } from "./lib/visibleNodes";
+export { decodeBinaryTree as decodeVaultBinaryTree } from "./lib/binaryTree";
 export { parseInlineName, resolveRenameName } from "./lib/names";
 export { parentContextFor } from "./lib/parentContext";
 export type {

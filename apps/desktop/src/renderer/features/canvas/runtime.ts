@@ -19,6 +19,7 @@ export {
   installCanvasFeatureState,
   type CanvasFeatureState,
 } from "./lib/canvasFeatureState";
+export { canvasCommandDeclarations as createCanvasCommandDeclarations } from "./lib/commands";
 
 export interface CanvasRuntimeActivation {
   readonly id: "canvas";

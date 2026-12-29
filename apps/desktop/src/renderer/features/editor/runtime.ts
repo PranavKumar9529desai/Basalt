@@ -30,12 +30,20 @@ export { createNoteIOCache, type NoteIOCache } from "./lib/noteIOCache";
 export { EditorPaneStatus } from "./lib/controller/paneStatus";
 export {
   createPasteAsPickerStore,
+  dismissPasteAsPicker as dismissPasteAsPickerFromRuntime,
+  getPendingPasteAs as getPendingPasteAsFromRuntime,
   installPasteAsPickerStore,
+  subscribePasteAsPicker as subscribePasteAsPickerFromRuntime,
+  visiblePasteWarnings as visiblePasteWarningsFromRuntime,
   type PasteAsPickerStore,
 } from "./lib/pasteAsPicker";
 export {
   createComposerOverlayStore,
+  dismissComposerStep as dismissComposerStepFromRuntime,
+  getComposerStep as getComposerStepFromRuntime,
+  handleComposerStepKey as handleComposerStepKeyFromRuntime,
   installComposerOverlayStore,
+  subscribeComposerStep as subscribeComposerStepFromRuntime,
   type ComposerOverlayStore,
 } from "./lib/composerOverlay";
 export type { EditorRuntimeController } from "./lib/editorRuntime";

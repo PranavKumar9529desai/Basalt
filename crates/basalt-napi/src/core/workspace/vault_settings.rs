@@ -134,6 +134,29 @@ impl WorkspaceDb {
         Ok(())
     }
 
+    /// Check in memory whether any setting resides in the wrong tier, avoiding
+    /// a second redb read transaction on steady-state boots.
+    pub fn needs_scope_migration(
+        app_settings: &HashMap<String, Value>,
+        vault_settings: &HashMap<String, Value>,
+    ) -> bool {
+        for entry in SettingsSchema::ENTRIES {
+            match entry.scope {
+                SettingScope::App => {
+                    if vault_settings.contains_key(entry.key) {
+                        return true;
+                    }
+                }
+                SettingScope::Vault => {
+                    if app_settings.contains_key(entry.key) {
+                        return true;
+                    }
+                }
+            }
+        }
+        false
+    }
+
     /// Losslessly migrate settings persisted in the wrong tier to the tier the
     /// canonical schema declares. Deterministic conflict policy: the current
     /// effective value (vault overlay wins over app, matching

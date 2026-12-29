@@ -32,6 +32,8 @@ export class CoreHost {
   private shuttingDown = false;
   /** Bumped per spawn so a recovery attempt can tell it was superseded. */
   private spawnToken = 0;
+  /** Bumped per port broker attempt so a superseded pre-ready call drops cleanly. */
+  private brokerToken = 0;
   /** A crash happened and the replacement has not re-attached the vault yet. */
   private needsRecovery = false;
   /** In-flight post-respawn vault re-attach; external RPCs wait on this. */
@@ -304,8 +306,9 @@ export class CoreHost {
 
   /** Create the renderer ↔ core channel and hand each end to its peer. */
   async brokerPort(window: BrowserWindow): Promise<void> {
+    const token = ++this.brokerToken;
     await this.whenReady();
-    if (!this.child) return;
+    if (!this.child || token !== this.brokerToken || window.isDestroyed()) return;
     const { port1, port2 } = new MessageChannelMain();
     this.child.postMessage({ type: "core-port" }, [port2]);
     window.webContents.postMessage("basalt:core-port", null, [port1]);

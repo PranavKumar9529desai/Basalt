@@ -2,64 +2,68 @@ import { getLiveEndpoints } from "../session/liveEndpoints";
 import { expectSuccess } from "@workspace/platform";
 import { normalizePath, stemOf } from "@workspace/utils/pure";
 import { getHostPresentation } from "../app/hostPresentation";
-import {
-  expandPeriodicTemplate,
-  formatDate,
-  parsePeriodicFilename,
-  stepDate,
-  findNextChronologicalNote,
-  findPrevChronologicalNote,
-  DEFAULT_DATE_FORMAT,
-  DEFAULT_WEEKLY_FORMAT,
-  DEFAULT_MONTHLY_FORMAT,
-  DEFAULT_QUARTERLY_FORMAT,
-  DEFAULT_YEARLY_FORMAT,
-  type Periodicity,
-  type PeriodicConfig,
+import type {
+  Periodicity,
+  PeriodicConfig,
 } from "../../features/templates";
-import { resolveWeekStart } from "../../features/calendar";
+import { resolveCalendarWeekStart } from "../../features/calendar/runtime";
 import { resolveActiveTab } from "../actions/activeEditor";
-import { decodeBinaryTree } from "../../features/vault";
+import { decodeVaultBinaryTree } from "../../features/vault/runtime";
 import type { FlatTreeNode } from "../../features/vault/types";
+
+type TemplatesPeriodicModule = typeof import("../../features/templates");
+
+async function loadTemplatesPeriodic(): Promise<TemplatesPeriodicModule> {
+  return import("../../features/templates");
+}
 
 /**
  * Resolves the configuration (folder, format, template, enabled) for a given periodicity.
  */
-function resolvePeriodicConfig(period: Periodicity): PeriodicConfig {
+function resolvePeriodicConfig(
+  period: Periodicity,
+  defaults: {
+    DEFAULT_DATE_FORMAT: string;
+    DEFAULT_WEEKLY_FORMAT: string;
+    DEFAULT_MONTHLY_FORMAT: string;
+    DEFAULT_QUARTERLY_FORMAT: string;
+    DEFAULT_YEARLY_FORMAT: string;
+  },
+): PeriodicConfig {
   switch (period) {
     case "daily":
       return {
         enabled: true,
         folder: getHostPresentation().settingsData.get("dailyNotesFolder") || "Daily",
-        format: getHostPresentation().settingsData.get("dailyNoteDateFormat") || DEFAULT_DATE_FORMAT,
+        format: getHostPresentation().settingsData.get("dailyNoteDateFormat") || defaults.DEFAULT_DATE_FORMAT,
         template: getHostPresentation().settingsData.get("dailyNoteTemplate") || "",
       };
     case "weekly":
       return {
         enabled: getHostPresentation().settingsData.get("weeklyNotesEnabled") ?? true,
         folder: getHostPresentation().settingsData.get("weeklyNotesFolder") || "Weekly",
-        format: getHostPresentation().settingsData.get("weeklyNoteFormat") || DEFAULT_WEEKLY_FORMAT,
+        format: getHostPresentation().settingsData.get("weeklyNoteFormat") || defaults.DEFAULT_WEEKLY_FORMAT,
         template: getHostPresentation().settingsData.get("weeklyNoteTemplate") || "",
       };
     case "monthly":
       return {
         enabled: getHostPresentation().settingsData.get("monthlyNotesEnabled") ?? true,
         folder: getHostPresentation().settingsData.get("monthlyNotesFolder") || "Monthly",
-        format: getHostPresentation().settingsData.get("monthlyNoteFormat") || DEFAULT_MONTHLY_FORMAT,
+        format: getHostPresentation().settingsData.get("monthlyNoteFormat") || defaults.DEFAULT_MONTHLY_FORMAT,
         template: getHostPresentation().settingsData.get("monthlyNoteTemplate") || "",
       };
     case "quarterly":
       return {
         enabled: getHostPresentation().settingsData.get("quarterlyNotesEnabled") ?? true,
         folder: getHostPresentation().settingsData.get("quarterlyNotesFolder") || "Quarterly",
-        format: getHostPresentation().settingsData.get("quarterlyNoteFormat") || DEFAULT_QUARTERLY_FORMAT,
+        format: getHostPresentation().settingsData.get("quarterlyNoteFormat") || defaults.DEFAULT_QUARTERLY_FORMAT,
         template: getHostPresentation().settingsData.get("quarterlyNoteTemplate") || "",
       };
     case "yearly":
       return {
         enabled: getHostPresentation().settingsData.get("yearlyNotesEnabled") ?? true,
         folder: getHostPresentation().settingsData.get("yearlyNotesFolder") || "Yearly",
-        format: getHostPresentation().settingsData.get("yearlyNoteFormat") || DEFAULT_YEARLY_FORMAT,
+        format: getHostPresentation().settingsData.get("yearlyNoteFormat") || defaults.DEFAULT_YEARLY_FORMAT,
         template: getHostPresentation().settingsData.get("yearlyNoteTemplate") || "",
       };
   }
@@ -74,8 +78,9 @@ export async function openPeriodicNoteAt(
   date: Date,
   openNote: (path: string, line?: number) => void,
 ): Promise<string | null> {
-  const config = resolvePeriodicConfig(period);
-  const fileName = formatDate(date, config.format);
+  const tpl = await loadTemplatesPeriodic();
+  const config = resolvePeriodicConfig(period, tpl);
+  const fileName = tpl.formatDate(date, config.format);
   const title = stemOf(fileName) || fileName;
 
   let content = "";
@@ -87,11 +92,11 @@ export async function openPeriodicNoteAt(
         })
         .then(expectSuccess);
       const weekStartSetting = getHostPresentation().settingsData.get("calendarWeekStart");
-      const weekStartDay = resolveWeekStart(
+      const weekStartDay = resolveCalendarWeekStart(
         weekStartSetting,
         typeof navigator !== "undefined" ? navigator.language : "en",
       );
-      content = expandPeriodicTemplate(raw, {
+      content = tpl.expandPeriodicTemplate(raw, {
         period,
         anchorDate: date,
         title,
@@ -130,12 +135,15 @@ const PERIOD_PRIORITIES: readonly Periodicity[] = Object.freeze([
  * Detects whether a note path corresponds to a periodic note, and resolves
  * its periodicity and date.
  */
-function detectPeriodicNote(path: string): DetectedPeriodicNote | null {
+function detectPeriodicNote(
+  path: string,
+  tpl: TemplatesPeriodicModule,
+): DetectedPeriodicNote | null {
   const normalized = normalizePath(path);
 
   // First check if path resides within a configured periodic folder.
   for (const period of PERIOD_PRIORITIES) {
-    const config = resolvePeriodicConfig(period);
+    const config = resolvePeriodicConfig(period, tpl);
     if (!config.enabled) continue;
     const folder = normalizePath(config.folder);
     const inFolder =
@@ -143,7 +151,7 @@ function detectPeriodicNote(path: string): DetectedPeriodicNote | null {
       normalized.startsWith(`${folder}/`) ||
       normalized.includes(`/${folder}`);
     if (inFolder) {
-      const date = parsePeriodicFilename(normalized, config.format);
+      const date = tpl.parsePeriodicFilename(normalized, config.format);
       if (date) {
         return { period, date, config };
       }
@@ -152,9 +160,9 @@ function detectPeriodicNote(path: string): DetectedPeriodicNote | null {
 
   // Second check if filename matches format pattern regardless of folder.
   for (const period of PERIOD_PRIORITIES) {
-    const config = resolvePeriodicConfig(period);
+    const config = resolvePeriodicConfig(period, tpl);
     if (!config.enabled) continue;
-    const date = parsePeriodicFilename(normalized, config.format);
+    const date = tpl.parsePeriodicFilename(normalized, config.format);
     if (date) {
       return { period, date, config };
     }
@@ -177,7 +185,8 @@ export async function navigatePeriodicNote(
     return false;
   }
 
-  const detected = detectPeriodicNote(activeTab.path);
+  const tpl = await loadTemplatesPeriodic();
+  const detected = detectPeriodicNote(activeTab.path, tpl);
   if (!detected) {
     return false;
   }
@@ -190,7 +199,7 @@ export async function navigatePeriodicNote(
         console.error("[periodic] get_vault_tree failed:", outcome.error);
         return false;
       }
-      nodes = decodeBinaryTree(outcome.value);
+      nodes = decodeVaultBinaryTree(outcome.value);
     } catch (err) {
       console.error("[periodic] get_vault_tree failed:", err);
       return false;
@@ -203,7 +212,7 @@ export async function navigatePeriodicNote(
 
   for (const node of nodes) {
     if (node.kind !== "file") continue;
-    const d = parsePeriodicFilename(node.name, format);
+    const d = tpl.parsePeriodicFilename(node.name, format);
     if (d) {
       existingNotes.push({ path: node.path, date: d });
     }
@@ -212,22 +221,22 @@ export async function navigatePeriodicNote(
   existingNotes.sort((a, b) => a.date.getTime() - b.date.getTime());
 
   if (direction === 1) {
-    const next = findNextChronologicalNote(existingNotes, detected.date);
+    const next = tpl.findNextChronologicalNote(existingNotes, detected.date);
     if (next) {
       openNote(next.path);
       return true;
     }
-    const nextDate = stepDate(detected.date, detected.period, 1);
+    const nextDate = tpl.stepDate(detected.date, detected.period, 1);
     await openPeriodicNoteAt(detected.period, nextDate, openNote);
     return true;
   }
 
-  const prev = findPrevChronologicalNote(existingNotes, detected.date);
+  const prev = tpl.findPrevChronologicalNote(existingNotes, detected.date);
   if (prev) {
     openNote(prev.path);
     return true;
   }
-  const prevDate = stepDate(detected.date, detected.period, -1);
+  const prevDate = tpl.stepDate(detected.date, detected.period, -1);
   await openPeriodicNoteAt(detected.period, prevDate, openNote);
   return true;
 }

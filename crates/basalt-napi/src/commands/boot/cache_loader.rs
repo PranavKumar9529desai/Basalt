@@ -124,6 +124,7 @@ pub(super) fn spawn_background_cache_load(
                     ..(*boot).clone()
                 });
                 state.publish_ready(token.id(), ready);
+                super::run_post_boot_maintenance(&session, &token);
             } else {
                 let session = match state.session() {
                     Ok(s) => s,
@@ -166,6 +167,7 @@ pub(super) fn spawn_background_cache_load(
                     // publish_ready is generation-guarded, so publishing after
                     // start_fused_indexing would never land.
                     state.publish_ready(token.id(), boot);
+                    super::run_post_boot_maintenance(&session, &token);
                     if !paths.is_empty() {
                         crate::core::indexing::start_fused_indexing(
                             &session,

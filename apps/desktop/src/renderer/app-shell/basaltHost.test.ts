@@ -852,4 +852,82 @@ describe("BasaltHost", () => {
       ).toEqual({ enabled: true });
     });
   });
+
+  it("maintains the returning-vault hint and avoids prefetching hostVaultLoader on splash boot", async () => {
+    const store = new Map<string, string>();
+    const originalDescriptor = Object.getOwnPropertyDescriptor(
+      window,
+      "localStorage",
+    );
+    Object.defineProperty(window, "localStorage", {
+      configurable: true,
+      value: {
+        getItem: (key: string) => store.get(key) ?? null,
+        setItem: (key: string, value: string) => {
+          store.set(key, String(value));
+        },
+        removeItem: (key: string) => {
+          store.delete(key);
+        },
+      },
+    });
+    try {
+      window.localStorage.removeItem("basalt:last-vault-hint");
+      const escape = createMockEscapeRoot();
+      transport.setResult("boot", makeBoot({ vault_path: null, status: "no_vault" }));
+      host = new BasaltHost({
+        rootEl,
+        transport,
+        listen: transport.listen,
+        loadVendorEscapeRoot: escape.load,
+        runContributions: vi.fn(),
+        schedulePreloads: vi.fn(),
+        writeReport: vi.fn(),
+      });
+      const loadSpy = vi.spyOn(
+        host as unknown as { loadVaultModule(): Promise<unknown> },
+        "loadVaultModule",
+      );
+      await host.boot();
+      expect(loadSpy).not.toHaveBeenCalled();
+      expect(window.localStorage.getItem("basalt:last-vault-hint")).toBeNull();
+      host.dispose();
+
+      window.localStorage.setItem("basalt:last-vault-hint", "1");
+      let resolveBoot!: (value: BootResult) => void;
+      const deferredBoot = new Promise<BootResult>((resolve) => {
+        resolveBoot = resolve;
+      });
+      (window as unknown as Record<string, unknown>)[EARLY_IPC_HANDOFF_KEY] = {
+        bootPromise: deferredBoot,
+        treePromise: Promise.resolve(null),
+        transport,
+      };
+      host = new BasaltHost({
+        rootEl,
+        transport,
+        listen: transport.listen,
+        loadVendorEscapeRoot: escape.load,
+        runContributions: vi.fn(),
+        schedulePreloads: vi.fn(),
+        writeReport: vi.fn(),
+      });
+      const prefetchSpy = vi.spyOn(
+        host as unknown as { loadVaultModule(): Promise<unknown> },
+        "loadVaultModule",
+      );
+      const bootTask = host.boot();
+      // Speculative prefetch started BEFORE `boot` resolved.
+      expect(prefetchSpy).toHaveBeenCalledTimes(1);
+      resolveBoot(makeBoot({ vault_path: null, status: "no_vault" }));
+      await bootTask;
+      expect(window.localStorage.getItem("basalt:last-vault-hint")).toBeNull();
+    } finally {
+      if (originalDescriptor) {
+        Object.defineProperty(window, "localStorage", originalDescriptor);
+      } else {
+        delete (window as unknown as { localStorage?: unknown }).localStorage;
+      }
+    }
+  });
 });

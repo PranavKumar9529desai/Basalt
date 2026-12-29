@@ -20,7 +20,9 @@ fn legacy_workspace_path(vault_path: &str) -> PathBuf {
 pub fn open_workspace_db(vault_path: &str) -> Result<WorkspaceDb, WorkspaceDbError> {
     let db = WorkspaceDb::open_or_create(&workspace_db_path(vault_path))?;
     let legacy_path = legacy_workspace_path(vault_path);
-    if db.load()?.is_empty() && legacy_path.exists() {
+    // Check legacy JSON presence before scanning the workspace database so
+    // steady-state boots avoid a full table read when no legacy file exists.
+    if legacy_path.exists() && db.load()?.is_empty() {
         let legacy = std::fs::read_to_string(legacy_path)?;
         let mut workspace = serde_json::from_str::<HashMap<String, Value>>(&legacy)?;
         let vault_p = Path::new(vault_path);

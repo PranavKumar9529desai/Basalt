@@ -376,6 +376,19 @@ const chunkPolicy: ChunkGraphPolicy = {
     ["app-shared-", "editor-controller-"],
     ["app-shared-", "react-vendor-"],
   ],
+  forbiddenChunkNames: [
+    ["hostVaultLoader", "calendar"],
+    ["hostVaultLoader", "bases"],
+    ["hostVaultLoader", "canvas"],
+    ["hostVaultLoader", "settings"],
+    ["hostVaultLoader", "search"],
+    ["hostVaultLoader", "tags"],
+    ["hostVaultLoader", "bookmarks"],
+    ["hostVaultLoader", "react-vendor"],
+    ["hostVaultLoader", "xyflow-vendor"],
+    ["hostVaultLoader", "mermaid-vendor"],
+    ["hostVaultLoader", "excalidraw-vendor"],
+  ],
   bandCeilings: bandByteCeilings,
   entryByteCeiling,
   sccBaseline,
@@ -503,12 +516,31 @@ describe.skipIf(!rendererDistPresent && !ciRequiresRendererDist)(
         files.some((name) => name.startsWith("editor-controller-")),
         "editor-controller chunk emitted",
       ).toBe(true);
-      const offender = errorsOfKind("forbidden-pair")[0];
+      const offender = errorsOfKind("forbidden-pair").find((diagnostic) =>
+        diagnostic.message.startsWith(
+          "static chain app-shared- -> editor-controller-:",
+        ),
+      );
       expect(
         offender,
         offender?.message ??
           "no editor-controller in app-shared static closure",
       ).toBeUndefined();
+    });
+
+    it("keeps heavy feature and vendor chunks out of hostVaultLoader static closure", () => {
+      const files = emittedGraph?.files ?? [];
+      expect(
+        files.some((name) => name.startsWith("hostVaultLoader-")),
+        "hostVaultLoader chunk emitted",
+      ).toBe(true);
+      const offenders = errorsOfKind("forbidden-pair").filter((diagnostic) =>
+        diagnostic.message.startsWith("static chain hostVaultLoader -> "),
+      );
+      expect(
+        offenders,
+        offenders.map((diagnostic) => diagnostic.message).join("; "),
+      ).toEqual([]);
     });
 
     // Cycle ratchet: the emitted SCC set matches the committed baseline

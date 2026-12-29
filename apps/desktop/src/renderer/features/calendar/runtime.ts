@@ -21,6 +21,7 @@ export type {
   CalendarRuntimeOptions,
   CalendarRuntimeSnapshot,
 } from "./lib/calendarRuntime";
+export { resolveWeekStart as resolveCalendarWeekStart } from "./lib/resolveWeekStart";
 
 export interface CalendarRuntimeActivation {
   readonly id: "calendar";

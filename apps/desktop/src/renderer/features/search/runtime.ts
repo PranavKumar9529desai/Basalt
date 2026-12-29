@@ -14,6 +14,7 @@ import {
 } from "./lib/searchController";
 
 export { createSearchController, SEARCH_FRESHNESS_DEBOUNCE_MS };
+export { searchCommandDeclarations as createSearchCommandDeclarations } from "./lib/commands";
 export type {
   SearchController,
   SearchControllerDeps,

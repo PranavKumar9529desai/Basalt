@@ -40,6 +40,12 @@ export {
   VAULT_THEME_BUNDLE_STYLE_ID,
 } from "./lib/theme-bundle";
 export {
+  installAppearanceEffects as installSettingsAppearanceEffects,
+} from "./lib/appearance-effects";
+export {
+  settingsCommandDeclarations as createSettingsCommandDeclarations,
+} from "./lib/commands";
+export {
   EDITOR_FONT_SIZE_BOUNDS,
   SETTINGS_DEFAULTS,
   ZOOM_BOUNDS,

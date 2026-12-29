@@ -41,6 +41,7 @@ type CreateVaultDialogHandle = import("../features/vault").CreateVaultDialogHand
 export type { BasaltHostOptions, BasaltHostState, VaultSwitchSnapshot };
 
 const DEFAULT_QUIT_TIMEOUT_MS = 1500;
+const LAST_VAULT_HINT_KEY = "basalt:last-vault-hint";
 
 /**
  * Single app-lifetime imperative host (ADR-0149 / ADR-0151 / ADR-0153).
@@ -76,22 +77,15 @@ export class BasaltHost implements ActiveBasaltHost {
   readonly state: ReadonlySignal<BasaltHostState> = this.stateSignal;
   readonly switchState: ReadonlySignal<VaultSwitchSnapshot> = this.switchSignal;
 
-  private readonly rootEl: HTMLElement | null;
-  private readonly listen: IngressListen;
-  private readonly switchTimeoutMs: number;
-  private readonly quitTimeoutMs: number;
-  private readonly reloadWindow: () => void;
-  private readonly resetLayout: () => Promise<void>;
+  private readonly rootEl: HTMLElement | null; private readonly listen: IngressListen;
+  private readonly switchTimeoutMs: number; private readonly quitTimeoutMs: number;
+  private readonly reloadWindow: () => void; private readonly resetLayout: () => Promise<void>;
   private readonly runContributionsOverride?: (endpoints: EndpointTables, services?: HostContributionServices) => void;
   private readonly loadVendorEscapeRoot: (containerEl: HTMLElement) => Promise<VendorEscapeRoot>;
-  private readonly schedulePreloads: () => void;
-  private readonly writeReport: NonNullable<BasaltHostOptions["writeReport"]>;
-  private vaultMod: HostVaultModule | null = null;
-  private vaultModPromise: Promise<HostVaultModule> | null = null;
-  private vaultBridgesWired = false;
-  private vendorRootEl: HTMLDivElement | null = null;
-  private vendorEscapeRoot: VendorEscapeRoot | null = null;
-  private vendorEscapePromise: Promise<VendorEscapeRoot> | null = null;
+  private readonly schedulePreloads: () => void; private readonly writeReport: NonNullable<BasaltHostOptions["writeReport"]>;
+  private vaultMod: HostVaultModule | null = null; private vaultModPromise: Promise<HostVaultModule> | null = null;
+  private vaultBridgesWired = false; private vendorRootEl: HTMLDivElement | null = null;
+  private vendorEscapeRoot: VendorEscapeRoot | null = null; private vendorEscapePromise: Promise<VendorEscapeRoot> | null = null;
   private createVaultDialog: CreateVaultDialogHandle | null = null;
 
   private activeRuntime: AppRuntime | null = null;
@@ -170,6 +164,8 @@ export class BasaltHost implements ActiveBasaltHost {
     const fn = this.runContributionsOverride ?? mod.runBootContributions;
     fn(this.endpoints, { commands: this.commands, keymap: this.keymap, contributions: this.services.contributionHost });
   }
+  private hasReturningVaultHint(): boolean { try { return typeof window !== "undefined" && window.localStorage?.getItem(LAST_VAULT_HINT_KEY) === "1"; } catch { return false; } }
+  private setReturningVaultHint(hasVault: boolean): void { try { if (typeof window === "undefined") return; if (hasVault) window.localStorage?.setItem(LAST_VAULT_HINT_KEY, "1"); else window.localStorage?.removeItem(LAST_VAULT_HINT_KEY); } catch { /* ignore storage errors */ } }
   private async loadVaultModule(): Promise<HostVaultModule> {
     if (this.vaultMod) return this.vaultMod;
     this.vaultModPromise ??= import("./hostVaultLoader");
@@ -190,6 +186,7 @@ export class BasaltHost implements ActiveBasaltHost {
     this.vaultMod?.resetVaultTreeStore();
     const early = consumeEarlyIpcHandoff<BootResult>();
     const fetchBoot = (): Promise<BootResult> => this.endpoints.queries.boot().then(expectSuccess).then((raw) => raw as unknown as BootResult);
+    if (this.hasReturningVaultHint()) void this.loadVaultModule().catch(() => {});
     let bootResult: BootResult;
     try {
       bootResult = await (early?.bootPromise ? early.bootPromise.then((res) => res ?? fetchBoot()) : fetchBoot());
@@ -202,12 +199,14 @@ export class BasaltHost implements ActiveBasaltHost {
     try {
       if (typeof document !== "undefined") document.getElementById("startup-splash")?.remove();
       if (!bootResult.vault_path) {
+        this.setReturningVaultHint(false);
         this.settings.replaceVaultOverlay(bootResult.settings, bootResult.vault_settings);
         this.detachAndDisposeRuntime();
         this.overlayHost.resetForVaultSwitch();
         this.services.resetForVaultSwitch();
         await this.enterSplash();
       } else {
+        this.setReturningVaultHint(true);
         const mod = await this.loadVaultModule();
         if (this.disposed) return null;
         this.runContributionsOnce(mod);
@@ -319,6 +318,7 @@ export class BasaltHost implements ActiveBasaltHost {
       this.overlayHost.resetForVaultSwitch();
       this.services.resetForVaultSwitch();
       this.settings.clearVaultOverlay();
+      this.setReturningVaultHint(false);
       await this.enterSplash();
     } finally {
       this.overlayHost.hideTransition();
@@ -413,6 +413,7 @@ export class BasaltHost implements ActiveBasaltHost {
     this.chrome.disposeSplash();
     this.splashState.isCreateOpen = false;
     const vaultPath = boot.vault_path;
+    this.setReturningVaultHint(Boolean(vaultPath));
     const { frameEl, captionSlot, workspaceHostEl } = this.ensureWorkspaceFrame();
     const runtime = mod.createAppRuntime({
       directTransport: this.directTransport, hostEndpoints: this.endpoints,
@@ -543,6 +544,4 @@ export class BasaltHost implements ActiveBasaltHost {
   }
 }
 
-export function createBasaltHost(options?: BasaltHostOptions): BasaltHost {
-  return new BasaltHost(options);
-}
+export function createBasaltHost(options?: BasaltHostOptions): BasaltHost { return new BasaltHost(options); }

@@ -3,7 +3,6 @@
  * Keeps native views, feature stores, editor controllers, and command
  * contributions out of the eager `main.ts` -> `BasaltHost` static closure.
  */
-import { getEditorControllerRegistry } from "../features/editor";
 import {
   EDITOR_FONT_SIZE_BOUNDS,
   ZOOM_BOUNDS,
@@ -13,7 +12,7 @@ import { getActiveNote } from "../shared/hooks/useActiveNote";
 import { getOptionalVaultPresentation } from "../shared/app/vaultPresentation";
 import { getHostPresentation } from "../shared/app/hostPresentation";
 import { syncVaultSwitchStoreFromHost } from "../shared/session/vaultSwitch";
-import { createAppRuntime } from "./appRuntime";
+import { createAppRuntime, getRegisteredAppRuntime } from "./appRuntime";
 import { runBootContributions } from "./contributions";
 import { applyBootHostState, startHostTreeSeed } from "./hostHelpers";
 import type { ZoomIndicatorSource } from "./hudChrome";
@@ -34,7 +33,10 @@ export function resetVaultTreeStore(): void {
 }
 
 export function notifyEditorStatus(message: string | null): void {
-  getEditorControllerRegistry()?.notifyStatus?.(message);
+  const controllers = getRegisteredAppRuntime()?.app.editorControllers as
+    | { notifyStatus?: (message: string | null) => void }
+    | undefined;
+  controllers?.notifyStatus?.(message);
 }
 
 export function registerVaultOverlayReset(overlayHost: OverlayHost): () => void {

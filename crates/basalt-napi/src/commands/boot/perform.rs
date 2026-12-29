@@ -117,13 +117,12 @@ pub(super) fn perform_boot(state: &AppState) -> AppResult<BootResult> {
     if let Err(error) = session.install_workspace_db() {
         eprintln!("[workspace] database unavailable: {error}");
     }
-    if let Some(db) = session.current_workspace_db() {
-        let _ = db.purge_expired_versions(crate::commands::recovery::RECOVERY_KEEP_SECS);
-    }
     // Vault-tier settings (ADR-030 §6 Tier 2, ADR-083 §2.1): read raw values
     // into a local map BEFORE the session CAS so a superseded boot never
     // mutates process-wide `state.config` or `config.json`. Scope migration
-    // runs strictly after `install_session_for_token` wins.
+    // runs strictly after `install_session_for_token` wins (and is skipped in
+    // memory when no key is out of tier). Expired-version pruning runs in the
+    // background post-boot maintenance lane instead of blocking first paint.
     let vault_settings = if let Some(db) = session.current_workspace_db() {
         match db.load_vault_settings_raw() {
             Ok(map) => map,
@@ -135,6 +134,10 @@ pub(super) fn perform_boot(state: &AppState) -> AppResult<BootResult> {
     } else {
         Default::default()
     };
+    let needs_migration = crate::core::workspace::WorkspaceDb::needs_scope_migration(
+        &config.settings,
+        &vault_settings,
+    );
     phase(&mut timings, "rust:workspace_db_open", t);
 
     if !super::install_session_for_token(state, &token, Arc::clone(&session), None, vault_settings)
@@ -142,9 +145,11 @@ pub(super) fn perform_boot(state: &AppState) -> AppResult<BootResult> {
         phase(&mut timings, "rust:boot_total", boot_start);
         return Ok(superseded_boot(timings));
     }
-    if let Some(db) = session.current_workspace_db() {
-        if let Err(error) = crate::commands::settings::migrate_settings_scopes(state, &db) {
-            eprintln!("[vault_settings] scope migration failed: {error}");
+    if needs_migration {
+        if let Some(db) = session.current_workspace_db() {
+            if let Err(error) = crate::commands::settings::migrate_settings_scopes(state, &db) {
+                eprintln!("[vault_settings] scope migration failed: {error}");
+            }
         }
     }
 

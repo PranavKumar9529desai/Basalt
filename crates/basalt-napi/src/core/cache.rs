@@ -71,24 +71,26 @@ pub fn load_cached_vault(
     token: &basalt_types::GenerationToken,
 ) -> Result<(usize, std::collections::HashMap<String, u64>), CacheLoadError> {
     let redb_file = db_path(vault_path);
-    match VaultDb::probe(&redb_file) {
-        basalt_vault::VaultDbProbe::Busy => return Err(CacheLoadError::Busy),
-        basalt_vault::VaultDbProbe::Invalid => {
+    let db = match VaultDb::open_if_ready(&redb_file) {
+        basalt_vault::db::VaultDbOpenIfReady::Ready(db) => db,
+        basalt_vault::db::VaultDbOpenIfReady::Busy => return Err(CacheLoadError::Busy),
+        basalt_vault::db::VaultDbOpenIfReady::Invalid => {
             return Err(CacheLoadError::Unavailable(
                 "cache missing or invalid".to_string(),
             ))
         }
-        basalt_vault::VaultDbProbe::Ready => {}
-    }
-    let db = match VaultDb::open_or_create(&redb_file) {
-        Ok(db) => db,
-        Err(error) if error.is_database_already_open() => return Err(CacheLoadError::Busy),
-        Err(error) => {
-            return Err(CacheLoadError::Unavailable(format!(
-                "cache open failed: {error}"
-            )))
-        }
     };
+    load_cached_vault_with_db(vault_path, state, token, db)
+}
+
+/// Hydrate `state.vault` from an already-open, validated [`VaultDb`] handle.
+/// Avoids a redundant probe/close/reopen cycle on warm boot and warm switch.
+pub fn load_cached_vault_with_db(
+    vault_path: &str,
+    state: &AppState,
+    token: &basalt_types::GenerationToken,
+    db: VaultDb,
+) -> Result<(usize, std::collections::HashMap<String, u64>), CacheLoadError> {
     let mut vault = basalt_vault::Vault::new();
     db.populate_vault(&mut vault)
         .map_err(|error| CacheLoadError::Unavailable(format!("cache populate failed: {error}")))?;

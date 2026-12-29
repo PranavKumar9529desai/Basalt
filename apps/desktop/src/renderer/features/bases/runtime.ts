@@ -24,6 +24,8 @@ export {
   installBasesFeatureState,
   type BasesFeatureState,
 } from "./lib/basesFeatureState";
+export { configureBasesHost as bindBasesHost } from "./lib/basesHost";
+export { basesCommandDeclarations as createBasesCommandDeclarations } from "./lib/commands";
 
 export interface BasesRuntimeActivation {
   readonly id: "bases";

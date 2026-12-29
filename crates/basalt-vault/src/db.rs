@@ -97,6 +97,27 @@ pub enum VaultDbProbe {
     Invalid,
 }
 
+/// Result of opening and validating an existing cache file in one step.
+pub enum VaultDbOpenIfReady {
+    /// Open, version-matched cache handle ready for immediate reads.
+    Ready(VaultDb),
+    /// Locked by another live handle. The file is healthy and in use — neither
+    /// missing nor corrupt, so callers must not recreate or cold-rebuild.
+    Busy,
+    /// Missing, version-mismatched, or corrupt.
+    Invalid,
+}
+
+impl std::fmt::Debug for VaultDbOpenIfReady {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Ready(_) => f.write_str("Ready(VaultDb)"),
+            Self::Busy => f.write_str("Busy"),
+            Self::Invalid => f.write_str("Invalid"),
+        }
+    }
+}
+
 impl VaultDbError {
     /// True for redb's "another live handle owns this file" error.
     pub fn is_database_already_open(&self) -> bool {
@@ -174,19 +195,32 @@ impl VaultDb {
         matches!(Self::probe(path), VaultDbProbe::Ready | VaultDbProbe::Busy)
     }
 
+    /// Open and validate an existing cache file in a single step, returning
+    /// the live handle when ready instead of opening, closing, and reopening.
+    ///
+    /// `DatabaseAlreadyOpen` means a live handle owns the file: the cache is
+    /// healthy and callers must not delete or cold-rebuild it.
+    pub fn open_if_ready(path: &Path) -> VaultDbOpenIfReady {
+        if !path.exists() {
+            return VaultDbOpenIfReady::Invalid;
+        }
+        match Self::open_existing(path) {
+            Ok(db) => VaultDbOpenIfReady::Ready(db),
+            Err(error) if error.is_database_already_open() => VaultDbOpenIfReady::Busy,
+            Err(_) => VaultDbOpenIfReady::Invalid,
+        }
+    }
+
     /// Classify a cache file without keeping it open.
     ///
     /// `DatabaseAlreadyOpen` means a live handle owns the file: the cache is
     /// healthy, and treating it as missing/corrupt (the old
     /// `open_existing().is_ok()` check) downgraded boot to a cold rebuild.
     pub fn probe(path: &Path) -> VaultDbProbe {
-        if !path.exists() {
-            return VaultDbProbe::Invalid;
-        }
-        match Self::open_existing(path) {
-            Ok(_) => VaultDbProbe::Ready,
-            Err(error) if error.is_database_already_open() => VaultDbProbe::Busy,
-            Err(_) => VaultDbProbe::Invalid,
+        match Self::open_if_ready(path) {
+            VaultDbOpenIfReady::Ready(_) => VaultDbProbe::Ready,
+            VaultDbOpenIfReady::Busy => VaultDbProbe::Busy,
+            VaultDbOpenIfReady::Invalid => VaultDbProbe::Invalid,
         }
     }
 
@@ -1315,6 +1349,33 @@ mod tests {
             VaultDb::probe(&dir.path().join("missing.redb")),
             VaultDbProbe::Invalid
         );
+    }
+
+    #[test]
+    fn open_if_ready_returns_live_handle_and_distinguishes_busy_from_invalid() {
+        let dir = tempfile::tempdir().unwrap();
+        let live = dir.path().join("live.redb");
+        let db = VaultDb::open_or_create(&live).unwrap();
+        assert!(matches!(
+            VaultDb::open_if_ready(&live),
+            VaultDbOpenIfReady::Busy
+        ));
+
+        drop(db);
+        let reopened = match VaultDb::open_if_ready(&live) {
+            VaultDbOpenIfReady::Ready(db) => db,
+            other => panic!("expected Ready handle, got {other:?}"),
+        };
+        assert!(matches!(
+            VaultDb::open_if_ready(&live),
+            VaultDbOpenIfReady::Busy
+        ));
+        drop(reopened);
+
+        assert!(matches!(
+            VaultDb::open_if_ready(&dir.path().join("missing.redb")),
+            VaultDbOpenIfReady::Invalid
+        ));
     }
 
     #[test]

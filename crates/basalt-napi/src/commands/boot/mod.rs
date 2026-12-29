@@ -23,11 +23,24 @@ use perform::perform_boot;
 /// superseded by a vault switch simply never publishes — the generation
 /// guard inside `publish_ready` drops it.
 pub fn run_preboot() {
+    let generation = crate::get_state().current_generation();
+    run_preboot_for_generation(generation);
+}
+
+/// Runs preboot only if `generation` is still the live generation (ADR-038),
+/// so a vault switch, clear-vault, or respawn occurring before the spawned
+/// thread begins cannot run a stale boot or clobber the newer lane's stage.
+pub fn run_preboot_for_generation(generation: u64) {
     let state = crate::get_state();
-    let generation = state.current_generation();
+    if state.current_generation() != generation {
+        return;
+    }
     // No-op when setup() already claimed this generation; false only when a
     // newer lane claimed first, in which case perform_boot's guards bail.
     state.claim_booting(generation);
+    if state.current_generation() != generation {
+        return;
+    }
     let result = match perform_boot(state) {
         Ok(r) => {
             log_boot_timeline(&r.status, &r.timings);
@@ -46,6 +59,20 @@ pub fn run_preboot() {
     // inside perform_boot. This call is the no-op idempotency net: it only
     // lands if some branch produced a result without a publish site.
     let _ = state.publish_ready(generation, Arc::new(result));
+}
+
+/// Run non-essential WorkspaceDb maintenance off the synchronous boot path.
+/// Generation-fenced so a vault switch cancels maintenance for the old vault.
+pub(super) fn run_post_boot_maintenance(
+    session: &crate::core::session::VaultSession,
+    token: &basalt_types::GenerationToken,
+) {
+    if token.is_stale() || session.token != *token {
+        return;
+    }
+    if let Some(db) = session.current_workspace_db() {
+        let _ = db.purge_expired_versions(crate::commands::recovery::RECOVERY_KEEP_SECS);
+    }
 }
 
 /// BootResult for a pipeline superseded by a vault switch or reindex: it

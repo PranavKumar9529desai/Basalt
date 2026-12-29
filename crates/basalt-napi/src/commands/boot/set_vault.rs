@@ -31,9 +31,10 @@ fn warm_switch_from_cache(
     state: &AppState,
     token: &basalt_types::GenerationToken,
     vault_path: &str,
+    db: basalt_vault::VaultDb,
 ) -> AppResult<Option<WarmCacheSeed>> {
     let (note_count, known_mtimes) =
-        match crate::cache::load_cached_vault(vault_path, state, token) {
+        match crate::cache::load_cached_vault_with_db(vault_path, state, token, db) {
             Ok(data) => data,
             // A live handle owns this cache. Cold-indexing over it would fight
             // that owner, so fail the switch instead of degrading.
@@ -121,16 +122,17 @@ async fn perform_set_vault(
 ) -> AppResult<BootResult> {
     let vault_path = root.to_string_lossy().to_string();
 
-    // Probe VaultDb BEFORE swapping state.session or cancelling the active
-    // session's watcher so a Busy target DB fails cleanly without side effects.
-    let has_cache = match basalt_vault::VaultDb::probe(&crate::cache::db_path(&vault_path)) {
-        basalt_vault::VaultDbProbe::Busy => {
+    // Open and validate VaultDb once BEFORE swapping state.session or
+    // cancelling the active session's watcher so a Busy target DB fails
+    // cleanly without side effects, and a warm switch never re-opens redb.
+    let cached_db = match basalt_vault::VaultDb::open_if_ready(&crate::cache::db_path(&vault_path)) {
+        basalt_vault::db::VaultDbOpenIfReady::Busy => {
             return Err(AppError::Other(
                 "vault database is in use by another session".to_string(),
             ))
         }
-        basalt_vault::VaultDbProbe::Ready => true,
-        basalt_vault::VaultDbProbe::Invalid => false,
+        basalt_vault::db::VaultDbOpenIfReady::Ready(db) => Some(db),
+        basalt_vault::db::VaultDbOpenIfReady::Invalid => None,
     };
 
     // 1. Prepare new VaultSession completely
@@ -141,13 +143,12 @@ async fn perform_set_vault(
     if let Err(error) = new_session.install_workspace_db() {
         eprintln!("[workspace] database unavailable: {error}");
     }
-    if let Some(db) = new_session.current_workspace_db() {
-        let _ = db.purge_expired_versions(crate::commands::recovery::RECOVERY_KEEP_SECS);
-    }
     // Vault-tier settings (ADR-030 §6 Tier 2, ADR-083 §2.1): read raw values
     // into a local map BEFORE the session CAS so a superseded/failed switch
     // never mutates process-wide `state.config` or `config.json`. Scope
-    // migration runs strictly after `install_session_for_token` wins.
+    // migration runs strictly after `install_session_for_token` wins (and is
+    // skipped in memory when no key is out of tier). Expired-version pruning
+    // runs in the background post-boot lane.
     let vault_settings = if let Some(db) = new_session.current_workspace_db() {
         match db.load_vault_settings_raw() {
             Ok(map) => map,
@@ -158,6 +159,10 @@ async fn perform_set_vault(
         }
     } else {
         Default::default()
+    };
+    let needs_migration = {
+        let cfg = state.config.read();
+        crate::core::workspace::WorkspaceDb::needs_scope_migration(&cfg.settings, &vault_settings)
     };
 
     // 2. Capture the session this switch would replace. It is disarmed only
@@ -176,9 +181,11 @@ async fn perform_set_vault(
     ) {
         return Err(AppError::Other("vault switch superseded".to_string()));
     }
-    if let Some(db) = new_session.current_workspace_db() {
-        if let Err(error) = crate::commands::settings::migrate_settings_scopes(state, &db) {
-            eprintln!("[vault_settings] scope migration failed: {error}");
+    if needs_migration {
+        if let Some(db) = new_session.current_workspace_db() {
+            if let Err(error) = crate::commands::settings::migrate_settings_scopes(state, &db) {
+                eprintln!("[vault_settings] scope migration failed: {error}");
+            }
         }
     }
     update_last_vault(&vault_path, state);
@@ -213,8 +220,8 @@ async fn perform_set_vault(
     // Re-boot the plugin host for the newly selected vault.
     crate::core::plugins::dispatch_boot(state, &vault_path);
 
-    let warm = if has_cache {
-        Some(warm_switch_from_cache(state, token, &vault_path)?)
+    let warm = if let Some(db) = cached_db {
+        Some(warm_switch_from_cache(state, token, &vault_path, db)?)
     } else {
         None
     };
@@ -254,6 +261,17 @@ async fn perform_set_vault(
             // bytes are published by `warm_switch_from_cache`, so `Ready` is
             // truthful the moment it lands.
             state.publish_ready(generation, Arc::new(boot_result.clone()));
+
+            // Run deferred WorkspaceDb maintenance off the switch critical path.
+            {
+                let maint_session = Arc::clone(&new_session);
+                let maint_token = token.clone();
+                let _ = std::thread::Builder::new()
+                    .name("post-boot-maint".into())
+                    .spawn(move || {
+                        super::run_post_boot_maintenance(&maint_session, &maint_token);
+                    });
+            }
 
             // Reconcile files changed while the app was closed. The cache loader
             // lane used to own this on the warm path; the switch runs the same
@@ -333,6 +351,16 @@ async fn perform_set_vault(
             let boot_result = slim(boot_result);
 
             state.publish_ready(generation, Arc::new(boot_result.clone()));
+
+            {
+                let maint_session = Arc::clone(&new_session);
+                let maint_token = token.clone();
+                let _ = std::thread::Builder::new()
+                    .name("post-boot-maint".into())
+                    .spawn(move || {
+                        super::run_post_boot_maintenance(&maint_session, &maint_token);
+                    });
+            }
 
             if !paths.is_empty() {
                 crate::core::indexing::start_fused_indexing(

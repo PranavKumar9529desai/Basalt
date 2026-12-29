@@ -10,33 +10,21 @@ import type { OverlayKeyHandlers } from "./overlayKeymapScopes";
 import { DisposableStore } from "@workspace/utils/pure";
 import type { EditorViewServices } from "../features/editor/types";
 import {
-  dismissComposerStep,
-  getComposerStep,
-  handleComposerStepKey,
-  mountCommandPalette,
-  mountComposerOverlay,
-  mountPasteAsPicker,
-  subscribeComposerStep,
-  subscribePasteAsPicker,
-  getPendingPasteAs,
-  dismissPasteAsPicker,
-  visiblePasteWarnings,
-} from "../features/editor";
-import { mountExportDialog } from "../features/export";
-import { mountThemePickerModal } from "../features/settings";
-import {
-  mountQuickSwitcher,
-  mountSearchModal,
-  type PreviewDeps,
-  type SearchAppLike,
-  type SearchEventsLike,
-  type QuickSwitcherOpenOptions,
+  dismissComposerStepFromRuntime,
+  dismissPasteAsPickerFromRuntime,
+  getComposerStepFromRuntime,
+  getPendingPasteAsFromRuntime,
+  handleComposerStepKeyFromRuntime,
+  subscribeComposerStepFromRuntime,
+  subscribePasteAsPickerFromRuntime,
+  visiblePasteWarningsFromRuntime,
+} from "../features/editor/runtime";
+import type {
+  PreviewDeps,
+  SearchAppLike,
+  SearchEventsLike,
+  QuickSwitcherOpenOptions,
 } from "../features/search";
-import { mountTagColorStyles } from "../features/tags";
-import { mountCreateTaskModal, getTaskLine } from "../features/tasks";
-import { mountTemplatePicker } from "../features/templates";
-import { mountObsidianImportPrompt } from "../features/onboarding";
-import { mountFileRecoveryModal } from "../features/vault";
 import type { App } from "../shared/app";
 import type { HostPresentation } from "../shared/app/hostPresentation";
 import type { ClipboardService } from "../shared/services/clipboardService";
@@ -87,6 +75,27 @@ export function mountNativeOverlays(
   const host = options.hostPresentation;
   const presentation = app.presentation;
   const store = new DisposableStore();
+  let disposed = false;
+  store.add(() => { disposed = true; });
+  const createLazy = <T extends { destroy(): void }>(label: string, load: () => Promise<T>) => {
+    let instance: T | null = null;
+    let loading = false;
+    store.add(() => instance?.destroy());
+    return {
+      get: () => instance,
+      ensure: (): void => {
+        if (instance || loading || disposed) return;
+        loading = true;
+        void load().then((created) => {
+          if (disposed) created.destroy();
+          else instance = created;
+        }).catch((err) => {
+          loading = false;
+          console.error(`[overlays] failed to load ${label}:`, err);
+        });
+      },
+    };
+  };
 
   const overlayHandles = new Map<OverlayKind, { open: boolean; onEscape?: () => void; keys?: OverlayKeyHandlers }>();
   const syncOverlay = (kind: OverlayKind, open: boolean, onEscape?: () => void, keys?: OverlayKeyHandlers): void => {
@@ -127,230 +136,174 @@ export function mountNativeOverlays(
     }
   });
 
-  // Command palette: register the overlay scope before the controller pushes
-  // its modal-local Escape binding so LIFO Escape reaches the palette first.
+  // Command palette: overlay scope stays synchronous; UI bundle loads lazily on first open.
   const commandPaletteStore = host.commandPalette;
   let commandPaletteOpen = commandPaletteStore.getState().open;
-  const closeCommandPalette = (): void =>
-    commandPaletteStore.getState().closePalette();
+  const commandPalette = createLazy("command palette", async () =>
+    (await import("../features/editor")).mountCommandPalette({ keybindingService: keymap, store: commandPaletteStore }),
+  );
+  const closeCommandPalette = (): void => commandPaletteStore.getState().closePalette();
   const syncCommandPaletteOverlay = (): void => {
     commandPaletteOpen = commandPaletteStore.getState().open;
-    watchOverlay(
-      "command-palette",
-      () => commandPaletteOpen,
-      closeCommandPalette,
-    );
+    if (commandPaletteOpen) commandPalette.ensure();
+    watchOverlay("command-palette", () => commandPaletteOpen, closeCommandPalette);
   };
   const unsubCommandPalette = commandPaletteStore.subscribe((next) => {
-    if (next.open === commandPaletteOpen) return;
-    syncCommandPaletteOverlay();
+    if (next.open !== commandPaletteOpen) syncCommandPaletteOverlay();
   });
   syncCommandPaletteOverlay();
-  const commandPalette = mountCommandPalette({
-    keybindingService: keymap,
-    store: commandPaletteStore,
-  });
-  store.add(() => commandPalette.destroy());
-  store.add(() => {
-    unsubCommandPalette();
-    syncOverlay("command-palette", false);
-  });
+  store.add(() => { unsubCommandPalette(); syncOverlay("command-palette", false); });
 
-  // Search modal
-  const searchModal = mountSearchModal({
-    onOpen: (path, target) => {
-      void openNote(path, {
-        ...(target?.line !== undefined ? { line: target.line } : {}),
-        ...(target?.mode !== undefined ? { mode: target.mode } : {}),
-      });
-    },
-    previewDeps,
-    app: {
-      events: app.events as unknown as SearchEventsLike,
+  // Search modal & quick switcher: overlay scopes stay synchronous; UI loads on first open.
+  const searchModal = createLazy("search modal", async () =>
+    (await import("../features/search")).mountSearchModal({
+      onOpen: (path, target) => void openNote(path, { ...(target?.line !== undefined ? { line: target.line } : {}), ...(target?.mode !== undefined ? { mode: target.mode } : {}) }),
+      previewDeps,
+      app: { events: app.events as unknown as SearchEventsLike, search: app.search } satisfies SearchAppLike,
+      services,
+    }),
+  );
+  const quickSwitcher = createLazy("quick switcher", async () => {
+    const mod = await import("../features/search");
+    return mod.mountQuickSwitcher({
       search: app.search,
-    } satisfies SearchAppLike,
-    services,
+      onOpen: (path, openOptions) => void openNote(path, { mode: openOptions?.mode ?? "current" }),
+      onCreate: async (name: string, openOptions?: QuickSwitcherOpenOptions) => createNoteFromQuery(name, { mode: openOptions?.mode }),
+      getRecentPaths: () => [...app.recents.paths],
+      views: app.views as unknown as Parameters<typeof mod.mountQuickSwitcher>[0]["views"],
+    });
   });
-  store.add(() => searchModal.destroy());
-  store.add(
-    app.search.subscribe(() => {
-      const state = app.search.getState();
-      syncOverlay("search", state.isSearchOpen, () =>
-        searchModal.handleEscape(),
-      );
-      syncOverlay("quick-switcher", state.isSwitcherOpen, () =>
-        app.search.getState().closeSwitcher(),
-      );
-    }),
-  );
-  syncOverlay("search", app.search.getState().isSearchOpen, () =>
-    searchModal.handleEscape(),
-  );
-  syncOverlay("quick-switcher", app.search.getState().isSwitcherOpen, () =>
-    app.search.getState().closeSwitcher(),
-  );
+  const escapeSearch = (): void => {
+    const modal = searchModal.get();
+    if (modal) modal.handleEscape();
+    else app.search.getState().closeSearch();
+  };
+  const syncSearchOverlays = (): void => {
+    const state = app.search.getState();
+    if (state.isSearchOpen) searchModal.ensure();
+    if (state.isSwitcherOpen) quickSwitcher.ensure();
+    syncOverlay("search", state.isSearchOpen, escapeSearch);
+    syncOverlay("quick-switcher", state.isSwitcherOpen, () => app.search.getState().closeSwitcher());
+  };
+  store.add(app.search.subscribe(syncSearchOverlays));
+  syncSearchOverlays();
 
-  // Quick switcher
-  const quickSwitcher = mountQuickSwitcher({
-    search: app.search,
-    onOpen: (path, openOptions) => {
-      void openNote(path, { mode: openOptions?.mode ?? "current" });
-    },
-    onCreate: async (
-      name: string,
-      openOptions?: QuickSwitcherOpenOptions,
-    ) => {
-      return createNoteFromQuery(name, { mode: openOptions?.mode });
-    },
-    getRecentPaths: () => [...app.recents.paths],
-    views: app.views as unknown as Parameters<typeof mountQuickSwitcher>[0]["views"],
-  });
-  store.add(() => quickSwitcher.destroy());
-
-  // Export dialog
+  // Export dialog, template picker, and task modal (lazy on first open)
   const exportStore = presentation.exportStore;
-  const exportDialog = mountExportDialog({
-    previewDeps,
-    store: exportStore,
-  });
-  store.add(() => exportDialog.destroy());
-  store.add(
-    exportStore.subscribe((state, prev) => {
-      if (state.isOpen === prev.isOpen) return;
-      syncOverlay("export", state.isOpen, () =>
-        exportStore.getState().close(),
-      );
-    }),
+  const exportDialog = createLazy("export dialog", async () =>
+    (await import("../features/export")).mountExportDialog({ previewDeps, store: exportStore }),
   );
-  syncOverlay("export", exportStore.getState().isOpen, () =>
-    exportStore.getState().close(),
-  );
+  store.add(exportStore.subscribe((state, prev) => {
+    if (state.isOpen === prev.isOpen) return;
+    if (state.isOpen) exportDialog.ensure();
+    syncOverlay("export", state.isOpen, () => exportStore.getState().close());
+  }));
+  if (exportStore.getState().isOpen) exportDialog.ensure();
+  syncOverlay("export", exportStore.getState().isOpen, () => exportStore.getState().close());
 
-  // Template picker
   const templateStore = presentation.templates.picker;
-  const templatePicker = mountTemplatePicker({
-    presentation: presentation.templates,
-  });
-  store.add(() => templatePicker.destroy());
-  store.add(
-    templateStore.subscribe((state, prev) => {
-      if (state.isOpen === prev.isOpen) return;
-      syncOverlay("template-picker", state.isOpen, () =>
-        templateStore.getState().close(),
-      );
-    }),
+  const templatePicker = createLazy("template picker", async () =>
+    (await import("../features/templates")).mountTemplatePicker({ presentation: presentation.templates }),
   );
-  syncOverlay("template-picker", templateStore.getState().isOpen, () =>
-    templateStore.getState().close(),
-  );
+  store.add(templateStore.subscribe((state, prev) => {
+    if (state.isOpen === prev.isOpen) return;
+    if (state.isOpen) templatePicker.ensure();
+    syncOverlay("template-picker", state.isOpen, () => templateStore.getState().close());
+  }));
+  if (templateStore.getState().isOpen) templatePicker.ensure();
+  syncOverlay("template-picker", templateStore.getState().isOpen, () => templateStore.getState().close());
 
-  // Create/edit task modal
   const taskModalStore = presentation.taskModal;
-  const taskModal = mountCreateTaskModal({
-    getActivePath: () => getActiveNote()?.path ?? null,
-    getTaskLine,
-    store: taskModalStore,
+  const taskModal = createLazy("task modal", async () => {
+    const mod = await import("../features/tasks");
+    return mod.mountCreateTaskModal({ getActivePath: () => getActiveNote()?.path ?? null, getTaskLine: mod.getTaskLine, store: taskModalStore });
   });
-  store.add(() => taskModal.destroy());
-  store.add(
-    taskModalStore.subscribe((state, prev) => {
-      if (state.isOpen === prev.isOpen) return;
-      syncOverlay("create-task", state.isOpen, () =>
-        taskModalStore.getState().close(),
-      );
-    }),
-  );
-  syncOverlay("create-task", taskModalStore.getState().isOpen, () =>
-    taskModalStore.getState().close(),
-  );
+  store.add(taskModalStore.subscribe((state, prev) => {
+    if (state.isOpen === prev.isOpen) return;
+    if (state.isOpen) taskModal.ensure();
+    syncOverlay("create-task", state.isOpen, () => taskModalStore.getState().close());
+  }));
+  if (taskModalStore.getState().isOpen) taskModal.ensure();
+  syncOverlay("create-task", taskModalStore.getState().isOpen, () => taskModalStore.getState().close());
 
-  // Paste-as chooser and warnings
-  const pastePicker = mountPasteAsPicker({
-    showProvenance: Boolean(host.settingsData.get("pasteShowProvenance")),
-  });
-  store.add(() => pastePicker.destroy());
+  // Paste-as chooser and warnings (lazy on first active paste request/warning)
+  const pastePicker = createLazy("paste picker", async () =>
+    (await import("../features/editor")).mountPasteAsPicker({ showProvenance: Boolean(host.settingsData.get("pasteShowProvenance")) }),
+  );
   const syncPastePicker = () => {
-    const active =
-      Boolean(getPendingPasteAs()) || visiblePasteWarnings().length > 0;
-    syncOverlay("paste-as", active, () => dismissPasteAsPicker());
+    const active = Boolean(getPendingPasteAsFromRuntime()) || visiblePasteWarningsFromRuntime().length > 0;
+    if (active) pastePicker.ensure();
+    syncOverlay("paste-as", active, () => dismissPasteAsPickerFromRuntime());
   };
-  store.add(subscribePasteAsPicker(syncPastePicker));
+  store.add(subscribePasteAsPickerFromRuntime(syncPastePicker));
   syncPastePicker();
-  store.add(
-    host.settingsData.subscribe((values, prev) => {
-      if (values.pasteShowProvenance !== prev.pasteShowProvenance) {
-        pastePicker.update({
-          showProvenance: Boolean(values.pasteShowProvenance),
-        });
-      }
-    }),
-  );
+  store.add(host.settingsData.subscribe((values, prev) => {
+    if (values.pasteShowProvenance !== prev.pasteShowProvenance) {
+      pastePicker.get()?.update({ showProvenance: Boolean(values.pasteShowProvenance) });
+    }
+  }));
 
-  // Composer overlay
-  const composerOverlay = mountComposerOverlay();
-  store.add(() => composerOverlay.destroy());
+  // Composer overlay (lazy on first active composer step)
+  const composerOverlay = createLazy("composer overlay", async () =>
+    (await import("../features/editor")).mountComposerOverlay(),
+  );
   const composerKeys = {
-    ArrowLeft: handleComposerStepKey, ArrowRight: handleComposerStepKey, ArrowUp: handleComposerStepKey,
-    ArrowDown: handleComposerStepKey, Enter: handleComposerStepKey, Tab: handleComposerStepKey,
+    ArrowLeft: handleComposerStepKeyFromRuntime, ArrowRight: handleComposerStepKeyFromRuntime,
+    ArrowUp: handleComposerStepKeyFromRuntime, ArrowDown: handleComposerStepKeyFromRuntime,
+    Enter: handleComposerStepKeyFromRuntime, Tab: handleComposerStepKeyFromRuntime,
   };
-  const syncComposer = () => syncOverlay("composer", Boolean(getComposerStep()?.rect), dismissComposerStep, composerKeys);
-  store.add(subscribeComposerStep(syncComposer));
+  const syncComposer = () => {
+    const active = Boolean(getComposerStepFromRuntime()?.rect);
+    if (active) composerOverlay.ensure();
+    syncOverlay("composer", active, dismissComposerStepFromRuntime, composerKeys);
+  };
+  store.add(subscribeComposerStepFromRuntime(syncComposer));
   syncComposer();
 
-  // Theme picker modal (live preview store)
+  // Theme picker modal (lazy on first open)
   const themePreview = host.themePreview;
-  const themePicker = mountThemePickerModal({
-    isOpen: false,
-    initialThemeId: null,
-    onSelectTheme: (id) => {
-      themePreview.getState().setCandidate(id as never);
-    },
-    onCommit: (origin) => {
-      themePreview.getState().commit(origin);
-    },
-    onRevert: () => {
-      themePreview.getState().revert();
-    },
-  });
-  store.add(() => themePicker.destroy());
-  const syncThemePicker = () => {
+  const themePicker = createLazy("theme picker", async () => {
+    const mod = await import("../features/settings");
     const state = themePreview.getState();
-    themePicker.update({
+    return mod.mountThemePickerModal({
       isOpen: state.isOpen,
       initialThemeId: state.initialThemeId,
+      onSelectTheme: (id) => themePreview.getState().setCandidate(id as never),
+      onCommit: (origin) => themePreview.getState().commit(origin),
+      onRevert: () => themePreview.getState().revert(),
     });
-    syncOverlay("theme-picker", state.isOpen, () =>
-      themePreview.getState().revert(),
-    );
+  });
+  const syncThemePicker = () => {
+    const state = themePreview.getState();
+    if (state.isOpen) themePicker.ensure();
+    themePicker.get()?.update({ isOpen: state.isOpen, initialThemeId: state.initialThemeId });
+    syncOverlay("theme-picker", state.isOpen, () => themePreview.getState().revert());
   };
   store.add(themePreview.subscribe(syncThemePicker));
   syncThemePicker();
 
-  // File recovery modal
+  // File recovery modal (lazy on first open)
   const vaultModalStore = presentation.vaultModal;
-  const recoveryModal = mountFileRecoveryModal({
-    open: false,
-    onOpenChange: (open) => {
-      if (!open) vaultModalStore.getState().closeRecovery();
-    },
-    initialPath: null,
-    onRestored: (path) => {
-      app.editorControllers?.reloadPath?.(path);
-      void presentation.vaultTree.refresh.refresh();
-      overlayHost.notices.showRecoveryRestored(path);
-    },
-    getEndpoints: () => app.endpoints,
+  const recoveryModal = createLazy("recovery modal", async () => {
+    const mod = await import("../features/vault");
+    const state = vaultModalStore.getState();
+    return mod.mountFileRecoveryModal({
+      open: state.isRecoveryOpen,
+      onOpenChange: (open) => { if (!open) vaultModalStore.getState().closeRecovery(); },
+      initialPath: state.recoveryPath,
+      onRestored: (path) => {
+        app.editorControllers?.reloadPath?.(path);
+        void presentation.vaultTree.refresh.refresh();
+        overlayHost.notices.showRecoveryRestored(path);
+      },
+      getEndpoints: () => app.endpoints,
+    });
   });
-  store.add(() => recoveryModal.destroy());
   const syncRecovery = () => {
     const state = vaultModalStore.getState();
-    recoveryModal.update({
-      open: state.isRecoveryOpen,
-      initialPath: state.recoveryPath,
-    });
-    syncOverlay("file-recovery", state.isRecoveryOpen, () =>
-      vaultModalStore.getState().closeRecovery(),
-    );
+    if (state.isRecoveryOpen) recoveryModal.ensure();
+    recoveryModal.get()?.update({ open: state.isRecoveryOpen, initialPath: state.recoveryPath });
+    syncOverlay("file-recovery", state.isRecoveryOpen, () => vaultModalStore.getState().closeRecovery());
   };
   store.add(vaultModalStore.subscribe(syncRecovery));
   syncRecovery();
@@ -460,38 +413,55 @@ export function mountNativeOverlays(
   store.add(lightboxStore.subscribe(syncLightbox));
   syncLightbox();
 
-  // Tag color stylesheet + appearance effects
-  const tagStyles = mountTagColorStyles(
-    document.head ?? document.body,
-    app as unknown as Parameters<typeof mountTagColorStyles>[1],
-  );
-  store.add(() => tagStyles.destroy());
+  // Tag color stylesheet + appearance effects (deferred off critical boot path)
+  let tagStyles: { destroy(): void } | null = null;
+  void import("../features/tags").then((mod) => {
+    if (disposed) return;
+    tagStyles = mod.mountTagColorStyles(
+      document.head ?? document.body,
+      app as unknown as Parameters<typeof mod.mountTagColorStyles>[1],
+    );
+  }).catch((err) => {
+    console.error("[overlays] failed to load tag color styles:", err);
+  });
+  store.add(() => tagStyles?.destroy());
 
-  // Obsidian import prompt
-  const syncOnboarding = (
-    prompt: ReturnType<typeof mountObsidianImportPrompt>,
-  ) => {
-    prompt.update({
+  // Obsidian import prompt (deferred off critical boot path)
+  let onboardingPrompt: {
+    update(opts: { vaultPath?: string; ready: boolean; indexingSettled: boolean }): void;
+    destroy(): void;
+  } | null = null;
+  let onboardingLoading = false;
+  const syncOnboarding = (): void => {
+    if (!vaultPath) return;
+    if (!onboardingPrompt && !onboardingLoading && !disposed) {
+      onboardingLoading = true;
+      void import("../features/onboarding").then((mod) => {
+        if (disposed) return;
+        onboardingPrompt = mod.mountObsidianImportPrompt({
+          vaultPath: vaultPath ?? undefined,
+          ready: Boolean(vaultPath),
+          indexingSettled: !app.vault.indexingSnapshot.isIndexing,
+          onApplied: (report) => {
+            host.settingsData.merge(report.applied);
+          },
+          onboarding: presentation.onboarding,
+        });
+      }).catch((err) => {
+        onboardingLoading = false;
+        console.error("[overlays] failed to load onboarding prompt:", err);
+      });
+      return;
+    }
+    onboardingPrompt?.update({
       vaultPath: vaultPath ?? undefined,
       ready: Boolean(vaultPath),
       indexingSettled: !app.vault.indexingSnapshot.isIndexing,
     });
   };
-  const onboardingPrompt = mountObsidianImportPrompt({
-    vaultPath: vaultPath ?? undefined,
-    ready: Boolean(vaultPath),
-    indexingSettled: !app.vault.indexingSnapshot.isIndexing,
-    onApplied: (report) => {
-      host.settingsData.merge(report.applied);
-    },
-    onboarding: presentation.onboarding,
-  });
-  store.add(() => onboardingPrompt.destroy());
-  store.add(
-    app.vault.subscribeIndexing(() => {
-      syncOnboarding(onboardingPrompt);
-    }),
-  );
+  if (vaultPath) syncOnboarding();
+  store.add(() => onboardingPrompt?.destroy());
+  store.add(app.vault.subscribeIndexing(syncOnboarding));
 
   return () => {
     store.dispose();

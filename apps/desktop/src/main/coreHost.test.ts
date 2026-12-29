@@ -339,4 +339,28 @@ describe("core supervisor recovery", () => {
 
     expect(children).toHaveLength(1);
   });
+
+  it("drops a superseded brokerPort call and skips destroyed windows on reload", async () => {
+    const host = new CoreHost();
+    const window = fakeWindow();
+    const first = host.brokerPort(window);
+    const second = host.brokerPort(window);
+    await Promise.all([first, second]);
+
+    expect(window.webContents.postMessage).toHaveBeenCalledTimes(1);
+    expect(
+      children[0].posted.filter((message) => message.type === "core-port"),
+    ).toHaveLength(1);
+
+    // Re-brokering on a subsequent top-level reload delivers a fresh port.
+    await host.brokerPort(window);
+    expect(window.webContents.postMessage).toHaveBeenCalledTimes(2);
+
+    const destroyed = {
+      isDestroyed: () => true,
+      webContents: { postMessage: vi.fn(), send: vi.fn() },
+    } as unknown as BrowserWindow;
+    await host.brokerPort(destroyed);
+    expect(destroyed.webContents.postMessage).not.toHaveBeenCalled();
+  });
 });

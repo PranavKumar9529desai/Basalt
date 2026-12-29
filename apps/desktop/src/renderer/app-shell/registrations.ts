@@ -219,6 +219,7 @@ export function createBuiltinViewDescriptors(
           if (!hostPresentation) {
             throw new Error("Settings view requires host presentation.");
           }
+          mod.registerSettingsSections(hostPresentation);
           return mod.createSettingsBasaltView({
             host: hostPresentation,
             keymap,

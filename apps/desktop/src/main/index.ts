@@ -235,9 +235,13 @@ async function bootApplication() {
   guardWidgetNavigation(mainWindow.webContents);
 
   // The preload registers its relay before page scripts run; the channel is
-  // created per navigation because the renderer's port dies with the document.
-  mainWindow.webContents.on('dom-ready', () => {
-    if (mainWindow) void coreHost.brokerPort(mainWindow);
+  // created per top-level navigation commit (`did-navigate`) so port transfer
+  // overlaps HTML/JS loading instead of waiting for `dom-ready`, while still
+  // re-brokering cleanly on reload.
+  mainWindow.webContents.on('did-navigate', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      void coreHost.brokerPort(mainWindow);
+    }
   });
 
   // Main receives only the lightweight lifecycle channel; hot renderer events

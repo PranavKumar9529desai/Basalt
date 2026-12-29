@@ -102,3 +102,4 @@ export const bookmarksRuntimeDescriptor: BookmarksRuntimeDescriptor = Object.fre
 });
 
 export type { BookmarksCollapsedState };
+export { createBookmarkGroupCommandDeclarations } from "./lib/commandDeclarations";

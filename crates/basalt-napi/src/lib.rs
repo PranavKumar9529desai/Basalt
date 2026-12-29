@@ -116,11 +116,29 @@ pub fn init_app() -> napi::Result<String> {
             .settings
             .get(core::gpu_preference::SETTING_KEY),
     );
+    let should_preboot = initial_config.last_vault.is_some();
     *state.config.write() = initial_config;
     // Pool before any work is dispatched, so the first vault scan already runs
     // off the renderer-facing cores (ADR-091 Invariant 5).
     init_worker_pool();
     core::watcher::start_search_flusher(state);
+    if should_preboot {
+        // ADR-038: claim the current generation before spawning so an early
+        // `boot` invoke waits on this preboot lane instead of duplicating it.
+        // Passing `generation` prevents a vault switch/clear/respawn race from
+        // running preboot against a newer generation.
+        let generation = state.current_generation();
+        state.claim_booting(generation);
+        if let Err(error) = std::thread::Builder::new()
+            .name("preboot".into())
+            .spawn(move || {
+                commands::boot::run_preboot_for_generation(generation);
+            })
+        {
+            eprintln!("[boot] failed to spawn preboot thread: {error}");
+            state.fail_boot_stage(generation);
+        }
+    }
     Ok(format!(
         "Basalt native engine initialized (rayon threads: {})",
         rayon::current_num_threads()
