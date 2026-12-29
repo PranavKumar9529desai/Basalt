@@ -1,7 +1,5 @@
-import { createIconSvg } from "@workspace/icons";
 import { createPromptHeader, type PromptHeader } from "@workspace/ui/components/prompt";
 import {
-  mountVanillaButton,
   mountVanillaDialog,
   type VanillaDialog,
 } from "@workspace/ui/components/ui/vanilla-primitive";
@@ -92,36 +90,22 @@ export function mountSearchModal(
   let pendingPreviewPath: string | null = null;
   let previewScheduler: RunOnceScheduler | null = null;
   let lastPreviewKey = "";
-  let closeBtnLabel = "";
-  let footerEscText = "";
 
-  const { headerOuter, headerLeft, headerRight, summaryEl } =
-    createSearchHeaderShell();
+  const { headerOuter } = createSearchHeaderShell();
 
   const optionsHandle = mountSearchOptions((key) => {
     search.getState().toggleSearchOption(key);
   });
-
-  const closeButton = mountVanillaButton({
-    type: "button",
-    ariaLabel: "Close",
-    className:
-      "inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[var(--sat-radius-md)] text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-2)] hover:text-[var(--sat-text-primary)]",
-    onClick: () => {
-      if (activeQuery.length > 0) handleClear();
-      else handleClose();
-    },
-  });
-  const closeIcon = createIconSvg("x", { size: 14 });
-  if (closeIcon) closeButton.element.appendChild(closeIcon);
-  headerRight.append(summaryEl, optionsHandle.element, closeButton.element);
 
   const header: PromptHeader = createPromptHeader({
     leadingIcon: "search",
     placeholder: "Search in vault\u2026",
     defaultValue: activeQuery,
     hasValue: activeQuery.length > 0,
+    trailingElement: optionsHandle.element,
     onValueChange: (value) => applyQuery(value),
+    onClear: () => handleClear(),
+    onClose: () => handleClose(),
     onKeyDown: (event) => handleSearchKeys(event, 0),
     inputProps: {
       spellcheck: false,
@@ -131,7 +115,7 @@ export function mountSearchModal(
       "aria-autocomplete": "list",
     },
   });
-  headerLeft.appendChild(header.element);
+  headerOuter.appendChild(header.element);
 
   const body = document.createElement("div");
   body.className =
@@ -149,8 +133,7 @@ export function mountSearchModal(
   });
   body.append(list.element, preview.element);
 
-  const footerEscLabel = document.createElement("span");
-  const footer = buildSearchFooter(footerEscLabel);
+  const footer = buildSearchFooter();
 
   let dialog!: VanillaDialog;
   dialog = mountVanillaDialog({
@@ -346,24 +329,6 @@ export function mountSearchModal(
       },
     });
 
-    const summary =
-      matchRows.length === 0
-        ? null
-        : `${matchRows.length} ${matchRows.length === 1 ? "match" : "matches"} \u00b7 ${state.searchResults.length} ${state.searchResults.length === 1 ? "note" : "notes"}`;
-    summaryEl.hidden = summary === null;
-    summaryEl.textContent = summary ?? "";
-
-    const nextCloseLabel = activeQuery.length > 0 ? "Clear search" : "Close";
-    if (nextCloseLabel !== closeBtnLabel) {
-      closeBtnLabel = nextCloseLabel;
-      closeButton.update({ ariaLabel: nextCloseLabel });
-    }
-    const nextFooterEsc = activeQuery.length > 0 ? "clear" : "close";
-    if (nextFooterEsc !== footerEscText) {
-      footerEscText = nextFooterEsc;
-      footerEscLabel.textContent = nextFooterEsc;
-    }
-
     optionsHandle.update(state.searchOptions);
 
     const emptyText = state.searchError
@@ -442,7 +407,6 @@ export function mountSearchModal(
       clearFocusTimer();
       dialog.destroy();
       optionsHandle.destroy();
-      closeButton.destroy();
       header.destroy();
       list.destroy();
       preview.destroy();

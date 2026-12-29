@@ -7,7 +7,7 @@ import {
 import type { SearchOptions } from "../types";
 
 const OPTION_TOGGLE_CLASS =
-  "inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-[var(--sat-radius-sm)] border-0 bg-transparent sat-type-label font-semibold text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-2)] hover:text-[var(--sat-text-primary)] data-[pressed]:border-transparent data-[pressed]:bg-[var(--sat-surface-2)] data-[pressed]:text-[var(--sat-accent-primary)]";
+  "inline-flex h-6 min-w-6 px-1.5 cursor-pointer items-center justify-center rounded-[var(--sat-radius-sm)] border-0 bg-transparent font-mono sat-type-micro font-medium text-[var(--sat-text-muted)] transition-colors hover:bg-[var(--sat-wash-hover)] hover:text-[var(--sat-text-primary)] data-[pressed]:border-transparent data-[pressed]:bg-[var(--sat-wash-accent)] data-[pressed]:text-[var(--sat-accent-primary)]";
 
 const SEARCH_OPTIONS: readonly {
   option: keyof SearchOptions;
@@ -18,7 +18,7 @@ const SEARCH_OPTIONS: readonly {
   {
     option: "caseSensitive",
     label: "Match case",
-    tip: "Match case (Aa)",
+    tip: "Match case",
     glyph: "Aa",
   },
   {
@@ -30,7 +30,7 @@ const SEARCH_OPTIONS: readonly {
   {
     option: "regex",
     label: "Use regular expression",
-    tip: "Use regular expression (.*)",
+    tip: "Use regular expression",
     glyph: ".*",
   },
 ];
@@ -51,7 +51,8 @@ export function mountSearchOptions(
   onToggle: (key: keyof SearchOptions) => void,
 ): SearchOptionsHandle {
   const element = document.createElement("div");
-  element.className = "shrink-0 flex items-center gap-0.5";
+  element.className =
+    "mr-2 shrink-0 inline-flex items-center gap-0.5 rounded-[var(--sat-radius-md)] border border-[var(--sat-layout-border)] bg-[color-mix(in_oklch,var(--sat-text-primary)_3%,transparent)] p-0.5";
   element.setAttribute("role", "group");
   element.setAttribute("aria-label", "Search options");
 

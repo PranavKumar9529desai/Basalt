@@ -163,8 +163,94 @@ describe("native SearchModal", () => {
       onOpen: vi.fn(),
       previewDeps,
     });
-    expect(document.querySelector("[data-slot='dialog-content'] .cm-editor")).not.toBeNull();
+    const previewRoot = document.querySelector(
+      "[data-slot='dialog-content'] [data-note-preview='markdown']",
+    );
+    expect(previewRoot).not.toBeNull();
+    expect(previewRoot?.querySelector(".cm-editor")).not.toBeNull();
+    const previewHeader = document
+      .querySelector("[aria-label='Search preview']")
+      ?.previousElementSibling;
+    expect(previewHeader?.classList.contains("border-b")).toBe(false);
+    expect(previewHeader?.textContent).not.toContain("Line ");
+    expect(document.body.textContent).not.toContain("match");
+    const clearButton = document.querySelector(
+      "[data-slot='dialog-content'] [data-slot='input-clear-button']",
+    );
+    const optionsGroup = document.querySelector(
+      "[data-slot='dialog-content'] [aria-label='Search options']",
+    );
+    expect(clearButton).not.toBeNull();
+    expect(optionsGroup).not.toBeNull();
+    expect(
+      optionsGroup!.compareDocumentPosition(clearButton!) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    const headerOuter = optionsGroup?.parentElement?.parentElement;
+    expect(headerOuter?.classList.contains("border-b")).toBe(false);
+    expect(document.body.textContent).not.toContain("Esc");
     expect(document.body.textContent).toContain("Alpha");
+    handle.destroy();
+  });
+
+  it("frames image previews inside an inset artboard well", () => {
+    const search = createSearchController();
+    const { app } = makeApp(search);
+    search.setState({
+      isSearchOpen: true,
+      searchQuery: "diagram",
+      searchResults: [
+        {
+          path: "assets/diagram.png",
+          title: "diagram.png",
+          leafKind: null,
+          score: 10,
+          matches: [
+            {
+              lineNumber: 0,
+              text: "diagram.png",
+              highlights: [],
+              contextBefore: [],
+              contextAfter: [],
+            },
+          ],
+        },
+      ],
+      searchTotalHits: 1,
+      searchSelectedIndex: 0,
+      isSearchLoading: false,
+      searchError: null,
+      previewPath: "assets/diagram.png",
+      previewText: "",
+      isPreviewLoading: false,
+      previewError: null,
+    });
+    const handle = mountSearchModal({
+      app,
+      onOpen: vi.fn(),
+      previewDeps,
+      services: {
+        resolveAsset: (path: string) =>
+          path === "assets/diagram.png" ? "asset://diagram.png" : null,
+      } as unknown as Parameters<typeof mountSearchModal>[0]["services"],
+    });
+    const wrap = document.querySelector<HTMLElement>(
+      "[data-slot='dialog-content'] [data-note-preview='image']",
+    );
+    expect(wrap).not.toBeNull();
+    expect(wrap?.classList.contains("p-4")).toBe(true);
+    const frame = wrap?.firstElementChild;
+    expect(frame?.classList.contains("rounded-[var(--sat-radius-md)]")).toBe(
+      true,
+    );
+    expect(frame?.classList.contains("border-[var(--sat-layout-border)]")).toBe(
+      true,
+    );
+    expect(frame?.classList.contains("bg-[var(--sat-surface-1)]")).toBe(true);
+    expect(frame?.classList.contains("[&>img]:object-contain")).toBe(true);
+    expect(frame?.querySelector("img")?.getAttribute("src")).toBe(
+      "asset://diagram.png",
+    );
     handle.destroy();
   });
 });

@@ -82,10 +82,7 @@ export function mountSearchPreview(
   const breadcrumb = document.createElement("div");
   breadcrumb.className =
     "flex items-center gap-1.5 sat-type-compact text-[var(--sat-text-muted)] truncate min-w-0";
-  const lineEl = document.createElement("span");
-  lineEl.className =
-    "shrink-0 font-mono sat-type-micro tabular-nums text-[var(--sat-text-muted)]";
-  header.append(breadcrumb, lineEl);
+  header.append(breadcrumb);
 
   const focusTarget = document.createElement("div");
   focusTarget.tabIndex = 0;
@@ -167,6 +164,7 @@ export function mountSearchPreview(
 
     if (!view) {
       editorWrapper = document.createElement("div");
+      editorWrapper.setAttribute("data-note-preview", "markdown");
       editorWrapper.className = "h-full w-full relative overflow-hidden";
       const host = document.createElement("div");
       host.className = "h-full w-full overflow-hidden";
@@ -263,8 +261,6 @@ export function mountSearchPreview(
 
   const updateHeader = (selected: MatchRowData | undefined) => {
     breadcrumb.replaceChildren();
-    lineEl.hidden = true;
-    lineEl.textContent = "";
     if (!selected) {
       const label = document.createElement("span");
       label.className = "truncate";
@@ -292,10 +288,6 @@ export function mountSearchPreview(
     fileEl.textContent = basename(selected.file.path);
     pathEl.appendChild(fileEl);
     breadcrumb.appendChild(pathEl);
-    if (selected.match.lineNumber > 0) {
-      lineEl.hidden = false;
-      lineEl.textContent = `Line ${selected.match.lineNumber}`;
-    }
   };
 
   let selectedMatch: MatchRowData | undefined;
@@ -358,10 +350,10 @@ export function mountSearchPreview(
       }
       const wrap = document.createElement("div");
       wrap.setAttribute("data-note-preview", "image");
-      wrap.className = "h-full w-full overflow-hidden";
+      wrap.className = "h-full w-full overflow-hidden p-4";
       const frame = document.createElement("div");
       frame.className =
-        "relative h-full w-full overflow-hidden [&>img]:h-full [&>img]:w-full [&>img]:object-cover [&>img]:object-center";
+        "relative h-full w-full overflow-hidden rounded-[var(--sat-radius-md)] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] [&>img]:h-full [&>img]:w-full [&>img]:object-contain [&>img]:object-center";
       const img = document.createElement("img");
       img.src = src;
       img.alt = "";

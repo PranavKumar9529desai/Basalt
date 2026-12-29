@@ -1,24 +1,11 @@
 export interface SearchHeaderShell {
   readonly headerOuter: HTMLDivElement;
-  readonly headerLeft: HTMLDivElement;
-  readonly headerRight: HTMLDivElement;
-  readonly summaryEl: HTMLSpanElement;
 }
 
 export function createSearchHeaderShell(): SearchHeaderShell {
   const headerOuter = document.createElement("div");
-  headerOuter.className =
-    "flex items-center border-b border-[var(--sat-layout-divider)] pr-3";
-  const headerLeft = document.createElement("div");
-  headerLeft.className = "min-w-0 flex-1";
-  const headerRight = document.createElement("div");
-  headerRight.className = "flex shrink-0 items-center gap-2";
-  headerOuter.append(headerLeft, headerRight);
-  const summaryEl = document.createElement("span");
-  summaryEl.className =
-    "sat-type-micro font-mono tabular-nums text-[var(--sat-text-muted)] select-none";
-  summaryEl.hidden = true;
-  return { headerOuter, headerLeft, headerRight, summaryEl };
+  headerOuter.className = "flex items-center";
+  return { headerOuter };
 }
 
 function createKeycap(text: string, wide = false): HTMLSpanElement {
@@ -30,10 +17,10 @@ function createKeycap(text: string, wide = false): HTMLSpanElement {
   return span;
 }
 
-export function buildSearchFooter(escLabel: HTMLSpanElement): HTMLDivElement {
+export function buildSearchFooter(): HTMLDivElement {
   const footer = document.createElement("div");
   footer.className =
-    "h-9 px-5 flex items-center justify-between sat-type-label text-[var(--sat-text-muted)] select-none";
+    "h-9 px-5 flex items-center sat-type-label text-[var(--sat-text-muted)] select-none";
   const left = document.createElement("div");
   left.className = "flex items-center gap-4";
 
@@ -59,10 +46,6 @@ export function buildSearchFooter(escLabel: HTMLSpanElement): HTMLDivElement {
   split.appendChild(splitLabel);
 
   left.append(nav, open, split);
-
-  const right = document.createElement("span");
-  right.className = "flex items-center gap-1.5";
-  right.append(createKeycap("Esc", true), escLabel);
-  footer.append(left, right);
+  footer.append(left);
   return footer;
 }

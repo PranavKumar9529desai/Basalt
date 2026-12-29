@@ -36,6 +36,7 @@ export interface PromptHeaderOptions {
   activeDescendant?: string;
   leadingIcon?: IconName;
   trailing?: IconName;
+  trailingElement?: HTMLElement | null;
   hasValue?: boolean;
   onClear?: () => void;
   onClose?: () => void;
@@ -65,6 +66,7 @@ export class PromptHeader {
   private readonly input: ReturnType<typeof mountVanillaInput>;
   private leadingWrap: HTMLSpanElement | null = null;
   private trailingWrap: HTMLSpanElement | null = null;
+  private trailingElement: HTMLElement | null = null;
   private spinner: HTMLSpanElement | null = null;
   private clearButton: HTMLButtonElement | null = null;
   private leadingSource: IconName | undefined = undefined;
@@ -118,6 +120,10 @@ export class PromptHeader {
       this.trailingSource = options.trailing;
       this.trailingWrap.appendChild(renderHeaderIcon(options.trailing));
       this.element.appendChild(this.trailingWrap);
+    }
+
+    if (options.trailingElement) {
+      this.setTrailingElement(options.trailingElement);
     }
 
     if (options.isLoading) this.setLoading(true);
@@ -282,6 +288,15 @@ export class PromptHeader {
     wrap.replaceChildren(renderHeaderIcon(node));
   }
 
+  private setTrailingElement(node: HTMLElement | null | undefined): void {
+    const next = node ?? null;
+    if (next === this.trailingElement) return;
+    this.trailingElement?.remove();
+    this.trailingElement = next;
+    if (!next) return;
+    this.element.insertBefore(next, this.clearButton ?? this.spinner);
+  }
+
   setQuery(value: string): void {
     this.options = { ...this.options, value };
     this.controlled = true;
@@ -303,6 +318,7 @@ export class PromptHeader {
     if (next.value !== undefined) this.controlled = true;
     if ("leadingIcon" in next) this.setLeading(next.leadingIcon);
     if ("trailing" in next) this.setTrailing(next.trailing);
+    if ("trailingElement" in next) this.setTrailingElement(next.trailingElement);
     if ("isLoading" in next) this.setLoading(Boolean(this.options.isLoading));
     if (this.controlled) {
       if (next.value !== undefined && next.value !== previous.value) {
@@ -317,6 +333,7 @@ export class PromptHeader {
 
   destroy(): void {
     this.input.destroy();
+    this.trailingElement = null;
     this.clearButton = null;
     this.spinner = null;
     this.element.remove();
