@@ -83,6 +83,7 @@ export async function importDroppedFiles(
     throw new Error("folder-view drop import requires view service endpoints");
   }
   const queries = services.endpoints.queries;
+  const bytes = services.endpoints.bytes;
   const errors: string[] = [];
 
   for (const file of files) {
@@ -100,13 +101,15 @@ export async function importDroppedFiles(
         continue;
       }
 
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      const saved = await queries
-        .save_attachment({
-          name: file.name,
-          data: Array.from(bytes),
-          note_path: null,
-        })
+      const content = new Uint8Array(await file.arrayBuffer());
+      const saved = await bytes
+        .save_attachment_bytes(
+          {
+            name: file.name,
+            note_path: null,
+          },
+          content,
+        )
         .then(expectSuccess);
       if (targetFolder && !saved.path.startsWith(`${targetFolder}/`)) {
         await moveAttachmentIntoFolder(

@@ -1,10 +1,13 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
+use std::io::Write;
+use std::sync::Arc;
+
 use futures::future::BoxFuture;
 use serde::de::DeserializeOwned;
 use serde::Serialize;
-use serde_json::Value;
+use serde_json::value::RawValue;
 
 pub use super::error_code::{
     coded_error_of, envelope_for, err_envelope, error_code_str, ok_envelope, validation_envelope,
@@ -19,16 +22,86 @@ pub enum ResponseKind {
     BinaryBody,
 }
 
+type JsonWriter = Box<dyn FnOnce(&mut dyn Write) -> serde_json::Result<()> + Send>;
+
+/// A typed response serialized directly into the frame buffer by the router.
+///
+/// Storing the typed value behind a serializer closure keeps the frame path
+/// free of an intermediate `serde_json::Value` DOM: the closure runs
+/// `serde_json::to_writer` straight into the bounded frame buffer.
+pub struct JsonPayload {
+    reserve: usize,
+    writer: JsonWriter,
+}
+
+impl JsonPayload {
+    #[must_use]
+    pub fn new<T: Serialize + Send + 'static>(value: T) -> Self {
+        Self::with_reserve(value, 256)
+    }
+
+    #[must_use]
+    pub fn with_reserve<T: Serialize + Send + 'static>(value: T, reserve: usize) -> Self {
+        Self {
+            reserve,
+            writer: Box::new(move |writer| serde_json::to_writer(writer, &value)),
+        }
+    }
+
+    #[must_use]
+    pub fn reserve(&self) -> usize {
+        self.reserve
+    }
+
+    pub fn write_into(self, writer: &mut dyn Write) -> serde_json::Result<()> {
+        (self.writer)(writer)
+    }
+}
+
+impl std::fmt::Debug for JsonPayload {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("JsonPayload")
+            .field("reserve", &self.reserve)
+            .finish()
+    }
+}
+
+/// Type-erased handler result before wire framing.
+pub enum HandlerOutput {
+    Json(JsonPayload),
+    Binary(Arc<[u8]>),
+    BinaryBody {
+        metadata: JsonPayload,
+        body: BinaryBodyBytes,
+    },
+}
+
+impl HandlerOutput {
+    #[must_use]
+    pub fn json<T: Serialize + Send + 'static>(value: T) -> Self {
+        Self::Json(JsonPayload::new(value))
+    }
+
+    #[must_use]
+    pub fn json_text(text: String) -> Self {
+        let reserve = text.len().saturating_add(16);
+        Self::Json(JsonPayload::with_reserve(text, reserve))
+    }
+}
+
 pub type Handler =
-    for<'a> fn(&'a crate::AppState, Value) -> BoxFuture<'a, Result<Value, CodedError>>;
+    for<'a> fn(&'a crate::AppState, &'a RawValue) -> BoxFuture<'a, Result<HandlerOutput, CodedError>>;
 
 pub type BulkHandler = for<'a> fn(
     &'a crate::AppState,
-    Value,
+    &'a RawValue,
 ) -> BoxFuture<'a, Result<std::sync::Arc<[u8]>, CodedError>>;
 
-pub type ByteHandler =
-    for<'a> fn(&'a crate::AppState, Value, Vec<u8>) -> BoxFuture<'a, Result<Value, CodedError>>;
+pub type ByteHandler = for<'a> fn(
+    &'a crate::AppState,
+    &'a RawValue,
+    Vec<u8>,
+) -> BoxFuture<'a, Result<HandlerOutput, CodedError>>;
 
 /// Body bytes carried by a binary-body endpoint response. Keeping the cached
 /// `Arc<str>` / owned `Vec<u8>` variant lets the router borrow the bytes while
@@ -92,10 +165,12 @@ impl From<&[u8]> for BinaryBodyBytes {
     }
 }
 
-pub type BinaryBodyResponse = (Value, BinaryBodyBytes);
+pub type BinaryBodyResponse = (JsonPayload, BinaryBodyBytes);
 
-pub type BinaryBodyHandler =
-    for<'a> fn(&'a crate::AppState, Value) -> BoxFuture<'a, Result<BinaryBodyResponse, CodedError>>;
+pub type BinaryBodyHandler = for<'a> fn(
+    &'a crate::AppState,
+    &'a RawValue,
+) -> BoxFuture<'a, Result<BinaryBodyResponse, CodedError>>;
 
 pub struct EndpointSpec {
     pub name: &'static str,
@@ -128,20 +203,24 @@ pub struct BinaryBodyEndpointSpec {
     pub export_types: fn(&Path, &mut BTreeSet<String>) -> (String, String),
 }
 
-/// Parse command args into a typed struct, turning wire mismatches into `Validation`.
-pub fn parse_args<T: DeserializeOwned>(payload: Value) -> Result<T, CodedError> {
-    crate::commands::args::parse(payload).map_err(|error| CodedError {
+/// Deserialize typed command args directly from the raw request JSON slice.
+pub fn parse_args<T: DeserializeOwned>(raw: &RawValue) -> Result<T, CodedError> {
+    crate::commands::args::parse_raw(raw).map_err(|error| CodedError {
         code: ErrorCode::Validation,
         message: error.to_string(),
     })
 }
 
-/// Serialize a handler result to JSON, turning serialization errors into `Internal`.
-pub fn serialize_value<T: Serialize>(value: T) -> Result<Value, CodedError> {
-    serde_json::to_value(value).map_err(|error| CodedError {
-        code: ErrorCode::Internal,
-        message: error.to_string(),
-    })
+#[cfg(test)]
+pub(crate) fn test_json_value(output: HandlerOutput) -> serde_json::Value {
+    match output {
+        HandlerOutput::Json(payload) => {
+            let mut bytes = Vec::with_capacity(payload.reserve());
+            payload.write_into(&mut bytes).expect("serialize payload");
+            serde_json::from_slice(&bytes).expect("decode payload")
+        }
+        _ => panic!("expected JSON handler output"),
+    }
 }
 
 pub fn collect_type_exports<T: ts_rs::TS + 'static>(
@@ -288,12 +367,12 @@ macro_rules! sync_ep {
             name: $name,
             heavy: false,
             response_kind: $crate::ipc::contract::ResponseKind::Json,
-            handler: |$st, payload| {
+            handler: |$st, raw| {
                 Box::pin(async move {
-                    let $a: $args = $crate::ipc::contract::parse_args(payload)?;
+                    let $a: $args = $crate::ipc::contract::parse_args(raw)?;
                     let res: $crate::error::AppResult<$res> = $body;
                     let value = res.map_err(|e| $crate::ipc::contract::coded_error_of(&e))?;
-                    $crate::ipc::contract::serialize_value(value)
+                    Ok($crate::ipc::contract::HandlerOutput::json(value))
                 })
             },
             export_types: |dir, imports| {
@@ -315,12 +394,12 @@ macro_rules! heavy_ep {
             name: $name,
             heavy: true,
             response_kind: $crate::ipc::contract::ResponseKind::Json,
-            handler: |$st, payload| {
+            handler: |$st, raw| {
                 Box::pin(async move {
-                    let $a: $args = $crate::ipc::contract::parse_args(payload)?;
+                    let $a: $args = $crate::ipc::contract::parse_args(raw)?;
                     let res: $crate::error::AppResult<$res> = $body;
                     let value = res.map_err(|e| $crate::ipc::contract::coded_error_of(&e))?;
-                    $crate::ipc::contract::serialize_value(value)
+                    Ok($crate::ipc::contract::HandlerOutput::json(value))
                 })
             },
             export_types: |dir, imports| {
@@ -342,13 +421,13 @@ macro_rules! sync_unit_ep {
             name: $name,
             heavy: false,
             response_kind: $crate::ipc::contract::ResponseKind::Json,
-            handler: |$st, payload| {
+            handler: |$st, raw| {
                 Box::pin(async move {
                     let _args: $crate::commands::args::EmptyArgs =
-                        $crate::ipc::contract::parse_args(payload)?;
+                        $crate::ipc::contract::parse_args(raw)?;
                     let res: $crate::error::AppResult<$res> = $body;
                     let value = res.map_err(|e| $crate::ipc::contract::coded_error_of(&e))?;
-                    $crate::ipc::contract::serialize_value(value)
+                    Ok($crate::ipc::contract::HandlerOutput::json(value))
                 })
             },
             export_types: |dir, imports| {
@@ -375,13 +454,13 @@ macro_rules! heavy_unit_ep {
             name: $name,
             heavy: true,
             response_kind: $crate::ipc::contract::ResponseKind::Json,
-            handler: |$st, payload| {
+            handler: |$st, raw| {
                 Box::pin(async move {
                     let _args: $crate::commands::args::EmptyArgs =
-                        $crate::ipc::contract::parse_args(payload)?;
+                        $crate::ipc::contract::parse_args(raw)?;
                     let res: $crate::error::AppResult<$res> = $body;
                     let value = res.map_err(|e| $crate::ipc::contract::coded_error_of(&e))?;
-                    $crate::ipc::contract::serialize_value(value)
+                    Ok($crate::ipc::contract::HandlerOutput::json(value))
                 })
             },
             export_types: |dir, imports| {
@@ -408,12 +487,12 @@ macro_rules! async_ep {
             name: $name,
             heavy: false,
             response_kind: $crate::ipc::contract::ResponseKind::Json,
-            handler: |$st, payload| {
+            handler: |$st, raw| {
                 Box::pin(async move {
-                    let $a: $args = $crate::ipc::contract::parse_args(payload)?;
+                    let $a: $args = $crate::ipc::contract::parse_args(raw)?;
                     let res: $crate::error::AppResult<$res> = $body.await;
                     let value = res.map_err(|e| $crate::ipc::contract::coded_error_of(&e))?;
-                    $crate::ipc::contract::serialize_value(value)
+                    Ok($crate::ipc::contract::HandlerOutput::json(value))
                 })
             },
             export_types: |dir, imports| {
@@ -435,18 +514,17 @@ macro_rules! heavy_text_ep {
             name: $name,
             heavy: true,
             response_kind: $crate::ipc::contract::ResponseKind::Json,
-            handler: |$st, payload| {
+            handler: |$st, raw| {
                 Box::pin(async move {
-                    let $a: $args = $crate::ipc::contract::parse_args(payload)?;
+                    let $a: $args = $crate::ipc::contract::parse_args(raw)?;
                     let t0 = $crate::ipc::trace::is_enabled().then(std::time::Instant::now);
                     let text: String = $body?;
                     let t1 = t0.map(|_| std::time::Instant::now());
                     let payload_bytes = text.len();
-                    let val = serde_json::Value::String(text);
                     if let (Some(start), Some(mid)) = (t0, t1) {
                         $crate::ipc::trace::push_text_span($trace_name, payload_bytes, start, mid);
                     }
-                    Ok(val)
+                    Ok($crate::ipc::contract::HandlerOutput::json_text(text))
                 })
             },
             export_types: |dir, imports| {
@@ -467,9 +545,9 @@ macro_rules! bulk_sync_ep {
         $crate::ipc::contract::BulkEndpointSpec {
             name: $name,
             heavy: true,
-            handler: |st, payload| {
+            handler: |st, raw| {
                 Box::pin(async move {
-                    let args: $args = $crate::ipc::contract::parse_args(payload)?;
+                    let args: $args = $crate::ipc::contract::parse_args(raw)?;
                     let t0 = $crate::ipc::trace::is_enabled().then(std::time::Instant::now);
                     let bytes =
                         $cmd(st, args).map_err(|e| $crate::ipc::contract::coded_error_of(&e))?;
@@ -499,10 +577,10 @@ macro_rules! bulk_sync_ep {
         $crate::ipc::contract::BulkEndpointSpec {
             name: $name,
             heavy: true,
-            handler: |st, payload| {
+            handler: |st, raw| {
                 Box::pin(async move {
                     let _args: $crate::commands::args::EmptyArgs =
-                        $crate::ipc::contract::parse_args(payload)?;
+                        $crate::ipc::contract::parse_args(raw)?;
                     let t0 = $crate::ipc::trace::is_enabled().then(std::time::Instant::now);
                     let bytes = $cmd(st).map_err(|e| $crate::ipc::contract::coded_error_of(&e))?;
                     if let Some(start) = t0 {
@@ -538,12 +616,36 @@ macro_rules! bytes_ep {
         $crate::ipc::contract::ByteEndpointSpec {
             name: $name,
             heavy: true,
-            handler: |$st, payload, $b: Vec<u8>| {
+            handler: |$st, raw, $b: Vec<u8>| {
                 Box::pin(async move {
-                    let $a: $args = $crate::ipc::contract::parse_args(payload)?;
+                    let $a: $args = $crate::ipc::contract::parse_args(raw)?;
                     let res: $crate::error::AppResult<$res> = $body;
                     let value = res.map_err(|e| $crate::ipc::contract::coded_error_of(&e))?;
-                    $crate::ipc::contract::serialize_value(value)
+                    Ok($crate::ipc::contract::HandlerOutput::json(value))
+                })
+            },
+            export_types: |dir, imports| {
+                $crate::ipc::contract::collect_type_exports::<$args>(dir, imports);
+                $crate::ipc::contract::collect_type_exports::<$res>(dir, imports);
+                (<$args as ts_rs::TS>::name(), <$res as ts_rs::TS>::name())
+            },
+        }
+    };
+}
+
+/// Byte-input async endpoint: JSON args plus one raw blob in, coded value/error out.
+#[macro_export]
+macro_rules! bytes_async_ep {
+    ($name:literal, $args:ty, $res:ty, |$st:ident, $a:ident, $b:ident| $body:expr) => {
+        $crate::ipc::contract::ByteEndpointSpec {
+            name: $name,
+            heavy: false,
+            handler: |$st, raw, $b: Vec<u8>| {
+                Box::pin(async move {
+                    let $a: $args = $crate::ipc::contract::parse_args(raw)?;
+                    let res: $crate::error::AppResult<$res> = $body.await;
+                    let value = res.map_err(|e| $crate::ipc::contract::coded_error_of(&e))?;
+                    Ok($crate::ipc::contract::HandlerOutput::json(value))
                 })
             },
             export_types: |dir, imports| {
@@ -562,15 +664,14 @@ macro_rules! binary_body_ep {
         $crate::ipc::contract::BinaryBodyEndpointSpec {
             name: $name,
             heavy: true,
-            handler: |$st, payload| {
+            handler: |$st, raw| {
                 Box::pin(async move {
-                    let $a: $args = $crate::ipc::contract::parse_args(payload)?;
+                    let $a: $args = $crate::ipc::contract::parse_args(raw)?;
                     let t0 = $crate::ipc::trace::is_enabled().then(std::time::Instant::now);
                     let res: $crate::error::AppResult<($meta, _)> = $body;
                     let t1 = t0.map(|_| std::time::Instant::now());
                     let (meta, bytes) =
                         res.map_err(|e| $crate::ipc::contract::coded_error_of(&e))?;
-                    let meta_value = $crate::ipc::contract::serialize_value(meta)?;
                     if let (Some(start), Some(mid)) = (t0, t1) {
                         let end = std::time::Instant::now();
                         $crate::ipc::trace::push($crate::ipc::trace::RustIpcSpan {
@@ -585,7 +686,7 @@ macro_rules! binary_body_ep {
                         });
                     }
                     Ok((
-                        meta_value,
+                        $crate::ipc::contract::JsonPayload::new(meta),
                         $crate::ipc::contract::BinaryBodyBytes::from(bytes),
                     ))
                 })
@@ -605,9 +706,9 @@ macro_rules! bulk_async_ep {
         $crate::ipc::contract::BulkEndpointSpec {
             name: $name,
             heavy: false,
-            handler: |st, payload| {
+            handler: |st, raw| {
                 Box::pin(async move {
-                    let args: $args = $crate::ipc::contract::parse_args(payload)?;
+                    let args: $args = $crate::ipc::contract::parse_args(raw)?;
                     let t0 = $crate::ipc::trace::is_enabled().then(std::time::Instant::now);
                     let bytes = $cmd(st, args)
                         .await
@@ -638,10 +739,10 @@ macro_rules! bulk_async_ep {
         $crate::ipc::contract::BulkEndpointSpec {
             name: $name,
             heavy: false,
-            handler: |st, payload| {
+            handler: |st, raw| {
                 Box::pin(async move {
                     let _args: $crate::commands::args::EmptyArgs =
-                        $crate::ipc::contract::parse_args(payload)?;
+                        $crate::ipc::contract::parse_args(raw)?;
                     let t0 = $crate::ipc::trace::is_enabled().then(std::time::Instant::now);
                     let bytes = $cmd(st)
                         .await

@@ -166,8 +166,11 @@ async function createFixtureOnDisk(
     const created = await getLiveEndpoints().queries
       .create_untitled_canvas({ parent: null })
       .then(expectSuccess);
-    await getLiveEndpoints().queries
-      .save_canvas({ path: created.path, content })
+    await getLiveEndpoints().bytes
+      .save_canvas(
+        { path: created.path },
+        new TextEncoder().encode(content),
+      )
       .then(expectSuccess);
     return created.path;
   }

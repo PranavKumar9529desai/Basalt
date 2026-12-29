@@ -167,10 +167,10 @@ async function seedCanvas(folder: string, index: number): Promise<string> {
     await getLiveEndpoints().queries.create_untitled_canvas({ parent: folder }),
   );
   expectSuccess(
-    await getLiveEndpoints().queries.save_canvas({
-      path: created.path,
-      content: makeCanvasJson(index),
-    }),
+    await getLiveEndpoints().bytes.save_canvas(
+      { path: created.path },
+      new TextEncoder().encode(makeCanvasJson(index)),
+    ),
   );
   return created.path;
 }

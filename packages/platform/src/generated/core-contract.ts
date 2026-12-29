@@ -29,6 +29,7 @@ import type { DayActivity } from "./types/DayActivity";
 import type { DevConsoleArgs } from "./types/DevConsoleArgs";
 import type { DiffRecoveryArgs } from "./types/DiffRecoveryArgs";
 import type { DispatchPluginEventArgs } from "./types/DispatchPluginEventArgs";
+import type { DocumentRevision } from "./types/DocumentRevision";
 import type { DrawingPayload } from "./types/DrawingPayload";
 import type { DuplicateFileResult } from "./types/DuplicateFileResult";
 import type { EmptyArgs } from "./types/EmptyArgs";
@@ -82,9 +83,6 @@ import type { PrefixArgs } from "./types/PrefixArgs";
 import type { PrepareDeleteResult } from "./types/PrepareDeleteResult";
 import type { QueryArgs } from "./types/QueryArgs";
 import type { QueryResult } from "./types/QueryResult";
-import type { ReadCalendarWithRevResult } from "./types/ReadCalendarWithRevResult";
-import type { ReadDrawingWithRevResult } from "./types/ReadDrawingWithRevResult";
-import type { ReadKanbanWithRevResult } from "./types/ReadKanbanWithRevResult";
 import type { RecoveryDiff } from "./types/RecoveryDiff";
 import type { RecoveryVersion } from "./types/RecoveryVersion";
 import type { RecoveryVersionArgs } from "./types/RecoveryVersionArgs";
@@ -98,21 +96,18 @@ import type { RunBaseWindowArgs } from "./types/RunBaseWindowArgs";
 import type { RunFolderViewWindowArgs } from "./types/RunFolderViewWindowArgs";
 import type { RunPluginCommandArgs } from "./types/RunPluginCommandArgs";
 import type { RustIpcSpan } from "./types/RustIpcSpan";
-import type { SaveAttachmentArgs } from "./types/SaveAttachmentArgs";
 import type { SaveAttachmentBytesArgs } from "./types/SaveAttachmentBytesArgs";
 import type { SaveAttachmentResult } from "./types/SaveAttachmentResult";
 import type { SaveBaseArgs } from "./types/SaveBaseArgs";
 import type { SaveBaseResult } from "./types/SaveBaseResult";
-import type { SaveCalendarArgs } from "./types/SaveCalendarArgs";
-import type { SaveCanvasArgs } from "./types/SaveCanvasArgs";
 import type { SaveConflictCopyResult } from "./types/SaveConflictCopyResult";
-import type { SaveDrawingArgs } from "./types/SaveDrawingArgs";
+import type { SaveDocumentBytesArgs } from "./types/SaveDocumentBytesArgs";
+import type { SaveDrawingBytesArgs } from "./types/SaveDrawingBytesArgs";
 import type { SaveFileViewStateArgs } from "./types/SaveFileViewStateArgs";
-import type { SaveKanbanArgs } from "./types/SaveKanbanArgs";
 import type { SaveNamedWorkspaceArgs } from "./types/SaveNamedWorkspaceArgs";
 import type { SaveNoteArgs } from "./types/SaveNoteArgs";
 import type { SaveNoteResult } from "./types/SaveNoteResult";
-import type { SaveNoteWithRevArgs } from "./types/SaveNoteWithRevArgs";
+import type { SaveNoteWithRevBytesArgs } from "./types/SaveNoteWithRevBytesArgs";
 import type { SaveWorkspaceStateArgs } from "./types/SaveWorkspaceStateArgs";
 import type { SearchContentArgs } from "./types/SearchContentArgs";
 import type { SearchContentResult } from "./types/SearchContentResult";
@@ -211,7 +206,6 @@ export interface CoreEndpoints {
   open_base: { args: PathArgs; result: string };
   open_base_with_rev: { args: PathArgs; result: OpenBaseWithRevResult };
   open_canvas: { args: PathArgs; result: string };
-  open_canvas_with_rev: { args: PathArgs; result: OpenNoteResult };
   open_daily_note: { args: OpenDailyNoteArgs; result: CreateNoteResult };
   open_note: { args: PathArgs; result: string };
   open_note_with_rev: { args: PathArgs; result: OpenNoteResult };
@@ -228,12 +222,9 @@ export interface CoreEndpoints {
   prepare_delete_paths: { args: PathsArgs; result: PrepareDeleteResult };
   purge_expired_versions: { args: EmptyArgs; result: number };
   read_calendar: { args: PathArgs; result: CalendarModel };
-  read_calendar_with_rev: { args: PathArgs; result: ReadCalendarWithRevResult };
   read_drawing: { args: PathArgs; result: DrawingPayload };
-  read_drawing_with_rev: { args: PathArgs; result: ReadDrawingWithRevResult };
   read_file: { args: PathArgs; result: string };
   read_kanban: { args: PathArgs; result: KanbanBoard };
-  read_kanban_with_rev: { args: PathArgs; result: ReadKanbanWithRevResult };
   read_template: { args: NameArgs; result: string };
   reindex_vault: { args: EmptyArgs; result: SuccessResult };
   remove_vault: { args: IdArgs; result: boolean };
@@ -249,19 +240,13 @@ export interface CoreEndpoints {
   run_folder_view_window: { args: RunFolderViewWindowArgs; result: FolderViewResult };
   run_plugin_command: { args: RunPluginCommandArgs; result: void };
   run_query: { args: QueryArgs; result: QueryResult };
-  save_attachment: { args: SaveAttachmentArgs; result: SaveAttachmentResult };
   save_base: { args: SaveBaseArgs; result: SaveBaseResult };
   save_bookmarks: { args: BookmarksArgs; result: void };
-  save_calendar: { args: SaveCalendarArgs; result: string };
-  save_canvas: { args: SaveCanvasArgs; result: string };
   save_conflict_copy: { args: SaveNoteArgs; result: SaveConflictCopyResult };
-  save_drawing: { args: SaveDrawingArgs; result: string };
   save_file_view_state: { args: SaveFileViewStateArgs; result: void };
   save_hotkeys: { args: BookmarksArgs; result: void };
-  save_kanban: { args: SaveKanbanArgs; result: string };
   save_named_workspace: { args: SaveNamedWorkspaceArgs; result: void };
   save_note: { args: SaveNoteArgs; result: string };
-  save_note_with_rev: { args: SaveNoteWithRevArgs; result: SaveNoteResult };
   save_workspace_state: { args: SaveWorkspaceStateArgs; result: SuccessResult };
   search_content: { args: SearchContentArgs; result: SearchContentResult };
   search_files: { args: SearchFilesArgs; result: Array<FileResult> };
@@ -293,13 +278,22 @@ export interface BulkEndpoints {
 export type BulkEndpoint = keyof BulkEndpoints;
 
 export interface ByteEndpoints {
+  save_calendar: { args: SaveDocumentBytesArgs; result: string };
+  save_canvas: { args: SaveDocumentBytesArgs; result: string };
+  save_drawing: { args: SaveDrawingBytesArgs; result: string };
+  save_kanban: { args: SaveDocumentBytesArgs; result: string };
+  save_note_with_rev: { args: SaveNoteWithRevBytesArgs; result: SaveNoteResult };
   save_attachment_bytes: { args: SaveAttachmentBytesArgs; result: SaveAttachmentResult };
 }
 
 export type ByteEndpoint = keyof ByteEndpoints;
 
 export interface BinaryBodyEndpoints {
+  open_canvas_with_rev: { args: PathArgs; result: DocumentRevision };
   open_note_bundle: { args: PathArgs; result: OpenNoteBundleResult };
+  read_calendar_with_rev: { args: PathArgs; result: DocumentRevision };
+  read_drawing_with_rev: { args: PathArgs; result: DocumentRevision };
+  read_kanban_with_rev: { args: PathArgs; result: DocumentRevision };
 }
 
 export type BinaryBodyEndpoint = keyof BinaryBodyEndpoints;

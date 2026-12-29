@@ -113,6 +113,14 @@ impl PendingLane {
 /// Ingests an external watcher change batch: parses modified notes across Rayon worker
 /// threads, updates Tantivy search, flushes to VaultDb in a single ACID transaction,
 /// and emits a consolidated batch event to the renderer.
+type WatcherUpsert = (
+    usize,
+    u64,
+    Option<u64>,
+    Option<basalt_vault::indexer::FileStamp>,
+    basalt_types::FileMetadata,
+);
+
 struct ClassifiedBatch {
     upsert_paths: Vec<String>,
     removals: Vec<String>,
@@ -135,7 +143,10 @@ fn classify_batch_paths(
     let mut plugin_events = Vec::new();
     let mut needs_tree_refresh = false;
 
-    let mut self_writes = write_state.self_writes.lock();
+    let session = write_state.session.upgrade();
+    if let Some(session) = session.as_ref() {
+        session.prune_self_writes();
+    }
     for (changed_path, refresh) in batch {
         let Ok(path_id) = VaultPath::new(&changed_path.to_string_lossy()) else {
             continue;
@@ -143,8 +154,14 @@ fn classify_batch_paths(
         let path_str = path_id.as_str();
         let abs_path = path_id.to_fs_path(&write_state.vault_path);
 
-        // Suppress notifications for app-initiated writes already tracked in the choke point.
-        if self_writes.remove(&abs_path) {
+        // Suppress notifications for app-initiated writes tracked in the
+        // bounded TTL map (exact path or renamed-folder prefix). Detached
+        // plugin handles without a session fall back to the legacy set.
+        let suppressed = match session.as_ref() {
+            Some(session) => session.take_self_write_path(&abs_path),
+            None => write_state.self_writes.lock().remove(&abs_path),
+        };
+        if suppressed {
             continue;
         }
 
@@ -300,12 +317,19 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
             }
         }
         if has_live_note_changes {
+            let session = ctx.write_state.session.upgrade();
             for note in &prepared_notes {
                 ctx.write_state.body_cache.invalidate(&note.path);
+                if let Some(session) = session.as_ref() {
+                    session.bump_note_revision(&note.path);
+                }
             }
             for path in &classified.removals {
                 if live_removals.contains(path.as_str()) {
                     ctx.write_state.body_cache.invalidate(path);
+                    if let Some(session) = session.as_ref() {
+                        session.bump_note_revision(path);
+                    }
                 }
             }
             ctx.write_state
@@ -384,23 +408,43 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
             &ctx.write_state.vault_path,
         );
         if let Some(db) = &db_opt {
-            let vault = ctx.write_state.vault.read();
-            let batch_tuples: Vec<basalt_vault::db::StampedUpsert<'_>> = prepared_notes
+            // Snapshot the metadata and frontmatter pool under one short read
+            // lock, then drop it BEFORE the redb write transaction so readers
+            // are never blocked on disk/database I/O.
+            let (owned_upserts, frontmatter_pool, pool_len) = {
+                let (pool, pool_len) = ctx.write_state.frontmatter_pool_snapshot();
+                let vault = ctx.write_state.vault.read();
+                let upserts: Vec<WatcherUpsert> = prepared_notes
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(index, note)| {
+                        let meta = vault.metadata(&note.path)?.clone();
+                        let abs = ctx.write_state.vault_path.join(&note.path);
+                        let (mtime, ctime) = if let Some((m, c)) = vault.get_timestamps(&note.path) {
+                            (m.unwrap_or(0), c)
+                        } else {
+                            let (m, c) = basalt_vault::tree::path_timestamps(&abs);
+                            (m.unwrap_or(0), c)
+                        };
+                        // Exact stamp from disk, written in the same transaction
+                        // as the note rows (watcher-observed writes stamp
+                        // identically to app saves).
+                        let stamp = basalt_vault::indexer::file_stamp(&abs);
+                        Some((index, mtime, ctime, stamp, meta))
+                    })
+                    .collect();
+                (upserts, pool, pool_len)
+            };
+            let batch_tuples: Vec<basalt_vault::db::StampedUpsert<'_>> = owned_upserts
                 .iter()
-                .filter_map(|note| {
-                    let meta = vault.metadata(&note.path)?;
-                    let abs = ctx.write_state.vault_path.join(&note.path);
-                    let (mtime, ctime) = if let Some((m, c)) = vault.get_timestamps(&note.path) {
-                        (m.unwrap_or(0), c)
-                    } else {
-                        let (m, c) = basalt_vault::tree::path_timestamps(&abs);
-                        (m.unwrap_or(0), c)
-                    };
-                    // Exact stamp from disk, written in the same transaction
-                    // as the note rows (watcher-observed writes stamp
-                    // identically to app saves).
-                    let stamp = basalt_vault::indexer::file_stamp(&abs);
-                    Some((note.path.as_str(), mtime, ctime, stamp, meta))
+                .map(|(index, mtime, ctime, stamp, meta)| {
+                    (
+                        prepared_notes[*index].path.as_str(),
+                        *mtime,
+                        *ctime,
+                        *stamp,
+                        meta,
+                    )
                 })
                 .collect();
             let refs: Vec<&str> = classified
@@ -412,9 +456,11 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
             if let Err(e) = db.apply_batch_changes_with_ctimes_and_stamps(
                 &batch_tuples,
                 &refs,
-                Some(vault.frontmatter_pool()),
+                frontmatter_pool.as_ref(),
             ) {
                 eprintln!("[watcher] failed to commit batch changes to VaultDb: {e}");
+            } else {
+                ctx.write_state.mark_frontmatter_pool_persisted(pool_len);
             }
         }
     }
@@ -1010,6 +1056,33 @@ mod tests {
             );
         }
         assert_eq!(search_hits(&session, "KanbanTokenAlpha").total_hits, 1);
+    }
+
+
+    #[test]
+    fn folder_marker_covers_rename_batch_then_expires_for_external_edit() {
+        let (root, state) = crate::commands::common::tests::temp_vault();
+        std::fs::create_dir_all(root.join("renamed")).unwrap();
+        std::fs::write(root.join("renamed/note.md"), "# external").unwrap();
+        let (session, ctx) = watcher_ctx(&state);
+        let folder = basalt_types::path_utils::canonicalize(root.join("renamed"))
+            .unwrap_or_else(|_| root.join("renamed"));
+        session.register_self_write_path(&folder);
+
+        let suppressed = classify_batch_paths(
+            &ctx.write_state,
+            &[(PathBuf::from("renamed/note.md"), true)],
+        );
+        assert!(suppressed.upsert_paths.is_empty());
+        assert!(suppressed.plugin_events.is_empty());
+
+        session.expire_self_writes_for_test();
+        let external = classify_batch_paths(
+            &ctx.write_state,
+            &[(PathBuf::from("renamed/note.md"), true)],
+        );
+        assert_eq!(external.upsert_paths, vec!["renamed/note.md".to_string()]);
+        assert!(!external.plugin_events.is_empty());
     }
 
     #[test]

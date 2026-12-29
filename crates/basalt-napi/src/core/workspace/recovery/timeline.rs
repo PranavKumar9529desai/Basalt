@@ -35,9 +35,30 @@ impl<'txn> RecoveryTables<'txn> {
         reason: &str,
         now: u64,
         force: bool,
+        precomputed: Option<&CapturePrecompute>,
     ) -> Result<Option<u64>, WorkspaceDbError> {
         let value = read_index(&self.index, path)?;
         let latest_ts = value.latest_ts;
+        if let Some(pre) = precomputed.filter(|pre| pre.latest_ts == latest_ts) {
+            if pre.identical {
+                self.pending.remove(path).map_err(storage_error)?;
+                return Ok(None);
+            }
+            if !force && latest_ts != 0 && now.saturating_sub(latest_ts) < RECOVERY_INTERVAL_MS {
+                self.pending.insert(path, now).map_err(storage_error)?;
+                return Ok(None);
+            }
+            let timestamp = self.append_known(
+                path,
+                content,
+                reason_code(reason),
+                now,
+                latest_ts,
+                None,
+                pre.stats,
+            )?;
+            return Ok(Some(timestamp));
+        }
         let previous = if latest_ts != 0 && content.len() as u32 == value.latest_size {
             Some(read_body(&self.rows, path, latest_ts)?)
         } else {
@@ -58,6 +79,7 @@ impl<'txn> RecoveryTables<'txn> {
             now,
             latest_ts,
             previous.as_deref(),
+            None,
         )?;
         Ok(Some(timestamp))
     }
@@ -69,11 +91,16 @@ impl<'txn> RecoveryTables<'txn> {
         content: &str,
         reason: u8,
         now: u64,
+        precomputed: Option<&CapturePrecompute>,
     ) -> Result<u64, WorkspaceDbError> {
         let latest_ts = read_index(&self.index, path)?.latest_ts;
-        self.append_known(path, content, reason, now, latest_ts, None)
+        let stats = precomputed
+            .filter(|pre| pre.latest_ts == latest_ts)
+            .and_then(|pre| pre.stats);
+        self.append_known(path, content, reason, now, latest_ts, None, stats)
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn append_known(
         &mut self,
         path: &str,
@@ -82,9 +109,12 @@ impl<'txn> RecoveryTables<'txn> {
         now: u64,
         latest_ts: u64,
         previous: Option<&str>,
+        precomputed_stats: Option<(u32, u32, bool)>,
     ) -> Result<u64, WorkspaceDbError> {
         let stats = if latest_ts == 0 {
             (0, 0, false)
+        } else if let Some(stats) = precomputed_stats {
+            stats
         } else {
             let prev_owned;
             let prev = match previous {
@@ -126,6 +156,88 @@ impl<'txn> RecoveryTables<'txn> {
     }
 }
 
+/// Read-only precomputation for one capture item. Diff stats are computed in
+/// a read transaction (and after releasing it) so the write transaction only
+/// performs row inserts, never `similar::TextDiff` CPU work.
+struct CapturePrecompute {
+    latest_ts: u64,
+    identical: bool,
+    stats: Option<(u32, u32, bool)>,
+}
+
+impl WorkspaceDb {
+    fn precompute_captures(
+        &self,
+        items: &[(&str, &str)],
+    ) -> Result<Vec<CapturePrecompute>, WorkspaceDbError> {
+        let mut latest = Vec::with_capacity(items.len());
+        let mut previous: Vec<Option<String>> = Vec::with_capacity(items.len());
+        {
+            let read_txn = self
+                .db
+                .begin_read()
+                .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
+            let index = read_txn
+                .open_table(FILE_RECOVERY_INDEX)
+                .map_err(storage_error)?;
+            let rows = read_txn
+                .open_table(FILE_RECOVERY_TABLE)
+                .map_err(storage_error)?;
+            for (path, content) in items {
+                let value = match index.get(*path).map_err(storage_error)? {
+                    Some(value) => decode_index(value.value())?,
+                    None => RecoveryIndex {
+                        latest_ts: 0,
+                        latest_size: 0,
+                    },
+                };
+                latest.push(value.latest_ts);
+                let body = if value.latest_ts != 0
+                    && (value.latest_size as usize == content.len()
+                        || (value.latest_size as usize <= RECOVERY_DIFF_LIMIT
+                            && content.len() <= RECOVERY_DIFF_LIMIT))
+                {
+                    let key = version_key(path, value.latest_ts);
+                    let value = rows
+                        .get(key.as_str())
+                        .map_err(storage_error)?
+                        .ok_or_else(|| {
+                            WorkspaceDbError::Storage(
+                                "recovery row vanished mid-read".to_string(),
+                            )
+                        })?;
+                    Some(decode_row_body(value.value())?)
+                } else {
+                    None
+                };
+                previous.push(body);
+            }
+        }
+        // TextDiff runs here, outside any redb transaction.
+        let mut plans = Vec::with_capacity(items.len());
+        for ((_, content), (latest_ts, previous)) in items.iter().zip(latest.into_iter().zip(previous)) {
+            let identical = latest_ts != 0 && previous.as_deref() == Some(*content);
+            let stats = if latest_ts != 0 && !identical {
+                match previous.as_deref() {
+                    Some(prev) if prev.len() <= RECOVERY_DIFF_LIMIT && content.len() <= RECOVERY_DIFF_LIMIT => {
+                        let (added, removed) = line_counts(prev, content);
+                        Some((added, removed, true))
+                    }
+                    _ => Some((0, 0, false)),
+                }
+            } else {
+                None
+            };
+            plans.push(CapturePrecompute {
+                latest_ts,
+                identical,
+                stats,
+            });
+        }
+        Ok(plans)
+    }
+}
+
 impl WorkspaceDb {
     /// Record one version, throttled and deduplicated, in a single
     /// transaction: the index read, the identical-content check, and the row
@@ -144,6 +256,8 @@ impl WorkspaceDb {
         if !is_recovery_text_leaf(path) {
             return Ok(None);
         }
+        let item = [(path, content)];
+        let precomputed = self.precompute_captures(&item)?;
         let mut txn = self
             .db
             .begin_write()
@@ -151,7 +265,14 @@ impl WorkspaceDb {
         // Autosave pays this commit; fsync per save would double the note's
         // own sync_data. Eventual still reaches disk before a process restart.
         txn.set_durability(redb::Durability::Eventual);
-        let outcome = RecoveryTables::open(&txn)?.capture(path, content, reason, now, force)?;
+        let outcome = RecoveryTables::open(&txn)?.capture(
+            path,
+            content,
+            reason,
+            now,
+            force,
+            precomputed.first(),
+        )?;
         txn.commit()
             .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
         Ok(outcome)
@@ -172,6 +293,7 @@ impl WorkspaceDb {
         if !items.iter().any(|(path, _)| is_recovery_text_leaf(path)) {
             return Ok(outcomes);
         }
+        let precomputed = self.precompute_captures(items)?;
         let mut txn = self
             .db
             .begin_write()
@@ -179,9 +301,11 @@ impl WorkspaceDb {
         txn.set_durability(redb::Durability::Eventual);
         {
             let mut tables = RecoveryTables::open(&txn)?;
-            for (outcome, (path, content)) in outcomes.iter_mut().zip(items) {
+            for ((outcome, (path, content)), pre) in
+                outcomes.iter_mut().zip(items).zip(precomputed.iter())
+            {
                 if is_recovery_text_leaf(path) {
-                    *outcome = tables.capture(path, content, reason, now, force)?;
+                    *outcome = tables.capture(path, content, reason, now, force, Some(pre))?;
                 }
             }
         }
@@ -197,6 +321,12 @@ impl WorkspaceDb {
             return Ok(());
         }
         let now = crate::commands::recovery::now_ms();
+        let items: Vec<(&str, &str)> = files
+            .iter()
+            .filter(|(path, _)| is_recovery_text_leaf(path))
+            .map(|(path, content)| (path.as_str(), content.as_str()))
+            .collect();
+        let precomputed = self.precompute_captures(&items)?;
         let mut txn = self
             .db
             .begin_write()
@@ -204,10 +334,8 @@ impl WorkspaceDb {
         txn.set_durability(redb::Durability::Eventual);
         {
             let mut tables = RecoveryTables::open(&txn)?;
-            for (path, content) in files {
-                if is_recovery_text_leaf(path) {
-                    tables.append(path, content, CODE_DELETED, now)?;
-                }
+            for ((path, content), pre) in items.iter().zip(precomputed.iter()) {
+                tables.append(path, content, CODE_DELETED, now, Some(pre))?;
             }
         }
         txn.commit()

@@ -1,5 +1,6 @@
 import {
   BYTE_COMMANDS,
+  binaryBodyEndpoints,
   bulkEndpoints,
   hostCommandEndpoints,
   queryEndpoints,
@@ -29,6 +30,7 @@ type ListenFn = <T>(
 /** Commands the real transport would route; anything else is unknown. */
 const knownCommands: readonly string[] = Object.freeze([
   ...queryEndpoints,
+  ...binaryBodyEndpoints,
   ...bulkEndpoints,
   ...hostCommandEndpoints,
   ...BYTE_COMMANDS,

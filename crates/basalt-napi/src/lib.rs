@@ -12,16 +12,61 @@ extern crate napi_derive;
 #[global_allocator]
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
-/// mimalloc 3.x `mi_option_purge_delay`: 0 = purge freed pages immediately.
+/// mimalloc 3.x `mi_option_purge_delay`: 50 ms lets freed pages coalesce
+/// briefly instead of purging on every burst, avoiding page-fault churn while
+/// still returning memory promptly after indexing.
 /// `libmimalloc_sys` does not export this experimental option as a constant.
 const MI_OPTION_PURGE_DELAY: libmimalloc_sys::mi_option_t = 15;
+/// Delay in milliseconds for [`MI_OPTION_PURGE_DELAY`].
+const MI_PURGE_DELAY_MS: libc::c_long = 50;
+
+/// Handle to the bounded process Tokio runtime, kept so `trim_memory()` can
+/// collect mimalloc heaps on its worker and blocking threads too.
+static TOKIO_RUNTIME_HANDLE: std::sync::OnceLock<tokio::runtime::Handle> = std::sync::OnceLock::new();
+/// Worker-thread count chosen for the custom Tokio runtime.
+const TOKIO_MAX_WORKER_THREADS: usize = 4;
+/// Blocking-pool cap for the custom Tokio runtime.
+const TOKIO_MAX_BLOCKING_THREADS: usize = 32;
 
 /// Runs at `dlopen`, before the addon allocates anything long-lived.
 #[ctor::ctor(unsafe)]
 fn configure_mimalloc() {
     unsafe {
-        libmimalloc_sys::mi_option_set(MI_OPTION_PURGE_DELAY, 0);
+        libmimalloc_sys::mi_option_set(MI_OPTION_PURGE_DELAY, MI_PURGE_DELAY_MS);
     }
+}
+
+/// Install the bounded Tokio runtime N-API async functions run on.
+///
+/// Default Tokio gives a multi-thread runtime one worker per core but leaves
+/// the blocking pool unbounded (512 threads). On a laptop the renderer shares
+/// those cores, so cap workers at `cores.min(4)` and blocking threads at 32.
+/// Must run before `napi` lazily creates its runtime (`#[napi::module_init]`
+/// runs before any exported async function is invoked).
+#[napi::module_init]
+fn configure_tokio_runtime() {
+    static INSTALLED: std::sync::OnceLock<()> = std::sync::OnceLock::new();
+    INSTALLED.get_or_init(|| {
+        let cores = std::thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(2);
+        let workers = cores.clamp(1, TOKIO_MAX_WORKER_THREADS);
+        match tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(workers)
+            .max_blocking_threads(TOKIO_MAX_BLOCKING_THREADS)
+            .thread_name("basalt-tokio")
+            .enable_all()
+            .build()
+        {
+            Ok(runtime) => {
+                let _ = TOKIO_RUNTIME_HANDLE.set(runtime.handle().clone());
+                napi::bindgen_prelude::create_custom_tokio_runtime(runtime);
+            }
+            Err(error) => {
+                eprintln!("[runtime] failed to build custom tokio runtime: {error}");
+            }
+        }
+    });
 }
 
 /// Background compute pool (ADR-091 Invariant 5).
@@ -157,6 +202,44 @@ pub fn trim_memory() -> napi::Result<()> {
     // threads freed (cross-thread frees wait on the owner's page lists).
     // Broadcast first so each worker collects its own heap, then collect here.
     rayon::broadcast(|_| unsafe { libmimalloc_sys::mi_collect(true) });
+    // Tokio worker and blocking-pool threads own their own mimalloc heaps;
+    // spawn one collect task per worker plus a few blocking tasks and wait
+    // (bounded) so `trim_memory` returns only after they ran.
+    if let Some(handle) = TOKIO_RUNTIME_HANDLE.get() {
+        let cores = std::thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(2);
+        let workers = cores.clamp(1, TOKIO_MAX_WORKER_THREADS);
+        let tasks = workers + 4;
+        let (tx, rx) = std::sync::mpsc::sync_channel::<()>(tasks);
+        for _ in 0..workers {
+            let tx = tx.clone();
+            handle.spawn(async move {
+                unsafe { libmimalloc_sys::mi_collect(true) };
+                let _ = tx.try_send(());
+            });
+        }
+        for _ in 0..4 {
+            let tx = tx.clone();
+            handle.spawn_blocking(move || {
+                unsafe { libmimalloc_sys::mi_collect(true) };
+                let _ = tx.try_send(());
+            });
+        }
+        drop(tx);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_millis(100);
+        let mut collected = 0usize;
+        while collected < tasks {
+            let now = std::time::Instant::now();
+            if now >= deadline {
+                break;
+            }
+            match rx.recv_timeout(deadline.saturating_duration_since(now)) {
+                Ok(()) => collected += 1,
+                Err(_) => break,
+            }
+        }
+    }
     unsafe {
         libmimalloc_sys::mi_collect(true);
         #[cfg(target_os = "linux")]

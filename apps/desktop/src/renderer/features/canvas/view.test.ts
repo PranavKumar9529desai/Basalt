@@ -87,22 +87,32 @@ function makeApp(opened: OpenedDocument): {
   const authority = new DocumentAuthority();
   const viewStates = new ViewStateRegistry();
   const events = new EventBus();
-  const queries = {
+  const queries = {};
+  const binaryBody = {
     open_canvas_with_rev: vi.fn(async ({ path }: { path: string }) => {
       opened.openCalls.push(path);
-      return { ok: true, value: { content: opened.content, rev: opened.rev } };
+      return {
+        ok: true,
+        value: {
+          metadata: { rev: opened.rev },
+          body: new TextEncoder().encode(opened.content),
+        },
+      };
     }),
+  };
+  const bytes = {
     save_canvas: vi.fn(
-      async ({
-        path,
-        content,
-      }: {
-        path: string;
-        content: string;
-        expected_rev?: string | null;
-        force?: boolean | null;
-      }) => {
-        opened.saved.push({ path, content });
+      async (
+        {
+          path,
+        }: {
+          path: string;
+          expected_rev?: string | null;
+          force?: boolean | null;
+        },
+        payload: Uint8Array,
+      ) => {
+        opened.saved.push({ path, content: new TextDecoder().decode(payload) });
         opened.rev = `rev-${opened.saved.length + 1}`;
         return { ok: true, value: opened.rev };
       },
@@ -112,7 +122,7 @@ function makeApp(opened: OpenedDocument): {
     events,
     documentAuthority: authority,
     viewStates,
-    endpoints: { queries },
+    endpoints: { queries, binaryBody, bytes },
   } as unknown as AppHub;
   return { app, authority, viewStates, events };
 }

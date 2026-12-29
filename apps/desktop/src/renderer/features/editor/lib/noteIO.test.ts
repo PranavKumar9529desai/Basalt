@@ -77,11 +77,15 @@ function binaryBodyResult(
   };
 }
 
-const fakeSend = async (command: string, args?: Record<string, unknown>) => {
+const fakeSend = async (
+  command: string,
+  args?: Record<string, unknown>,
+  bytes?: Uint8Array,
+) => {
   const fn = (
     queryMocks as Record<
       string,
-      ((a?: unknown) => Promise<unknown>) | undefined
+      ((a?: unknown, b?: Uint8Array) => Promise<unknown>) | undefined
     >
   )[command];
   if (!fn) {
@@ -94,7 +98,7 @@ const fakeSend = async (command: string, args?: Record<string, unknown>) => {
       },
     };
   }
-  return fn(args);
+  return bytes === undefined ? fn(args) : fn(args, bytes);
 };
 
 const fakeTransport = {
@@ -333,12 +337,14 @@ describe("noteIO CAS wrappers", () => {
       force: true,
     });
     expect(saved).toEqual({ content: "updated", rev: "rev-2" });
-    expect(queryMocks.save_note_with_rev).toHaveBeenCalledWith({
-      path: "notes/a.md",
-      content: "updated",
-      expected_rev: "rev-1",
-      force: true,
-    });
+    expect(queryMocks.save_note_with_rev).toHaveBeenCalledWith(
+      {
+        path: "notes/a.md",
+        expected_rev: "rev-1",
+        force: true,
+      },
+      new TextEncoder().encode("updated"),
+    );
 
     const copy = await io.saveConflictCopy!("notes/a.md", "draft");
     expect(copy).toEqual({
@@ -429,17 +435,9 @@ class FakeNoteSurface implements DirectCoreSurface {
     this.viewState = viewState;
   }
 
-  async invokeCoded(command: string, args: Record<string, unknown>): Promise<unknown> {
+  async invokeCoded(command: string, _args: Record<string, unknown>): Promise<unknown> {
     this.coded.push(command);
     if (command === "open_note") return { ok: true, value: this.content };
-    if (command === "save_note_with_rev") {
-      if (args.expected_rev !== this.rev && args.force !== true) {
-        return { ok: false, error: { code: "conflict", message: "note changed on disk" } };
-      }
-      this.content = String(args.content);
-      this.rev = `rev-${++this.revCounter}`;
-      return { ok: true, value: { content: this.content, rev: this.rev } };
-    }
     return { ok: false, error: { code: "unknown_command", message: command } };
   }
 
@@ -468,9 +466,17 @@ class FakeNoteSurface implements DirectCoreSurface {
     return { ok: false, error: { code: "unknown_command", message: command } };
   }
 
-  async invokeBytesCoded(command: string, _args: Record<string, unknown>, bytes: Uint8Array): Promise<unknown> {
+  async invokeBytesCoded(command: string, args: Record<string, unknown>, bytes: Uint8Array): Promise<unknown> {
     this.coded.push(command);
     this.receivedBytes = new Uint8Array(bytes);
+    if (command === "save_note_with_rev") {
+      if (args.expected_rev !== this.rev && args.force !== true) {
+        return { ok: false, error: { code: "conflict", message: "note changed on disk" } };
+      }
+      this.content = new TextDecoder().decode(bytes);
+      this.rev = `rev-${++this.revCounter}`;
+      return { ok: true, value: { content: this.content, rev: this.rev } };
+    }
     return { ok: true, value: { path: "assets/pic.png", name: "pic.png" } };
   }
 }

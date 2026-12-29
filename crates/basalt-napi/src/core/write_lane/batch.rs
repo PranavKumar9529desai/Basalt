@@ -2,21 +2,19 @@
 //! planning and lock ordering, the read/CAS/prepare pass, and the rollback
 //! bookkeeping for files a failed batch already wrote.
 
-use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use basalt_vault::asset_index::compute_md5;
 use parking_lot::Mutex;
 
-use crate::core::write_choke::{
-    register_self_writes_on, rollback_self_write_on, ExpectedRev, WriteState,
-};
+use crate::core::write_choke::{ExpectedRev, WriteState};
 use crate::error::{AppError, AppResult};
 
 use super::{
-    atomic_write_bytes, canonical_vault_root, canonical_write_path, cas_check, missing_parent_dirs,
-    read_existing, relative_from_canonical, CommitOutcome, PreparedWrite,
+    atomic_write_bytes, canonical_write_path, cas_check, missing_parent_dirs, read_existing,
+    register_self_writes, relative_from_canonical, rollback_self_write, CommitOutcome,
+    PreparedWrite,
 };
 
 /// One file in a [`WriteState::commit_batch`] transaction. `Blind` is the
@@ -160,19 +158,16 @@ where
 
 /// Register the self-write markers of every target that will be written:
 /// missing parent folders first, then the file itself (ADR-063).
-pub(super) fn register_batch_markers(
-    self_writes: &Arc<Mutex<HashSet<PathBuf>>>,
-    targets: &mut [BatchTarget],
-) {
+pub(super) fn register_batch_markers(st: &WriteState, targets: &mut [BatchTarget]) {
     for target in targets {
         if !matches!(target.action, Some(PrepareOutcome::Apply(_))) {
             continue;
         }
         target.missing_parents = missing_parent_dirs(&target.abs);
         if !target.missing_parents.is_empty() {
-            register_self_writes_on(self_writes, &target.missing_parents);
+            register_self_writes(st, &target.missing_parents);
         }
-        register_self_writes_on(self_writes, std::slice::from_ref(&target.abs));
+        register_self_writes(st, std::slice::from_ref(&target.abs));
     }
 }
 
@@ -180,13 +175,10 @@ pub(super) fn register_batch_markers(
 /// write is app-originated too, so its self-write marker is re-registered
 /// before touching disk. Returns one message per file that could not be
 /// restored (the caller reports them; nothing else can be done).
-pub(super) fn rollback_written_files(
-    written: &[WrittenFile],
-    self_writes: &Arc<Mutex<HashSet<PathBuf>>>,
-) -> Vec<String> {
+pub(super) fn rollback_written_files(st: &WriteState, written: &[WrittenFile]) -> Vec<String> {
     let mut failures = Vec::new();
     for file in written.iter().rev() {
-        register_self_writes_on(self_writes, std::slice::from_ref(&file.abs));
+        register_self_writes(st, std::slice::from_ref(&file.abs));
         let result = match &file.previous {
             Some(bytes) => atomic_write_bytes(&file.abs, bytes),
             None => match std::fs::remove_file(&file.abs) {
@@ -204,15 +196,12 @@ pub(super) fn rollback_written_files(
 /// Drop the markers of the failed and not-yet-written targets. A parent
 /// folder that an earlier write already created keeps its marker: the
 /// watcher still has a pending event to consume for it.
-pub(super) fn rollback_pending_markers(
-    pending: &[BatchTarget],
-    self_writes: &Arc<Mutex<HashSet<PathBuf>>>,
-) {
+pub(super) fn rollback_pending_markers(st: &WriteState, pending: &[BatchTarget]) {
     for target in pending {
-        rollback_self_write_on(self_writes, &target.abs);
+        rollback_self_write(st, &target.abs);
         for dir in &target.missing_parents {
             if !dir.exists() {
-                rollback_self_write_on(self_writes, dir);
+                rollback_self_write(st, dir);
             }
         }
     }
@@ -229,7 +218,7 @@ pub(super) fn assemble_batch_items(
     let mut items: Vec<Option<BatchCommitItem>> = (0..count).map(|_| None).collect();
     for (position, write) in positions.into_iter().zip(writes) {
         items[position] = Some(BatchCommitItem::Applied(CommitOutcome {
-            rev: compute_md5(write.content.as_bytes()),
+            rev: write.rev,
             relative_path: write.relative_path,
             content: write.content,
         }));
@@ -276,7 +265,7 @@ impl WriteState {
             .map(|session| Arc::clone(&session.structural_lock));
         let _structural = structural_lock.as_deref().map(|lock| lock.read());
         let count = requests.len();
-        let vault_root = canonical_vault_root(&self.vault_path);
+        let vault_root = self.canonical_vault_path.clone();
         let mut targets = resolve_batch_targets(requests, &vault_root)?;
 
         // One global lock order: sorted canonical path, every lock held for
@@ -299,7 +288,7 @@ impl WriteState {
             ));
         }
 
-        register_batch_markers(&self.self_writes, &mut targets);
+        register_batch_markers(self, &mut targets);
         let (positions, writes) = self.write_batch_files(&mut targets)?;
         self.commit_tail(&writes, options.recovery_reason);
         Ok(assemble_batch_items(count, positions, writes, targets))

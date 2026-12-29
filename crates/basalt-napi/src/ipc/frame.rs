@@ -18,6 +18,7 @@
 
 use basalt_types::CodedError;
 use serde::Serialize;
+use serde_json::value::RawValue;
 use serde_json::{Map, Value};
 
 use super::error_code::{error_code_str, FRAME_ERROR_INVALID_FRAME};
@@ -98,10 +99,10 @@ pub struct FrameDecodeError {
     pub message: String,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug)]
 pub struct ParsedRequest {
     pub command: String,
-    pub args: Value,
+    pub args: Box<RawValue>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -186,9 +187,9 @@ struct WireErrorPayload<'a> {
 }
 
 #[derive(Serialize)]
-struct WireEventPayload<'a> {
+struct WireEventPayload<'a, S: ?Sized> {
     event: &'a str,
-    payload: &'a Value,
+    payload: &'a S,
 }
 
 fn read_u32_le(bytes: &[u8], offset: usize) -> u32 {
@@ -328,6 +329,19 @@ pub fn decode_frame_with_limits<'a>(
     })
 }
 
+#[derive(serde::Deserialize)]
+struct RawRequestEnvelope {
+    command: String,
+    #[serde(default)]
+    args: Option<Box<RawValue>>,
+}
+
+fn empty_raw_args() -> Box<RawValue> {
+    serde_json::value::to_raw_value(&Map::new()).expect("empty object serializes as raw JSON")
+}
+
+/// Parse one request frame's JSON envelope once, keeping `args` as a raw JSON
+/// slice for direct typed deserialization by the endpoint handler.
 pub fn parse_request_payload(frame: &DecodedFrame<'_>) -> Result<ParsedRequest, FrameDecodeError> {
     let fail = |message: &str| FrameDecodeError {
         identity: frame.identity,
@@ -344,20 +358,21 @@ pub fn parse_request_payload(frame: &DecodedFrame<'_>) -> Result<ParsedRequest, 
     };
     let text =
         std::str::from_utf8(json_bytes).map_err(|_| fail("direct frame JSON invalid UTF-8"))?;
-    let parsed: Value =
-        serde_json::from_str(text).map_err(|_| fail("direct frame JSON undecodable"))?;
-    let Value::Object(mut obj) = parsed else {
-        return Err(fail("malformed direct request: expected JSON object"));
+    let parsed: RawRequestEnvelope = serde_json::from_str(text)
+        .map_err(|_| fail("malformed direct request: expected JSON object"))?;
+    let args = match parsed.args {
+        None => empty_raw_args(),
+        Some(raw) => {
+            if !raw.get().trim_start().starts_with('{') {
+                return Err(fail("malformed direct request: args must be an object"));
+            }
+            raw
+        }
     };
-    let Some(Value::String(command)) = obj.remove("command") else {
-        return Err(fail("malformed direct request: missing command"));
-    };
-    let args = match obj.remove("args") {
-        None | Some(Value::Null) => Value::Object(Map::new()),
-        Some(value @ Value::Object(_)) => value,
-        Some(_) => return Err(fail("malformed direct request: args must be an object")),
-    };
-    Ok(ParsedRequest { command, args })
+    Ok(ParsedRequest {
+        command: parsed.command,
+        args,
+    })
 }
 
 /// Checked frame encoder: validates both payload limits before allocating.
@@ -451,6 +466,63 @@ fn encode_json_frame_with_limits<T: Serialize>(
     }
     let json_len = buf.len() - DIRECT_FRAME_HEADER_BYTES;
     // Post-encode check: defense in depth for the serialized envelope.
+    check_payload_limits(json_len, binary_bytes.len(), limits)?;
+    let mut flags = DIRECT_FRAME_HAS_JSON;
+    if binary.is_some() {
+        flags |= DIRECT_FRAME_HAS_BINARY;
+    }
+    if !binary_bytes.is_empty() {
+        buf.extend_from_slice(binary_bytes);
+    }
+    write_header(
+        &mut buf,
+        kind,
+        flags,
+        identity,
+        json_len,
+        binary_bytes.len(),
+    );
+    Ok(buf)
+}
+
+/// Serialize a typed response payload directly into a pre-sized v5 frame
+/// buffer with zero intermediate `serde_json::Value` DOM.
+pub fn encode_json_payload_frame_with_limits(
+    kind: DirectFrameKind,
+    identity: FrameIdentity,
+    payload: super::contract::JsonPayload,
+    binary: Option<&[u8]>,
+    limits: FrameLimits,
+) -> Result<Vec<u8>, FrameEncodeError> {
+    let binary_bytes = binary.unwrap_or(&[]);
+    check_payload_limits(0, binary_bytes.len(), limits)?;
+    let reserve = DIRECT_FRAME_HEADER_BYTES
+        .saturating_add(payload.reserve().min(limits.max_json_bytes))
+        .saturating_add(binary_bytes.len());
+    let mut buf = Vec::with_capacity(reserve);
+    buf.resize(DIRECT_FRAME_HEADER_BYTES, 0);
+    let mut writer = BoundedJsonWriter {
+        buf: &mut buf,
+        base: DIRECT_FRAME_HEADER_BYTES,
+        max_len: limits.max_json_bytes,
+        exceeded: false,
+    };
+    if payload.write_into(&mut writer).is_err() {
+        if writer.exceeded {
+            return Err(FrameEncodeError {
+                message: format!(
+                    "JSON payload exceeds limit: > {}",
+                    limits.max_json_bytes
+                ),
+            });
+        }
+        return Ok(encode_error_frame(
+            identity,
+            error_code_str(basalt_types::ErrorCode::Internal),
+            "failed to serialize direct frame payload",
+        ));
+    }
+    let json_len = buf.len() - DIRECT_FRAME_HEADER_BYTES;
     check_payload_limits(json_len, binary_bytes.len(), limits)?;
     let mut flags = DIRECT_FRAME_HAS_JSON;
     if binary.is_some() {
@@ -606,11 +678,11 @@ pub fn encode_coded_error_frame_with_limits(
 }
 
 #[must_use]
-pub fn encode_event_frame(
+pub fn encode_event_frame<S: Serialize + ?Sized>(
     core_instance_id: u32,
     vault_epoch: u32,
     event: &str,
-    payload: &Value,
+    payload: &S,
 ) -> Vec<u8> {
     match encode_event_frame_with_limits(
         core_instance_id,
@@ -632,11 +704,11 @@ pub fn encode_event_frame(
     }
 }
 
-pub fn encode_event_frame_with_limits(
+pub fn encode_event_frame_with_limits<S: Serialize + ?Sized>(
     core_instance_id: u32,
     vault_epoch: u32,
     event: &str,
-    payload: &Value,
+    payload: &S,
     limits: FrameLimits,
 ) -> Result<Vec<u8>, FrameEncodeError> {
     let identity = FrameIdentity {

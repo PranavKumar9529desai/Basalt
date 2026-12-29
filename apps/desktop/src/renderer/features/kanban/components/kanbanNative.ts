@@ -14,7 +14,7 @@ import { createBoardPrefs } from "../lib/boardPrefs";
 import {
   KanbanDocumentController,
   vaultExternalChangeToFileBatch,
-  type KanbanEndpointQueries,
+  type KanbanEndpointTables,
 } from "../hooks/kanbanDocumentLease";
 import {
   mountKanbanView,
@@ -69,7 +69,8 @@ export function createKanbanView(): BasaltView {
     if (!ctx || !container || destroyed) return;
     teardownContent();
 
-    const queries = ctx.app.endpoints.queries as unknown as KanbanEndpointQueries;
+    const endpoints =
+      ctx.app.endpoints as unknown as KanbanEndpointTables;
     const authority = ctx.app.documentAuthority as DocumentAuthority;
     const subscribeExternal = (
       handler: (batch: FileChangeBatch) => void,
@@ -83,7 +84,7 @@ export function createKanbanView(): BasaltView {
     const nextController = new KanbanDocumentController({
       path,
       leafId: ctx.leaf.id,
-      queries,
+      endpoints,
       authority,
       subscribeExternal,
     });

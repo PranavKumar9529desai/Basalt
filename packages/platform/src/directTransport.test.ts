@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   bulkEndpoints,
+  byteEndpoints,
   hostCommandEndpoints,
   queryEndpoints,
 } from "./generated/endpoint-table";
@@ -36,6 +37,7 @@ const METADATA_BUNDLE = {
 class FakeSurface implements DirectCoreSurface {
   readonly coded: Array<[string, Record<string, unknown>]> = [];
   readonly binary: Array<[string, Record<string, unknown>]> = [];
+  readonly byteCalls: Array<[string, Record<string, unknown>]> = [];
   receivedBytes: Uint8Array | null = null;
 
   async invokeCoded(
@@ -43,12 +45,6 @@ class FakeSurface implements DirectCoreSurface {
     args: Record<string, unknown>,
   ): Promise<unknown> {
     this.coded.push([command, args]);
-    if (command === "save_note_with_rev" && args.expected_rev === "stale") {
-      return {
-        ok: false,
-        error: { code: "conflict", message: "note changed on disk" },
-      };
-    }
     if (command === "get_metadata_bundle") {
       return { ok: true, value: METADATA_BUNDLE };
     }
@@ -69,6 +65,13 @@ class FakeSurface implements DirectCoreSurface {
     bytes: Uint8Array,
   ): Promise<unknown> {
     this.receivedBytes = new Uint8Array(bytes);
+    this.byteCalls.push([command, args]);
+    if (command === "save_note_with_rev" && args.expected_rev === "stale") {
+      return {
+        ok: false,
+        error: { code: "conflict", message: "note changed on disk" },
+      };
+    }
     return {
       ok: true,
       value: { command, args, byteLength: bytes.byteLength },
@@ -225,11 +228,11 @@ describe("direct transport routing", () => {
       port: new LoopbackPort(new FakeSurface()),
     });
 
-    const outcome = await transport.send("save_note_with_rev", {
-      path: "a.md",
-      content: "stale\n",
-      expected_rev: "stale",
-    });
+    const outcome = await transport.sendBytes(
+      "save_note_with_rev",
+      { path: "a.md", expected_rev: "stale" },
+      new TextEncoder().encode("stale\n"),
+    );
 
     expect(outcome).toMatchObject({
       ok: false,
@@ -261,6 +264,26 @@ describe("direct transport routing", () => {
       });
       expect(bundle.backlinks.map((row) => row.path)).toEqual(["a.md"]);
     }
+  });
+
+  it("serves every byte-input endpoint over the raw byte route", async () => {
+    const surface = new FakeSurface();
+    const transport = createDirectTransport({
+      port: new LoopbackPort(surface),
+    });
+
+    for (const command of byteEndpoints) {
+      const outcome = await transport.sendBytes(
+        command,
+        { probe: command },
+        new TextEncoder().encode(command),
+      );
+      expect(outcome.ok, command).toBe(true);
+    }
+    expect(surface.byteCalls.map(([command]) => command)).toEqual([
+      ...byteEndpoints,
+    ]);
+    expect(surface.coded).toEqual([]);
   });
 
   it("moves attachment bytes raw in both directions of the seam", async () => {
@@ -1186,8 +1209,11 @@ describe("direct frame answering", () => {
       { path: "a.md", expected_rev: "stale" },
       5,
       2,
+      new TextEncoder().encode("stale\n"),
     );
-    const reply = await answerDirectRequest(request, surface);
+    const reply = await answerDirectRequest(request, surface, {
+      byteCommands: new Set(["save_note_with_rev"]),
+    });
     const decoded = decodeDirectFrame(reply);
     expect(decoded.json).toEqual({
       code: "conflict",

@@ -13,12 +13,14 @@ export async function saveImage(
 ): Promise<string | null> {
   try {
     if (!endpoints) throw new Error("Canvas endpoints unavailable");
-    const res = await endpoints.queries
-      .save_attachment({
-        name,
-        data: Array.from(bytes),
-        note_path: notePath,
-      })
+    const res = await endpoints.bytes
+      .save_attachment_bytes(
+        {
+          name,
+          note_path: notePath,
+        },
+        bytes,
+      )
       .then(expectSuccess);
     return res?.path ?? null;
   } catch (err) {

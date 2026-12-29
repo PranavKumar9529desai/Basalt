@@ -9,9 +9,11 @@ use basalt_vault::asset_index::compute_md5;
 use basalt_vault::{watcher::VaultWatcher, Vault};
 use parking_lot::{Mutex, RwLock};
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Weak};
+use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct GraphSnapshotRevision {
@@ -28,6 +30,33 @@ pub(crate) type GraphCommunityCacheEntry = ((GraphSnapshotRevision, u64), Arc<Ve
 pub const BODY_CACHE_MAX_BYTES: u64 = 16 * 1024 * 1024;
 /// Maximum note size admitted into memory cache (512 KB). Larger files bypass cache to prevent eviction thrashing.
 pub const BODY_CACHE_MAX_NOTE_BYTES: usize = 512 * 1024;
+
+/// How long an app-originated write marker suppresses its watcher echo.
+///
+/// Markers are bounded in time so a missed watcher event (folder rename,
+/// dropped notification, switched vault) can never leave an unbounded path
+/// set that swallows a real external edit hours later.
+pub(crate) const SELF_WRITE_TTL: Duration = Duration::from_secs(3);
+
+/// Per-session in-memory throttle for 5-minute file-recovery captures.
+#[derive(Default)]
+struct RecoveryThrottle {
+    /// Upper bound of the current throttle window (now + 5 min) for paths
+    /// this session has already committed a capture (or queued inside one).
+    next_due_ms: HashMap<String, u64>,
+    /// Paths edited inside the window whose latest bytes still need a capture
+    /// on flush; mirrors the durable pending set without a DB write per save.
+    pending: std::collections::HashSet<String>,
+}
+
+/// Per-note body revisions replace the vault-wide `body_revision` cache key
+/// for backlink/outgoing-link caches: editing one note only invalidates
+/// entries whose captured dependency set includes that note.
+#[derive(Default)]
+struct NoteRevisions {
+    next: u64,
+    by_path: HashMap<String, u64>,
+}
 
 const FNV_OFFSET: u32 = 0x811c_9dc5;
 const FNV_PRIME: u32 = 0x0100_0193;
@@ -192,6 +221,17 @@ pub struct VaultSession {
     pub vault_db: Arc<RwLock<Option<basalt_vault::VaultDb>>>,
     pub workspace_db: Arc<RwLock<Option<crate::workspace::WorkspaceDb>>>,
     pub self_writes: Arc<Mutex<HashSet<PathBuf>>>,
+    /// Bounded TTL source of truth for self-write suppression; the legacy
+    /// `self_writes` set above stays mirrored for plugin/detached compatibility.
+    self_write_ttl: Mutex<HashMap<PathBuf, Instant>>,
+    /// Monotonic per-note revisions for link-query cache keys.
+    note_revisions: Mutex<NoteRevisions>,
+    /// In-memory 5-minute file-recovery capture throttle.
+    recovery_throttle: Mutex<RecoveryThrottle>,
+    /// High-water mark of frontmatter pool strings already persisted to
+    /// `VaultDb`. Saves clone the pool only when new strings appended; steady
+    /// autosaves pass `None` and avoid cloning the whole dictionary.
+    persisted_frontmatter_pool_len: AtomicUsize,
     /// Vault-wide structural mutation lock: lane writes/deletes/renames and
     /// folder creation hold a shared guard; folder-tree rename holds the
     /// exclusive guard so its snapshot/rename/tail is serialized against them.
@@ -210,10 +250,10 @@ pub struct VaultSession {
     pub change_publisher: Arc<crate::core::change::ChangePublisher>,
     /// High-performance in-memory text cache for fast note open and tab switching (<15µs).
     pub(crate) body_cache: moka::sync::Cache<String, CachedNote>,
-    /// Revision-keyed backlink query cache (`(link_revision, body_revision, rel_path)`).
+    /// Revision-keyed backlink query cache (`(link_revision, dependency_revision, rel_path)`).
     pub(crate) backlinks_cache:
         moka::sync::Cache<(u64, u64, String), Vec<basalt_vault::BacklinkContext>>,
-    /// Revision-keyed outgoing-link query cache (`(link_revision, body_revision, rel_path)`).
+    /// Revision-keyed outgoing-link query cache (`(link_revision, dependency_revision, rel_path)`).
     pub(crate) outgoing_links_cache:
         moka::sync::Cache<(u64, u64, String), Vec<basalt_vault::OutgoingLink>>,
     /// Per-canonical-path write locks serializing concurrent in-app writes to one note.
@@ -254,6 +294,10 @@ impl VaultSession {
             vault_db: Arc::new(RwLock::new(None)),
             workspace_db: Arc::new(RwLock::new(None)),
             self_writes: Arc::new(Mutex::new(HashSet::new())),
+            self_write_ttl: Mutex::new(HashMap::new()),
+            note_revisions: Mutex::new(NoteRevisions::default()),
+            recovery_throttle: Mutex::new(RecoveryThrottle::default()),
+            persisted_frontmatter_pool_len: AtomicUsize::new(0),
             structural_lock: Arc::new(RwLock::new(())),
             is_cancelled: Arc::new(AtomicBool::new(false)),
             indexing_source: basalt_types::GenerationSource::new(0),
@@ -367,6 +411,7 @@ impl VaultSession {
         self.bump_body_revision();
     }
 
+    #[cfg(test)]
     #[inline]
     pub(crate) fn body_revision(&self) -> u64 {
         self.body_revision.load(Ordering::Acquire)
@@ -375,6 +420,212 @@ impl VaultSession {
     #[inline]
     pub(crate) fn bump_body_revision(&self) {
         self.body_revision.fetch_add(1, Ordering::AcqRel);
+    }
+
+    fn prune_self_writes_locked(
+        ttl: &mut HashMap<PathBuf, Instant>,
+        legacy: &mut HashSet<PathBuf>,
+        now: Instant,
+    ) {
+        if ttl.is_empty() && legacy.is_empty() {
+            return;
+        }
+        ttl.retain(|path, expires| {
+            if *expires <= now {
+                legacy.remove(path);
+                false
+            } else {
+                true
+            }
+        });
+    }
+
+    /// Register one app-originated path (and mirror it into `self_writes`).
+    pub(crate) fn register_self_write_path(&self, path: &Path) {
+        self.register_self_write_paths(std::slice::from_ref(&path.to_path_buf()));
+    }
+
+    pub(crate) fn register_self_write_paths(&self, paths: &[PathBuf]) {
+        if paths.is_empty() {
+            return;
+        }
+        let now = Instant::now();
+        let expires = now + SELF_WRITE_TTL;
+        let mut ttl = self.self_write_ttl.lock();
+        let mut legacy = self.self_writes.lock();
+        Self::prune_self_writes_locked(&mut ttl, &mut legacy, now);
+        for path in paths {
+            ttl.insert(path.clone(), expires);
+            legacy.insert(path.clone());
+        }
+    }
+
+    pub(crate) fn rollback_self_write_path(&self, path: &Path) {
+        self.self_write_ttl.lock().remove(path);
+        self.self_writes.lock().remove(path);
+    }
+
+    /// Consume a self-write marker matching `path` exactly or by directory
+    /// prefix (a renamed folder marker covers its descendants). Ancestor
+    /// markers stay until their TTL expires so every child event in the
+    /// rename batch is covered, then expire instead of leaking forever.
+    pub(crate) fn take_self_write_path(&self, path: &Path) -> bool {
+        let now = Instant::now();
+        let mut ttl = self.self_write_ttl.lock();
+        let mut legacy = self.self_writes.lock();
+        Self::prune_self_writes_locked(&mut ttl, &mut legacy, now);
+        if ttl.remove(path).is_some() {
+            legacy.remove(path);
+            return true;
+        }
+        if ttl.keys().any(|entry| entry != path && path.starts_with(entry)) {
+            legacy.remove(path);
+            return true;
+        }
+        // Legacy-only markers (detached plugin ports and tests that insert
+        // directly into the set) still suppress their exact path.
+        legacy.remove(path)
+    }
+
+    /// Prune expired self-write markers (called at watcher batch boundaries).
+    pub(crate) fn prune_self_writes(&self) {
+        let now = Instant::now();
+        let mut ttl = self.self_write_ttl.lock();
+        let mut legacy = self.self_writes.lock();
+        Self::prune_self_writes_locked(&mut ttl, &mut legacy, now);
+    }
+
+    /// Test hook: move all self-write markers past their TTL without sleeping.
+    #[cfg(test)]
+    pub(crate) fn expire_self_writes_for_test(&self) {
+        let now = Instant::now() + SELF_WRITE_TTL + Duration::from_millis(1);
+        let mut ttl = self.self_write_ttl.lock();
+        let mut legacy = self.self_writes.lock();
+        Self::prune_self_writes_locked(&mut ttl, &mut legacy, now);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn note_revision(&self, path: &str) -> u64 {
+        self.note_revisions
+            .lock()
+            .by_path
+            .get(path)
+            .copied()
+            .unwrap_or(0)
+    }
+
+    pub(crate) fn bump_note_revision(&self, path: &str) {
+        let mut revs = self.note_revisions.lock();
+        revs.next = revs.next.wrapping_add(1).max(1);
+        let next = revs.next;
+        revs.by_path.insert(path.to_string(), next);
+    }
+
+    pub(crate) fn bump_note_revisions<I, S>(&self, paths: I)
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<str>,
+    {
+        let mut revs = self.note_revisions.lock();
+        for path in paths {
+            revs.next = revs.next.wrapping_add(1).max(1);
+            let next = revs.next;
+            revs.by_path.insert(path.as_ref().to_string(), next);
+        }
+    }
+
+    /// Combined per-note revision for a query whose result depends on the
+    /// listed dependency paths (order-independent and bounded).
+    pub(crate) fn link_cache_revision<I, S>(&self, paths: I) -> u64
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<str>,
+    {
+        let revs = self.note_revisions.lock();
+        let mut sorted: Vec<String> = paths
+            .into_iter()
+            .map(|p| p.as_ref().to_string())
+            .collect();
+        sorted.sort_unstable();
+        sorted.dedup();
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        sorted.len().hash(&mut hasher);
+        for path in sorted {
+            path.hash(&mut hasher);
+            revs.by_path
+                .get(&path)
+                .copied()
+                .unwrap_or(0)
+                .hash(&mut hasher);
+        }
+        hasher.finish()
+    }
+
+    /// True when `path` was captured or queued inside the current 5-minute
+    /// recovery window; records it as pending so flush still snapshots it.
+    pub(crate) fn recovery_in_window(&self, path: &str, now_ms: u64) -> bool {
+        let mut throttle = self.recovery_throttle.lock();
+        match throttle.next_due_ms.get(path).copied() {
+            Some(due) if now_ms < due => {
+                throttle.pending.insert(path.to_string());
+                true
+            }
+            Some(_) => {
+                throttle.next_due_ms.remove(path);
+                false
+            }
+            None => false,
+        }
+    }
+
+    /// Record a recovery capture outcome (or an in-window skip) in memory.
+    pub(crate) fn note_recovery_outcome(&self, path: &str, now_ms: u64, captured: bool) {
+        let mut throttle = self.recovery_throttle.lock();
+        throttle.next_due_ms.insert(
+            path.to_string(),
+            now_ms.saturating_add(crate::core::workspace::RECOVERY_INTERVAL_MS),
+        );
+        if captured {
+            throttle.pending.remove(path);
+        } else {
+            throttle.pending.insert(path.to_string());
+        }
+    }
+
+    pub(crate) fn pending_recovery_paths(&self) -> Vec<String> {
+        let mut paths: Vec<String> = self
+            .recovery_throttle
+            .lock()
+            .pending
+            .iter()
+            .cloned()
+            .collect();
+        paths.sort_unstable();
+        paths
+    }
+
+    pub(crate) fn clear_recovery_pending(&self, path: &str) {
+        self.recovery_throttle.lock().pending.remove(path);
+    }
+
+    pub(crate) fn persisted_frontmatter_pool_len(&self) -> usize {
+        self.persisted_frontmatter_pool_len
+            .load(Ordering::Acquire)
+    }
+
+    pub(crate) fn mark_frontmatter_pool_persisted(&self, len: usize) {
+        let mut current = self.persisted_frontmatter_pool_len.load(Ordering::Acquire);
+        while len > current {
+            match self.persisted_frontmatter_pool_len.compare_exchange_weak(
+                current,
+                len,
+                Ordering::AcqRel,
+                Ordering::Acquire,
+            ) {
+                Ok(_) => break,
+                Err(next) => current = next,
+            }
+        }
     }
     pub(crate) fn graph_snapshot_revision(&self, vault: &Vault) -> GraphSnapshotRevision {
         GraphSnapshotRevision {
@@ -712,6 +963,73 @@ mod tests {
             saved_text_fingerprint_reference(&mid_end_split),
             "mid end split"
         );
+    }
+
+    #[test]
+    fn self_write_markers_match_descendants_expire_and_never_leak() {
+        let session = VaultSession::new(
+            PathBuf::from("/vault"),
+            basalt_types::GenerationSource::new(0).token(),
+        );
+        let folder = PathBuf::from("/vault/renamed");
+        session.register_self_write_path(&folder);
+        assert!(session.take_self_write_path(&Path::new("/vault/renamed/note.md")));
+        // The folder marker survives so sibling events in the rename batch are
+        // covered too.
+        assert!(session.take_self_write_path(&Path::new("/vault/renamed/sub/a.md")));
+        assert!(session.take_self_write_path(&folder));
+        assert!(!session.take_self_write_path(&folder));
+
+        session.register_self_write_path(&folder);
+        session.expire_self_writes_for_test();
+        assert!(
+            !session.take_self_write_path(&Path::new("/vault/renamed/note.md")),
+            "an expired folder marker must not swallow future external edits"
+        );
+        assert!(
+            session.self_writes.lock().is_empty(),
+            "the mirrored legacy set expires with the TTL map"
+        );
+    }
+
+    #[test]
+    fn per_note_revisions_only_change_for_edited_dependencies() {
+        let session = VaultSession::new(
+            PathBuf::from("/vault"),
+            basalt_types::GenerationSource::new(0).token(),
+        );
+        session.bump_note_revision("a.md");
+        let before = session.link_cache_revision(["a.md", "b.md"]);
+        assert!(session.note_revision("a.md") > 0);
+
+        session.bump_note_revision("unrelated.md");
+        assert_eq!(
+            session.link_cache_revision(["a.md", "b.md"]),
+            before,
+            "editing an unrelated note must not invalidate the cache key"
+        );
+
+        session.bump_note_revision("b.md");
+        assert_ne!(session.link_cache_revision(["a.md", "b.md"]), before);
+    }
+
+    #[test]
+    fn recovery_throttle_skips_in_window_paths_and_tracks_pending() {
+        let session = VaultSession::new(
+            PathBuf::from("/vault"),
+            basalt_types::GenerationSource::new(0).token(),
+        );
+        let now = 1_000_000;
+        assert!(!session.recovery_in_window("a.md", now));
+        session.note_recovery_outcome("a.md", now, true);
+        assert!(session.recovery_in_window("a.md", now + 1_000));
+        assert_eq!(session.pending_recovery_paths(), vec!["a.md".to_string()]);
+        assert!(!session.recovery_in_window(
+            "a.md",
+            now + crate::core::workspace::RECOVERY_INTERVAL_MS + 1
+        ));
+        session.clear_recovery_pending("a.md");
+        assert!(session.pending_recovery_paths().is_empty());
     }
 
     #[test]

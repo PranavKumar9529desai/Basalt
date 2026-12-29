@@ -47,19 +47,32 @@ pub fn get_backlinks_with_session(
         .map(|v| v.into_inner())
         .unwrap_or_else(|_| path.clone());
     let abs_str = abs.to_string_lossy().into_owned();
-    let (link_revision, body_revision, sources, aliases, fallback_sources, fallback_aliases) = {
+    let (link_revision, sources, aliases, fallback_sources, fallback_aliases) = {
         let vault = session.vault.read();
         let link_rev = vault.graph_revision().link_revision;
-        let body_rev = session.body_revision();
         let (srcs, als) = vault.backlink_sources_and_aliases(&rel_path);
         let fallback = if srcs.is_empty() && rel_path != abs_str {
             Some(vault.backlink_sources_and_aliases(&abs_str))
         } else {
             None
         };
-        (link_rev, body_rev, srcs, als, fallback.as_ref().map(|f| f.0.clone()), fallback.map(|f| f.1))
+        (link_rev, srcs, als, fallback.as_ref().map(|f| f.0.clone()), fallback.map(|f| f.1))
     };
-    let cache_key = (link_revision, body_revision, rel_path.clone());
+    // Per-note revision: the cached contexts depend only on the target and
+    // its linking source notes, not on every note body edit in the vault.
+    let deps = std::iter::once(rel_path.as_str())
+        .chain(std::iter::once(abs_str.as_str()))
+        .chain(sources.iter().map(String::as_str))
+        .chain(
+            fallback_sources
+                .iter()
+                .flat_map(|paths| paths.iter().map(String::as_str)),
+        );
+    let cache_key = (
+        link_revision,
+        session.link_cache_revision(deps),
+        rel_path.clone(),
+    );
     if let Some(cached) = session.backlinks_cache.get(&cache_key) {
         return Ok(cached);
     }

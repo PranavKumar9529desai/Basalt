@@ -213,39 +213,55 @@ function makeApp(disk: DiskState) {
   const authority = new DocumentAuthority();
   const viewStates = new ViewStateRegistry();
   const events = new EventBus();
-  const queries = {
+  const binaryBody = {
     read_drawing_with_rev: vi.fn(async ({ path }: { path: string }) => {
       disk.openCalls.push(path);
       return {
         ok: true as const,
         value: {
-          payload: {
-            data_json: disk.dataJson,
-            raw_markdown: disk.rawMarkdown,
-            text_elements: [],
-            created: null,
-            updated: null,
-          },
-          rev: disk.rev,
+          metadata: { rev: disk.rev },
+          body: new TextEncoder().encode(
+            JSON.stringify({
+              data_json: disk.dataJson,
+              raw_markdown: disk.rawMarkdown,
+              text_elements: [],
+              created: null,
+              updated: null,
+            }),
+          ),
         },
       };
     }),
+  };
+  const bytes = {
     save_drawing: vi.fn(
-      async (args: {
-        path: string;
-        data_json: string;
-        raw_markdown: string | null;
-        expected_rev?: string | null;
-        force?: boolean | null;
-      }) => {
-        disk.saveCalls.push(args);
-        if (args.data_json) {
-          disk.dataJson = args.data_json;
+      async (
+        args: {
+          path: string;
+          raw_markdown: string | null;
+          expected_rev?: string | null;
+          force?: boolean | null;
+        },
+        payload: Uint8Array,
+      ) => {
+        const dataJson =
+          payload.byteLength > 0 ? new TextDecoder().decode(payload) : "";
+        disk.saveCalls.push({
+          path: args.path,
+          data_json: dataJson,
+          raw_markdown: args.raw_markdown,
+          expected_rev: args.expected_rev,
+          force: args.force,
+        });
+        if (dataJson) {
+          disk.dataJson = dataJson;
         }
         disk.rev = `r${disk.saveCalls.length + 1}`;
         return { ok: true as const, value: disk.rev };
       },
     ),
+  };
+  const queries = {
     serialize_drawing: vi.fn(
       async (args: { data_json: string; existing_markdown: string }) => {
         disk.serializeCalls.push(args);
@@ -264,7 +280,7 @@ function makeApp(disk: DiskState) {
     events,
     documentAuthority: authority,
     viewStates,
-    endpoints: { queries },
+    endpoints: { queries, binaryBody, bytes },
   } as unknown as AppHub;
   return { app, authority, viewStates, events, queries };
 }

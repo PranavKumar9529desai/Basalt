@@ -17,16 +17,13 @@ use basalt_vault::asset_index::compute_md5;
 use parking_lot::{Mutex, RwLock};
 
 use crate::core::session::BODY_CACHE_MAX_NOTE_BYTES;
-use crate::core::write_choke::{
-    index_remove_on, register_self_writes_on, resolve_or_open_vault_db, rollback_self_write_on,
-    ExpectedRev, WriteState,
-};
+use crate::core::write_choke::{index_remove_on, resolve_or_open_vault_db, ExpectedRev, WriteState};
 use crate::error::{AppError, AppResult};
 
 use super::tail::notify_changed_paths;
 use super::{
-    canonical_vault_root, canonical_write_path, capture_recovery_versions_on, cas_check,
-    missing_parent_dirs, read_existing, relative_from_canonical,
+    canonical_write_path, capture_recovery_versions_on, cas_check, missing_parent_dirs,
+    read_existing, register_self_writes, relative_from_canonical, rollback_self_write,
 };
 
 mod tree;
@@ -274,9 +271,9 @@ impl WriteState {
             .as_ref()
             .map(|session| Arc::clone(&session.structural_lock));
         let _structural = structural_lock.as_deref().map(|lock| lock.read());
-        let vault_root = canonical_vault_root(&self.vault_path);
-        let canonical_abs = canonical_write_path(&req.abs, &vault_root)?;
-        let relative_path = relative_from_canonical(&canonical_abs, &vault_root)?;
+        let vault_root = &self.canonical_vault_path;
+        let canonical_abs = canonical_write_path(&req.abs, vault_root)?;
+        let relative_path = relative_from_canonical(&canonical_abs, vault_root)?;
 
         let _guard = lock.lock();
 
@@ -315,9 +312,9 @@ impl WriteState {
             capture_deleted_on(&self.workspace_db, &relative_path, content);
         }
 
-        register_self_writes_on(&self.self_writes, std::slice::from_ref(&canonical_abs));
+        register_self_writes(self, std::slice::from_ref(&canonical_abs));
         if let Err(error) = std::fs::remove_file(&canonical_abs) {
-            rollback_self_write_on(&self.self_writes, &canonical_abs);
+            rollback_self_write(self, &canonical_abs);
             return Err(AppError::Io(format!(
                 "failed to delete {}: {error}",
                 req.error_noun
@@ -329,6 +326,9 @@ impl WriteState {
         index_remove_on(&self.search, &relative_path);
         self.body_cache.invalidate(&relative_path);
         self.body_revision.fetch_add(1, Ordering::AcqRel);
+        if let Some(session) = self.session.upgrade() {
+            session.bump_note_revision(&relative_path);
+        }
         notify_changed_paths(
             self,
             std::slice::from_ref(&relative_path),
@@ -362,11 +362,11 @@ impl WriteState {
             .as_ref()
             .map(|session| Arc::clone(&session.structural_lock));
         let _structural = structural_lock.as_deref().map(|lock| lock.read());
-        let vault_root = canonical_vault_root(&self.vault_path);
-        let from_abs = canonical_write_path(&req.from, &vault_root)?;
-        let to_abs = canonical_write_path(&req.to, &vault_root)?;
-        let from_rel = relative_from_canonical(&from_abs, &vault_root)?;
-        let to_rel = relative_from_canonical(&to_abs, &vault_root)?;
+        let vault_root = &self.canonical_vault_path;
+        let from_abs = canonical_write_path(&req.from, vault_root)?;
+        let to_abs = canonical_write_path(&req.to, vault_root)?;
+        let from_rel = relative_from_canonical(&from_abs, vault_root)?;
+        let to_rel = relative_from_canonical(&to_abs, vault_root)?;
         if from_abs == to_abs || from_rel == to_rel {
             return Err(AppError::Validation(
                 "source and target are the same path".to_string(),
@@ -433,15 +433,15 @@ impl WriteState {
 
         let missing_parents = missing_parent_dirs(&to_abs);
         if !missing_parents.is_empty() {
-            register_self_writes_on(&self.self_writes, &missing_parents);
+            register_self_writes(self, &missing_parents);
         }
         let mut markers = vec![from_abs.clone(), to_abs.clone()];
         markers.extend(missing_parents.iter().cloned());
-        register_self_writes_on(&self.self_writes, &[from_abs.clone(), to_abs.clone()]);
+        register_self_writes(self, &[from_abs.clone(), to_abs.clone()]);
 
         let rollback_markers = |markers: &[std::path::PathBuf]| {
             for path in markers {
-                rollback_self_write_on(&self.self_writes, path);
+                rollback_self_write(self, path);
             }
         };
         let created_dirs = match create_missing_dirs(&missing_parents) {
@@ -512,16 +512,18 @@ impl WriteState {
             if note_content.is_some() {
                 match moved_meta {
                     Some(meta) => {
-                        let vault = self.vault.read();
+                        let (pool, pool_len) = self.frontmatter_pool_snapshot();
                         let upserts = [(to_rel.as_str(), mtime.unwrap_or(0), ctime, stamp, &meta)];
                         if let Err(error) = db.apply_batch_changes_with_ctimes_and_stamps(
                             &upserts,
                             &[from_rel.as_str()],
-                            Some(vault.frontmatter_pool()),
+                            pool.as_ref(),
                         ) {
                             eprintln!(
                                 "[vault-db] rename write failed for {from_rel} -> {to_rel}: {error}"
                             );
+                        } else {
+                            self.mark_frontmatter_pool_persisted(pool_len);
                         }
                     }
                     None => {
@@ -546,7 +548,7 @@ impl WriteState {
 
         migrate_workspace_rename(self, &from_rel, &to_rel, false);
         if let (Some(reason), Some(content)) = (req.recovery_reason, note_content.as_deref()) {
-            capture_recovery_versions_on(&self.workspace_db, &[(to_rel.as_str(), content)], reason);
+            capture_recovery_versions_on(self, &[(to_rel.as_str(), content)], reason);
         }
         update_search_rename(
             self,
@@ -571,6 +573,10 @@ impl WriteState {
             self.body_cache.invalidate(&to_rel);
         }
         self.body_revision.fetch_add(1, Ordering::AcqRel);
+        if let Some(session) = self.session.upgrade() {
+            session.bump_note_revision(&from_rel);
+            session.bump_note_revision(&to_rel);
+        }
         notify_changed_paths(
             self,
             &[from_rel.clone(), to_rel.clone()],

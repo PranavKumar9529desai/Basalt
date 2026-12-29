@@ -60,7 +60,7 @@ export interface CanvasDocumentSessionOptions {
   readonly path: string;
   readonly leafId: string;
   readonly authority: DocumentAuthority;
-  readonly queries: EndpointTables["queries"] | undefined;
+  readonly endpoints: Pick<EndpointTables, "binaryBody" | "bytes"> | undefined;
   readonly store: CanvasSceneStore;
   readonly subscribeExternal?: (
     handler: (batch: FileChangeBatch) => void,
@@ -117,7 +117,7 @@ export class CanvasDocumentSession {
     void this.adapter.load().then(
       (loaded) => {
         if (this.disposed || seq !== this.loadSeq) return;
-        if (!this.options.queries) {
+        if (!this.options.endpoints) {
           this.options.onLoadError?.(new Error("Canvas endpoints unavailable"));
           return;
         }
@@ -197,31 +197,38 @@ export class CanvasDocumentSession {
     doc: CanvasDocument;
     rev: DocumentRev;
   }> {
-    const queries = this.options.queries;
-    if (!queries) throw new Error("Canvas endpoints unavailable");
-    const { content, rev } = await queries
+    const endpoints = this.options.endpoints;
+    if (!endpoints) throw new Error("Canvas endpoints unavailable");
+    const bundle = await endpoints.binaryBody
       .open_canvas_with_rev({ path: this.options.path })
       .then(expectSuccess);
+    const content = new TextDecoder("utf-8", { fatal: true }).decode(
+      bundle.body,
+    );
     const doc = runCanvasSpan("JSON.parse", () =>
       JSON.parse(content) as CanvasDocument,
     );
     markCanvasStage("JSON.parse");
-    return { doc, rev };
+    return { doc, rev: bundle.metadata.rev };
   }
 
   private persistToDisk(
     doc: CanvasDocument,
     cas: LeafPersistCas,
   ): Promise<DocumentRev> {
-    const queries = this.options.queries;
-    if (!queries) return Promise.reject(new Error("Canvas endpoints unavailable"));
-    return queries
-      .save_canvas({
-        path: this.options.path,
-        content: JSON.stringify(doc),
-        expected_rev: cas.expected,
-        force: cas.force,
-      })
+    const endpoints = this.options.endpoints;
+    if (!endpoints) {
+      return Promise.reject(new Error("Canvas endpoints unavailable"));
+    }
+    return endpoints.bytes
+      .save_canvas(
+        {
+          path: this.options.path,
+          expected_rev: cas.expected,
+          force: cas.force,
+        },
+        new TextEncoder().encode(JSON.stringify(doc)),
+      )
       .then(expectSuccess);
   }
 }

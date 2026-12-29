@@ -654,6 +654,30 @@ describe("Native Markdown BasaltView on ViewHost", () => {
     let revSeq = 1;
     let fileChangedHandler: ((batch: FileChangeBatch) => void) | null = null;
 
+    const saveNoteWithRev = (
+      args: Record<string, unknown> | undefined,
+      content: string,
+    ) => {
+      const p = String(args?.path);
+      const expectedRev = (args?.expected_rev as string | null) ?? null;
+      const force = args?.force === true;
+      saves.push({ path: p, content, expectedRev, force });
+      if (forceConflict && !force) {
+        forceConflict = false;
+        return {
+          ok: false as const,
+          error: {
+            code: "conflict" as const,
+            endpoint: "save_note_with_rev",
+            message: "stale write",
+          },
+        };
+      }
+      const rev = `r${++revSeq}`;
+      options.disk.set(p, { content, rev });
+      return { ok: true as const, value: { content, rev } };
+    };
+
     const send = async (command: string, args?: Record<string, unknown>) => {
       if (command === "open_note_bundle") {
         const p = String(args?.path);
@@ -668,25 +692,7 @@ describe("Native Markdown BasaltView on ViewHost", () => {
         };
       }
       if (command === "save_note_with_rev") {
-        const p = String(args?.path);
-        const content = String(args?.content);
-        const expectedRev = (args?.expected_rev as string | null) ?? null;
-        const force = args?.force === true;
-        saves.push({ path: p, content, expectedRev, force });
-        if (forceConflict && !force) {
-          forceConflict = false;
-          return {
-            ok: false as const,
-            error: {
-              code: "conflict" as const,
-              endpoint: "save_note_with_rev",
-              message: "stale write",
-            },
-          };
-        }
-        const rev = `r${++revSeq}`;
-        options.disk.set(p, { content, rev });
-        return { ok: true as const, value: { content, rev } };
+        return saveNoteWithRev(args, String(args?.content));
       }
       if (command === "save_conflict_copy") {
         return {
@@ -700,7 +706,19 @@ describe("Native Markdown BasaltView on ViewHost", () => {
     const transport = {
       send,
       sendBinary: async () => ({ ok: true as const, value: new Uint8Array() }),
-      sendBytes: async () => ({ ok: true as const, value: undefined }),
+      sendBytes: async (
+        command: string,
+        args?: Record<string, unknown>,
+        bytes?: Uint8Array,
+      ) => {
+        if (command === "save_note_with_rev") {
+          return saveNoteWithRev(
+            args,
+            new TextDecoder().decode(bytes ?? new Uint8Array()),
+          );
+        }
+        return { ok: true as const, value: undefined };
+      },
       attachPort: () => {},
       shutdown: () => {},
       advanceGeneration: () => 0,

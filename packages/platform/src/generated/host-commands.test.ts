@@ -153,12 +153,22 @@ describe("generated host-command surface", () => {
         }>
       >
     >();
+    expectTypeOf(bytes.save_note_with_rev).returns.toMatchTypeOf<
+      Promise<TransportOutcome<unknown>>
+    >();
   });
 
-  it("binds open_note_bundle as the generated binary-body endpoint", () => {
-    expect([...binaryBodyEndpoints]).toEqual(["open_note_bundle"]);
-    expect(Object.keys(binaryBody)).toEqual(["open_note_bundle"]);
+  it("binds document reads and note bundle as generated binary-body endpoints", () => {
+    expect([...binaryBodyEndpoints]).toEqual([
+      "open_canvas_with_rev",
+      "open_note_bundle",
+      "read_calendar_with_rev",
+      "read_drawing_with_rev",
+      "read_kanban_with_rev",
+    ]);
+    expect(Object.keys(binaryBody).sort()).toEqual([...binaryBodyEndpoints].sort());
     expect(Object.keys(queries)).not.toContain("open_note_bundle");
+    expect(Object.keys(queries)).not.toContain("open_canvas_with_rev");
     expect(Object.keys(queries)).toContain("open_note");
     expect(Object.keys(queries)).toContain("open_note_with_rev");
   });

@@ -98,7 +98,6 @@ export const queryEndpoints = [
   "open_base",
   "open_base_with_rev",
   "open_canvas",
-  "open_canvas_with_rev",
   "open_daily_note",
   "open_note",
   "open_note_with_rev",
@@ -115,12 +114,9 @@ export const queryEndpoints = [
   "prepare_delete_paths",
   "purge_expired_versions",
   "read_calendar",
-  "read_calendar_with_rev",
   "read_drawing",
-  "read_drawing_with_rev",
   "read_file",
   "read_kanban",
-  "read_kanban_with_rev",
   "read_template",
   "reindex_vault",
   "remove_vault",
@@ -136,19 +132,13 @@ export const queryEndpoints = [
   "run_folder_view_window",
   "run_plugin_command",
   "run_query",
-  "save_attachment",
   "save_base",
   "save_bookmarks",
-  "save_calendar",
-  "save_canvas",
   "save_conflict_copy",
-  "save_drawing",
   "save_file_view_state",
   "save_hotkeys",
-  "save_kanban",
   "save_named_workspace",
   "save_note",
-  "save_note_with_rev",
   "save_workspace_state",
   "search_content",
   "search_files",
@@ -176,9 +166,18 @@ export const bulkEndpoints = [
 ] as const;
 
 export const byteEndpoints = [
+  "save_calendar",
+  "save_canvas",
+  "save_drawing",
+  "save_kanban",
+  "save_note_with_rev",
   "save_attachment_bytes"
 ] as const;
 
 export const binaryBodyEndpoints = [
-  "open_note_bundle"
+  "open_canvas_with_rev",
+  "open_note_bundle",
+  "read_calendar_with_rev",
+  "read_drawing_with_rev",
+  "read_kanban_with_rev"
 ] as const;

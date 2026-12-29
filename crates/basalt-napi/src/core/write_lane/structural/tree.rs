@@ -11,15 +11,13 @@ use basalt_search::SearchUpdate;
 use parking_lot::{Mutex, MutexGuard};
 
 use crate::core::session::{VaultSession, BODY_CACHE_MAX_NOTE_BYTES};
-use crate::core::write_choke::{
-    register_self_writes_on, resolve_or_open_vault_db, rollback_self_write_on, WriteState,
-};
+use crate::core::write_choke::{resolve_or_open_vault_db, WriteState};
 use crate::error::{AppError, AppResult};
 
 use super::super::tail::notify_changed_paths;
 use super::super::{
-    canonical_vault_root, canonical_write_path, capture_recovery_versions_on, missing_parent_dirs,
-    relative_from_canonical,
+    canonical_write_path, capture_recovery_versions_on, missing_parent_dirs,
+    register_self_writes, relative_from_canonical, rollback_self_write,
 };
 use super::{create_missing_dirs, is_dir_empty, migrate_workspace_rename, remove_created_dirs, RenameRequest};
 
@@ -208,7 +206,7 @@ impl WriteState {
     pub(crate) fn commit_tree_rename(&self, req: RenameRequest) -> AppResult<TreeRenameOutcome> {
         let session = self.session.upgrade().ok_or(AppError::NoVault)?;
         let _structural = session.structural_lock.write();
-        let vault_root = canonical_vault_root(&self.vault_path);
+        let vault_root = self.canonical_vault_path.clone();
         let from_abs = canonical_write_path(&req.from, &vault_root)?;
         let to_abs = canonical_write_path(&req.to, &vault_root)?;
         let from_rel = relative_from_canonical(&from_abs, &vault_root)?;
@@ -313,10 +311,10 @@ impl WriteState {
                 markers.push(rel_to_abs(&new_rel, vault_root));
             }
         }
-        register_self_writes_on(&self.self_writes, &markers);
+        register_self_writes(self, &markers);
         let rollback_markers = || {
             for path in &markers {
-                rollback_self_write_on(&self.self_writes, path);
+                rollback_self_write(self, path);
             }
         };
         let created_dirs = match create_missing_dirs(&missing_parents) {
@@ -494,15 +492,17 @@ impl WriteState {
                 .collect();
             let deletion_refs: Vec<&str> = deletions.iter().map(String::as_str).collect();
             if !upserts.is_empty() {
-                let vault = self.vault.read();
+                let (pool, pool_len) = self.frontmatter_pool_snapshot();
                 if let Err(error) = db.apply_batch_changes_with_ctimes_and_stamps(
                     &upserts,
                     &deletion_refs,
-                    Some(vault.frontmatter_pool()),
+                    pool.as_ref(),
                 ) {
                     eprintln!(
                         "[vault-db] folder rename write failed for {from_rel} -> {to_rel}: {error}"
                     );
+                } else {
+                    self.mark_frontmatter_pool_persisted(pool_len);
                 }
             } else if !deletion_refs.is_empty() {
                 if let Err(error) =
@@ -530,7 +530,7 @@ impl WriteState {
                 .iter()
                 .map(|(_, new, content)| (new.as_str(), content.as_str()))
                 .collect();
-            capture_recovery_versions_on(&self.workspace_db, &items, reason);
+            capture_recovery_versions_on(self, &items, reason);
         }
         {
             let mut guard = self.search.write();
@@ -567,6 +567,19 @@ impl WriteState {
             self.body_cache.invalidate(new);
         }
         self.body_revision.fetch_add(1, Ordering::AcqRel);
+        if let Some(session) = self.session.upgrade() {
+            session.bump_note_revisions(
+                doc_pairs
+                    .iter()
+                    .flat_map(|(old, new)| [old.as_str(), new.as_str()])
+                    .chain(
+                        moved_asset_pairs
+                            .iter()
+                            .flat_map(|(old, new)| [old.as_str(), new.as_str()]),
+                    )
+                    .chain([from_rel, to_rel]),
+            );
+        }
 
         let mut changed = vec![from_rel.to_string(), to_rel.to_string()];
         for (old, new) in doc_pairs.iter().chain(moved_asset_pairs.iter()) {

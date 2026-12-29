@@ -7,7 +7,7 @@ import type { KanbanBoard } from "../types";
 import {
   KanbanDocumentController,
   vaultExternalChangeToFileBatch,
-  type KanbanEndpointQueries,
+  type KanbanEndpointTables,
 } from "./kanbanDocumentLease";
 
 function makeBoard(title: string): KanbanBoard {
@@ -67,18 +67,33 @@ function firstCardTitle(board: KanbanBoard | null): string | undefined {
   return typeof entry === "object" ? entry.title_raw : undefined;
 }
 
-function mockQueries(): KanbanEndpointQueries {
+function mockEndpoints(): KanbanEndpointTables {
   return {
-    read_kanban_with_rev: vi.fn(async (args: { path: string }) => {
-      readCalls.push(args);
-      return { ok: true, value: { board: diskBoard, rev: diskRev } };
-    }),
-    save_kanban: vi.fn(async (args: unknown) => {
-      saveCalls.push(args);
-      diskRev = "r2";
-      return { ok: true, value: diskRev };
-    }),
-  } as unknown as KanbanEndpointQueries;
+    binaryBody: {
+      read_kanban_with_rev: vi.fn(async (args: { path: string }) => {
+        readCalls.push(args);
+        return {
+          ok: true,
+          value: {
+            metadata: { rev: diskRev },
+            body: new TextEncoder().encode(JSON.stringify(diskBoard)),
+          },
+        };
+      }),
+    },
+    bytes: {
+      save_kanban: vi.fn(
+        async (args: { path: string; expected_rev?: string | null; force?: boolean | null }, bytes: Uint8Array) => {
+          saveCalls.push({
+            ...args,
+            board: JSON.parse(new TextDecoder().decode(bytes)),
+          });
+          diskRev = "r2";
+          return { ok: true, value: diskRev };
+        },
+      ),
+    },
+  } as unknown as KanbanEndpointTables;
 }
 
 let authority: DocumentAuthority;
@@ -94,7 +109,7 @@ beforeEach(() => {
   controller = new KanbanDocumentController({
     path: TAB.path,
     leafId: "leaf-kanban-test",
-    queries: mockQueries(),
+    endpoints: mockEndpoints(),
     authority,
   });
 });

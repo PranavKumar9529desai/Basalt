@@ -107,18 +107,25 @@ export function createEventCalendarView(
     const adapter: LeafAdapter<CalendarModel> = {
       serialize: () => currentModel as CalendarModel,
       load: () =>
-        ctx.app.endpoints.queries
+        ctx.app.endpoints.binaryBody
           .read_calendar_with_rev({ path })
           .then(expectSuccess)
-          .then((loaded) => ({ doc: loaded.model, rev: loaded.rev })),
+          .then((bundle) => ({
+            doc: JSON.parse(
+              new TextDecoder("utf-8", { fatal: true }).decode(bundle.body),
+            ) as CalendarModel,
+            rev: bundle.metadata.rev,
+          })),
       persist: (model, cas) =>
-        ctx.app.endpoints.queries
-          .save_calendar({
-            path,
-            model,
-            expected_rev: cas.expected,
-            force: cas.force,
-          })
+        ctx.app.endpoints.bytes
+          .save_calendar(
+            {
+              path,
+              expected_rev: cas.expected,
+              force: cas.force,
+            },
+            new TextEncoder().encode(JSON.stringify(model)),
+          )
           .then(expectSuccess),
       fingerprint: fingerprintCalendar,
       apply: (nextModel) => {

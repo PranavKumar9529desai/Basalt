@@ -63,29 +63,47 @@ function createFakeContext(options: {
   const endpoints = createEndpointTables({
     send: async (command: string, args?: unknown) => {
       switch (command) {
-        case "read_calendar_with_rev":
+        case "read_calendar_with_rev": {
+          const loaded = await options.read(args as { path: string });
           return {
             ok: true,
-            value: await options.read(args as { path: string }),
+            value: {
+              metadata: { rev: loaded.rev },
+              body: new TextEncoder().encode(JSON.stringify(loaded.model)),
+            },
           };
-        case "save_calendar":
-          return {
-            ok: true,
-            value: await options.save(
-              args as {
-                path: string;
-                model: CalendarModel;
-                expected_rev: string | null;
-                force: boolean;
-              },
-            ),
-          };
+        }
         default:
           return { ok: true, value: undefined };
       }
     },
     sendBinary: async () => ({ ok: true, value: new Uint8Array() }),
-    sendBytes: async () => ({ ok: true, value: undefined }),
+    sendBytes: async (
+      command: string,
+      args?: unknown,
+      bytes?: Uint8Array,
+    ) => {
+      if (command === "save_calendar") {
+        const payload = (args ?? {}) as {
+          path: string;
+          expected_rev: string | null;
+          force: boolean;
+        };
+        const model = JSON.parse(
+          new TextDecoder().decode(bytes ?? new Uint8Array()),
+        ) as CalendarModel;
+        return {
+          ok: true,
+          value: await options.save({
+            path: payload.path,
+            model,
+            expected_rev: payload.expected_rev,
+            force: payload.force,
+          }),
+        };
+      }
+      return { ok: true, value: undefined };
+    },
     attachPort: () => {},
     shutdown: () => {},
     advanceGeneration: () => 0,

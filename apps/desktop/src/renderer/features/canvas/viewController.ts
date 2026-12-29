@@ -369,7 +369,7 @@ export function mountCanvasController(
     path,
     leafId,
     authority: ctx.app.documentAuthority,
-    queries,
+    endpoints,
     store,
     subscribeExternal: (handler) =>
       subscribeVaultExternalChanges(events, handler),

@@ -109,7 +109,10 @@ pub use links::{
     get_unlinked_mentions, get_unresolved_links,
 };
 pub use metadata_bundle::{
-    get_metadata_bundle, save_attachment_bytes, MetadataBundleArgs, MetadataBundleResult,
+    get_metadata_bundle, open_canvas_with_rev_bundle, read_calendar_with_rev_bundle,
+    read_drawing_with_rev_bundle, read_kanban_with_rev_bundle, save_attachment_bytes,
+    save_calendar_bytes, save_canvas_bytes, save_drawing_bytes, save_kanban_bytes,
+    save_note_with_rev_bytes, DocumentRevision, MetadataBundleArgs, MetadataBundleResult,
     NoteHeading, NoteOutline, SaveAttachmentBytesArgs,
 };
 pub use recovery::{

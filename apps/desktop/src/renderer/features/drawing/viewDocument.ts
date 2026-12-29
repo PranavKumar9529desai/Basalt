@@ -112,7 +112,9 @@ export interface DrawingDocumentSessionOptions {
   readonly path: string;
   readonly leafId: string;
   readonly authority: DocumentAuthority;
-  readonly queries: EndpointTables["queries"] | undefined;
+  readonly endpoints:
+    | Pick<EndpointTables, "queries" | "binaryBody" | "bytes">
+    | undefined;
   readonly subscribeExternal?: (
     handler: (batch: FileChangeBatch) => void,
   ) => () => void;
@@ -193,7 +195,7 @@ export class DrawingDocumentSession {
     void this.adapter.load().then(
       (loaded) => {
         if (this.disposed || seq !== this.loadSeq) return;
-        if (!this.options.queries) {
+        if (!this.options.endpoints) {
           this.options.onLoadError?.(
             new Error("Drawing endpoints unavailable"),
           );
@@ -269,7 +271,7 @@ export class DrawingDocumentSession {
 
   async toggleViewMode(): Promise<void> {
     if (this.disposed) return;
-    const queries = this.options.queries;
+    const queries = this.options.endpoints?.queries;
     if (!queries) return;
     if (this.viewMode === "canvas") {
       try {
@@ -393,19 +395,22 @@ export class DrawingDocumentSession {
     doc: DrawingSavePayload;
     rev: DocumentRev;
   }> {
-    const queries = this.options.queries;
-    if (!queries) {
+    const endpoints = this.options.endpoints;
+    if (!endpoints) {
       throw new Error("Drawing view requires injected endpoint tables");
     }
-    const { payload, rev } = await queries
+    const bundle = await endpoints.binaryBody
       .read_drawing_with_rev({ path: this.options.path })
       .then(expectSuccess);
+    const payload = JSON.parse(
+      new TextDecoder("utf-8", { fatal: true }).decode(bundle.body),
+    ) as { data_json: string; raw_markdown: string | null };
     return {
       doc:
         this.viewMode === "raw"
-          ? { dataJson: "", rawMarkdown: payload.raw_markdown }
+          ? { dataJson: "", rawMarkdown: payload.raw_markdown ?? "" }
           : { dataJson: payload.data_json, rawMarkdown: null },
-      rev,
+      rev: bundle.metadata.rev,
     };
   }
 
@@ -413,20 +418,22 @@ export class DrawingDocumentSession {
     doc: DrawingSavePayload,
     cas: LeafPersistCas,
   ): Promise<DocumentRev> {
-    const queries = this.options.queries;
-    if (!queries) {
+    const endpoints = this.options.endpoints;
+    if (!endpoints) {
       return Promise.reject(
         new Error("Drawing view requires injected endpoint tables"),
       );
     }
-    return queries
-      .save_drawing({
-        path: this.options.path,
-        data_json: doc.dataJson,
-        raw_markdown: doc.rawMarkdown,
-        expected_rev: cas.expected,
-        force: cas.force,
-      })
+    return endpoints.bytes
+      .save_drawing(
+        {
+          path: this.options.path,
+          raw_markdown: doc.rawMarkdown,
+          expected_rev: cas.expected,
+          force: cas.force,
+        },
+        new TextEncoder().encode(doc.dataJson),
+      )
       .then(expectSuccess);
   }
 }

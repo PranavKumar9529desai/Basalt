@@ -2,27 +2,30 @@ use std::sync::Arc;
 
 use basalt_types::{CodedError, ErrorCode};
 use futures::FutureExt;
+use serde_json::value::RawValue;
 use serde_json::Value;
 
-use crate::ipc::contract::{err_envelope, ok_envelope, BinaryBodyBytes, BinaryBodyResponse};
+use crate::ipc::contract::{
+    err_envelope, ok_envelope, BinaryBodyResponse, HandlerOutput, JsonPayload,
+};
 use crate::ipc::error_code::FRAME_ERROR_INVALID_FRAME;
 use crate::ipc::frame::{
-    decode_frame_with_limits, encode_binary_body_response_with_limits,
-    encode_binary_response_with_limits, encode_coded_error_frame_with_limits,
-    encode_error_frame, encode_json_response_with_limits, parse_request_payload,
-    FrameEncodeError, FrameIdentity, FrameLimits, DIRECT_FRAME_HAS_BINARY,
+    decode_frame_with_limits, encode_binary_response_with_limits,
+    encode_coded_error_frame_with_limits, encode_error_frame,
+    encode_json_payload_frame_with_limits, parse_request_payload, FrameEncodeError, FrameIdentity,
+    FrameLimits, DirectFrameKind, DIRECT_FRAME_HAS_BINARY,
 };
 
 /// Run one endpoint handler with panic isolation, returning a typed `CodedError`.
 async fn run_handler(
     spec: &'static crate::ipc::contract::EndpointSpec,
-    payload: Value,
-) -> Result<Value, CodedError> {
+    raw: Box<RawValue>,
+) -> Result<HandlerOutput, CodedError> {
     let st: &'static crate::AppState = crate::get_state();
     if spec.heavy {
         let handler = spec.handler;
         return match tokio::task::spawn_blocking(move || {
-            futures::executor::block_on(handler(st, payload))
+            futures::executor::block_on(handler(st, &raw))
         })
         .await
         {
@@ -30,7 +33,7 @@ async fn run_handler(
             Err(join) => Err(internal_panic(join.into_panic())),
         };
     }
-    let outcome = std::panic::AssertUnwindSafe((spec.handler)(st, payload))
+    let outcome = std::panic::AssertUnwindSafe((spec.handler)(st, &raw))
         .catch_unwind()
         .await;
     match outcome {
@@ -41,14 +44,14 @@ async fn run_handler(
 
 async fn run_bytes(
     spec: &'static crate::ipc::contract::ByteEndpointSpec,
-    payload: Value,
+    raw: Box<RawValue>,
     bytes: Vec<u8>,
-) -> Result<Value, CodedError> {
+) -> Result<HandlerOutput, CodedError> {
     let st: &'static crate::AppState = crate::get_state();
     if spec.heavy {
         let handler = spec.handler;
         return match tokio::task::spawn_blocking(move || {
-            futures::executor::block_on(handler(st, payload, bytes))
+            futures::executor::block_on(handler(st, &raw, bytes))
         })
         .await
         {
@@ -56,7 +59,7 @@ async fn run_bytes(
             Err(join) => Err(internal_panic(join.into_panic())),
         };
     }
-    let outcome = std::panic::AssertUnwindSafe((spec.handler)(st, payload, bytes))
+    let outcome = std::panic::AssertUnwindSafe((spec.handler)(st, &raw, bytes))
         .catch_unwind()
         .await;
     match outcome {
@@ -67,13 +70,13 @@ async fn run_bytes(
 
 async fn run_bulk(
     spec: &'static crate::ipc::contract::BulkEndpointSpec,
-    payload: Value,
+    raw: Box<RawValue>,
 ) -> Result<Arc<[u8]>, CodedError> {
     let st: &'static crate::AppState = crate::get_state();
     if spec.heavy {
         let handler = spec.handler;
         return match tokio::task::spawn_blocking(move || {
-            futures::executor::block_on(handler(st, payload))
+            futures::executor::block_on(handler(st, &raw))
         })
         .await
         {
@@ -81,7 +84,7 @@ async fn run_bulk(
             Err(join) => Err(internal_panic(join.into_panic())),
         };
     }
-    let outcome = std::panic::AssertUnwindSafe((spec.handler)(st, payload))
+    let outcome = std::panic::AssertUnwindSafe((spec.handler)(st, &raw))
         .catch_unwind()
         .await;
     match outcome {
@@ -92,13 +95,13 @@ async fn run_bulk(
 
 async fn run_binary_body(
     spec: &'static crate::ipc::contract::BinaryBodyEndpointSpec,
-    payload: Value,
+    raw: Box<RawValue>,
 ) -> Result<BinaryBodyResponse, CodedError> {
     let st: &'static crate::AppState = crate::get_state();
     if spec.heavy {
         let handler = spec.handler;
         return match tokio::task::spawn_blocking(move || {
-            futures::executor::block_on(handler(st, payload))
+            futures::executor::block_on(handler(st, &raw))
         })
         .await
         {
@@ -106,7 +109,7 @@ async fn run_binary_body(
             Err(join) => Err(internal_panic(join.into_panic())),
         };
     }
-    let outcome = std::panic::AssertUnwindSafe((spec.handler)(st, payload))
+    let outcome = std::panic::AssertUnwindSafe((spec.handler)(st, &raw))
         .catch_unwind()
         .await;
     match outcome {
@@ -129,14 +132,40 @@ fn unknown_command(cmd: &str) -> CodedError {
     }
 }
 
+fn json_payload_to_value(payload: JsonPayload) -> Result<Value, CodedError> {
+    let mut bytes = Vec::with_capacity(payload.reserve().min(1 << 20));
+    payload
+        .write_into(&mut bytes)
+        .map_err(|error| CodedError {
+            code: ErrorCode::Internal,
+            message: error.to_string(),
+        })?;
+    serde_json::from_slice(&bytes).map_err(|error| CodedError {
+        code: ErrorCode::Internal,
+        message: error.to_string(),
+    })
+}
+
+fn output_to_value(output: HandlerOutput) -> Result<Value, CodedError> {
+    match output {
+        HandlerOutput::Json(payload) => json_payload_to_value(payload),
+        HandlerOutput::Binary(_) | HandlerOutput::BinaryBody { .. } => Err(CodedError {
+            code: ErrorCode::Internal,
+            message: "endpoint returned a non-JSON response".to_string(),
+        }),
+    }
+}
+
 pub async fn route_invoke(cmd: &str, payload: Value) -> napi::Result<Value> {
     crate::ipc_stats::record_call(&payload, false);
     let spec = crate::ipc::manifest::find(cmd)
         .ok_or_else(|| napi::Error::from_reason(format!("Unknown command: {cmd}")))?;
-    let value = run_handler(spec, payload)
+    let raw = serde_json::value::to_raw_value(&payload)
+        .map_err(|error| napi::Error::from_reason(error.to_string()))?;
+    let output = run_handler(spec, raw)
         .await
         .map_err(|error| napi::Error::from_reason(error.message))?;
-    Ok(value)
+    output_to_value(output).map_err(|error| napi::Error::from_reason(error.message))
 }
 
 /// Coded route: every endpoint in the unified `ENDPOINTS` manifest answers
@@ -146,7 +175,16 @@ pub async fn route_invoke_coded(cmd: &str, payload: Value) -> Value {
     let Some(spec) = crate::ipc::manifest::find(cmd) else {
         return err_envelope(&unknown_command(cmd));
     };
-    match run_handler(spec, payload).await {
+    let raw = match serde_json::value::to_raw_value(&payload) {
+        Ok(raw) => raw,
+        Err(error) => {
+            return err_envelope(&CodedError {
+                code: ErrorCode::Internal,
+                message: error.to_string(),
+            })
+        }
+    };
+    match run_handler(spec, raw).await.and_then(output_to_value) {
         Ok(value) => ok_envelope(value),
         Err(error) => err_envelope(&error),
     }
@@ -158,7 +196,16 @@ pub async fn route_invoke_bytes_coded(cmd: &str, payload: Value, bytes: Vec<u8>)
     let Some(spec) = crate::ipc::manifest::find_bytes(cmd) else {
         return err_envelope(&unknown_command(cmd));
     };
-    match run_bytes(spec, payload, bytes).await {
+    let raw = match serde_json::value::to_raw_value(&payload) {
+        Ok(raw) => raw,
+        Err(error) => {
+            return err_envelope(&CodedError {
+                code: ErrorCode::Internal,
+                message: error.to_string(),
+            })
+        }
+    };
+    match run_bytes(spec, raw, bytes).await.and_then(output_to_value) {
         Ok(value) => ok_envelope(value),
         Err(error) => err_envelope(&error),
     }
@@ -178,20 +225,15 @@ pub async fn route_invoke_binary(cmd: &str, payload: Value) -> napi::Result<Arc<
     crate::ipc_stats::record_call(&payload, true);
     let spec = crate::ipc::manifest::find_bulk(cmd)
         .ok_or_else(|| napi::Error::from_reason(format!("Unknown binary command: {cmd}")))?;
-    run_bulk(spec, payload)
+    let raw = serde_json::value::to_raw_value(&payload)
+        .map_err(|error| napi::Error::from_reason(error.to_string()))?;
+    run_bulk(spec, raw)
         .await
         .map_err(|error| napi::Error::from_reason(error.message))
 }
 
 /// Dispatch result produced by a framed handler before wire encoding.
-pub enum FramedDispatchResult {
-    Json(Value),
-    Binary(Arc<[u8]>),
-    BinaryBody {
-        metadata: Value,
-        body: BinaryBodyBytes,
-    },
-}
+pub type FramedDispatchResult = HandlerOutput;
 
 /// Decode, validate, dispatch, panic-isolate, and encode one v5 direct frame.
 pub async fn route_framed(input: &[u8]) -> Vec<u8> {
@@ -231,7 +273,7 @@ async fn route_framed_inner<F, Fut>(
     dispatch: F,
 ) -> Vec<u8>
 where
-    F: FnOnce(String, Value, Option<Vec<u8>>) -> Fut,
+    F: FnOnce(String, Box<RawValue>, Option<Vec<u8>>) -> Fut,
     Fut: std::future::Future<Output = Result<FramedDispatchResult, CodedError>>,
 {
     let frame = match decode_frame_with_limits(input, limits) {
@@ -295,17 +337,22 @@ where
         vault_epoch: reply_epoch,
     };
     let encoded: Result<Vec<u8>, FrameEncodeError> = match outcome {
-        Ok(Ok(FramedDispatchResult::Json(value))) => {
-            encode_json_response_with_limits(reply_identity, &value, limits)
-        }
-        Ok(Ok(FramedDispatchResult::Binary(bytes))) => {
+        Ok(Ok(HandlerOutput::Json(payload))) => encode_json_payload_frame_with_limits(
+            DirectFrameKind::Response,
+            reply_identity,
+            payload,
+            None,
+            limits,
+        ),
+        Ok(Ok(HandlerOutput::Binary(bytes))) => {
             encode_binary_response_with_limits(reply_identity, &bytes, limits)
         }
-        Ok(Ok(FramedDispatchResult::BinaryBody { metadata, body })) => {
-            encode_binary_body_response_with_limits(
+        Ok(Ok(HandlerOutput::BinaryBody { metadata, body })) => {
+            encode_json_payload_frame_with_limits(
+                DirectFrameKind::Response,
                 reply_identity,
-                &metadata,
-                body.as_bytes(),
+                metadata,
+                Some(body.as_bytes()),
                 limits,
             )
         }
@@ -329,47 +376,41 @@ fn encode_limit_error_frame(identity: FrameIdentity, error: &FrameEncodeError) -
 
 async fn dispatch_manifest(
     command: String,
-    args: Value,
+    args: Box<RawValue>,
     binary_input: Option<Vec<u8>>,
 ) -> Result<FramedDispatchResult, CodedError> {
     if let Some(bytes) = binary_input {
-        crate::ipc_stats::record_call(&args, false);
+        crate::ipc_stats::record_call_raw(args.get().len(), false);
         let Some(spec) = crate::ipc::manifest::find_bytes(&command) else {
             return Err(unknown_command(&command));
         };
-        let value = run_bytes(spec, args, bytes).await?;
-        return Ok(FramedDispatchResult::Json(value));
+        return run_bytes(spec, args, bytes).await;
     }
 
     if let Some(spec) = crate::ipc::manifest::find_binary_body(&command) {
-        crate::ipc_stats::record_call(&args, true);
+        crate::ipc_stats::record_call_raw(args.get().len(), true);
         let (metadata, body) = run_binary_body(spec, args).await?;
-        return Ok(FramedDispatchResult::BinaryBody { metadata, body });
+        return Ok(HandlerOutput::BinaryBody { metadata, body });
     }
 
     if let Some(spec) = crate::ipc::manifest::find_bulk(&command) {
-        crate::ipc_stats::record_call(&args, true);
-        let parameterless = args.as_object().is_some_and(serde_json::Map::is_empty);
+        crate::ipc_stats::record_call_raw(args.get().len(), true);
+        let parameterless =
+            serde_json::from_str::<crate::commands::args::EmptyArgs>(args.get()).is_ok();
         if parameterless {
             if let Ok(Some(bytes)) = cached_binary(&command) {
                 ipc_stats_cache_clone(bytes.len());
-                return Ok(FramedDispatchResult::Binary(bytes));
+                return Ok(HandlerOutput::Binary(bytes));
             }
         }
         let bytes = run_bulk(spec, args).await?;
         ipc_stats_cache_clone(bytes.len());
-        return Ok(FramedDispatchResult::Binary(bytes));
+        return Ok(HandlerOutput::Binary(bytes));
     }
 
     if let Some(spec) = crate::ipc::manifest::find(&command) {
-        crate::ipc_stats::record_call(&args, false);
-        let value = run_handler(spec, args).await?;
-        if crate::ipc_stats::enabled() {
-            if let Ok(encoded) = serde_json::to_vec(&value) {
-                crate::ipc_stats::record_result(encoded.len());
-            }
-        }
-        return Ok(FramedDispatchResult::Json(value));
+        crate::ipc_stats::record_call_raw(args.get().len(), false);
+        return run_handler(spec, args).await;
     }
 
     Err(unknown_command(&command))
@@ -422,6 +463,7 @@ pub fn cached_binary(cmd: &str) -> napi::Result<Option<Arc<[u8]>>> {
 #[cfg(test)]
 mod seam_tests {
     use super::*;
+    use crate::ipc::contract::BinaryBodyBytes;
     use crate::ipc::frame::{
         decode_frame, encode_frame, DirectFrameKind, DIRECT_FRAME_HAS_BINARY, DIRECT_FRAME_HAS_JSON,
     };
@@ -509,13 +551,13 @@ mod seam_tests {
         let (_root, state) = crate::commands::common::tests::temp_vault();
         *crate::get_state().session.write() = state.session.read().clone();
         let rt = runtime();
-        let envelope = rt.block_on(route_invoke_coded(
+        let envelope = rt.block_on(route_invoke_bytes_coded(
             "save_note_with_rev",
             serde_json::json!({
                 "path": "a.md",
-                "content": "stale writer\n",
                 "expected_rev": "00000000000000000000000000000000"
             }),
+            b"stale writer\n".to_vec(),
         ));
         assert_eq!(envelope["ok"], serde_json::json!(false), "{envelope}");
         assert_eq!(
@@ -740,9 +782,9 @@ mod seam_tests {
             limits,
             None,
             |_cmd, _args, _bin| async move {
-                Ok(FramedDispatchResult::Json(serde_json::json!({
+                Ok(FramedDispatchResult::Json(JsonPayload::new(serde_json::json!({
                     "payload": "x".repeat(256)
-                })))
+                }))))
             },
         ));
         let decoded = decode_frame(&reply).unwrap();
@@ -776,7 +818,7 @@ mod seam_tests {
             None,
             |_cmd, _args, _bin| async move {
                 Ok(FramedDispatchResult::BinaryBody {
-                    metadata: serde_json::json!({ "rev": "r1" }),
+                    metadata: JsonPayload::new(serde_json::json!({ "rev": "r1" })),
                     body: BinaryBodyBytes::Owned(vec![0u8; 16]),
                 })
             },
@@ -806,10 +848,9 @@ mod seam_tests {
             "save_note_with_rev",
             serde_json::json!({
                 "path": "a.md",
-                "content": "stale writer\n",
                 "expected_rev": "00000000000000000000000000000000"
             }),
-            None,
+            Some(b"stale writer\n"),
         )));
         let decoded = decode_frame(&reply).unwrap();
         assert_eq!(decoded.kind, DirectFrameKind::Error);
@@ -834,6 +875,49 @@ mod seam_tests {
         assert_eq!(decoded.kind, DirectFrameKind::Error);
         assert_eq!(decoded.identity, id);
         assert_eq!(decode_json(decoded.json.unwrap())["code"], "no_vault");
+    }
+
+    #[test]
+    fn route_framed_round_trips_byte_document_save_and_binary_body_read() {
+        let _guard = crate::commands::GLOBAL_SESSION_TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let _reset = SessionReset::new();
+        let (root, state) = crate::commands::common::tests::temp_vault();
+        *crate::get_state().session.write() = state.session.read().clone();
+        let rt = runtime();
+        let content = r#"{"nodes":[],"edges":[]}"#;
+
+        let reply = rt.block_on(route_framed(&req_frame(
+            current_id(62),
+            "save_canvas",
+            serde_json::json!({
+                "path": "board.canvas",
+                "expected_rev": null,
+                "force": false
+            }),
+            Some(content.as_bytes()),
+        )));
+        let decoded = decode_frame(&reply).unwrap();
+        assert_eq!(decoded.kind, DirectFrameKind::Response);
+        let rev = decode_json(decoded.json.unwrap());
+        assert!(rev.as_str().is_some_and(|rev| rev.len() == 32), "{rev}");
+        assert_eq!(
+            std::fs::read_to_string(root.join("board.canvas")).unwrap(),
+            content
+        );
+
+        let reply = rt.block_on(route_framed(&req_frame(
+            current_id(63),
+            "open_canvas_with_rev",
+            serde_json::json!({ "path": "board.canvas" }),
+            None,
+        )));
+        let decoded = decode_frame(&reply).unwrap();
+        assert_eq!(decoded.kind, DirectFrameKind::Response);
+        let metadata = decode_json(decoded.json.unwrap());
+        assert_eq!(metadata, serde_json::json!({ "rev": rev }));
+        assert_eq!(decoded.binary, content.as_bytes());
     }
 
     #[test]
@@ -933,7 +1017,7 @@ mod seam_tests {
             &req_frame(stale, "get_clock_anchor", serde_json::json!({}), None),
             FrameLimits::DEFAULT,
             None,
-            |_cmd, _args, _bin| async move { Ok(FramedDispatchResult::Json(serde_json::json!({}))) },
+            |_cmd, _args, _bin| async move { Ok(FramedDispatchResult::Json(JsonPayload::new(serde_json::json!({})))) },
         ));
         let decoded = decode_frame(&reply).unwrap();
         assert_eq!(decoded.kind, DirectFrameKind::Error);
@@ -951,7 +1035,7 @@ mod seam_tests {
             &req_frame(bootstrap, "get_clock_anchor", serde_json::json!({}), None),
             FrameLimits::DEFAULT,
             None,
-            |_cmd, _args, _bin| async move { Ok(FramedDispatchResult::Json(serde_json::json!({ "ok": 1 }))) },
+            |_cmd, _args, _bin| async move { Ok(FramedDispatchResult::Json(JsonPayload::new(serde_json::json!({ "ok": 1 })))) },
         ));
         let decoded = decode_frame(&reply).unwrap();
         assert_eq!(decoded.kind, DirectFrameKind::Response);
@@ -967,7 +1051,7 @@ mod seam_tests {
             |_cmd, _args, _bin| async move {
                 let next = crate::get_state().bump_vault_epoch();
                 assert_eq!(next.vault_epoch, 3);
-                Ok(FramedDispatchResult::Json(serde_json::json!({ "vault_path": "/v" })))
+                Ok(FramedDispatchResult::Json(JsonPayload::new(serde_json::json!({ "vault_path": "/v" }))))
             },
         ));
         let decoded = decode_frame(&reply).unwrap();
@@ -979,7 +1063,7 @@ mod seam_tests {
             &req_frame(stale, "get_clock_anchor", serde_json::json!({}), None),
             FrameLimits::DEFAULT,
             None,
-            |_cmd, _args, _bin| async move { Ok(FramedDispatchResult::Json(serde_json::json!({}))) },
+            |_cmd, _args, _bin| async move { Ok(FramedDispatchResult::Json(JsonPayload::new(serde_json::json!({})))) },
         ));
         let decoded = decode_frame(&reply).unwrap();
         assert_eq!(decoded.kind, DirectFrameKind::Error);
@@ -1024,7 +1108,7 @@ mod seam_tests {
             Some((99, 7)),
             |_cmd, _args, _bin| async move {
                 Ok(FramedDispatchResult::BinaryBody {
-                    metadata: serde_json::json!({ "rev": "r42" }),
+                    metadata: JsonPayload::new(serde_json::json!({ "rev": "r42" })),
                     body: BinaryBodyBytes::from(Arc::<[u8]>::from(b"# Body\n".as_slice())),
                 })
             },

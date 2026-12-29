@@ -17,7 +17,7 @@ import { parseFrontmatter } from "./frontmatter";
 import { beginPaste, recordPasteOutcome } from "./pasteAsPicker";
 import { getEditorControllerRegistry } from "./registry";
 import { createNoteIOCache, type NoteIOCache, type NoteIoTransport } from "./noteIOCache";
-import type { NoteIO, SaveConflictCopyResult, SaveNoteOptions, SaveNoteWithRevResult } from "./controller/types";
+import type { NoteIO, SaveConflictCopyResult, SaveNoteOptions } from "./controller/types";
 
 /**
  * Stateless note I/O service behind `useNoteIO`, React-free so the controller
@@ -214,9 +214,16 @@ export function createNoteIO({
       return written;
     },
     saveFileWithRev: async (path: string, content: string, options?: SaveNoteOptions) => {
-      const saved = await sendCmd<SaveNoteWithRevResult>(tp, "save_note_with_rev", {
-        path, content, expected_rev: options?.expectedRev ?? null, force: options?.force ?? false,
-      });
+      const saved = await endpoints.bytes
+        .save_note_with_rev(
+          {
+            path,
+            expected_rev: options?.expectedRev ?? null,
+            force: options?.force ?? false,
+          },
+          new TextEncoder().encode(content),
+        )
+        .then(expectSuccess);
       cache.invalidateNoteCache(path);
       return saved;
     },
@@ -291,12 +298,15 @@ export function createNoteIO({
       beginPaste(null);
       try {
         const notePath = getActiveNote?.()?.path ?? null;
-        const result = await expectSuccess(
-          await tp.sendBytes<{ path: string }>("save_attachment_bytes", {
-            name: filename,
-            note_path: notePath,
-          }, data),
-        );
+        const result = await endpoints.bytes
+          .save_attachment_bytes(
+            {
+              name: filename,
+              note_path: notePath,
+            },
+            data,
+          )
+          .then(expectSuccess);
         void refreshTree?.();
         return result.path;
       } catch (err) {

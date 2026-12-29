@@ -1,5 +1,5 @@
 use notify::{Config, Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
-use parking_lot::RwLock;
+use parking_lot::{Mutex, RwLock};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -50,9 +50,54 @@ pub fn is_visible_path(path: &Path, root: &Path) -> bool {
 
 pub struct VaultWatcher {
     #[allow(dead_code)]
-    watcher: RecommendedWatcher,
+    watcher: Arc<Mutex<RecommendedWatcher>>,
     // Store the thread handle so it doesn't drop
     _thread_handle: thread::JoinHandle<()>,
+}
+
+/// Visible directories under `root`, never descending into hidden folders
+/// (`.git`, `.basalt`, `.obsidian`, `.trash`, ...) or `node_modules`.
+fn visible_directories(root: &Path) -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if !is_visible_path(&path, root) {
+                continue;
+            }
+            let Ok(meta) = entry.metadata() else {
+                continue;
+            };
+            if meta.is_dir() && !meta.file_type().is_symlink() {
+                dirs.push(path.clone());
+                stack.push(path);
+            }
+        }
+    }
+    dirs
+}
+
+/// Register non-recursive watches on `root` and each visible descendant
+/// directory, returning the watched set. Watches inside ignored trees are
+/// never registered, so `.git`/`node_modules` churn cannot exhaust inotify
+/// descriptors or wake the pipeline.
+fn watch_visible_tree(
+    watcher: &mut RecommendedWatcher,
+    root: &Path,
+) -> notify::Result<HashSet<PathBuf>> {
+    let mut watched = HashSet::new();
+    watcher.watch(root, RecursiveMode::NonRecursive)?;
+    watched.insert(root.to_path_buf());
+    for dir in visible_directories(root) {
+        if watcher.watch(&dir, RecursiveMode::NonRecursive).is_ok() {
+            watched.insert(dir);
+        }
+    }
+    Ok(watched)
 }
 
 /// Messages from the notify callback to the debounce worker. Notify errors
@@ -105,10 +150,21 @@ impl VaultWatcher {
         )?;
 
         let path_buf = path.as_ref().to_path_buf();
-        watcher.watch(path.as_ref(), RecursiveMode::Recursive)?;
+        let watched_dirs = watch_visible_tree(&mut watcher, &path_buf)?;
+        let watcher = Arc::new(Mutex::new(watcher));
+        let worker_watcher = Arc::clone(&watcher);
 
-        let thread_handle =
-            thread::spawn(move || Self::run_loop(rx, path_buf, vault_arc, &on_change, &on_resync));
+        let thread_handle = thread::spawn(move || {
+            Self::run_loop(
+                rx,
+                path_buf,
+                vault_arc,
+                worker_watcher,
+                watched_dirs,
+                &on_change,
+                &on_resync,
+            )
+        });
 
         Ok(Self {
             watcher,
@@ -123,6 +179,8 @@ impl VaultWatcher {
         rx: std::sync::mpsc::Receiver<WatchMsg>,
         path_buf: PathBuf,
         vault_arc: Arc<RwLock<Vault>>,
+        watcher: Arc<Mutex<RecommendedWatcher>>,
+        mut watched_dirs: HashSet<PathBuf>,
         on_change: &F,
         on_resync: &G,
     ) where
@@ -181,6 +239,13 @@ impl VaultWatcher {
             };
             match message {
                 WatchMsg::Event(event) => {
+                    Self::register_new_visible_directories(
+                        &event,
+                        &path_buf,
+                        &watcher,
+                        &mut watched_dirs,
+                        &mut pending_files,
+                    );
                     Self::handle_event(event, &path_buf, &mut pending_files);
                     if !pending_files.is_empty() {
                         let now = std::time::Instant::now();
@@ -228,6 +293,66 @@ impl VaultWatcher {
         Self::process_files(files_to_process, base_path, vault_arc, on_change);
     }
 
+    /// When a new visible folder appears, watch it non-recursively as well so
+    /// files created there afterwards are noticed (the parent watch sees the
+    /// folder itself, but not descendants).
+    fn register_new_visible_directories(
+        event: &Event,
+        root: &Path,
+        watcher: &Arc<Mutex<RecommendedWatcher>>,
+        watched_dirs: &mut HashSet<PathBuf>,
+        pending_files: &mut HashSet<PathBuf>,
+    ) {
+        if !is_content_event(&event.kind) {
+            return;
+        }
+        for path in &event.paths {
+            if !is_visible_path(path, root) || watched_dirs.contains(path) {
+                continue;
+            }
+            if !path.is_dir() {
+                continue;
+            }
+            // Register the new directory and any visible descendants already
+            // present (e.g. a folder moved in from outside the vault).
+            let mut to_watch = vec![path.clone()];
+            to_watch.extend(visible_directories(path));
+            let mut guard = watcher.lock();
+            for dir in &to_watch {
+                if watched_dirs.insert(dir.clone())
+                    && guard.watch(dir, RecursiveMode::NonRecursive).is_err()
+                {
+                    watched_dirs.remove(dir);
+                }
+            }
+            drop(guard);
+            // A folder created/moved in with files already inside can race
+            // the new watch registration; queue those visible files now so
+            // none are missed before the watch starts delivering events.
+            Self::collect_visible_files(path, root, pending_files);
+        }
+    }
+
+    fn collect_visible_files(dir: &Path, root: &Path, out: &mut HashSet<PathBuf>) {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if !is_visible_path(&path, root) {
+                continue;
+            }
+            let Ok(meta) = entry.metadata() else {
+                continue;
+            };
+            if meta.is_dir() {
+                Self::collect_visible_files(&path, root, out);
+            } else if meta.is_file() {
+                out.insert(path);
+            }
+        }
+    }
+
     fn handle_event(event: Event, root: &Path, pending: &mut HashSet<PathBuf>) {
         if !is_content_event(&event.kind) {
             return;
@@ -248,19 +373,26 @@ impl VaultWatcher {
         F: Fn(&[(PathBuf, bool)]),
     {
         let mut changed: Vec<(PathBuf, bool)> = Vec::with_capacity(files.len());
+        // Resolve the vault-relative key and whether the path was indexed
+        // under a short read lock, then release it BEFORE the filesystem
+        // lstat (`exists`) so a slow disk never blocks the writer lane.
+        let mut keys: Vec<(String, bool)> = Vec::with_capacity(files.len());
         {
             let vault = vault_arc.read();
-
             for path in files {
                 let Ok(relative) = VaultPath::from_fs_path(base_path, &path) else {
                     continue;
                 };
-                let key = relative.as_str();
+                let key = relative.into_inner();
                 let was_indexed =
-                    vault.arena.get_id(key).is_some() || vault.asset_index.get(key).is_some();
-                let needs_refresh = needs_tree_refresh(was_indexed, path.exists());
-                changed.push((PathBuf::from(key), needs_refresh));
+                    vault.arena.get_id(&key).is_some() || vault.asset_index.get(&key).is_some();
+                keys.push((key, was_indexed));
             }
+        }
+        for (key, was_indexed) in keys {
+            let exists = base_path.join(&key).exists();
+            let needs_refresh = needs_tree_refresh(was_indexed, exists);
+            changed.push((PathBuf::from(key), needs_refresh));
         }
 
         if !changed.is_empty() {
@@ -367,6 +499,80 @@ mod tests {
     }
 
     #[test]
+    fn visible_directories_skips_hidden_trees_and_node_modules() {
+        let root = tempfile::tempdir().unwrap();
+        for dir in [
+            "visible",
+            "visible/nested",
+            ".git/objects",
+            ".basalt/cache",
+            ".obsidian/plugins",
+            ".trash",
+            "node_modules/pkg/lib",
+        ] {
+            std::fs::create_dir_all(root.path().join(dir)).unwrap();
+        }
+        let mut found: Vec<String> = visible_directories(root.path())
+            .into_iter()
+            .map(|p| {
+                p.strip_prefix(root.path())
+                    .unwrap()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect();
+        found.sort();
+        assert_eq!(found, vec!["visible".to_string(), "visible/nested".to_string()]);
+    }
+
+    #[test]
+    fn watcher_watches_visible_dirs_and_dynamically_registers_new_folders() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(root.path().join("visible")).unwrap();
+        std::fs::create_dir_all(root.path().join(".git")).unwrap();
+
+        let changed = Arc::new(std::sync::Mutex::new(Vec::<PathBuf>::new()));
+        let resynced = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let changed_clone = Arc::clone(&changed);
+        let _watcher = VaultWatcher::watch(
+            root.path(),
+            Arc::new(RwLock::new(Vault::new())),
+            move |batch| {
+                if let Ok(mut lock) = changed_clone.lock() {
+                    lock.extend(batch.iter().map(|(path, _)| path.clone()));
+                }
+            },
+            move || resynced.store(true, std::sync::atomic::Ordering::SeqCst),
+        )
+        .expect("start watcher");
+
+        std::fs::write(root.path().join("visible/a.md"), "# A").unwrap();
+        // A newly created visible folder must be watched dynamically so files
+        // created inside it are noticed (non-recursive parent watch only sees
+        // the folder creation itself). Write the file immediately too so the
+        // registration race is covered by the initial visible-file scan.
+        std::fs::create_dir_all(root.path().join("new-folder")).unwrap();
+        std::fs::write(root.path().join("new-folder/note.md"), "# B").unwrap();
+
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        loop {
+            let seen = {
+                let lock = changed.lock().unwrap();
+                lock.iter().any(|p| p == Path::new("visible/a.md"))
+                    && lock.iter().any(|p| p == Path::new("new-folder/note.md"))
+            };
+            if seen {
+                break;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "file in visible or dynamically created folder was not noticed"
+            );
+            thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    #[test]
     fn refresh_needed_only_for_shape_changing_events() {
         // Content edit of an indexed file: same tree shape.
         assert!(!needs_tree_refresh(true, true));
@@ -423,11 +629,16 @@ mod tests {
         let batches_clone = Arc::clone(&batches);
         let resynced_clone = Arc::clone(&resynced);
         let root_path = root.path().to_path_buf();
+        let watcher = Arc::new(Mutex::new(
+            RecommendedWatcher::new(|_| {}, Config::default()).unwrap(),
+        ));
         let handle = thread::spawn(move || {
             VaultWatcher::run_loop(
                 rx,
                 root_path,
                 vault,
+                watcher,
+                HashSet::new(),
                 &move |batch| {
                     if let Ok(mut lock) = batches_clone.lock() {
                         lock.extend(batch.iter().map(|(path, refresh)| (path.clone(), *refresh)));

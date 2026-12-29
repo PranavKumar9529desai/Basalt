@@ -363,7 +363,7 @@ export function createNativeDrawingView(
       path,
       leafId: ctx.leaf.id,
       authority: ctx.app.documentAuthority,
-      queries: ctx.app.endpoints?.queries,
+      endpoints: ctx.app.endpoints,
       subscribeExternal: (handler) =>
         subscribeVaultExternalChanges(ctx.app.events, handler),
       onDocumentApplied: handleDocumentApplied,

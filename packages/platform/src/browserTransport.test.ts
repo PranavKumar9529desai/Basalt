@@ -17,12 +17,6 @@ class FakeSurface implements DirectCoreSurface {
     args: Record<string, unknown>,
   ): Promise<unknown> {
     this.coded.push([command, args]);
-    if (command === "save_note_with_rev" && args.expected_rev === "stale") {
-      return {
-        ok: false,
-        error: { code: "conflict", message: "note changed on disk" },
-      };
-    }
     if (command === "open_note") return { ok: true, value: "# Hello\n" };
     return { ok: true, value: { command, args } };
   }
@@ -31,8 +25,18 @@ class FakeSurface implements DirectCoreSurface {
     return new Uint8Array();
   }
 
-  async invokeBytesCoded(): Promise<unknown> {
-    return { ok: true, value: null };
+  async invokeBytesCoded(
+    command: string,
+    args: Record<string, unknown>,
+    _bytes: Uint8Array,
+  ): Promise<unknown> {
+    if (command === "save_note_with_rev" && args.expected_rev === "stale") {
+      return {
+        ok: false,
+        error: { code: "conflict", message: "note changed on disk" },
+      };
+    }
+    return { ok: true, value: { command, args } };
   }
 }
 
@@ -119,11 +123,13 @@ describe("platform browser transport factory", () => {
     transport.attachPort(new LoopbackPort(surface));
 
     const failure = await createEndpointTables(transport)
-      .queries.save_note_with_rev({
-        path: "notes/a.md",
-        content: "draft",
-        expected_rev: "stale",
-      })
+      .bytes.save_note_with_rev(
+        {
+          path: "notes/a.md",
+          expected_rev: "stale",
+        },
+        new TextEncoder().encode("draft"),
+      )
       .then(expectSuccess)
       .then(
         () => null,

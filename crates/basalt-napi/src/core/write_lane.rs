@@ -46,9 +46,7 @@ use std::sync::Arc;
 use basalt_vault::asset_index::compute_md5;
 use parking_lot::Mutex;
 
-use crate::core::write_choke::{
-    register_self_writes_on, rollback_self_write_on, ExpectedRev, WriteState,
-};
+use crate::core::write_choke::{ExpectedRev, WriteState};
 use crate::error::{AppError, AppResult};
 
 mod batch;
@@ -79,6 +77,10 @@ pub(crate) enum IndexPolicy {
 pub(crate) struct CommitRequest {
     /// Adapter-resolved absolute path (shape rules already validated).
     pub abs: PathBuf,
+    /// Already-canonical target path and relative path when the adapter has
+    /// resolved them once (e.g. note autosave); avoids re-canonicalizing in
+    /// the lane.
+    pub(crate) pre_resolved: Option<(PathBuf, String)>,
     pub expected: ExpectedRev,
     pub force: bool,
     pub index: IndexPolicy,
@@ -104,6 +106,7 @@ impl CommitRequest {
     ) -> Self {
         Self {
             abs,
+            pre_resolved: None,
             expected,
             force,
             index,
@@ -116,6 +119,11 @@ impl CommitRequest {
 
     pub(crate) fn recovery(mut self, reason: &'static str) -> Self {
         self.recovery_reason = Some(reason);
+        self
+    }
+
+    pub(crate) fn resolved(mut self, canonical_abs: PathBuf, relative_path: String) -> Self {
+        self.pre_resolved = Some((canonical_abs, relative_path));
         self
     }
 
@@ -140,6 +148,8 @@ struct PreparedWrite {
     abs: PathBuf,
     relative_path: String,
     content: String,
+    /// MD5 of `content`, computed once and reused by the outcome/cache.
+    rev: String,
     index: IndexPolicy,
     touch_timestamps: bool,
     cache_body: bool,
@@ -225,27 +235,65 @@ fn now_ms() -> u64 {
         .as_millis() as u64
 }
 
-/// Batch recovery capture for writers holding owned state handles: one
-/// `WorkspaceDb` write transaction for every applied file. Non-leaf paths are
-/// skipped inside; failure is logged, never fatal (the disk write committed).
-fn capture_recovery_versions_on(
-    workspace_db: &parking_lot::RwLock<Option<crate::core::workspace::WorkspaceDb>>,
-    items: &[(&str, &str)],
-    reason: &str,
-) {
-    if items.is_empty() {
+/// Register app-originated writes through the session TTL map (bounded,
+/// prefix-matched) and mirror to the legacy set so detached handles still
+/// suppress the watcher.
+pub(super) fn register_self_writes(st: &WriteState, paths: &[PathBuf]) {
+    if paths.is_empty() {
         return;
     }
-    let Some(db) = workspace_db.read().clone() else {
-        return;
-    };
-    if let Err(error) = db.capture_versions_batch(items, reason, now_ms(), false) {
-        eprintln!("[recovery] failed to capture batch: {error}");
+    if let Some(session) = st.session.upgrade() {
+        session.register_self_write_paths(paths);
+    } else {
+        st.self_writes.lock().extend(paths.iter().cloned());
     }
 }
 
-fn canonical_vault_root(vault_path: &Path) -> PathBuf {
-    basalt_types::path_utils::canonicalize(vault_path).unwrap_or_else(|_| vault_path.to_path_buf())
+pub(super) fn rollback_self_write(st: &WriteState, path: &Path) {
+    if let Some(session) = st.session.upgrade() {
+        session.rollback_self_write_path(path);
+    } else {
+        st.self_writes.lock().remove(path);
+    }
+}
+
+/// Batch recovery capture for writers holding owned state handles: one
+/// `WorkspaceDb` write transaction for every applied file. Non-leaf paths are
+/// skipped inside; failure is logged, never fatal (the disk write committed).
+fn capture_recovery_versions_on(st: &WriteState, items: &[(&str, &str)], reason: &str) {
+    if items.is_empty() {
+        return;
+    }
+    let Some(db) = st.workspace_db.read().clone() else {
+        return;
+    };
+    let now = now_ms();
+    let session = st.session.upgrade();
+    // In-window autosaves skip the WorkspaceDb write transaction entirely;
+    // the in-memory pending set lets flush_recovery_snapshots still record
+    // the latest bytes once the 5-minute window opens.
+    let selected: Vec<(&str, &str)> = if let Some(session) = session.as_ref() {
+        items
+            .iter()
+            .copied()
+            .filter(|(path, _)| !session.recovery_in_window(path, now))
+            .collect()
+    } else {
+        items.to_vec()
+    };
+    if selected.is_empty() {
+        return;
+    }
+    match db.capture_versions_batch(&selected, reason, now, false) {
+        Ok(outcomes) => {
+            if let Some(session) = session.as_ref() {
+                for ((path, _), outcome) in selected.iter().zip(outcomes) {
+                    session.note_recovery_outcome(path, now, outcome.is_some());
+                }
+            }
+        }
+        Err(error) => eprintln!("[recovery] failed to capture batch: {error}"),
+    }
 }
 
 /// Canonical absolute form of a write target: canonicalize the file when it
@@ -319,7 +367,7 @@ impl WriteState {
     pub(crate) fn commit<F>(
         &self,
         lock: &Arc<Mutex<()>>,
-        req: CommitRequest,
+        mut req: CommitRequest,
         prepare: F,
     ) -> AppResult<CommitOutcome>
     where
@@ -330,9 +378,15 @@ impl WriteState {
             .as_ref()
             .map(|session| Arc::clone(&session.structural_lock));
         let _structural = structural_lock.as_deref().map(|lock| lock.read());
-        let vault_root = canonical_vault_root(&self.vault_path);
-        let canonical_abs = canonical_write_path(&req.abs, &vault_root)?;
-        let relative_path = relative_from_canonical(&canonical_abs, &vault_root)?;
+        let (canonical_abs, relative_path) = match req.pre_resolved.take() {
+            Some((abs, relative)) => (abs, relative),
+            None => {
+                let canonical_abs = canonical_write_path(&req.abs, &self.canonical_vault_path)?;
+                let relative_path =
+                    relative_from_canonical(&canonical_abs, &self.canonical_vault_path)?;
+                (canonical_abs, relative_path)
+            }
+        };
 
         let _guard = lock.lock();
 
@@ -348,13 +402,13 @@ impl WriteState {
         // the atomic write will create, then the file itself.
         let missing_parents = missing_parent_dirs(&canonical_abs);
         if !missing_parents.is_empty() {
-            register_self_writes_on(&self.self_writes, &missing_parents);
+            register_self_writes(self, &missing_parents);
         }
-        register_self_writes_on(&self.self_writes, std::slice::from_ref(&canonical_abs));
+        register_self_writes(self, std::slice::from_ref(&canonical_abs));
         if let Err(e) = atomic_write_file(&canonical_abs, &content) {
-            rollback_self_write_on(&self.self_writes, &canonical_abs);
+            rollback_self_write(self, &canonical_abs);
             for dir in &missing_parents {
-                rollback_self_write_on(&self.self_writes, dir);
+                rollback_self_write(self, dir);
             }
             return Err(AppError::Io(format!(
                 "failed to write {}: {e}",
@@ -362,10 +416,12 @@ impl WriteState {
             )));
         }
 
+        let rev = compute_md5(content.as_bytes());
         let write = PreparedWrite {
             abs: canonical_abs,
             relative_path,
             content,
+            rev: rev.clone(),
             index: req.index,
             touch_timestamps: req.touch_timestamps,
             cache_body: req.cache_body,
@@ -373,7 +429,7 @@ impl WriteState {
         self.commit_tail(std::slice::from_ref(&write), req.recovery_reason);
 
         Ok(CommitOutcome {
-            rev: compute_md5(write.content.as_bytes()),
+            rev,
             relative_path: write.relative_path,
             content: write.content,
         })
@@ -398,8 +454,8 @@ impl WriteState {
                 continue;
             };
             if let Err(error) = atomic_write_file(&targets[position].abs, &content) {
-                let rollback_failures = rollback_written_files(&written, &self.self_writes);
-                rollback_pending_markers(&targets[position..], &self.self_writes);
+                let rollback_failures = rollback_written_files(self, &written);
+                rollback_pending_markers(self, &targets[position..]);
                 let detail = if rollback_failures.is_empty() {
                     "batch rolled back".to_string()
                 } else {
@@ -415,10 +471,12 @@ impl WriteState {
                 previous: targets[position].existing.take(),
             });
             positions.push(targets[position].position);
+            let rev = compute_md5(content.as_bytes());
             writes.push(PreparedWrite {
                 abs: targets[position].abs.clone(),
                 relative_path: targets[position].relative_path.clone(),
                 content,
+                rev,
                 index: IndexPolicy::Note,
                 touch_timestamps: true,
                 cache_body: true,

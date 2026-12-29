@@ -244,15 +244,23 @@ fn canonical_lock_key(path: &Path, vault_root: &Path) -> AppResult<PathBuf> {
     }
 }
 
-fn resolve_note_target_path(path: &str, state: &AppState) -> AppResult<PathBuf> {
-    let vault_root = canonical_vault_path(state)?;
+fn resolve_note_target_path_in(
+    path: &str,
+    state: &AppState,
+    vault_root: &Path,
+) -> AppResult<PathBuf> {
     let abs = resolve_vault_path(path, state)?;
     if !crate::core::workspace::is_recovery_text_leaf(path) {
         return Err(AppError::Validation(
             "only .md, .canvas, .excalidraw and .base files are supported".to_string(),
         ));
     }
-    canonical_lock_key(&abs, &vault_root)
+    canonical_lock_key(&abs, vault_root)
+}
+
+fn resolve_note_target_path(path: &str, state: &AppState) -> AppResult<PathBuf> {
+    let vault_root = canonical_vault_path(state)?;
+    resolve_note_target_path_in(path, state, &vault_root)
 }
 
 /// Resolve the cache key a note open reads and stores under: direct
@@ -426,16 +434,19 @@ pub fn save_note_with_rev(
     state: &AppState,
     args: crate::commands::args::SaveNoteWithRevArgs,
 ) -> AppResult<SaveNoteResult> {
-    let abs = resolve_note_target_path(&args.path, state)?;
+    let session = state.session()?;
+    // `VaultSession.path` is canonical by construction; resolve the target
+    // once and pass both canonical paths through the lane so the commit tail
+    // never re-canonicalizes them.
+    let vault_root = session.path.clone();
+    let abs = resolve_note_target_path_in(&args.path, state, &vault_root)?;
     if abs.is_dir() {
         return Err(AppError::Validation(
             "cannot save over a directory".to_string(),
         ));
     }
-    let vault_root = canonical_vault_path(state)?;
     let relative_path = relative_vault_path(&abs, &vault_root)?;
-    let session = state.session()?;
-    let lock = session.note_write_lock(&abs);
+    let lock = session.note_write_lock_canonical(abs.clone());
 
     // Lint stays adapter-side: the post-lint bytes are what the lane
     // persists, and the lane returns the revision of those persisted bytes
@@ -456,7 +467,8 @@ pub fn save_note_with_rev(
         args.force == Some(true),
         IndexPolicy::Note,
     )
-    .recovery(super::recovery::REASON_EDITED);
+    .recovery(super::recovery::REASON_EDITED)
+    .resolved(abs.clone(), relative_path.clone());
     req.touch_timestamps = true;
     req.cache_body = true;
     let outcome = st.commit(&lock, req, |_existing| Ok(written.clone()));
@@ -571,14 +583,27 @@ fn write_note_resolved(
 }
 
 fn lint_options_from_state(state: &AppState) -> LintOptions {
-    let settings = state.effective_settings();
-    let get = |name: &str| settings.get(name).and_then(|v| v.as_bool());
+    // Look up the 5 booleans directly (vault tier first, then app tier)
+    // instead of cloning both settings maps into an `effective_settings`
+    // HashMap on every save.
+    let get = |name: &str| -> bool {
+        if let Some(value) = state.vault_settings.read().get(name) {
+            return value.as_bool().unwrap_or(false);
+        }
+        state
+            .config
+            .read()
+            .settings
+            .get(name)
+            .and_then(|value| value.as_bool())
+            .unwrap_or(false)
+    };
     LintOptions {
-        trailing_whitespace: get("lintTrailingWhitespace").unwrap_or(false),
-        collapse_blank_lines: get("lintCollapseBlankLines").unwrap_or(false),
-        heading_spacing: get("lintHeadingSpacing").unwrap_or(false),
-        list_markers: get("lintListMarkers").unwrap_or(false),
-        yaml_sort: get("lintYamlSort").unwrap_or(false),
+        trailing_whitespace: get("lintTrailingWhitespace"),
+        collapse_blank_lines: get("lintCollapseBlankLines"),
+        heading_spacing: get("lintHeadingSpacing"),
+        list_markers: get("lintListMarkers"),
+        yaml_sort: get("lintYamlSort"),
     }
 }
 

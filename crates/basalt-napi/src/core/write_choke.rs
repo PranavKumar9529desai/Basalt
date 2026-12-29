@@ -61,6 +61,9 @@ pub(crate) struct WriteState {
     pub(crate) body_cache: moka::sync::Cache<String, crate::core::session::CachedNote>,
     pub(crate) body_revision: Arc<std::sync::atomic::AtomicU64>,
     pub(crate) vault_path: PathBuf,
+    /// Canonical vault root, resolved once per handle creation so commits and
+    /// their tails do not re-run `canonicalize` six times per save.
+    pub(crate) canonical_vault_path: PathBuf,
     /// Session generation token at snapshot time. Off-thread writers
     /// (drawing `spawn_blocking`) recheck it before committing so a vault
     /// switch between snapshot and write fails loudly instead of landing
@@ -87,6 +90,8 @@ impl WriteState {
             body_cache: session.body_cache.clone(),
             body_revision: Arc::clone(&session.body_revision),
             vault_path: session.path.clone(),
+            canonical_vault_path: basalt_types::path_utils::canonicalize(&session.path)
+                .unwrap_or_else(|_| session.path.clone()),
             session_token: session.token.clone(),
             session: Arc::downgrade(session),
             notify_base_paths: None,
@@ -104,15 +109,41 @@ impl WriteState {
         abs: &Path,
         meta: &basalt_types::FileMetadata,
     ) {
-        let vault = self.vault.read();
-        sync_note_to_vault_db(
+        let (pool, pool_len) = self.frontmatter_pool_snapshot();
+        if sync_note_to_vault_db(
             &self.vault_db,
             &self.vault_path,
             path_str,
             abs,
             meta,
-            vault.frontmatter_pool(),
-        );
+            pool.as_ref(),
+        ) {
+            self.mark_frontmatter_pool_persisted(pool_len);
+        }
+    }
+
+    /// Clone the vault frontmatter dictionary only when it has grown past the
+    /// persisted high-water mark; steady autosaves pass `None` and avoid
+    /// cloning every unique frontmatter value on each save.
+    pub(crate) fn frontmatter_pool_snapshot(
+        &self,
+    ) -> (Option<basalt_types::FrontmatterPool>, usize) {
+        let vault = self.vault.read();
+        let len = vault.frontmatter_pool().len();
+        let session = self.session.upgrade();
+        let persisted = session
+            .as_ref()
+            .map_or(0, |session| session.persisted_frontmatter_pool_len());
+        if session.is_some() && len <= persisted {
+            return (None, len);
+        }
+        (Some(vault.frontmatter_pool().clone()), len)
+    }
+
+    pub(crate) fn mark_frontmatter_pool_persisted(&self, len: usize) {
+        if let Some(session) = self.session.upgrade() {
+            session.mark_frontmatter_pool_persisted(len);
+        }
     }
     pub(crate) fn remove_note_from_db(&self, path_str: &str) {
         remove_note_from_vault_db(&self.vault_db, &self.vault_path, path_str);
@@ -132,8 +163,8 @@ pub(crate) fn sync_note_to_vault_db(
     path_str: &str,
     abs: &Path,
     meta: &basalt_types::FileMetadata,
-    pool: &basalt_types::FrontmatterPool,
-) {
+    pool: Option<&basalt_types::FrontmatterPool>,
+) -> bool {
     if let Some(db) = resolve_or_open_vault_db(vault_db, vault_path) {
         let mtime = basalt_types::mtime_secs(abs).unwrap_or(0);
         let key = basalt_types::VaultPath::from_fs_path(vault_path, abs)
@@ -144,10 +175,13 @@ pub(crate) fn sync_note_to_vault_db(
         // `file_stamp` reads the bytes just written; a vanished file yields
         // `None` and the note still saves without a stamp row.
         let stamp = basalt_vault::indexer::file_stamp(abs);
-        if let Err(e) = db.upsert_note_with_stamp(&key, mtime, stamp, meta, Some(pool)) {
+        if let Err(e) = db.upsert_note_with_stamp(&key, mtime, stamp, meta, pool) {
             eprintln!("[vault-db] incremental note save failed: {e}");
+            return false;
         }
+        return true;
     }
+    false
 }
 
 pub(crate) fn remove_note_from_vault_db(
@@ -163,24 +197,6 @@ pub(crate) fn remove_note_from_vault_db(
             eprintln!("[vault-db] incremental note remove failed: {e}");
         }
     }
-}
-
-pub(crate) fn register_self_write_on(self_writes: &Arc<Mutex<HashSet<PathBuf>>>, path: &Path) {
-    self_writes.lock().insert(path.to_path_buf());
-}
-
-pub(crate) fn register_self_writes_on(
-    self_writes: &Arc<Mutex<HashSet<PathBuf>>>,
-    paths: &[PathBuf],
-) {
-    let mut guard = self_writes.lock();
-    for p in paths {
-        guard.insert(p.clone());
-    }
-}
-
-pub(crate) fn rollback_self_write_on(self_writes: &Arc<Mutex<HashSet<PathBuf>>>, path: &Path) {
-    self_writes.lock().remove(path);
 }
 
 /// One search-index upsert in a batched write: the path, the raw content the

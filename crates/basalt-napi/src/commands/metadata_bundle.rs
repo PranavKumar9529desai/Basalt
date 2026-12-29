@@ -14,8 +14,11 @@ use basalt_vault::asset_index::compute_md5;
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
 
-use super::args::{JsonValue, PathArgs};
-use super::common::{canonical_vault_path, relative_vault_path, resolve_md_path};
+use super::args::{
+    ExpectedRev, JsonValue, PathArgs, SaveDocumentBytesArgs, SaveDrawingBytesArgs,
+};
+use super::common::{canonical_vault_path, relative_vault_path, resolve_md_path, resolve_vault_path};
+use crate::ipc::contract::BinaryBodyBytes;
 
 /// Args for `get_metadata_bundle`.
 #[derive(Debug, Deserialize, ts_rs::TS)]
@@ -168,6 +171,181 @@ pub fn save_attachment_bytes(
     bytes: Vec<u8>,
 ) -> AppResult<super::assets::SaveAttachmentResult> {
     super::assets::save_attachment(args.name, bytes, args.note_path, state)
+}
+
+/// Small metadata side of binary-body document reads (`open_canvas_with_rev`,
+/// `read_drawing_with_rev`, `read_kanban_with_rev`, `read_calendar_with_rev`).
+/// The structured model / raw canvas text travels in the frame's binary body.
+#[derive(Debug, Serialize, ts_rs::TS)]
+pub struct DocumentRevision {
+    pub rev: String,
+}
+
+fn utf8_body(bytes: Vec<u8>, noun: &str) -> AppResult<String> {
+    String::from_utf8(bytes)
+        .map_err(|e| AppError::Io(format!("failed to read {noun}: {e}")))
+}
+
+fn json_body<T: Serialize>(value: &T) -> AppResult<Vec<u8>> {
+    serde_json::to_vec(value).map_err(|e| AppError::Other(e.to_string()))
+}
+
+/// Byte-input `save_note_with_rev`: args JSON + raw UTF-8 note bytes.
+pub fn save_note_with_rev_bytes(
+    state: &AppState,
+    args: super::args::SaveNoteWithRevBytesArgs,
+    bytes: Vec<u8>,
+) -> AppResult<super::SaveNoteResult> {
+    let content = String::from_utf8(bytes)
+        .map_err(|_| AppError::Validation("note content must be valid UTF-8".to_string()))?;
+    super::files::save_note_with_rev(
+        state,
+        super::args::SaveNoteWithRevArgs {
+            path: args.path,
+            content,
+            expected_rev: args.expected_rev,
+            force: args.force,
+        },
+    )
+}
+
+/// Byte-input `save_canvas`: raw UTF-8 canvas JSON bytes.
+pub fn save_canvas_bytes(
+    state: &AppState,
+    args: SaveDocumentBytesArgs,
+    bytes: Vec<u8>,
+) -> AppResult<String> {
+    let content = utf8_body(bytes, "canvas content")?;
+    super::canvas::save_canvas(
+        args.path,
+        content,
+        ExpectedRev::from_wire(&args.expected_rev),
+        args.force == Some(true),
+        state,
+    )
+}
+
+/// Byte-input `save_drawing`: data JSON bytes + optional raw markdown in args.
+pub async fn save_drawing_bytes(
+    state: &AppState,
+    args: SaveDrawingBytesArgs,
+    bytes: Vec<u8>,
+) -> AppResult<String> {
+    let data_json = utf8_body(bytes, "drawing content")?;
+    super::drawing::save_drawing(
+        args.path,
+        data_json,
+        args.raw_markdown,
+        ExpectedRev::from_wire(&args.expected_rev),
+        args.force == Some(true),
+        state,
+    )
+    .await
+}
+
+/// Byte-input `save_kanban`: serialized `KanbanBoard` JSON bytes.
+pub fn save_kanban_bytes(
+    state: &AppState,
+    args: SaveDocumentBytesArgs,
+    bytes: Vec<u8>,
+) -> AppResult<String> {
+    let board: basalt_kanban::KanbanBoard = serde_json::from_slice(&bytes)
+        .map_err(|e| AppError::Validation(format!("invalid kanban board payload: {e}")))?;
+    super::kanban::save_kanban(
+        args.path,
+        board,
+        ExpectedRev::from_wire(&args.expected_rev),
+        args.force == Some(true),
+        state,
+    )
+}
+
+/// Byte-input `save_calendar`: serialized `CalendarModel` JSON bytes.
+pub fn save_calendar_bytes(
+    state: &AppState,
+    args: SaveDocumentBytesArgs,
+    bytes: Vec<u8>,
+) -> AppResult<String> {
+    let model: basalt_calendar::CalendarModel = serde_json::from_slice(&bytes)
+        .map_err(|e| AppError::Validation(format!("invalid calendar model payload: {e}")))?;
+    super::event_calendar::save_calendar(
+        args.path,
+        model,
+        ExpectedRev::from_wire(&args.expected_rev),
+        args.force == Some(true),
+        state,
+    )
+}
+
+fn canvas_document_path(path: &str, state: &AppState) -> AppResult<std::path::PathBuf> {
+    if std::path::Path::new(path).is_absolute() {
+        return Err(AppError::Validation(
+            "path must be vault-relative".to_string(),
+        ));
+    }
+    if std::path::Path::new(path).extension().and_then(|e| e.to_str()) != Some("canvas") {
+        return Err(AppError::Validation(
+            "only .canvas files are supported".to_string(),
+        ));
+    }
+    resolve_vault_path(path, state)
+}
+
+/// Binary-body `open_canvas_with_rev`: `{rev}` metadata + raw UTF-8 canvas bytes.
+pub fn open_canvas_with_rev_bundle(
+    state: &AppState,
+    args: PathArgs,
+) -> AppResult<(DocumentRevision, BinaryBodyBytes)> {
+    let abs = canvas_document_path(&args.path, state)?;
+    let bytes =
+        std::fs::read(&abs).map_err(|e| AppError::Io(format!("failed to read file: {e}")))?;
+    let _valid = std::str::from_utf8(&bytes)
+        .map_err(|e| AppError::Io(format!("failed to read file: {e}")))?;
+    Ok((
+        DocumentRevision {
+            rev: compute_md5(&bytes),
+        },
+        BinaryBodyBytes::from(bytes),
+    ))
+}
+
+/// Binary-body `read_drawing_with_rev`: `{rev}` metadata + serialized
+/// `DrawingPayload` JSON bytes.
+pub fn read_drawing_with_rev_bundle(
+    state: &AppState,
+    args: PathArgs,
+) -> AppResult<(DocumentRevision, BinaryBodyBytes)> {
+    let result = super::drawing::read_drawing_with_rev(args.path, state)?;
+    Ok((
+        DocumentRevision { rev: result.rev },
+        BinaryBodyBytes::from(json_body(&result.payload)?),
+    ))
+}
+
+/// Binary-body `read_kanban_with_rev`: `{rev}` metadata + serialized
+/// `KanbanBoard` JSON bytes.
+pub fn read_kanban_with_rev_bundle(
+    state: &AppState,
+    args: PathArgs,
+) -> AppResult<(DocumentRevision, BinaryBodyBytes)> {
+    let result = super::kanban::read_kanban_with_rev(args.path, state)?;
+    Ok((
+        DocumentRevision { rev: result.rev },
+        BinaryBodyBytes::from(json_body(&result.board)?),
+    ))
+}
+
+/// Binary-body `read_calendar_with_rev`: `{rev}` metadata + serialized
+/// `CalendarModel` JSON bytes.
+pub fn read_calendar_with_rev_bundle(
+    state: &AppState,
+    args: PathArgs,
+) -> AppResult<(DocumentRevision, BinaryBodyBytes)> {
+    let result = super::event_calendar::read_calendar_with_rev(args.path, state)?;
+    Ok((
+        DocumentRevision { rev: result.rev },
+        BinaryBodyBytes::from(json_body(&result.model)?),
+    ))
 }
 
 #[cfg(test)]

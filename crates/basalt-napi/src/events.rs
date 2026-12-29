@@ -280,11 +280,23 @@ fn send_plugin(envelope: Value) {
 
 /// Deliver one event. Never blocks, never grows memory: drops the oldest
 /// pre-attach frame on overflow and records one reset marker.
+///
+/// The event payload is serialized directly into the v5 frame buffer; a
+/// `serde_json::Value` DOM is built only when a legacy envelope/plugin relay
+/// or lifecycle notice actually needs field access.
 pub fn emit<S: serde::Serialize>(event: &str, payload: S) {
+    let needs_value = SENDER.get().is_some()
+        || event == "lifecycle::active-vault"
+        || event == "vault://indexing-complete"
+        || (event.starts_with("plugin://") && PLUGIN_SINK.get().is_some());
+    if !needs_value {
+        encode_and_dispatch(event, &payload);
+        return;
+    }
     let payload = serde_json::to_value(payload).unwrap_or(Value::Null);
-    let envelope = json!({ "event": event, "payload": payload });
-    legacy_send(&envelope);
-
+    if SENDER.get().is_some() {
+        legacy_send(&json!({ "event": event, "payload": &payload }));
+    }
     if event == "lifecycle::active-vault" {
         if let Some(notice) = lifecycle_notice(event, &payload) {
             send_lifecycle(notice);
@@ -296,16 +308,19 @@ pub fn emit<S: serde::Serialize>(event: &str, payload: S) {
             send_lifecycle(notice);
         }
     }
-    if event.starts_with("plugin://") {
-        send_plugin(envelope);
+    if event.starts_with("plugin://") && PLUGIN_SINK.get().is_some() {
+        send_plugin(json!({ "event": event, "payload": &payload }));
     }
+    encode_and_dispatch(event, &payload);
+}
 
+fn encode_and_dispatch<S: serde::Serialize + ?Sized>(event: &str, payload: &S) {
     let epoch = crate::get_state().session_epoch();
     let frame = match encode_event_frame_with_limits(
         epoch.core_instance_id,
         epoch.vault_epoch,
         event,
-        &payload,
+        payload,
         FrameLimits::DEFAULT,
     ) {
         Ok(frame) => frame,

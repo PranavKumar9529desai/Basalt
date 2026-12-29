@@ -11,7 +11,7 @@ use crate::core::write_choke::{
     index_upsert_batch_on, resolve_or_open_vault_db, IndexedNote, WriteState,
 };
 
-use super::{canonical_vault_root, capture_recovery_versions_on, IndexPolicy, PreparedWrite};
+use super::{capture_recovery_versions_on, IndexPolicy, PreparedWrite};
 
 /// One stat pass per written file, shared by the vault timestamps and the db
 /// row.
@@ -36,12 +36,12 @@ pub(super) fn run_commit_tail(
     if writes.is_empty() {
         return;
     }
-    let vault_root = canonical_vault_root(&st.vault_path);
+    let vault_root = st.canonical_vault_path.as_path();
     let stats = stat_writes(writes);
-    let pass = apply_vault_and_db(st, writes, &stats, &vault_root);
-    for write in writes {
+    let pass = apply_vault_and_db(st, writes, &stats, vault_root);
+    for (index, write) in writes.iter().enumerate() {
         if write.index == IndexPolicy::AssetOnly {
-            stamp_only(st, &write.relative_path, &write.abs);
+            stamp_only(st, &write.relative_path, stats[index].stamp);
         }
     }
     apply_search_index(st, writes, &pass.note_rows);
@@ -50,6 +50,9 @@ pub(super) fn run_commit_tail(
     }
     refresh_body_cache(st, writes);
     st.body_revision.fetch_add(1, Ordering::AcqRel);
+    if let Some(session) = st.session.upgrade() {
+        session.bump_note_revisions(writes.iter().map(|write| write.relative_path.as_str()));
+    }
     let changed: Vec<String> = writes
         .iter()
         .map(|write| write.relative_path.clone())
@@ -60,9 +63,28 @@ pub(super) fn run_commit_tail(
 fn stat_writes(writes: &[PreparedWrite]) -> Vec<FileStat> {
     writes
         .iter()
-        .map(|write| FileStat {
-            timestamps: basalt_vault::tree::path_timestamps(&write.abs),
-            stamp: basalt_vault::indexer::file_stamp(&write.abs),
+        .map(|write| {
+            let metadata = std::fs::metadata(&write.abs).ok();
+            let timestamps = metadata
+                .as_ref()
+                .map(|meta| {
+                    let mtime = meta
+                        .modified()
+                        .ok()
+                        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                        .map(|d| d.as_secs());
+                    let ctime = meta
+                        .created()
+                        .ok()
+                        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                        .map(|d| d.as_secs());
+                    (mtime, ctime)
+                })
+                .unwrap_or((None, None));
+            let stamp = metadata
+                .as_ref()
+                .map(basalt_vault::indexer::FileStamp::from_metadata);
+            FileStat { timestamps, stamp }
         })
         .collect()
 }
@@ -120,8 +142,13 @@ fn apply_vault_and_db(
     };
     if !note_rows.is_empty() {
         if let Some(db) = resolve_or_open_vault_db(&st.vault_db, &st.vault_path) {
-            let vault = st.vault.read();
-            upsert_note_rows(&db, writes, stats, &note_rows, vault.frontmatter_pool());
+            // Snapshot the frontmatter dictionary under a short read lock, then
+            // drop it BEFORE the redb write transaction so readers never wait
+            // on DB IO. Steady autosaves reuse the persisted pool (None).
+            let (pool, pool_len) = st.frontmatter_pool_snapshot();
+            if upsert_note_rows(&db, writes, stats, &note_rows, pool.as_ref()) {
+                st.mark_frontmatter_pool_persisted(pool_len);
+            }
         }
     }
     VaultPass {
@@ -138,8 +165,8 @@ fn upsert_note_rows(
     writes: &[PreparedWrite],
     stats: &[FileStat],
     note_rows: &[(usize, basalt_types::FileMetadata)],
-    pool: &basalt_types::FrontmatterPool,
-) {
+    pool: Option<&basalt_types::FrontmatterPool>,
+) -> bool {
     let upserts: Vec<_> = note_rows
         .iter()
         .map(|(index, meta)| {
@@ -154,9 +181,11 @@ fn upsert_note_rows(
             )
         })
         .collect();
-    if let Err(error) = db.apply_batch_changes_with_ctimes_and_stamps(&upserts, &[], Some(pool)) {
+    if let Err(error) = db.apply_batch_changes_with_ctimes_and_stamps(&upserts, &[], pool) {
         eprintln!("[vault-db] batch note save failed: {error}");
+        return false;
     }
+    true
 }
 
 /// (c) one search write lock for the batch, tags reused from the fresh
@@ -190,7 +219,7 @@ fn capture_recovery(st: &WriteState, writes: &[PreparedWrite], reason: &str) {
         .iter()
         .map(|write| (write.relative_path.as_str(), write.content.as_str()))
         .collect();
-    capture_recovery_versions_on(&st.workspace_db, &items, reason);
+    capture_recovery_versions_on(st, &items, reason);
 }
 
 /// (e) body cache stays coherent for every note-shaped write.
@@ -200,9 +229,15 @@ fn refresh_body_cache(st: &WriteState, writes: &[PreparedWrite]) {
             continue;
         }
         if write.content.len() <= BODY_CACHE_MAX_NOTE_BYTES {
+            // Reuse the MD5 computed once for the commit outcome instead of
+            // hashing the same bytes again on cache admission.
             st.body_cache.insert(
                 write.relative_path.clone(),
-                crate::core::session::CachedNote::new(&write.content),
+                crate::core::session::CachedNote {
+                    content: std::sync::Arc::from(write.content.as_str()),
+                    rev: write.rev.clone(),
+                    fingerprint: crate::core::session::saved_text_fingerprint(&write.content),
+                },
             );
         } else {
             st.body_cache.invalidate(&write.relative_path);
@@ -239,11 +274,14 @@ pub(super) fn notify_changed_paths(
 
 /// Stamp row only, for asset-shaped writes that carry no note metadata.
 /// Failure is logged, never propagated: the disk write already committed.
-pub(super) fn stamp_only(st: &WriteState, relative_path: &str, abs: &Path) {
+pub(super) fn stamp_only(
+    st: &WriteState,
+    relative_path: &str,
+    stamp: Option<basalt_vault::indexer::FileStamp>,
+) {
     let Some(db) = resolve_or_open_vault_db(&st.vault_db, &st.vault_path) else {
         return;
     };
-    let stamp = basalt_vault::indexer::file_stamp(abs);
     if let Err(e) = db.set_stamp(relative_path, stamp) {
         eprintln!("[vault-db] stamp save failed for {relative_path}: {e}");
     }

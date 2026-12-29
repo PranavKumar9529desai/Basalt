@@ -509,11 +509,6 @@ export function createEndpointTables(transport: DirectTransport) {
           "open_canvas",
           args[0] as Record<string, unknown> | undefined,
         ),
-      open_canvas_with_rev: (...args: RequestArgs<CoreEndpoints["open_canvas_with_rev"]["args"]>) =>
-        sendQuery<CoreEndpoints["open_canvas_with_rev"]["result"]>(
-          "open_canvas_with_rev",
-          args[0] as Record<string, unknown> | undefined,
-        ),
       open_daily_note: (...args: RequestArgs<CoreEndpoints["open_daily_note"]["args"]>) =>
         sendQuery<CoreEndpoints["open_daily_note"]["result"]>(
           "open_daily_note",
@@ -594,19 +589,9 @@ export function createEndpointTables(transport: DirectTransport) {
           "read_calendar",
           args[0] as Record<string, unknown> | undefined,
         ),
-      read_calendar_with_rev: (...args: RequestArgs<CoreEndpoints["read_calendar_with_rev"]["args"]>) =>
-        sendQuery<CoreEndpoints["read_calendar_with_rev"]["result"]>(
-          "read_calendar_with_rev",
-          args[0] as Record<string, unknown> | undefined,
-        ),
       read_drawing: (...args: RequestArgs<CoreEndpoints["read_drawing"]["args"]>) =>
         sendQuery<CoreEndpoints["read_drawing"]["result"]>(
           "read_drawing",
-          args[0] as Record<string, unknown> | undefined,
-        ),
-      read_drawing_with_rev: (...args: RequestArgs<CoreEndpoints["read_drawing_with_rev"]["args"]>) =>
-        sendQuery<CoreEndpoints["read_drawing_with_rev"]["result"]>(
-          "read_drawing_with_rev",
           args[0] as Record<string, unknown> | undefined,
         ),
       read_file: (...args: RequestArgs<CoreEndpoints["read_file"]["args"]>) =>
@@ -617,11 +602,6 @@ export function createEndpointTables(transport: DirectTransport) {
       read_kanban: (...args: RequestArgs<CoreEndpoints["read_kanban"]["args"]>) =>
         sendQuery<CoreEndpoints["read_kanban"]["result"]>(
           "read_kanban",
-          args[0] as Record<string, unknown> | undefined,
-        ),
-      read_kanban_with_rev: (...args: RequestArgs<CoreEndpoints["read_kanban_with_rev"]["args"]>) =>
-        sendQuery<CoreEndpoints["read_kanban_with_rev"]["result"]>(
-          "read_kanban_with_rev",
           args[0] as Record<string, unknown> | undefined,
         ),
       read_template: (...args: RequestArgs<CoreEndpoints["read_template"]["args"]>) =>
@@ -699,11 +679,6 @@ export function createEndpointTables(transport: DirectTransport) {
           "run_query",
           args[0] as Record<string, unknown> | undefined,
         ),
-      save_attachment: (...args: RequestArgs<CoreEndpoints["save_attachment"]["args"]>) =>
-        sendQuery<CoreEndpoints["save_attachment"]["result"]>(
-          "save_attachment",
-          args[0] as Record<string, unknown> | undefined,
-        ),
       save_base: (...args: RequestArgs<CoreEndpoints["save_base"]["args"]>) =>
         sendQuery<CoreEndpoints["save_base"]["result"]>(
           "save_base",
@@ -714,24 +689,9 @@ export function createEndpointTables(transport: DirectTransport) {
           "save_bookmarks",
           args[0] as Record<string, unknown> | undefined,
         ),
-      save_calendar: (...args: RequestArgs<CoreEndpoints["save_calendar"]["args"]>) =>
-        sendQuery<CoreEndpoints["save_calendar"]["result"]>(
-          "save_calendar",
-          args[0] as Record<string, unknown> | undefined,
-        ),
-      save_canvas: (...args: RequestArgs<CoreEndpoints["save_canvas"]["args"]>) =>
-        sendQuery<CoreEndpoints["save_canvas"]["result"]>(
-          "save_canvas",
-          args[0] as Record<string, unknown> | undefined,
-        ),
       save_conflict_copy: (...args: RequestArgs<CoreEndpoints["save_conflict_copy"]["args"]>) =>
         sendQuery<CoreEndpoints["save_conflict_copy"]["result"]>(
           "save_conflict_copy",
-          args[0] as Record<string, unknown> | undefined,
-        ),
-      save_drawing: (...args: RequestArgs<CoreEndpoints["save_drawing"]["args"]>) =>
-        sendQuery<CoreEndpoints["save_drawing"]["result"]>(
-          "save_drawing",
           args[0] as Record<string, unknown> | undefined,
         ),
       save_file_view_state: (...args: RequestArgs<CoreEndpoints["save_file_view_state"]["args"]>) =>
@@ -744,11 +704,6 @@ export function createEndpointTables(transport: DirectTransport) {
           "save_hotkeys",
           args[0] as Record<string, unknown> | undefined,
         ),
-      save_kanban: (...args: RequestArgs<CoreEndpoints["save_kanban"]["args"]>) =>
-        sendQuery<CoreEndpoints["save_kanban"]["result"]>(
-          "save_kanban",
-          args[0] as Record<string, unknown> | undefined,
-        ),
       save_named_workspace: (...args: RequestArgs<CoreEndpoints["save_named_workspace"]["args"]>) =>
         sendQuery<CoreEndpoints["save_named_workspace"]["result"]>(
           "save_named_workspace",
@@ -757,11 +712,6 @@ export function createEndpointTables(transport: DirectTransport) {
       save_note: (...args: RequestArgs<CoreEndpoints["save_note"]["args"]>) =>
         sendQuery<CoreEndpoints["save_note"]["result"]>(
           "save_note",
-          args[0] as Record<string, unknown> | undefined,
-        ),
-      save_note_with_rev: (...args: RequestArgs<CoreEndpoints["save_note_with_rev"]["args"]>) =>
-        sendQuery<CoreEndpoints["save_note_with_rev"]["result"]>(
-          "save_note_with_rev",
           args[0] as Record<string, unknown> | undefined,
         ),
       save_workspace_state: (...args: RequestArgs<CoreEndpoints["save_workspace_state"]["args"]>) =>
@@ -873,6 +823,36 @@ export function createEndpointTables(transport: DirectTransport) {
         ),
     } as const,
     bytes: {
+      save_calendar: (args: ByteEndpoints["save_calendar"]["args"], bytes: Uint8Array) =>
+        sendBytes<ByteEndpoints["save_calendar"]["result"]>(
+          "save_calendar",
+          args as unknown as Record<string, unknown>,
+          bytes,
+        ),
+      save_canvas: (args: ByteEndpoints["save_canvas"]["args"], bytes: Uint8Array) =>
+        sendBytes<ByteEndpoints["save_canvas"]["result"]>(
+          "save_canvas",
+          args as unknown as Record<string, unknown>,
+          bytes,
+        ),
+      save_drawing: (args: ByteEndpoints["save_drawing"]["args"], bytes: Uint8Array) =>
+        sendBytes<ByteEndpoints["save_drawing"]["result"]>(
+          "save_drawing",
+          args as unknown as Record<string, unknown>,
+          bytes,
+        ),
+      save_kanban: (args: ByteEndpoints["save_kanban"]["args"], bytes: Uint8Array) =>
+        sendBytes<ByteEndpoints["save_kanban"]["result"]>(
+          "save_kanban",
+          args as unknown as Record<string, unknown>,
+          bytes,
+        ),
+      save_note_with_rev: (args: ByteEndpoints["save_note_with_rev"]["args"], bytes: Uint8Array) =>
+        sendBytes<ByteEndpoints["save_note_with_rev"]["result"]>(
+          "save_note_with_rev",
+          args as unknown as Record<string, unknown>,
+          bytes,
+        ),
       save_attachment_bytes: (args: ByteEndpoints["save_attachment_bytes"]["args"], bytes: Uint8Array) =>
         sendBytes<ByteEndpoints["save_attachment_bytes"]["result"]>(
           "save_attachment_bytes",
@@ -881,9 +861,29 @@ export function createEndpointTables(transport: DirectTransport) {
         ),
     } as const,
     binaryBody: {
+      open_canvas_with_rev: (...args: RequestArgs<BinaryBodyEndpoints["open_canvas_with_rev"]["args"]>) =>
+        sendBinaryBody<BinaryBodyEndpoints["open_canvas_with_rev"]["result"]>(
+          "open_canvas_with_rev",
+          args[0] as Record<string, unknown> | undefined,
+        ),
       open_note_bundle: (...args: RequestArgs<BinaryBodyEndpoints["open_note_bundle"]["args"]>) =>
         sendBinaryBody<BinaryBodyEndpoints["open_note_bundle"]["result"]>(
           "open_note_bundle",
+          args[0] as Record<string, unknown> | undefined,
+        ),
+      read_calendar_with_rev: (...args: RequestArgs<BinaryBodyEndpoints["read_calendar_with_rev"]["args"]>) =>
+        sendBinaryBody<BinaryBodyEndpoints["read_calendar_with_rev"]["result"]>(
+          "read_calendar_with_rev",
+          args[0] as Record<string, unknown> | undefined,
+        ),
+      read_drawing_with_rev: (...args: RequestArgs<BinaryBodyEndpoints["read_drawing_with_rev"]["args"]>) =>
+        sendBinaryBody<BinaryBodyEndpoints["read_drawing_with_rev"]["result"]>(
+          "read_drawing_with_rev",
+          args[0] as Record<string, unknown> | undefined,
+        ),
+      read_kanban_with_rev: (...args: RequestArgs<BinaryBodyEndpoints["read_kanban_with_rev"]["args"]>) =>
+        sendBinaryBody<BinaryBodyEndpoints["read_kanban_with_rev"]["result"]>(
+          "read_kanban_with_rev",
           args[0] as Record<string, unknown> | undefined,
         ),
     } as const,

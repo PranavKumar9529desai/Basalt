@@ -2,7 +2,7 @@
  * Pure board mutations (ADR-042 §2.3: DnD-agnostic mutation layer).
  *
  * Every function returns a NEW board — components commit through the
- * autosave hook, which serializes via `save_kanban`; nothing here touches
+ * autosave hook, which serializes via the byte `save_kanban` endpoint; nothing here touches
  * IPC or the DOM. Only card-shaped entries are mutated; raw lines (blanks,
  * stray prose) keep their position.
  *

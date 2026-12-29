@@ -20,15 +20,12 @@ import type { KanbanBoard } from "../types";
 
 const SAVE_DEBOUNCE_MS = 450;
 
-export type KanbanEndpointQueries = Pick<
-  EndpointTables["queries"],
-  "read_kanban_with_rev" | "save_kanban"
->;
+export type KanbanEndpointTables = Pick<EndpointTables, "binaryBody" | "bytes">;
 
 export interface KanbanDocumentOptions {
   readonly path: string;
   readonly leafId: string;
-  readonly queries: KanbanEndpointQueries;
+  readonly endpoints: KanbanEndpointTables;
   readonly authority: DocumentAuthority;
   readonly subscribeExternal?: (
     handler: (batch: FileChangeBatch) => void,
@@ -78,7 +75,7 @@ export class KanbanDocumentController {
 
   private path: string;
   private leafId: string;
-  private readonly queries: KanbanEndpointQueries;
+  private readonly endpoints: KanbanEndpointTables;
   private readonly authority: DocumentAuthority;
   private readonly debounceMs: number;
   private readonly externalHandle: { dispose(): void } | null;
@@ -89,7 +86,7 @@ export class KanbanDocumentController {
   constructor(options: KanbanDocumentOptions) {
     this.path = options.path;
     this.leafId = options.leafId;
-    this.queries = options.queries;
+    this.endpoints = options.endpoints;
     this.authority = options.authority;
     this.debounceMs = options.debounceMs ?? SAVE_DEBOUNCE_MS;
     this.externalHandle = options.subscribeExternal
@@ -124,23 +121,28 @@ export class KanbanDocumentController {
     const adapter: LeafAdapter<KanbanBoard | null> = {
       serialize: () => this.board.get(),
       load: async () => {
-        const loaded = await this.queries
+        const bundle = await this.endpoints.binaryBody
           .read_kanban_with_rev({ path })
           .then(expectSuccess);
+        const board = JSON.parse(
+          new TextDecoder("utf-8", { fatal: true }).decode(bundle.body),
+        ) as KanbanBoard;
         return {
-          doc: (loaded.board ?? null) as KanbanBoard | null,
-          rev: loaded.rev,
+          doc: (board ?? null) as KanbanBoard | null,
+          rev: bundle.metadata.rev,
         };
       },
       persist: async (doc, cas) => {
         if (!doc) return cas.expected;
-        const rev = await this.queries
-          .save_kanban({
-            path,
-            board: doc,
-            expected_rev: cas.expected,
-            force: cas.force,
-          })
+        const rev = await this.endpoints.bytes
+          .save_kanban(
+            {
+              path,
+              expected_rev: cas.expected,
+              force: cas.force,
+            },
+            new TextEncoder().encode(JSON.stringify(doc)),
+          )
           .then(expectSuccess);
         return typeof rev === "string" || rev === null ? rev : cas.expected;
       },

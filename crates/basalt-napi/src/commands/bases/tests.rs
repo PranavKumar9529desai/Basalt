@@ -1018,47 +1018,47 @@ fn manifest_registers_run_base_window_patch_base_and_query_and_mutate_base_prope
     let rt = tokio::runtime::Runtime::new().unwrap();
 
     let win_spec = crate::ipc::manifest::find("run_base_window").expect("run_base_window");
-    let window_res = rt
-        .block_on((win_spec.handler)(
-            &state,
-            serde_json::json!({
-                "path": created.path,
-                "offset": 0,
-                "count": 10
-            }),
-        ))
-        .expect("run_base_window");
+    let win_args = serde_json::json!({
+        "path": created.path,
+        "offset": 0,
+        "count": 10
+    });
+    let win_raw = serde_json::value::to_raw_value(&win_args).unwrap();
+    let window_res = crate::ipc::contract::test_json_value(
+        rt.block_on((win_spec.handler)(&state, &win_raw))
+            .expect("run_base_window"),
+    );
     assert_eq!(window_res["total"], 3);
 
     let patch_spec =
         crate::ipc::manifest::find("patch_base_and_query").expect("patch_base_and_query");
-    let patched_res = rt
-        .block_on((patch_spec.handler)(
-            &state,
-            serde_json::json!({
-                "path": created.path,
-                "patch": { "view_type": "table", "limit": 1 },
-                "count": 10
-            }),
-        ))
-        .expect("patch_base_and_query");
+    let patch_args = serde_json::json!({
+        "path": created.path,
+        "patch": { "view_type": "table", "limit": 1 },
+        "count": 10
+    });
+    let patch_raw = serde_json::value::to_raw_value(&patch_args).unwrap();
+    let patched_res = crate::ipc::contract::test_json_value(
+        rt.block_on((patch_spec.handler)(&state, &patch_raw))
+            .expect("patch_base_and_query"),
+    );
     assert_eq!(patched_res["saved"]["saved"], true);
     assert_eq!(patched_res["result"]["view_type"], "table");
 
     let mut_spec =
         crate::ipc::manifest::find("mutate_base_properties").expect("mutate_base_properties");
-    let mut_res = rt
-        .block_on((mut_spec.handler)(
-            &state,
-            serde_json::json!({
-                "mutations": [{
-                    "path": "alpha.md",
-                    "property": "rating",
-                    "op": { "op": "set", "value": { "type": "number", "value": 5.0 } }
-                }]
-            }),
-        ))
-        .expect("mutate_base_properties");
+    let mut_args = serde_json::json!({
+        "mutations": [{
+            "path": "alpha.md",
+            "property": "rating",
+            "op": { "op": "set", "value": { "type": "number", "value": 5.0 } }
+        }]
+    });
+    let mut_raw = serde_json::value::to_raw_value(&mut_args).unwrap();
+    let mut_res = crate::ipc::contract::test_json_value(
+        rt.block_on((mut_spec.handler)(&state, &mut_raw))
+            .expect("mutate_base_properties"),
+    );
     assert_eq!(mut_res["applied"], 1);
     assert_eq!(mut_res["skipped"], serde_json::json!([]));
 }

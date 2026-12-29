@@ -76,15 +76,25 @@ pub fn get_outgoing_links_with_session(
     rel_path: String,
     session: &std::sync::Arc<crate::core::session::VaultSession>,
 ) -> AppResult<Vec<basalt_vault::OutgoingLink>> {
-    let (link_revision, body_revision, plan) = {
+    let (link_revision, plan) = {
         let vault = session.vault.read();
         (
             vault.graph_revision().link_revision,
-            session.body_revision(),
             vault.prepare_outgoing_links(&rel_path),
         )
     };
-    let cache_key = (link_revision, body_revision, rel_path);
+    // Per-note revision: editing an unrelated note does not invalidate this
+    // entry. Dependencies are the queried note plus every resolved target
+    // whose headings/blocks anchor rows point into.
+    let mut deps = vec![rel_path.clone()];
+    if let Some(plan) = &plan {
+        deps.extend(
+            plan.resolved_edges
+                .values()
+                .filter_map(|(path, _)| path.clone()),
+        );
+    }
+    let cache_key = (link_revision, session.link_cache_revision(deps), rel_path);
     if let Some(cached) = session.outgoing_links_cache.get(&cache_key) {
         return Ok(cached);
     }

@@ -42,6 +42,16 @@ vi.mock("@workspace/platform", async (importOriginal) => {
     // tables; build them from the stub transport so the calls stay visible.
     createEndpointTables: () => ({
       queries: mockQueries(),
+      bytes: {
+        save_canvas: (
+          args: { path: string },
+          bytes: Uint8Array,
+        ) =>
+          hostCall("save_canvas", {
+            path: args.path,
+            content: new TextDecoder().decode(bytes),
+          }).then((value) => ({ ok: true, value })),
+      },
       hostCommands: {
         get_process_metrics: processMetricsMock,
         host_trash_paths: (args: { paths: string[] }) =>

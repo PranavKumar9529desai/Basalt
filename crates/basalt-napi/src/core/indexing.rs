@@ -33,6 +33,16 @@ pub(crate) fn index_batch_size() -> usize {
         .clamp(64, 1024)
 }
 
+/// Parallel directory walks are I/O-bound and overlap the UI's cores; cap
+/// them at `cores.min(4)` instead of letting `ignore` spawn one thread per
+/// available core on large machines.
+pub(crate) fn index_walk_threads() -> usize {
+    std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(2)
+        .clamp(1, 4)
+}
+
 /// Install the vault's `SearchState` into `slot` when it is missing — the
 /// single owner of search installation for every indexing entry point (cold
 /// boot loader, cold `set_vault`, `reindex_vault`, mtime-sync recovery).
@@ -680,6 +690,7 @@ pub fn start_background_mtime_sync(
             let shared_dirs = Arc::new(std::sync::Mutex::new(Vec::new()));
             let cancelled = Arc::new(std::sync::atomic::AtomicBool::new(false));
             WalkBuilder::new(vault_root)
+                .threads(index_walk_threads())
                 .filter_entry(|e| {
                     e.depth() == 0
                         || !(e.file_name().to_string_lossy() == "node_modules"

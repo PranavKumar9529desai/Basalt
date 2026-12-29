@@ -120,6 +120,8 @@ fn write_lane_for_paths(
         body_cache: moka::sync::Cache::new(16), // CachedNote inferred from WriteState
         body_revision: Arc::new(std::sync::atomic::AtomicU64::new(0)),
         vault_path: ports.vault_path.clone(),
+        canonical_vault_path: basalt_types::path_utils::canonicalize(&ports.vault_path)
+            .unwrap_or_else(|_| ports.vault_path.clone()),
         session_token: basalt_types::GenerationSource::default().token(),
         session: std::sync::Weak::new(),
         notify_base_paths: None,

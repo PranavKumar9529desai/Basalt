@@ -14,18 +14,16 @@ use crate::commands::args::{
     PasteAsset, PasteIsland, PasteLane, PatchBaseArgs, PathArgs, PathsArgs, PlanObsidianImportArgs,
     PluginLeafExtensionsArgs, PluginLeafExtensionsResult, PluginUiPromptResultArgs, PrefixArgs,
     QueryArgs, RecoveryVersionArgs, RenamePathArgs,
-    RunBaseArgs, RunPluginCommandArgs, SaveAttachmentArgs, SaveBaseArgs, SaveCalendarArgs,
-    SaveCanvasArgs,
-    SaveDrawingArgs,
-    SaveFileViewStateArgs, SaveKanbanArgs, SaveNamedWorkspaceArgs, SaveNoteArgs,
-    SaveNoteWithRevArgs, SaveWorkspaceStateArgs, SearchContentArgs, SearchFilesArgs,
+    RunBaseArgs, RunPluginCommandArgs, SaveBaseArgs, SaveDocumentBytesArgs,
+    SaveDrawingBytesArgs, SaveFileViewStateArgs, SaveNamedWorkspaceArgs, SaveNoteArgs,
+    SaveNoteWithRevBytesArgs, SaveWorkspaceStateArgs, SearchContentArgs, SearchFilesArgs,
     SerializeDrawingArgs, SetSettingArgs, SetSnippetEnabledArgs, SuccessResult, SuggestArgs,
     TagDeleteArgs, TagNotesArgs, TagRenameArgs, ToggleTaskArgs, WriteDevReportArgs,
 };
 use crate::commands::args::ExpectedRev;
 use crate::{
-    async_ep, binary_body_ep, bulk_async_ep, bulk_sync_ep, bytes_ep, heavy_ep, heavy_text_ep,
-    heavy_unit_ep, sync_ep, sync_unit_ep,
+    async_ep, binary_body_ep, bulk_async_ep, bulk_sync_ep, bytes_async_ep, bytes_ep, heavy_ep,
+    heavy_text_ep, heavy_unit_ep, sync_ep, sync_unit_ep,
 };
 
 /// Sorted by name; lookup is a binary search.
@@ -251,9 +249,6 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
     heavy_text_ep!("open_canvas", "open_canvas", PathArgs, |st, a| {
         commands::open_canvas(a.path, st)
     }),
-    heavy_ep!("open_canvas_with_rev", PathArgs, commands::OpenNoteResult, |st, a| {
-        commands::open_canvas_with_rev(a.path, st)
-    }),
     heavy_ep!("open_daily_note", OpenDailyNoteArgs, commands::notes::CreateNoteResult, |st, a| {
         commands::open_daily_note(a.parent, a.name, a.content, st)
     }),
@@ -294,9 +289,6 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
     heavy_ep!("read_calendar", PathArgs, basalt_calendar::CalendarModel, |st, a| {
         commands::read_calendar(a.path, st)
     }),
-    heavy_ep!("read_calendar_with_rev", PathArgs, commands::event_calendar::ReadCalendarWithRevResult, |st, a| {
-        commands::read_calendar_with_rev(a.path, st)
-    }),
     heavy_ep!("read_drawing", PathArgs, basalt_drawing::DrawingPayload, |st, a| {
         if !crate::ipc::trace::is_enabled() {
             commands::read_drawing(a.path, st)
@@ -316,15 +308,9 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
             Ok(res)
         }
     }),
-    heavy_ep!("read_drawing_with_rev", PathArgs, commands::drawing::ReadDrawingWithRevResult, |st, a| {
-        commands::read_drawing_with_rev(a.path, st)
-    }),
     heavy_text_ep!("read_file", "read_file", PathArgs, commands::open_note),
     heavy_ep!("read_kanban", PathArgs, basalt_kanban::KanbanBoard, |st, a| {
         commands::read_kanban(a.path, st)
-    }),
-    heavy_ep!("read_kanban_with_rev", PathArgs, commands::kanban::ReadKanbanWithRevResult, |st, a| {
-        commands::read_kanban_with_rev(a.path, st)
     }),
     heavy_ep!("read_template", NameArgs, String, |st, a| {
         commands::read_template(a.name, st)
@@ -366,35 +352,19 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
         commands::run_plugin_command(a.command_id, st)
     }),
     async_ep!("run_query", QueryArgs, basalt_tables::QueryResult, |st, a| commands::run_query(a.dql, st)),
-    heavy_ep!("save_attachment", SaveAttachmentArgs, commands::assets::SaveAttachmentResult, |st, a| {
-        commands::save_attachment(a.name, a.data, a.note_path, st)
-    }),
     heavy_ep!("save_base", SaveBaseArgs, commands::bases::SaveBaseResult, |st, a| {
         commands::save_base(a.path, a.content, ExpectedRev::from_wire(&a.expected_rev), a.force == Some(true), st)
     }),
     sync_ep!("save_bookmarks", BookmarksArgs, (), |st, a| commands::save_bookmarks(st, a.data)),
-    heavy_ep!("save_calendar", SaveCalendarArgs, String, |st, a| {
-        commands::save_calendar(a.path, a.model, ExpectedRev::from_wire(&a.expected_rev), a.force == Some(true), st)
-    }),
-    heavy_ep!("save_canvas", SaveCanvasArgs, String, |st, a| {
-        commands::save_canvas(a.path, a.content, ExpectedRev::from_wire(&a.expected_rev), a.force == Some(true), st)
-    }),
     heavy_ep!("save_conflict_copy", SaveNoteArgs, commands::SaveConflictCopyResult, commands::save_conflict_copy),
-    async_ep!("save_drawing", SaveDrawingArgs, String, |st, a| {
-        commands::save_drawing(a.path, a.data_json, a.raw_markdown, ExpectedRev::from_wire(&a.expected_rev), a.force == Some(true), st)
-    }),
     async_ep!("save_file_view_state", SaveFileViewStateArgs, (), |st, a| {
         commands::save_file_view_state(a.path, a.state, st)
     }),
     sync_ep!("save_hotkeys", BookmarksArgs, (), |st, a| commands::save_hotkeys(st, a.data)),
-    heavy_ep!("save_kanban", SaveKanbanArgs, String, |st, a| {
-        commands::save_kanban(a.path, a.board, ExpectedRev::from_wire(&a.expected_rev), a.force == Some(true), st)
-    }),
     sync_ep!("save_named_workspace", SaveNamedWorkspaceArgs, (), |st, a| {
         commands::save_named_workspace(a.name, a.value, st)
     }),
     heavy_ep!("save_note", SaveNoteArgs, String, |st, a| commands::save_note(a.path, a.content, st)),
-    heavy_ep!("save_note_with_rev", SaveNoteWithRevArgs, commands::SaveNoteResult, commands::save_note_with_rev),
     async_ep!("save_workspace_state", SaveWorkspaceStateArgs, SuccessResult, commands::save_workspace_state),
     async_ep!("search_content", SearchContentArgs, basalt_types::SearchContentResult, |st, a| async move {
         let options = a.options.and_then(|v| serde_json::from_value(v).ok());
@@ -492,7 +462,6 @@ pub static HEAVY_ENDPOINTS: &[&str] = &[
     "open_base",
     "open_base_with_rev",
     "open_canvas",
-    "open_canvas_with_rev",
     "open_daily_note",
     "open_note",
     "open_note_with_rev",
@@ -505,12 +474,9 @@ pub static HEAVY_ENDPOINTS: &[&str] = &[
     "plan_tag_rename",
     "purge_expired_versions",
     "read_calendar",
-    "read_calendar_with_rev",
     "read_drawing",
-    "read_drawing_with_rev",
     "read_file",
     "read_kanban",
-    "read_kanban_with_rev",
     "read_template",
     "reindex_vault",
     "rename_file",
@@ -522,14 +488,9 @@ pub static HEAVY_ENDPOINTS: &[&str] = &[
     "run_base",
     "run_base_window",
     "run_folder_view_window",
-    "save_attachment",
     "save_base",
-    "save_calendar",
-    "save_canvas",
     "save_conflict_copy",
-    "save_kanban",
     "save_note",
-    "save_note_with_rev",
     "serialize_drawing",
     "suggest",
     "tag_delete",
@@ -552,6 +513,21 @@ pub fn find_bulk(name: &str) -> Option<&'static BulkEndpointSpec> {
 /// Byte-input endpoints: JSON args plus one raw blob (attachments move as
 /// raw bytes over the direct port, never base64-in-JSON).
 pub static BYTE_ENDPOINTS: &[ByteEndpointSpec] = &[
+    bytes_ep!("save_calendar", SaveDocumentBytesArgs, String, |st, a, b| {
+        commands::save_calendar_bytes(st, a, b)
+    }),
+    bytes_ep!("save_canvas", SaveDocumentBytesArgs, String, |st, a, b| {
+        commands::save_canvas_bytes(st, a, b)
+    }),
+    bytes_async_ep!("save_drawing", SaveDrawingBytesArgs, String, |st, a, b| {
+        commands::save_drawing_bytes(st, a, b)
+    }),
+    bytes_ep!("save_kanban", SaveDocumentBytesArgs, String, |st, a, b| {
+        commands::save_kanban_bytes(st, a, b)
+    }),
+    bytes_ep!("save_note_with_rev", SaveNoteWithRevBytesArgs, commands::SaveNoteResult, |st, a, b| {
+        commands::save_note_with_rev_bytes(st, a, b)
+    }),
     bytes_ep!("save_attachment_bytes", commands::metadata_bundle::SaveAttachmentBytesArgs, commands::assets::SaveAttachmentResult, |st, a, b| {
         commands::save_attachment_bytes(st, a, b)
     }),
@@ -564,8 +540,20 @@ pub fn find_bytes(name: &str) -> Option<&'static ByteEndpointSpec> {
 /// Binary-body endpoints: JSON args in, metadata JSON + raw body bytes out.
 /// Populated as endpoints migrate off JSON-escaped bodies (ADR-0153).
 pub static BINARY_BODY_ENDPOINTS: &[BinaryBodyEndpointSpec] = &[
+    binary_body_ep!("open_canvas_with_rev", PathArgs, commands::DocumentRevision, |st, a| {
+        commands::open_canvas_with_rev_bundle(st, a)
+    }),
     binary_body_ep!("open_note_bundle", PathArgs, commands::OpenNoteBundleResult, |st, a| {
         commands::open_note_bundle(st, a)
+    }),
+    binary_body_ep!("read_calendar_with_rev", PathArgs, commands::DocumentRevision, |st, a| {
+        commands::read_calendar_with_rev_bundle(st, a)
+    }),
+    binary_body_ep!("read_drawing_with_rev", PathArgs, commands::DocumentRevision, |st, a| {
+        commands::read_drawing_with_rev_bundle(st, a)
+    }),
+    binary_body_ep!("read_kanban_with_rev", PathArgs, commands::DocumentRevision, |st, a| {
+        commands::read_kanban_with_rev_bundle(st, a)
     }),
 ];
 
@@ -621,15 +609,18 @@ mod tests {
         assert!(find("get_metadata_bundle").is_some());
         assert!(find_bytes("save_attachment_bytes").is_some());
         assert!(find("save_attachment_bytes").is_none());
-        assert!(find("save_note_with_rev").is_some());
-        assert!(find("save_canvas").is_some());
-        assert!(find("save_kanban").is_some());
-        assert!(find("save_drawing").is_some());
-        assert!(find("save_calendar").is_some());
+        assert!(find_bytes("save_note_with_rev").is_some());
+        assert!(find_bytes("save_canvas").is_some());
+        assert!(find_bytes("save_kanban").is_some());
+        assert!(find_bytes("save_drawing").is_some());
+        assert!(find_bytes("save_calendar").is_some());
         assert!(find("save_base").is_some());
         assert!(find("patch_base").is_some());
         assert!(find("patch_base_and_query").is_some());
-        assert!(find("read_calendar_with_rev").is_some());
+        assert!(find_binary_body("read_calendar_with_rev").is_some());
+        assert!(find_binary_body("open_canvas_with_rev").is_some());
+        assert!(find_binary_body("read_drawing_with_rev").is_some());
+        assert!(find_binary_body("read_kanban_with_rev").is_some());
         assert!(find("open_base_with_rev").is_some());
         assert!(find("search_content").is_some());
         assert!(find("search_files").is_some());
@@ -640,12 +631,15 @@ mod tests {
         assert!(bundle.heavy, "binary-body note reads run on the blocking pool");
         assert!(!find("search_content").unwrap().heavy);
         assert!(!find("search_files").unwrap().heavy);
-        assert!(find("save_canvas").unwrap().heavy);
-        assert!(find("save_kanban").unwrap().heavy);
-        assert!(find("save_calendar").unwrap().heavy);
+        assert!(find_bytes("save_canvas").unwrap().heavy);
+        assert!(find_bytes("save_kanban").unwrap().heavy);
+        assert!(find_bytes("save_calendar").unwrap().heavy);
+        assert!(find_bytes("save_note_with_rev").unwrap().heavy);
+        assert!(!find_bytes("save_drawing").unwrap().heavy);
         assert!(find("save_base").unwrap().heavy);
         assert!(find("patch_base").unwrap().heavy);
-        assert!(!find("save_drawing").unwrap().heavy);
+        assert!(find("save_attachment").is_none());
+        assert!(find_binary_body("read_calendar_with_rev").unwrap().heavy);
         assert!(find_binary_body("no_such_binary_body").is_none());
     }
 

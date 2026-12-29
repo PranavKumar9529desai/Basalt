@@ -22,24 +22,24 @@ use crate::core::write_lane::{
 use crate::error::{AppError, AppResult};
 
 pub(crate) use crate::core::write_choke::{
-    index_remove_on, index_upsert_on, index_upsert_with_tags_on, register_self_writes_on,
+    index_remove_on, index_upsert_on, index_upsert_with_tags_on,
 };
 
 pub(super) fn register_self_writes(state: &AppState, paths: &[PathBuf]) {
     if let Ok(session) = state.session() {
-        register_self_writes_on(&session.self_writes, paths);
+        session.register_self_write_paths(paths);
     }
 }
 
 pub(super) fn register_self_write(state: &AppState, path: &Path) {
     if let Ok(session) = state.session() {
-        crate::core::write_choke::register_self_write_on(&session.self_writes, path);
+        session.register_self_write_path(path);
     }
 }
 
 pub(super) fn rollback_self_write(state: &AppState, path: &Path) {
     if let Ok(session) = state.session() {
-        crate::core::write_choke::rollback_self_write_on(&session.self_writes, path);
+        session.rollback_self_write_path(path);
     }
 }
 
@@ -47,7 +47,7 @@ pub(super) fn rollback_self_write(state: &AppState, path: &Path) {
 pub(super) fn rollback_self_writes(state: &AppState, paths: &[PathBuf]) {
     if let Ok(session) = state.session() {
         for p in paths {
-            crate::core::write_choke::rollback_self_write_on(&session.self_writes, p);
+            session.rollback_self_write_path(p);
         }
     }
 }

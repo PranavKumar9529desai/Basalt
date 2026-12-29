@@ -65,7 +65,8 @@ features/canvas/
 ## Invariants
 
 1. **Persistence goes through `DocumentAuthority`.** `viewDocument.ts` reads via
-   `open_canvas_with_rev` and writes via `save_canvas` with CAS revisions. Never
+   `binaryBody.open_canvas_with_rev` and writes via `bytes.save_canvas` with CAS
+   revisions. Never
    save before load resolves; flush only dirty state; conflict state renders the
    host banner and resolves through keep-mine/reload.
 2. **One owner per leaf.** The controller owns the store, camera, renderers,

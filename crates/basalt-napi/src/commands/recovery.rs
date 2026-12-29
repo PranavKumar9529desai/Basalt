@@ -91,9 +91,17 @@ pub fn flush_recovery_snapshots(state: &AppState) -> AppResult<usize> {
     let Some(db) = state.current_workspace_db() else {
         return Ok(0);
     };
-    let pending = db
+    let mut pending = db
         .pending_paths()
         .map_err(|error| AppError::Other(error.to_string()))?;
+    let session = state.session().ok();
+    if let Some(session) = session.as_ref() {
+        for path in session.pending_recovery_paths() {
+            if !pending.contains(&path) {
+                pending.push(path);
+            }
+        }
+    }
     let mut written = 0;
     for path in pending {
         if !is_recovery_text_leaf(&path) {
@@ -105,7 +113,11 @@ pub fn flush_recovery_snapshots(state: &AppState) -> AppResult<usize> {
         let Ok(content) = std::fs::read_to_string(&abs) else {
             continue;
         };
-        if capture_recovery_version(state, &path, &content, REASON_EDITED)?.is_some() {
+        let captured = capture_recovery_version(state, &path, &content, REASON_EDITED)?;
+        if let Some(session) = session.as_ref() {
+            session.clear_recovery_pending(&path);
+        }
+        if captured.is_some() {
             written += 1;
         }
     }

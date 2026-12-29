@@ -40,6 +40,17 @@ pub fn record_call(payload: &serde_json::Value, binary: bool) {
     }
 }
 
+/// Count one raw-slice command without reserializing its arguments.
+pub fn record_call_raw(raw_len: usize, binary: bool) {
+    REQUESTS.fetch_add(1, Ordering::Relaxed);
+    if binary {
+        BINARY_REQUESTS.fetch_add(1, Ordering::Relaxed);
+    }
+    if enabled() {
+        BYTES_IN.fetch_add(raw_len as u64, Ordering::Relaxed);
+    }
+}
+
 pub fn record_result(len: usize) {
     BYTES_OUT.fetch_add(len as u64, Ordering::Relaxed);
 }
