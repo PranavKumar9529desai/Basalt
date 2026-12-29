@@ -1,7 +1,13 @@
 import type { CanvasChromeHost } from "./chrome/chromeHost";
 import type { CanvasSelectionState } from "./chrome/selectionMenu";
 import type { CanvasCamera } from "./engine/camera";
-import { nodeBBox, unionBBox } from "./engine/geometry";
+import {
+  computeEdgeBezier,
+  inferSide,
+  nodeBBox,
+  sideMidpoint,
+  unionBBox,
+} from "./engine/geometry";
 import type { CanvasSceneStore } from "./engine/sceneStore";
 
 export interface CanvasChromeSyncInput {
@@ -55,19 +61,45 @@ export function computeCanvasSelectionState(
     if (from) boxes.push(nodeBBox(from));
     if (to) boxes.push(nodeBBox(to));
   }
-  const bbox = unionBBox(boxes);
+  let worldAnchor: { x: number; y: number } | null = null;
+  if (edges.length === 1 && nodes.length === 0) {
+    const edge = store.getEdge(edges[0]!.id);
+    const from = edge ? store.getNode(edge.fromNode) : undefined;
+    const to = edge ? store.getNode(edge.toNode) : undefined;
+    if (edge && from && to) {
+      const fromBox = nodeBBox(from);
+      const toBox = nodeBBox(to);
+      const fromSide = edge.fromSide ?? inferSide(fromBox, toBox);
+      const toSide = edge.toSide ?? inferSide(toBox, fromBox);
+      const center = computeEdgeBezier(
+        sideMidpoint(fromBox, fromSide),
+        fromSide,
+        sideMidpoint(toBox, toSide),
+        toSide,
+        edge.fromEnd ?? "none",
+        edge.toEnd ?? "arrow",
+      ).center;
+      worldAnchor = { x: center.x, y: center.y - 20 / camera.scale };
+    }
+  } else {
+    const bbox = unionBBox(boxes);
+    if (bbox) {
+      worldAnchor = {
+        x: (bbox.minX + bbox.maxX) / 2,
+        y: bbox.minY,
+      };
+    }
+  }
   let anchor: { x: number; y: number } | null = null;
-  if (bbox) {
+  if (worldAnchor) {
     const rect = wrapperEl.getBoundingClientRect();
     const width =
       rect.width || camera.viewportWidth || wrapperEl.clientWidth || 0;
     const height =
       rect.height || camera.viewportHeight || wrapperEl.clientHeight || 0;
-    const worldX = (bbox.minX + bbox.maxX) / 2;
-    const worldY = bbox.minY;
     anchor = {
-      x: (worldX - camera.x) * camera.scale + width / 2,
-      y: (worldY - camera.y) * camera.scale + height / 2,
+      x: (worldAnchor.x - camera.x) * camera.scale + width / 2,
+      y: (worldAnchor.y - camera.y) * camera.scale + height / 2,
     };
   }
   return {

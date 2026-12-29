@@ -1,4 +1,4 @@
-import { isEditableTarget } from "@workspace/utils";
+import { DisposableStore, isEditableTarget } from "@workspace/utils";
 
 export interface CanvasWindowKeyDeps {
   readonly wrapperEl: HTMLElement;
@@ -35,12 +35,10 @@ export function attachCanvasWindowKeys(deps: CanvasWindowKeyDeps): () => void {
       console.error("Canvas save event failed", error);
     });
   };
-  window.addEventListener("keydown", onKeyDown, true);
-  window.addEventListener("basalt:save-active", onSaveEvent);
-  return () => {
-    window.removeEventListener("keydown", onKeyDown, true);
-    window.removeEventListener("basalt:save-active", onSaveEvent);
-  };
+  const listeners = new DisposableStore();
+  listeners.addEventListener(window, "keydown", onKeyDown, true);
+  listeners.addEventListener(window, "basalt:save-active", onSaveEvent);
+  return () => listeners.dispose();
 }
 
 export function observeCanvasSize(

@@ -1,4 +1,5 @@
 import { createClipboard, type EndpointTables } from "@workspace/platform";
+import { DisposableStore } from "@workspace/utils";
 import { pathWithoutExt } from "@workspace/utils/pure";
 import { CANVAS_CARD_MENU_MIME } from "./chrome/chromeHost";
 import type { CanvasCamera } from "./engine/camera";
@@ -179,8 +180,9 @@ export function createCanvasTransfer(deps: CanvasTransferDeps): CanvasTransfer {
     deps.requestRender();
   };
 
-  wrapperEl.addEventListener("dragover", onDragOver);
-  wrapperEl.addEventListener("drop", onDrop);
+  const listeners = new DisposableStore();
+  listeners.addEventListener(wrapperEl, "dragover", onDragOver);
+  listeners.addEventListener(wrapperEl, "drop", onDrop);
   const unregisterFileDrop = registerCanvasFileDrop(
     deps.leafId,
     wrapperEl,
@@ -195,9 +197,8 @@ export function createCanvasTransfer(deps: CanvasTransferDeps): CanvasTransfer {
     copy,
     paste,
     destroy() {
+      listeners.dispose();
       unregisterFileDrop();
-      wrapperEl.removeEventListener("dragover", onDragOver);
-      wrapperEl.removeEventListener("drop", onDrop);
     },
   };
 }

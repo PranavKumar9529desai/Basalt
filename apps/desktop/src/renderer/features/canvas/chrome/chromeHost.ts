@@ -277,7 +277,7 @@ export function mountCanvasChromeHost(
     attributes: { "data-canvas-controls-control": "unlock" },
     onClick: () => { if (!destroyed) actions.onToggleReadOnly(); },
   });
-  const unlockGlyph = createIconSvg("circle-stop", {
+  const unlockGlyph = createIconSvg("lock", {
     size: 16, stroke: 1.75, className: "text-[var(--sat-accent-primary)]",
   });
   if (unlockGlyph) unlockBtn.element.appendChild(unlockGlyph);

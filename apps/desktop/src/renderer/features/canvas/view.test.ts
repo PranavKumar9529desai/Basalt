@@ -8,12 +8,16 @@ import {
   type WorkspaceLeafHandle,
 } from "@workspace/app-api";
 import { DisposableStore } from "@workspace/utils/pure";
+import type { CanvasChromeHost } from "./chrome/chromeHost";
+import { CanvasCamera } from "./engine/camera";
+import { CanvasSceneStore } from "./engine/sceneStore";
 import { createNativeCanvasView, getActiveCanvas } from "./index";
 import {
   createCanvasFeatureState,
   installCanvasFeatureState,
 } from "./lib/canvasFeatureState";
 import type { CanvasDocument } from "./types";
+import { computeCanvasSelectionState } from "./viewChrome";
 
 const SAMPLE_DOC: CanvasDocument = {
   nodes: [
@@ -314,5 +318,42 @@ describe("createNativeCanvasView", () => {
     expect(opened.openCalls).toEqual(["boards/plan.canvas", "boards/next.canvas"]);
     expect(getActiveCanvas()!.scene.nodes.has("replaced")).toBe(true);
     expect(leaf.viewType).toBe("canvas");
+  });
+
+  it("anchors a single selected edge above its Bezier midpoint and keeps bbox anchoring for nodes", () => {
+    const store = new CanvasSceneStore();
+    store.load(SAMPLE_DOC);
+    const camera = new CanvasCamera(1000, 800);
+    camera.setViewport(0, 0, 0, true);
+    const wrapperEl = document.createElement("div");
+    const input = {
+      chrome: {} as CanvasChromeHost,
+      wrapperEl,
+      store,
+      camera,
+      selection: new Set<string>(),
+      readOnly: false,
+      dragging: false,
+      resizing: false,
+      editing: false,
+      snapToGrid: false,
+      snapToObjects: false,
+    };
+    const edgeState = computeCanvasSelectionState({
+      ...input,
+      selection: new Set(["e1"]),
+    });
+    expect(edgeState.anchor).toEqual({ x: 875, y: 410 });
+    const nodeState = computeCanvasSelectionState({
+      ...input,
+      selection: new Set(["n1"]),
+    });
+    expect(nodeState.anchor).toEqual({ x: 625, y: 400 });
+    camera.setViewport(0, 0, -1, true);
+    const zoomed = computeCanvasSelectionState({
+      ...input,
+      selection: new Set(["e1"]),
+    });
+    expect(zoomed.anchor).toEqual({ x: 687.5, y: 395 });
   });
 });

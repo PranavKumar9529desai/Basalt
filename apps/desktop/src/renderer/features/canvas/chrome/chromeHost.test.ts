@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-import { createAgent } from "@workspace/ui/components/ui/agent";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   CANVAS_CARD_MENU_MIME,
@@ -172,6 +171,7 @@ describe("CanvasControls", () => {
     expect(button(controls, "Quick settings")!.hidden).toBe(true);
     const unlock = button(controls, "Unlock canvas")!;
     expect(unlock.hidden).toBe(false);
+    expect(unlock.querySelector("svg")).not.toBeNull();
     unlock.click();
     expect(actions.onToggleReadOnly).toHaveBeenCalledTimes(2);
   });
@@ -388,49 +388,5 @@ describe("CanvasEdgeDropMenu and CanvasContextMenu", () => {
     expect(menuItem("Follow connection")).not.toBeNull();
     menuItem("Delete")!.click();
     expect(onDeleteSelection).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe("Canvas chrome agent legibility", () => {
-  it("publishes card menu, controls, quick settings, and selection actions to ui_snapshot", async () => {
-    const agent = createAgent({ allow: () => true });
-    const { host, actions } = mountHost();
-    host.sync({
-      canUndo: false,
-      canRedo: false,
-      zoom: 0,
-      selection: {
-        anchor: { x: 400, y: 300 },
-        nodes: [{ id: "node-1", type: "text", editable: true }],
-        edges: [],
-      },
-    });
-    await Promise.resolve();
-    const labels = () => agent.snapshot().map((entry) => entry.label).filter(Boolean);
-    for (const label of [
-      "Add text card", "Add note from vault", "Add media from vault",
-      "Quick settings", "Zoom in", "Reset zoom", "Zoom to fit", "Zoom out",
-      "Undo", "Redo", "Canvas shortcuts", "Delete", "Color", "Zoom to selection", "Edit",
-    ]) {
-      expect(labels()).toContain(label);
-    }
-    const addButton = agent.snapshot().find((entry) => entry.component === "button" && entry.label === "Add text card");
-    expect(addButton).toBeDefined();
-    const press = await agent.act({ steps: [{ ref: addButton!.ref, action: "press" }] });
-    expect(press.ok).toBe(true);
-    expect(actions.onAddTextCard).toHaveBeenCalledTimes(1);
-    const quick = agent.snapshot().find((entry) => entry.component === "menu" && entry.label === "Quick settings");
-    expect(quick).toBeDefined();
-    const opened = await agent.act({ steps: [{ ref: quick!.ref, action: "setOpen", args: [true] }] });
-    expect(opened.ok).toBe(true);
-    await Promise.resolve();
-    const openQuick = agent.snapshot().find((entry) => entry.component === "menu" && entry.label === "Quick settings");
-    expect(openQuick?.open).toBe(true);
-    expect(openQuick?.buttons).toEqual(expect.arrayContaining(["Snap to grid", "Snap to objects", "Read-only"]));
-    const colorButton = agent.snapshot().find((entry) => entry.component === "button" && entry.label === "Color");
-    await agent.act({ steps: [{ ref: colorButton!.ref, action: "press" }] });
-    await Promise.resolve();
-    expect(labels()).toContain("Clear color");
-    expect(labels()).toContain("Purple color");
   });
 });

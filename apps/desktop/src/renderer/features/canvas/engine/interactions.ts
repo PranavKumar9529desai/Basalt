@@ -5,7 +5,7 @@ import type { CanvasEdgeRenderer } from "../render/edgeRenderer";
 import type { CanvasNodeRenderer } from "../render/nodeRenderer";
 import type { CanvasEdge, CanvasNode, Side } from "../types";
 import type { CanvasCamera } from "./camera";
-import { bboxContains, bboxIntersects, inferSide, nodeBBox, sideMidpoint, type Point } from "./geometry";
+import { bboxContains, bboxIntersects, connectionExcludeIds, inferSide, nodeBBox, sideMidpoint, type Point } from "./geometry";
 import { asElement, CHROME_SELECTOR, collectDragIds, commitDuplicateNodes, computeDragMove, computeResizeRect, connectDraft, createDuplicateProxies, DRAG_THRESHOLD, findConnectionTarget, frameCancel, frameRequest, handleCanvasKeyDown, handleCanvasKeyUp, handleDragWithPan, isCanvasEditableTarget, modsOf, mountInteractionLayer, mountMarquee, mountMover, mountSnapGuides, pointOf, reconnectDraft, removeDuplicateProxies, resolveCanvasContextTarget, snapCandidatesFor, updateDuplicateProxies, type DragMods, type InteractionLayerHandle, type KeyboardContext, type MarqueeHandle, type MoverHandle, type Rect, type ResizeDirection, type SnapGuideHandle } from "./interactionLayer";
 import type { CanvasSceneStore } from "./sceneStore";
 
@@ -38,6 +38,7 @@ interface Gesture {
   detachEnd?: "from" | "to"; fixedNodeId?: string; edgeSnapshot?: CanvasEdge; baseSelection?: Set<string>;
 }
 const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/i.test(navigator.platform ?? "");
+const snapOverrideHeld = (mods: DragMods): boolean => (isMac ? mods.ctrlKey : mods.altKey);
 export function createCanvasInteractions(initialDeps: CanvasInteractionDeps): CanvasInteractionController {
   let deps = { ...initialDeps };
   let store = deps.store, camera = deps.camera, nodeRenderer = deps.nodeRenderer, edgeRenderer = deps.edgeRenderer, wrapperEl = deps.wrapperEl;
@@ -129,13 +130,13 @@ export function createCanvasInteractions(initialDeps: CanvasInteractionDeps): Ca
   const applyNodeDrag = (active: Gesture): void => {
     if (!active.started) return;
     const world = toWorld(active.lastClient), originals = active.originals ?? new Map<string, Rect>();
-    const ids = active.dragIds ?? [];
+    const ids = active.dragIds ?? [], overrideSnap = snapOverrideHeld(active.lastMods);
     const roots = (active.roots ?? []).map((id) => store.getNode(id)).filter((n): n is CanvasNode => Boolean(n));
     const groupMode = roots.length > 0 && roots.every((n) => n.type === "group");
     const move = computeDragMove({
       originals, ids, dx: world.x - active.startWorld.x, dy: world.y - active.startWorld.y,
       shiftKey: active.lastMods.shiftKey, candidates: snapCandidatesFor(store, new Set(ids), groupMode),
-      scale: camera.scale, gridSpacing: camera.gridSpacing(), snapToObjects, snapToGrid,
+      scale: camera.scale, gridSpacing: camera.gridSpacing(), snapToObjects: snapToObjects && !overrideSnap, snapToGrid: snapToGrid && !overrideSnap,
     });
     snaps?.render(move.guidelines);
     setDuplicate(active, isMac ? active.lastMods.altKey : active.lastMods.ctrlKey);
@@ -169,25 +170,25 @@ export function createCanvasInteractions(initialDeps: CanvasInteractionDeps): Ca
   const applyConnectDraft = (active: Gesture): void => {
     const source = store.getNode(active.sourceId ?? ""); if (!source) return;
     const world = toWorld(active.lastClient);
-    const target = findConnectionTarget(world, new Set([source.id]), camera.scale, store.nodes.values());
+    const target = findConnectionTarget(world, connectionExcludeIds(store.nodes.values(), source.id), camera.scale, store.nodes.values());
     edgeRenderer.setDraftEdge(connectDraft(source, active.sourceSide ?? "right", world, target));
   };
   const applyReconnectDraft = (active: Gesture): void => {
     const edge = active.edgeSnapshot, fixed = store.getNode(active.fixedNodeId ?? "");
     if (!edge || !fixed) return;
     const world = toWorld(active.lastClient);
-    const target = findConnectionTarget(world, new Set([fixed.id]), camera.scale, store.nodes.values());
+    const target = findConnectionTarget(world, connectionExcludeIds(store.nodes.values(), fixed.id), camera.scale, store.nodes.values());
     edgeRenderer.setDraftEdge(reconnectDraft(edge, active.detachEnd ?? "to", fixed, world, target));
   };
   const applyResize = (active: Gesture): void => {
     const node = store.getNode(active.nodeId ?? "");
     if (!active.startRect || !active.dir || !node) return;
-    const world = toWorld(active.lastClient);
+    const world = toWorld(active.lastClient), overrideSnap = snapOverrideHeld(active.lastMods);
     const computed = computeResizeRect({
       start: active.startRect, direction: active.dir,
       dx: world.x - active.startWorld.x, dy: world.y - active.startWorld.y,
       ratioLock: active.lastMods.shiftKey, candidates: snapCandidatesFor(store, new Set([node.id]), node.type === "group"),
-      scale: camera.scale, gridSpacing: camera.gridSpacing(), snapToObjects, snapToGrid,
+      scale: camera.scale, gridSpacing: camera.gridSpacing(), snapToObjects: snapToObjects && !overrideSnap, snapToGrid: snapToGrid && !overrideSnap,
     });
     snaps?.render(computed.guidelines); store.updateNode(node.id, computed.rect);
     if (layer?.targetNodeId() === node.id) { const next = store.getNode(node.id); if (next) layer.setNode(next); }
@@ -275,13 +276,13 @@ export function createCanvasInteractions(initialDeps: CanvasInteractionDeps): Ca
     if (active.kind === "marquee") { marquee?.hide(); notifySelection(); stopGesture(); return; }
     if (active.kind === "connect") {
       const sourceId = active.sourceId ?? "", sourceSide = active.sourceSide ?? "right";
-      const target = findConnectionTarget(world, new Set([sourceId]), camera.scale, store.nodes.values());
+      const target = findConnectionTarget(world, connectionExcludeIds(store.nodes.values(), sourceId), camera.scale, store.nodes.values());
       if (target) store.addEdge({ id: createId("edge"), fromNode: sourceId, fromSide: sourceSide, toNode: target.node.id, toSide: target.side });
       else deps.onEdgeDrop?.(pointOf(event), world, sourceId, sourceSide);
       stopGesture(); return;
     }
     if (active.kind === "reconnect") {
-      const edgeId = active.edgeId ?? "", target = findConnectionTarget(world, new Set([active.fixedNodeId ?? ""]), camera.scale, store.nodes.values());
+      const edgeId = active.edgeId ?? "", target = findConnectionTarget(world, connectionExcludeIds(store.nodes.values(), active.fixedNodeId ?? ""), camera.scale, store.nodes.values());
       if (target) {
         store.updateEdge(edgeId, active.detachEnd === "from" ? { fromNode: target.node.id, fromSide: target.side } : { toNode: target.node.id, toSide: target.side });
         store.pushHistory();

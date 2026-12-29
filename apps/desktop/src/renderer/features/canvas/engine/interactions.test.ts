@@ -207,6 +207,62 @@ describe("CanvasInteractionController edge interactions", () => {
     mouse("pointerup", window, drop);
     expect(onEdgeDrop).toHaveBeenCalledWith(drop, { x: 450, y: 300 }, "a", "right");
   });
+
+  it("excludes ancestor and descendant groups from new and reconnected edges", () => {
+    const onEdgeDrop = vi.fn();
+    const { wrapper, store, client } = setup(
+      {
+        nodes: [
+          { id: "g", type: "group", label: "g", x: 0, y: 0, width: 300, height: 200 },
+          text("child", 50, 50),
+          text("other", 500, 0),
+        ],
+      },
+      { onEdgeDrop },
+    );
+    const point = wrapper.querySelector<HTMLElement>(
+      '.canvas-node-connection-point[data-side="right"]',
+    )!;
+    mouse("pointerdown", point, client({ x: 100, y: 100 }));
+    mouse("pointermove", window, client({ x: 250, y: 150 }));
+    mouse("pointerup", window, client({ x: 250, y: 150 }));
+    expect(store.edges.size).toBe(0);
+    expect(onEdgeDrop).toHaveBeenLastCalledWith(
+      client({ x: 250, y: 150 }),
+      { x: 250, y: 150 },
+      "child",
+      "right",
+    );
+
+    mouse("pointerdown", point, client({ x: 280, y: 100 }));
+    mouse("pointermove", window, client({ x: 100, y: 100 }));
+    mouse("pointerup", window, client({ x: 100, y: 100 }));
+    expect(store.edges.size).toBe(0);
+    expect(onEdgeDrop).toHaveBeenLastCalledWith(
+      client({ x: 100, y: 100 }),
+      { x: 100, y: 100 },
+      "g",
+      "right",
+    );
+  });
+
+  it("excludes ancestor groups when reconnecting an edge", () => {
+    const { store, edgeRenderer, client } = setup({
+      nodes: [
+        { id: "g", type: "group", label: "g", x: 0, y: 0, width: 300, height: 200 },
+        text("child", 50, 50),
+        text("other", 500, 0),
+      ],
+      edges: [{ id: "e1", fromNode: "child", toNode: "other", fromSide: "right", toSide: "left" }],
+    });
+    const path = edgeRenderer.edgeContainerEl.querySelector<SVGPathElement>(
+      'g[data-edge-id="e1"] path.canvas-interaction-path',
+    )!;
+    mouse("pointerdown", path, client({ x: 500, y: 50 }));
+    mouse("pointermove", window, client({ x: 250, y: 150 }));
+    mouse("pointerup", window, client({ x: 250, y: 150 }));
+    expect(store.getEdge("e1")).toBeUndefined();
+  });
 });
 
 describe("CanvasInteractionController drag snapping and resize", () => {
@@ -246,6 +302,35 @@ describe("CanvasInteractionController drag snapping and resize", () => {
     mouse("pointermove", window, client({ x: 100, y: 60 }), { shiftKey: true });
     mouse("pointerup", window, client({ x: 100, y: 60 }), { shiftKey: true });
     expect(store.getNode("a")!.width).toBe(store.getNode("a")!.height);
+  });
+
+  it("disables snapping during drag and resize while the snap-override modifier is held", () => {
+    const mod = /Mac|iPhone|iPad/i.test(navigator.platform ?? "")
+      ? { ctrlKey: true }
+      : { altKey: true };
+    const dragging = setup(
+      { nodes: [text("a", 0, 0), text("b", 200, 100)] },
+      { snapToObjects: true },
+    );
+    dragging.controller.selection.add("b");
+    const bEl = dragging.nodeRenderer.getNodeElement("b")!;
+    mouse("pointerdown", bEl, dragging.client({ x: 250, y: 150 }));
+    mouse("pointermove", window, dragging.client({ x: 155, y: 150 }), mod);
+    expect(dragging.store.getNode("b")!.x).toBe(105);
+    mouse("pointerup", window, dragging.client({ x: 155, y: 150 }), mod);
+
+    const resizing = setup(
+      { nodes: [text("a", 0, 0), text("b", 300, 0)] },
+      { snapToObjects: true },
+    );
+    const resizer = resizing.world.querySelector<HTMLElement>(
+      '.canvas-node-resizer[data-resize="bottomright"]',
+    )!;
+    mouse("pointerdown", resizer, resizing.client({ x: 100, y: 100 }));
+    mouse("pointermove", window, resizing.client({ x: 295, y: 150 }), mod);
+    expect(resizing.store.getNode("a")).toMatchObject({ width: 295, height: 150 });
+    expect(resizing.world.querySelector('.canvas-snaps [data-axis="x"]')).toBeNull();
+    mouse("pointerup", window, resizing.client({ x: 295, y: 150 }), mod);
   });
 });
 

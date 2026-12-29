@@ -104,4 +104,8 @@ export const LUCIDE_ONLY_GLYPHS = Object.freeze({
     ["rect", { x: "4", y: "4", width: "16", height: "11", rx: "1.5" }],
     ["path", { d: "M4 19.5h16" }],
   ],
+  lock: [
+    ["rect", { x: "3", y: "11", width: "18", height: "11", rx: "2", ry: "2" }],
+    ["path", { d: "M7 11V7a5 5 0 0 1 10 0v4" }],
+  ],
 } as const satisfies Record<string, readonly CommandGlyphElement[]>);

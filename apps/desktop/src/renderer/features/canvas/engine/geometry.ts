@@ -122,6 +122,27 @@ export function bboxContains(outer: BBox, inner: BBox): boolean {
   );
 }
 
+export function connectionExcludeIds(
+  nodes: Iterable<CanvasNode>,
+  nodeId: string,
+): Set<string> {
+  const excluded = new Set<string>([nodeId]);
+  const list = Array.from(nodes);
+  const source = list.find((node) => node.id === nodeId);
+  if (!source) return excluded;
+  const sourceBox = nodeBBox(source);
+  for (const candidate of list) {
+    if (candidate.id === nodeId) continue;
+    const candidateBox = nodeBBox(candidate);
+    const ancestor =
+      candidate.type === "group" && bboxContains(candidateBox, sourceBox);
+    const descendant =
+      source.type === "group" && bboxContains(sourceBox, candidateBox);
+    if (ancestor || descendant) excluded.add(candidate.id);
+  }
+  return excluded;
+}
+
 function controlDistance(from: Point, to: Point): number {
   const distance = Math.hypot(to.x - from.x, to.y - from.y);
   return Math.min(

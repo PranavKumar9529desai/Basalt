@@ -354,7 +354,7 @@ export function mountCanvasSelectionMenu(
       submenu.setAttribute("aria-label", "Selection color");
       submenu.className = SUBMENU_CLASS;
       const selectedColor = singleNode?.color ?? nodes[0]?.color ?? firstEdge?.color ?? undefined;
-      const customHex = selectedColor?.startsWith("#") ? selectedColor : "#000000";
+      const customHex = selectedColor?.startsWith("#") ? selectedColor : "";
       const circleButton = (
         colorValue: string | undefined,
         colorAttr: string,
