@@ -62,8 +62,8 @@ import {
 import { createWorkspaceCommandsPresentation, readWorkspaceSaveState, type WorkspaceCommandsPresentation } from "../shared/commands/workspaceCommandsPresentation";
 import { registerAppViews } from "./registrations";
 import type { HostServices } from "./hostServices";
-import type { OverlayHost } from "./overlayHost";
-import { attachVaultPluginHosts } from "./pluginOverlays";
+import { OverlayHost } from "./overlayHost";
+import { attachVaultPluginHosts, type PluginOverlayController } from "./pluginOverlays";
 import {
   createRegistryDefaultSnapshot,
   createVaultResetRegistry,
@@ -97,6 +97,7 @@ export interface AppRuntime extends AppRuntimeLike, VaultRuntime {
   readonly workspaceCommands: WorkspaceCommandsPresentation;
   readonly disposables: DisposableStore;
   hydrate(raw: unknown): string;
+  runPhaseB(): void;
   flush(options?: {
     forceHarvest?: boolean;
   }): Promise<AppRuntimeFlushOutcome>;
@@ -134,6 +135,8 @@ export interface CreateAppRuntimeOptions {
    * Defaults to `true` for standalone runtimes; `BasaltHost` passes `false`
    * because the host owns the single quit barrier across splash and active.
    */
+  /** Defer plugin hosts and native overlay wiring until post-paint Phase B. */
+  deferPhaseB?: boolean;
   manageQuitListener?: boolean;
 }
 
@@ -268,14 +271,12 @@ export function createAppRuntime(
   disposables.add(bindWorkspaceRibbon(workspace, app.events, activeCommands));
   const drag = new DragController(workspace);
   disposables.add(hostPresentation.bindSettingsClient(app.settings));
-  const { overlayHost: activeOverlayHost, pluginUi } = attachVaultPluginHosts({
-    app,
-    workspace,
-    contributions: activeContributions,
-    overlayHost: options.overlayHost,
-    keymap: activeKeymap,
-    disposables,
-  });
+  const ownsOverlayHost = options.overlayHost === undefined;
+  const activeOverlayHost = options.overlayHost ?? new OverlayHost(null, { keymap: activeKeymap });
+  if (ownsOverlayHost) disposables.add(() => activeOverlayHost.dispose());
+  let pluginUi: PluginOverlayController | null = null;
+  let phaseBDone = false;
+  let disposed = false;
   disposables.add(app.presentation.closedLeaves.track(workspace, app.events));
 
   const viewServices = createViewServices({
@@ -386,19 +387,20 @@ export function createAppRuntime(
     previewDepsBundle = null;
     previewDepsPromise = null;
   });
-  disposables.add(
-    mountNativeOverlays({
-      app,
-      services: viewServices.services,
-      overlayHost: activeOverlayHost,
-      getPreviewDeps,
-      keymap: activeKeymap,
-      clipboard: activeClipboard,
-      vaultPath: options.vaultPath ?? null,
-      hostPresentation,
-    }),
-  );
-
+  const runPhaseB = (): void => {
+    if (phaseBDone || disposed) return;
+    phaseBDone = true;
+    const attached = attachVaultPluginHosts({
+      app, workspace, contributions: activeContributions,
+      overlayHost: activeOverlayHost, keymap: activeKeymap, disposables,
+    });
+    pluginUi = attached.pluginUi;
+    disposables.add(mountNativeOverlays({
+      app, services: viewServices.services, overlayHost: activeOverlayHost,
+      getPreviewDeps, keymap: activeKeymap, clipboard: activeClipboard,
+      vaultPath: options.vaultPath ?? null, hostPresentation,
+    }));
+  };
   if (options.boot) {
     wireVaultSessionFromBoot(
       app,
@@ -413,7 +415,7 @@ export function createAppRuntime(
   disposables.add(
     resets.register(() => {
       app.plugins.reset();
-      pluginUi.reset();
+      pluginUi?.reset();
       app.presentation.reset();
       workspaceCommands.clearRecents();
       resetFeatureState();
@@ -488,7 +490,6 @@ export function createAppRuntime(
     );
   }
 
-  let disposed = false;
   let stopEditorContextSync: (() => void) | null = null;
   const flushOnPageExit = () => {
     void persistence.flush({ forceHarvest: true });
@@ -551,6 +552,7 @@ export function createAppRuntime(
         hydrating = false;
       }
     },
+    runPhaseB,
     async flush(
       flushOptions?: { forceHarvest?: boolean },
     ): Promise<AppRuntimeFlushOutcome> {
@@ -579,6 +581,7 @@ export function createAppRuntime(
   setAppRuntime(runtime);
   disposables.add(new LeafHeaderHost({ app, workspace }));
   stopEditorContextSync = startEditorContextSync();
+  if (!options.deferPhaseB) runPhaseB();
   return runtime;
 }
 

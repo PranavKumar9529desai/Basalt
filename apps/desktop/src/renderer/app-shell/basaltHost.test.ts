@@ -131,7 +131,9 @@ describe("BasaltHost", () => {
     expect(host.runtime).toBeNull();
     expect(getAppRuntime()).toBeNull();
     expect(escape.load).not.toHaveBeenCalled();
-    expect(rootEl.querySelector("[data-basalt-vault-splash]")).not.toBeNull();
+    await vi.waitFor(() => {
+      expect(rootEl.querySelector("[data-basalt-vault-splash]")).not.toBeNull();
+    });
     expect(document.getElementById("startup-splash")).toBeNull();
   });
 
@@ -201,11 +203,14 @@ describe("BasaltHost", () => {
     expect(host.overlayHost.isBootErrorVisible).toBe(true);
     expect(escape.load).not.toHaveBeenCalled();
 
-    const resetBtn = rootEl.querySelector<HTMLButtonElement>(
-      'button[aria-label="Reset workspace layout"]',
-    );
-    expect(resetBtn).not.toBeNull();
-    resetBtn!.click();
+    const resetBtn = await vi.waitFor(() => {
+      const btn = rootEl.querySelector<HTMLButtonElement>(
+        'button[aria-label="Reset workspace layout"]',
+      );
+      expect(btn).not.toBeNull();
+      return btn!;
+    });
+    resetBtn.click();
     await vi.waitFor(() => {
       expect(resetLayout).toHaveBeenCalledTimes(1);
       expect(reloadWindow).toHaveBeenCalledTimes(1);
@@ -574,7 +579,9 @@ describe("BasaltHost", () => {
       await expect(host.switchVault("/vaults/missing")).rejects.toThrow(/missing vault/);
       expect(host.state.get()).toBe("splash");
       expect(host.runtime).toBeNull();
-      expect(rootEl.querySelector("[data-basalt-vault-splash]")).not.toBeNull();
+      await vi.waitFor(() => {
+        expect(rootEl.querySelector("[data-basalt-vault-splash]")).not.toBeNull();
+      });
     } finally {
       errorSpy.mockRestore();
     }
@@ -627,7 +634,9 @@ describe("BasaltHost", () => {
     expect(host.runtime).toBeNull();
     expect(host.state.get()).toBe("splash");
     expect(host.overlayHost.isTransitionVisible).toBe(false);
-    expect(rootEl.querySelector("[data-basalt-vault-splash]")).not.toBeNull();
+    await vi.waitFor(() => {
+      expect(rootEl.querySelector("[data-basalt-vault-splash]")).not.toBeNull();
+    });
   });
 
   it("keeps the active vault clean and usable when clear_vault fails", async () => {
@@ -809,19 +818,25 @@ describe("BasaltHost", () => {
     });
 
     const firstSlot = host.runtime!.workspace.leftRibbon.updateSlotEl;
-    const firstIndicator = firstSlot.querySelector<HTMLButtonElement>(
-      "[data-basalt-update-indicator]",
-    );
-    expect(firstIndicator).not.toBeNull();
-    expect(firstIndicator!.hidden).toBe(true);
+    const firstIndicator = await vi.waitFor(() => {
+      const el = firstSlot.querySelector<HTMLButtonElement>(
+        "[data-basalt-update-indicator]",
+      );
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    expect(firstIndicator.hidden).toBe(true);
 
     await host.switchVault("/vaults/b");
     expect(host.updates).toBe(updates);
     const nextSlot = host.runtime!.workspace.leftRibbon.updateSlotEl;
-    const nextIndicator = nextSlot.querySelector<HTMLButtonElement>(
-      "[data-basalt-update-indicator]",
-    );
-    expect(nextIndicator).not.toBeNull();
+    const nextIndicator = await vi.waitFor(() => {
+      const el = nextSlot.querySelector<HTMLButtonElement>(
+        "[data-basalt-update-indicator]",
+      );
+      expect(el).not.toBeNull();
+      return el!;
+    });
 
     transport.emit(
       "app://update-state",
@@ -832,7 +847,7 @@ describe("BasaltHost", () => {
       }),
     );
     expect(host.updates.getState().status).toBe("available");
-    expect(nextIndicator!.hidden).toBe(false);
+    expect(nextIndicator.hidden).toBe(false);
 
     expect(host.commands.hasCommand("app:check-for-updates")).toBe(true);
     host.commands.execute("app:check-for-updates");
@@ -889,6 +904,9 @@ describe("BasaltHost", () => {
         "loadVaultModule",
       );
       await host.boot();
+      await vi.waitFor(() => {
+        expect(rootEl.querySelector("[data-basalt-vault-splash]")).not.toBeNull();
+      });
       expect(loadSpy).not.toHaveBeenCalled();
       expect(window.localStorage.getItem("basalt:last-vault-hint")).toBeNull();
       host.dispose();
@@ -929,5 +947,128 @@ describe("BasaltHost", () => {
         delete (window as unknown as { localStorage?: unknown }).localStorage;
       }
     }
+  });
+
+  it("splits vault boot into synchronous Phase A and post-paint Phase B", async () => {
+    const escape = createMockEscapeRoot();
+    const runContributions = vi.fn();
+    const schedulePreloads = vi.fn();
+    transport.setResult("boot", makeBoot({ vault_path: "/vaults/two-phase" }));
+    host = new BasaltHost({
+      rootEl,
+      transport,
+      listen: transport.listen,
+      loadVendorEscapeRoot: escape.load,
+      runContributions,
+      schedulePreloads,
+      writeReport: vi.fn(),
+    });
+
+    await host.boot();
+
+    // Phase A ran synchronously before returning.
+    expect(host.state.get()).toBe("active");
+    expect(host.runtime?.workspace.layoutReady).toBe(true);
+    expect(rootEl.querySelector("[data-basalt-workspace-frame]")).not.toBeNull();
+    // Phase B has not run yet.
+    expect(runContributions).not.toHaveBeenCalled();
+    expect(schedulePreloads).not.toHaveBeenCalled();
+    expect(
+      host.runtime!.workspace.leftRibbon.updateSlotEl.querySelector(
+        "[data-basalt-update-indicator]",
+      ),
+    ).toBeNull();
+
+    // Post-paint Phase B completes contributions, active chrome, and preloads.
+    await vi.waitFor(() => {
+      expect(runContributions).toHaveBeenCalledTimes(1);
+      expect(schedulePreloads).toHaveBeenCalledTimes(1);
+      expect(
+        host!.runtime!.workspace.leftRibbon.updateSlotEl.querySelector(
+          "[data-basalt-update-indicator]",
+        ),
+      ).not.toBeNull();
+    });
+  });
+
+  it("flushes pending Phase B synchronously on early keydown", async () => {
+    const escape = createMockEscapeRoot();
+    const runContributions = vi.fn();
+    const schedulePreloads = vi.fn();
+    transport.setResult("boot", makeBoot({ vault_path: "/vaults/keydown" }));
+    host = new BasaltHost({
+      rootEl,
+      transport,
+      listen: transport.listen,
+      loadVendorEscapeRoot: escape.load,
+      runContributions,
+      schedulePreloads,
+      writeReport: vi.fn(),
+    });
+
+    await host.boot();
+    expect(runContributions).not.toHaveBeenCalled();
+
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true }),
+    );
+    // Synchronous flush happened inside the capture keydown listener.
+    expect(runContributions).toHaveBeenCalledTimes(1);
+    expect(schedulePreloads).toHaveBeenCalledTimes(1);
+    expect(
+      host.runtime!.workspace.leftRibbon.updateSlotEl.querySelector(
+        "[data-basalt-update-indicator]",
+      ),
+    ).not.toBeNull();
+  });
+
+  it("cancels pending Phase B cleanly on early dispose and switchVault", async () => {
+    const escape = createMockEscapeRoot();
+    const runContributions = vi.fn();
+    const schedulePreloads = vi.fn();
+    transport.setResult("boot", makeBoot({ vault_path: "/vaults/a" }));
+    transport.setResult("set_vault", makeBoot({ vault_path: "/vaults/b" }));
+    transport.setResult("get_vault_tree", new Uint8Array());
+    host = new BasaltHost({
+      rootEl,
+      transport,
+      listen: transport.listen,
+      loadVendorEscapeRoot: escape.load,
+      runContributions,
+      schedulePreloads,
+      writeReport: vi.fn(),
+    });
+
+    await host.boot();
+    expect(runContributions).not.toHaveBeenCalled();
+
+    // Early switch cancels vault A's Phase B and runs Phase B once for vault B.
+    const nextRuntime = await host.switchVault("/vaults/b");
+    expect(nextRuntime.vaultPath).toBe("/vaults/b");
+    await vi.waitFor(() => {
+      expect(schedulePreloads).toHaveBeenCalledTimes(1);
+    });
+    expect(runContributions).toHaveBeenCalledTimes(1);
+    host.dispose();
+    host = null;
+
+    // Early dispose cancels pending Phase B without running it.
+    const runContributions2 = vi.fn();
+    const schedulePreloads2 = vi.fn();
+    const host2 = new BasaltHost({
+      rootEl,
+      transport,
+      listen: transport.listen,
+      loadVendorEscapeRoot: escape.load,
+      runContributions: runContributions2,
+      schedulePreloads: schedulePreloads2,
+      writeReport: vi.fn(),
+    });
+    await host2.boot();
+    expect(runContributions2).not.toHaveBeenCalled();
+    host2.dispose();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(runContributions2).not.toHaveBeenCalled();
+    expect(schedulePreloads2).not.toHaveBeenCalled();
   });
 });

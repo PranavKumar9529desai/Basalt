@@ -84,6 +84,7 @@ export function recordBootTtiPaint(
     note_count: number;
     timings: Record<string, number>;
   }) => Promise<unknown> | void,
+  onPostPaint?: () => void,
 ): () => void {
   if (typeof window === "undefined" || typeof document === "undefined") {
     return () => {};
@@ -100,6 +101,7 @@ export function recordBootTtiPaint(
 
   let probe1 = 0;
   let probe2 = 0;
+  let phaseBTimer = 0;
   probe1 = window.setTimeout(() => {
     ttiMark("frame1_task0");
     probe2 = window.setTimeout(() => ttiMark("frame1_task1"), 0);
@@ -109,7 +111,13 @@ export function recordBootTtiPaint(
     ttiMark("raf_frame1");
     ttiMark("frame1_start");
     ttiMark("workspace_painted");
-    schedulePreloads();
+    if (onPostPaint) {
+      phaseBTimer = window.setTimeout(() => {
+        onPostPaint();
+      }, 0);
+    } else {
+      schedulePreloads();
+    }
     void writeReport({
       status: boot.status,
       note_count: boot.note_count,
@@ -120,6 +128,7 @@ export function recordBootTtiPaint(
   return () => {
     window.clearTimeout(probe1);
     window.clearTimeout(probe2);
+    window.clearTimeout(phaseBTimer);
     cancelAnimationFrame(rafId);
   };
 }

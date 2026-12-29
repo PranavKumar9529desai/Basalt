@@ -10,7 +10,12 @@ import type { VaultRegistryEntry } from "../features/vault/types";
 import type { AppRuntime } from "./appRuntime";
 import { createSplashFrameElements, type SplashFrameElements } from "./hostDom";
 import type { OverlayHost } from "./overlayHost";
-import type { ZoomIndicatorSource } from "./hudChrome";
+import {
+  mountIndexingProgressHud,
+  mountRecoveryToastHud,
+  mountZoomIndicatorHud,
+  type ZoomIndicatorSource,
+} from "./hudChrome";
 import {
   mountUpdateIndicator,
   type UpdateIndicatorHandle,
@@ -170,6 +175,15 @@ export function createHostChromeController(): HostChromeController {
         vault: params.runtime.app.vault,
         onOpenRecovered: params.onOpenRecovered,
         zoomSource: params.zoomSource,
+        createHuds: (container) => [
+          mountIndexingProgressHud({ container, vault: params.runtime.app.vault }),
+          mountZoomIndicatorHud({ container, source: params.zoomSource }),
+          mountRecoveryToastHud({
+            container,
+            notices: params.overlayHost.notices,
+            onOpen: params.onOpenRecovered,
+          }),
+        ],
       });
     },
     disposeActive,

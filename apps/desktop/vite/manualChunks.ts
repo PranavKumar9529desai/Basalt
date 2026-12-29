@@ -45,7 +45,7 @@ const rules: readonly ChunkRule[] = [
   // editor-controller cycle that TDZ-crashes packaged boot.
   {
     name: "app-shared",
-    test: /[\\/]packages[\\/]ui[\\/]src[\\/]index\.ts|[\\/]packages[\\/]ui[\\/]src[\\/]lib[\\/](paths|utils|media|format)\.ts|[\\/]packages[\\/]editor[\\/]src[\\/]pure[\\/]|[\\/]packages[\\/]editor[\\/]src[\\/](lib[\\/]task-line|input[\\/]task-signifier(?:s|-schema))\.ts|[\\/]packages[\\/]utils[\\/]|[\\/]packages[\\/]ui[\\/]src[\\/]lib[\\/]asset-formats\.generated\.ts|[\\/]node_modules[\\/](clsx|tailwind-merge|class-variance-authority|dompurify)[\\/]|vite\/wasm-helper/,
+    test: /[\\/]packages[\\/]ui[\\/]src[\\/]index\.ts|[\\/]packages[\\/]ui[\\/]src[\\/]lib[\\/](paths|utils|media|format|theme|dom-hit|dom-signals|sashBorder|afterPaint|reducedMotion)\.ts|[\\/]packages[\\/]editor[\\/]src[\\/]pure[\\/]|[\\/]packages[\\/]editor[\\/]src[\\/](lib[\\/]task-line|input[\\/]task-signifier(?:s|-schema))\.ts|[\\/]packages[\\/](utils|commands|keybindings|icons|theme)[\\/]|[\\/]packages[\\/]ui[\\/]src[\\/]lib[\\/]asset-formats\.generated\.ts|[\\/]node_modules[\\/](clsx|tailwind-merge|class-variance-authority|dompurify)[\\/]|vite\/wasm-helper/,
   },
   // Explicit editor package/vendor group: the editor engine packages and
   // eagerly-used language tables stay in their own bucket.
@@ -87,7 +87,7 @@ const rules: readonly ChunkRule[] = [
   // the lazy vendor islands and the host escape root).
   {
     name: "ui-sdk-core",
-    test: /[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]/,
+    test: /[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]|[\\/]packages[\\/]ui[\\/]src[\\/]components[\\/]ui[\\/]vanilla-primitive[\\/]/,
   },
   // `@tanstack/virtual-core` is the vanilla virtualizer used by DOM bindings;
   // React Router/TanStack React vendors were removed in Stage 4.

@@ -13,6 +13,7 @@ import type { VaultPresentation } from "../shared/app/vaultPresentation";
 import type { HostPresentation } from "../shared/app/hostPresentation";
 import { createAppRuntime, type AppRuntime } from "./appRuntime";
 import { runBootContributions } from "./contributions";
+import { createHostChromeController } from "./hostChrome";
 import { applyBootHostState, startHostTreeSeed } from "./hostHelpers";
 import type { ZoomIndicatorSource } from "./hudChrome";
 import type { OverlayHost } from "./overlayHost";
@@ -21,6 +22,7 @@ import type { StatusBarSources } from "./statusBarController";
 export {
   applyBootHostState,
   createAppRuntime,
+  createHostChromeController,
   openNote,
   runBootContributions,
   startHostTreeSeed,

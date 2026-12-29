@@ -4,15 +4,11 @@ import {
 } from "@workspace/platform";
 import "@fontsource-variable/inter/opsz.css";
 import "@fontsource-variable/inter/opsz-italic.css";
-import "@fontsource-variable/newsreader/opsz.css";
-import "@fontsource-variable/newsreader/opsz-italic.css";
 import "@fontsource-variable/jetbrains-mono";
 import "@fontsource-variable/jetbrains-mono/wght-italic.css";
 import "./App.css";
 import "@workspace/ui/styles/globals.css";
 import "@workspace/ui/styles/typography.css";
-import "@workspace/ui/styles/editor.css";
-import "@workspace/ui/styles/obsidian-bridge.css";
 import "@workspace/ui/styles/sash.css";
 import { createBasaltHost } from "./app-shell/basaltHost";
 import { ttiMark } from "./app-shell/tti";

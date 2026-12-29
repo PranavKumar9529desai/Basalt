@@ -364,6 +364,7 @@ const chunkPolicy: ChunkGraphPolicy = {
     "codemirror-vendor-",
     "mermaid-vendor-",
     "excalidraw-vendor-",
+    "ui-sdk-core-",
   ],
   forbiddenPairs: [
     ["app-shared-", "editor-controller-"],

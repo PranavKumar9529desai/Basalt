@@ -1,5 +1,23 @@
+import { defaultThemeId, themes, type ThemeId } from "@workspace/theme/manifest";
+import { applyThemeAttributes } from "@workspace/ui/lib/theme";
+import { applyContrastLevel } from "../features/settings/runtime";
 import { expectSuccess, type EndpointTables } from "@workspace/platform";
 import type { VaultRegistryEntry } from "../features/vault/types";
+export { createHostChromeController } from "./hostChrome";
+
+export function createSplashThemeHelpers(getSettings: () => Record<string, unknown>) {
+  const resolveThemeId = (): ThemeId => {
+    const raw = getSettings().theme;
+    return typeof raw === "string" && themes.some((t) => t.id === raw) ? (raw as ThemeId) : defaultThemeId;
+  };
+  const previewTheme = (id: ThemeId) => {
+    if (typeof document !== "undefined") {
+      applyThemeAttributes(document.documentElement, id);
+      applyContrastLevel(id, Number(getSettings().themeContrast ?? 0));
+    }
+  };
+  return { resolveThemeId, previewTheme };
+}
 
 export interface SplashMutableState {
   isIndexing: boolean;

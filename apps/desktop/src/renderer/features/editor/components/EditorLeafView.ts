@@ -1,3 +1,5 @@
+import "@workspace/ui/styles/editor.css";
+import "@workspace/ui/styles/obsidian-bridge.css";
 import type {
   BasaltView,
   ViewMountContext,

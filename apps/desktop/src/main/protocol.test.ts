@@ -13,10 +13,13 @@ import path from "node:path";
  * it does for `file://` in the real process.
  */
 const handlers = new Map<string, (request: { url: string }) => Promise<Response>>();
+const { registerSchemesMock } = vi.hoisted(() => ({
+  registerSchemesMock: vi.fn(),
+}));
 
 vi.mock("electron", () => ({
   protocol: {
-    registerSchemesAsPrivileged: vi.fn(),
+    registerSchemesAsPrivileged: registerSchemesMock,
     handle: (scheme: string, handler: (request: { url: string }) => Promise<Response>) => {
       handlers.set(scheme, handler);
     },
@@ -31,20 +34,33 @@ vi.mock("electron", () => ({
   },
 }));
 
-import { setupAssetProtocol } from "./protocol";
+import { registerPrivilegedSchemes, setupAppProtocol, setupAssetProtocol } from "./protocol";
 
 let vault = "";
 let outside = "";
+let rendererRoot = "";
 
 beforeAll(async () => {
   vault = await fs.promises.mkdtemp(path.join(os.tmpdir(), "basalt-asset-vault-"));
   outside = await fs.promises.mkdtemp(path.join(os.tmpdir(), "basalt-asset-outside-"));
+  rendererRoot = await fs.promises.mkdtemp(path.join(os.tmpdir(), "basalt-app-renderer-"));
+  await fs.promises.mkdir(path.join(rendererRoot, "assets"), { recursive: true });
+  await fs.promises.writeFile(path.join(rendererRoot, "index.html"), "<html><body>ok</body></html>");
+  await fs.promises.writeFile(path.join(rendererRoot, "assets", "index-AbCdEf12.js"), "console.log(1);");
+  await fs.promises.writeFile(path.join(rendererRoot, "assets", "index-AbCdEf12.css"), "body{}");
   await fs.promises.writeFile(path.join(vault, "note.png"), "png-bytes");
   await fs.promises.writeFile(path.join(vault, "widget.html"), "<script>x()</script>");
   await fs.promises.writeFile(path.join(vault, "chart.svg"), "<svg/>");
   await fs.promises.writeFile(path.join(outside, "secret.txt"), "SECRET");
+  setupAppProtocol(rendererRoot);
   setupAssetProtocol(() => vault);
 });
+
+function serveApp(url: string) {
+  const handler = handlers.get("app");
+  if (!handler) throw new Error("app protocol was not registered");
+  return handler({ url });
+}
 
 function serve(url: string) {
   const handler = handlers.get("asset");
@@ -105,5 +121,44 @@ describe("asset:// containment", () => {
   it("does not leak bytes for a missing file", async () => {
     const res = await serve(`asset://localhost${vault}/missing.png`);
     expect(res.status).toBe(404);
+  });
+});
+
+describe("app:// V8 code cache and cache headers", () => {
+  it("registers the app scheme with standard and codeCache privileges", () => {
+    registerSchemesMock.mockClear();
+    registerPrivilegedSchemes();
+    expect(registerSchemesMock).toHaveBeenCalledTimes(1);
+    const schemes = registerSchemesMock.mock.calls[0]?.[0] as Array<{
+      scheme: string;
+      privileges: Record<string, unknown>;
+    }>;
+    const appScheme = schemes.find((entry) => entry.scheme === "app");
+    expect(appScheme).toBeDefined();
+    expect(appScheme?.privileges.standard).toBe(true);
+    expect(appScheme?.privileges.secure).toBe(true);
+    expect(appScheme?.privileges.codeCache).toBe(true);
+  });
+
+  it("serves hashed /assets/ responses as immutable and keeps index.html non-immutable", async () => {
+    const jsRes = await serveApp("app://app/assets/index-AbCdEf12.js");
+    expect(jsRes.status).toBe(200);
+    expect(jsRes.headers.get("cache-control")).toBe(
+      "public, max-age=31536000, immutable",
+    );
+
+    const cssRes = await serveApp("app://app/assets/index-AbCdEf12.css");
+    expect(cssRes.status).toBe(200);
+    expect(cssRes.headers.get("cache-control")).toBe(
+      "public, max-age=31536000, immutable",
+    );
+
+    const htmlRes = await serveApp("app://app/index.html");
+    expect(htmlRes.status).toBe(200);
+    expect(htmlRes.headers.get("cache-control")).toBe("no-cache");
+
+    const spaRes = await serveApp("app://app/");
+    expect(spaRes.status).toBe(200);
+    expect(spaRes.headers.get("cache-control")).toBe("no-cache");
   });
 });

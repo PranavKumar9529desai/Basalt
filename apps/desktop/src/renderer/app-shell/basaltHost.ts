@@ -3,9 +3,6 @@ import type { CommandContributionHost, KeybindingService, ScopeManager } from "@
 import { createEndpointTables, expectSuccess, listen as platformListen, type DirectTransport, type EndpointTables } from "@workspace/platform";
 import { SETTINGS_DEFAULTS } from "../../../../../packages/platform/src/generated/settings-schema.generated";
 import { DisposableStore, signal, type ReadonlySignal } from "@workspace/utils/pure";
-import { defaultThemeId, themes, type ThemeId } from "@workspace/theme/manifest";
-import { applyThemeAttributes } from "@workspace/ui/lib/theme";
-import { applyContrastLevel } from "../features/settings/runtime";
 import type { BootResult } from "../features/vault";
 import { EventBus } from "../shared/app/EventBus";
 import { SettingsClient } from "../shared/app/SettingsClient";
@@ -23,20 +20,12 @@ import { createHostServices, type HostServices } from "./hostServices";
 import type { HostContributionServices } from "./contributions";
 import { scheduleDeferredPreloads } from "./deferred";
 import { createWorkspaceFrameElements, recordBootTtiPaint } from "./hostDom";
-import { createHostChromeController, type HostChromeController } from "./hostChrome";
+import type { HostChromeController } from "./hostChrome";
 import { UpdateController } from "./updateController";
-import {
-  createSplashMutableState,
-  createVaultDialogController,
-  mountHostSplash,
-  type CreateVaultDialogController,
-} from "./hostSplash";
+import type { CreateVaultDialogController, SplashMutableState } from "./hostSplash";
 import { startThemeSync } from "../shared/session/themeSync";
 import { executeHostVaultSwitch, type BasaltHostOptions, type BasaltHostState, type VaultSwitchSnapshot } from "./hostSwitch";
-import {
-  OverlayHost,
-  shouldDeferEscapeToNestedSdkPopup,
-} from "./overlayHost";
+import { OverlayHost, shouldDeferEscapeToNestedSdkPopup } from "./overlayHost";
 import type { VendorEscapeRoot } from "./vendorEscapeRoot";
 import { ttiMark, writeTtiReport } from "./tti";
 
@@ -98,20 +87,17 @@ export class BasaltHost implements ActiveBasaltHost {
   private workspaceFrameEl: HTMLDivElement | null = null;
   private workspaceCaptionSlotEl: HTMLDivElement | null = null;
   private workspaceHostEl: HTMLDivElement | null = null;
-  private readonly chrome: HostChromeController = createHostChromeController();
-  private readonly splashState = createSplashMutableState();
-  private readonly createVaultDialog: CreateVaultDialogController = createVaultDialogController({
-    state: this.splashState, getRootEl: () => this.rootEl, isDisposed: () => this.disposed,
-  });
+  private chrome: HostChromeController | null = null;
+  private splashState: SplashMutableState | null = null;
+  private createVaultDialog: CreateVaultDialogController | null = null;
   private contributionsRan = false;
+  private phaseBGeneration = 0; private phaseBRafId: number | null = null;
+  private phaseBTimerId: ReturnType<typeof setTimeout> | null = null; private pendingPhaseB: (() => void) | null = null;
   private ttiCleanup: (() => void) | null = null;
   private disposed = false;
 
   constructor(options: BasaltHostOptions = {}) {
-    this.rootEl =
-      options.rootEl !== undefined
-        ? options.rootEl
-        : typeof document !== "undefined" ? document.getElementById("root") : null;
+    this.rootEl = options.rootEl !== undefined ? options.rootEl : typeof document !== "undefined" ? document.getElementById("root") : null;
     this.directTransport = options.transport ?? getOrCreateBootTransport();
     this.endpoints = options.endpoints ?? createEndpointTables(this.directTransport);
     this.settings = new SettingsClient(this.directTransport, this.events, {}, SETTINGS_DEFAULTS as Record<string, unknown>);
@@ -129,12 +115,7 @@ export class BasaltHost implements ActiveBasaltHost {
     this.quitTimeoutMs = options.quitTimeoutMs ?? DEFAULT_QUIT_TIMEOUT_MS;
     this.reloadWindow = options.reloadWindow ?? (() => window.location.reload());
     this.resetLayout = options.resetLayout ?? resetWorkspaceLayout;
-    this.loadVendorEscapeRoot =
-      options.loadVendorEscapeRoot ??
-      (async (containerEl) =>
-        (await import("./vendorEscapeRoot")).createVendorEscapeRoot({
-          rootEl: containerEl,
-        }));
+    this.loadVendorEscapeRoot = options.loadVendorEscapeRoot ?? (async (containerEl) => (await import("./vendorEscapeRoot")).createVendorEscapeRoot({ rootEl: containerEl }));
     this.runContributionsOverride = options.runContributions;
     this.schedulePreloads = options.schedulePreloads ?? scheduleDeferredPreloads;
     this.writeReport = options.writeReport ?? writeTtiReport;
@@ -144,6 +125,7 @@ export class BasaltHost implements ActiveBasaltHost {
     if (typeof window !== "undefined") {
       this.store.addEventListener(window, "keydown", (e) => {
         if (this.stateSignal.get() === "splash") return;
+        this.flushPendingPhaseB();
         const ke = e as KeyboardEvent;
         if (ke.key === "Escape" && shouldDeferEscapeToNestedSdkPopup(ke)) return;
         this.keymap.handleKeydown(ke);
@@ -152,13 +134,8 @@ export class BasaltHost implements ActiveBasaltHost {
     this.store.add(this.listen<void>("app://request-close", () => void this.requestClose()));
   }
 
-  get runtime(): AppRuntime | null {
-    return this.activeRuntime;
-  }
-
-  get app(): AppRuntime | null {
-    return this.activeRuntime;
-  }
+  get runtime(): AppRuntime | null { return this.activeRuntime; }
+  get app(): AppRuntime | null { return this.activeRuntime; }
 
   private snapshotOf(s: VaultSwitchSnapshot): VaultSwitchSnapshot {
     return { isSwitching: s.isSwitching, targetVaultPath: s.targetVaultPath, statusMessage: s.statusMessage, errorMessage: s.errorMessage };
@@ -227,11 +204,12 @@ export class BasaltHost implements ActiveBasaltHost {
         this.setReturningVaultHint(true);
         const mod = await this.loadVaultModule();
         if (this.disposed) return null;
-        this.runContributionsOnce(mod);
         mod.applyBootHostState(bootResult, this.settings, this.endpoints);
         this.activateVaultFromBoot(mod, bootResult);
         this.startTreeSeed(mod, bootResult, early?.treePromise);
         this.stateSignal.set("active");
+        this.recordTtiPaint(bootResult);
+        return bootResult;
       }
       this.recordTtiPaint(bootResult);
       return bootResult;
@@ -255,6 +233,7 @@ export class BasaltHost implements ActiveBasaltHost {
     }
 
     const previousState = currentState;
+    this.cancelPendingPhaseB();
     this.stateSignal.set("switching");
     try {
       const mod = await this.loadVaultModule();
@@ -300,7 +279,7 @@ export class BasaltHost implements ActiveBasaltHost {
     if (this.disposed) return;
     await this.runGuardedVaultSwitch(`${parentPath}/${name}`, async () => {
       const raw = (await this.endpoints.queries.create_new_vault({ parent_path: parentPath, name }).then(expectSuccess)) as unknown as BootResult;
-      this.createVaultDialog.close();
+      this.createVaultDialog?.close();
       return raw;
     });
   }
@@ -313,6 +292,7 @@ export class BasaltHost implements ActiveBasaltHost {
       await this.enterSplash();
       return;
     }
+    this.cancelPendingPhaseB();
     this.stateSignal.set("switching");
     this.overlayHost.showTransition("Saving workspace…");
     try {
@@ -380,12 +360,13 @@ export class BasaltHost implements ActiveBasaltHost {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.cancelPendingPhaseB();
     this.ttiCleanup?.();
     this.ttiCleanup = null;
     this.detachAndDisposeRuntime();
-    this.createVaultDialog.close();
-    this.chrome.disposeSplash();
-    this.splashState.isCreateOpen = false;
+    this.createVaultDialog?.close();
+    this.chrome?.disposeSplash();
+    if (this.splashState) this.splashState.isCreateOpen = false;
     this.disposeVendorRoot();
     this.workspaceFrameEl?.remove();
     this.workspaceFrameEl = null;
@@ -431,76 +412,92 @@ export class BasaltHost implements ActiveBasaltHost {
     this.vendorRootEl = null;
   }
 
+  private cancelPendingPhaseB(): void {
+    this.phaseBGeneration++; this.pendingPhaseB = null;
+    if (this.phaseBRafId !== null && typeof cancelAnimationFrame === "function") cancelAnimationFrame(this.phaseBRafId);
+    if (this.phaseBTimerId !== null) clearTimeout(this.phaseBTimerId);
+    this.phaseBRafId = null; this.phaseBTimerId = null;
+  }
+  /** Synchronously flush deferred Phase-B hydration before an interaction or teardown. */
+  flushPendingPhaseB(): void {
+    const run = this.pendingPhaseB;
+    if (!run) return;
+    if (this.phaseBRafId !== null && typeof cancelAnimationFrame === "function") cancelAnimationFrame(this.phaseBRafId);
+    if (this.phaseBTimerId !== null) clearTimeout(this.phaseBTimerId);
+    this.phaseBRafId = null; this.phaseBTimerId = null; this.pendingPhaseB = null;
+    run();
+  }
+  private schedulePhaseB(gen: number): void {
+    const trigger = () => { this.phaseBTimerId = null; if (!this.disposed && this.phaseBGeneration === gen) this.flushPendingPhaseB(); };
+    const queueTask = () => { this.phaseBRafId = null; if (!this.disposed && this.phaseBGeneration === gen) this.phaseBTimerId = setTimeout(trigger, 0); };
+    if (typeof requestAnimationFrame === "function") this.phaseBRafId = requestAnimationFrame(queueTask);
+    else this.phaseBTimerId = setTimeout(trigger, 0);
+  }
   private activateVaultFromBoot(mod: HostVaultModule, boot: BootResult): AppRuntime {
-    this.chrome.disposeSplash();
-    this.splashState.isCreateOpen = false;
+    this.cancelPendingPhaseB();
+    this.chrome?.disposeSplash();
+    if (this.splashState) this.splashState.isCreateOpen = false;
     const vaultPath = boot.vault_path;
     this.setReturningVaultHint(Boolean(vaultPath));
     const { frameEl, captionSlot, workspaceHostEl } = this.ensureWorkspaceFrame();
     const runtime = mod.createAppRuntime({
       directTransport: this.directTransport, hostEndpoints: this.endpoints,
-      hostEvents: this.events, hostSettings: this.settings,
-      hostServices: this.services,
+      hostEvents: this.events, hostSettings: this.settings, hostServices: this.services,
       updates: this.updates, overlayHost: this.overlayHost,
       getEscapeRoot: () => this.ensureVendorEscapeRoot(),
-      listen: this.listen, vaultPath,
-      initialSettings: this.settings.getAll(), boot, manageQuitListener: false,
+      listen: this.listen, vaultPath, initialSettings: this.settings.getAll(),
+      boot, manageQuitListener: false, deferPhaseB: true,
     });
     runtime.hydrate(boot.workspace ?? null);
     runtime.app.vault.setSessionInfo({ vaultPath, bootReady: true });
     runtime.workspace.attachTo(workspaceHostEl);
     this.activeRuntime = runtime;
-    this.chrome.mountActive({
-      runtime,
-      frameEl,
-      captionSlot,
-      commands: this.commands,
-      endpoints: this.endpoints,
-      overlayHost: this.overlayHost,
-      updates: this.updates,
-      onSwitchVault: (path) => this.trySwitchVault(path),
-      onOpenRecovered: (path) => {
-        void mod.openNote(path);
-      },
-      statusBarSources: mod.createNativeStatusBarSources(
-        this.services.presentation,
-        () => this.activeRuntime?.app.presentation ?? null,
-      ),
-      zoomSource: mod.createNativeZoomIndicatorSource(this.services.presentation),
-    });
+    const gen = this.phaseBGeneration;
+    this.pendingPhaseB = () => {
+      if (this.disposed || this.phaseBGeneration !== gen || this.activeRuntime !== runtime) return;
+      this.runContributionsOnce(mod);
+      runtime.runPhaseB();
+      this.chrome ??= mod.createHostChromeController();
+      this.chrome.mountActive({
+        runtime, frameEl, captionSlot, commands: this.commands, endpoints: this.endpoints,
+        overlayHost: this.overlayHost, updates: this.updates,
+        onSwitchVault: (path) => this.trySwitchVault(path),
+        onOpenRecovered: (path) => { void mod.openNote(path); },
+        statusBarSources: mod.createNativeStatusBarSources(this.services.presentation, () => this.activeRuntime?.app.presentation ?? null),
+        zoomSource: mod.createNativeZoomIndicatorSource(this.services.presentation),
+      });
+      this.schedulePreloads();
+    };
+    this.schedulePhaseB(gen);
     return runtime;
   }
-
   private detachAndDisposeRuntime(): void {
-    this.chrome.disposeActive(this.overlayHost);
+    this.cancelPendingPhaseB();
+    this.chrome?.disposeActive(this.overlayHost);
     const runtime = this.activeRuntime;
     this.activeRuntime = null;
     if (!runtime) return;
     runtime.workspace.containerEl.remove();
     runtime.dispose();
   }
-
   private async enterSplash(): Promise<void> {
     this.stateSignal.set("splash");
     if (!this.rootEl || this.disposed) return;
-    const resolveThemeId = (): ThemeId => {
-      const raw = this.settings.getAll().theme;
-      return typeof raw === "string" && themes.some((t) => t.id === raw) ? (raw as ThemeId) : defaultThemeId;
-    };
-    const applyPreviewTheme = (id: ThemeId) => {
-      if (typeof document !== "undefined") {
-        applyThemeAttributes(document.documentElement, id);
-        applyContrastLevel(id, Number(this.settings.getAll().themeContrast ?? 0));
-      }
-    };
-    mountHostSplash({
-      rootEl: this.rootEl, state: this.splashState, endpoints: this.endpoints, chrome: this.chrome, resolveThemeId,
-      previewTheme: applyPreviewTheme,
-      commitTheme: (id) => void this.settings.set("theme", id).catch((err) => { console.warn("[BasaltHost] Failed to save theme:", err); const reverted = resolveThemeId(); applyPreviewTheme(reverted); this.chrome.updateSplash({ committedThemeId: reverted }); }),
+    const splashMod = await import("./hostSplash");
+    if (this.disposed || this.stateSignal.get() !== "splash" || !this.rootEl) return;
+    this.splashState ??= splashMod.createSplashMutableState();
+    this.createVaultDialog ??= splashMod.createVaultDialogController({
+      state: this.splashState, getRootEl: () => this.rootEl, isDisposed: () => this.disposed,
+    });
+    this.chrome ??= splashMod.createHostChromeController();
+    const { resolveThemeId, previewTheme } = splashMod.createSplashThemeHelpers(() => this.settings.getAll());
+    splashMod.mountHostSplash({
+      rootEl: this.rootEl, state: this.splashState, endpoints: this.endpoints, chrome: this.chrome, resolveThemeId, previewTheme,
+      commitTheme: (id) => void this.settings.set("theme", id).catch((err) => { console.warn("[BasaltHost] Failed to save theme:", err); const reverted = resolveThemeId(); previewTheme(reverted); this.chrome?.updateSplash({ committedThemeId: reverted }); }),
       isSplashActive: () => this.stateSignal.get() === "splash",
       switchVault: (path) => this.switchVault(path),
       createNewVault: (parentPath, name) => this.createNewVault(parentPath, name),
-      openCreateDialog: (controller) => void this.createVaultDialog.open(controller),
+      openCreateDialog: (controller) => void this.createVaultDialog?.open(controller),
       onAppliedSettings: (applied) => this.settings.applyAll(applied),
       onClearOnboardingPrompt: () => this.activeRuntime?.app.presentation.onboarding.store.getState().setStatus(null),
       onImportWarning: (message) => this.overlayHost.notices.show({ message, scope: "host" }),
@@ -533,7 +530,7 @@ export class BasaltHost implements ActiveBasaltHost {
 
   private recordTtiPaint(boot: BootResult): void {
     this.ttiCleanup?.();
-    this.ttiCleanup = recordBootTtiPaint(boot, this.schedulePreloads, this.writeReport);
+    this.ttiCleanup = recordBootTtiPaint(boot, this.schedulePreloads, this.writeReport, () => this.flushPendingPhaseB());
   }
 }
 

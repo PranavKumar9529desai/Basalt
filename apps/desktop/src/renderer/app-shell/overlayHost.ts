@@ -1,20 +1,8 @@
 import { DisposableStore } from "@workspace/utils/pure";
 import type { KeybindingService, ScopeKeyHandler } from "@workspace/keybindings/pure";
-import {
-  mountVanillaButton,
-  type VanillaButtonOptions,
-  type VanillaControl,
-} from "@workspace/ui/components/ui/vanilla-primitive";
 import type { IndexingSnapshotSource } from "../features/vault";
 import { NoticeService } from "../shared/app/NoticeService";
-import {
-  mountIndexingProgressHud,
-  mountNoticeStackHud,
-  mountRecoveryToastHud,
-  mountZoomIndicatorHud,
-  type HudHandle,
-  type ZoomIndicatorSource,
-} from "./hudChrome";
+import type { HudHandle, ZoomIndicatorSource } from "./hudChrome";
 import { createOverlayKeymapScopes, type OverlayKeymapScopes } from "./overlayKeymapScopes";
 
 interface UiSdkLayerLike {
@@ -149,6 +137,7 @@ export interface ConnectVaultHudsOptions {
   readonly vault: IndexingSnapshotSource;
   readonly onOpenRecovered: (path: string) => void;
   readonly zoomSource?: ZoomIndicatorSource;
+  readonly createHuds?: (container: HTMLElement) => HudHandle[];
 }
 
 /**
@@ -172,9 +161,12 @@ export class OverlayHost {
   private transitionEl: HTMLDivElement | null = null;
   private transitionLabelEl: HTMLSpanElement | null = null;
   private bootErrorEl: HTMLDivElement | null = null;
-  private bootErrorControls: VanillaControl<VanillaButtonOptions>[] = [];
+  private bootErrorControls: Array<{ destroy(): void }> = [];
+  private bootErrorGen = 0;
   private hudHandles: HudHandle[] = [];
+  private vaultHudsGen = 0;
   private noticeHud: HudHandle | null = null;
+  private noticeHudLoading = false;
   private returnFocusEl: HTMLElement | null = null;
   private stopEscapeListener: (() => void) | null = null;
   private readonly keymapScopes: OverlayKeymapScopes;
@@ -183,10 +175,22 @@ export class OverlayHost {
   constructor(private readonly rootEl: HTMLElement | null = null, options: OverlayHostOptions = {}) {
     this.keymapScopes = createOverlayKeymapScopes(options.keymap);
     if (this.rootEl) {
-      this.noticeHud = mountNoticeStackHud({
-        container: this.rootEl,
-        notices: this.notices,
-      });
+      const ensureNoticeHud = () => {
+        if (this.disposed || !this.rootEl || this.noticeHud || this.noticeHudLoading) return;
+        if (this.notices.notices.get().length === 0) return;
+        this.noticeHudLoading = true;
+        const container = this.rootEl;
+        void import("./hudChrome").then((mod) => {
+          this.noticeHudLoading = false;
+          if (this.disposed || this.noticeHud || !container) return;
+          this.noticeHud = mod.mountNoticeStackHud({ container, notices: this.notices });
+        }).catch((err: unknown) => {
+          this.noticeHudLoading = false;
+          console.error("[OverlayHost] failed to load notice HUD:", err);
+        });
+      };
+      this.disposables.add(this.notices.notices.subscribe(ensureNoticeHud));
+      ensureNoticeHud();
     }
   }
 
@@ -261,49 +265,35 @@ export class OverlayHost {
     const buttonRow = document.createElement("div");
     buttonRow.className = "flex items-center gap-2";
 
-    const reloadBtn = mountVanillaButton({
-      type: "button",
-      ariaLabel: "Reload Basalt",
-      className:
-        "sat-type-compact rounded-[var(--sat-radius-md)] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] px-3 py-1.5 text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)]",
-      onClick: () => actions.onReload(),
-    });
-    reloadBtn.element.textContent = "Reload Basalt";
-
-    const resetBtn = mountVanillaButton({
-      type: "button",
-      ariaLabel: "Reset workspace layout",
-      className:
-        "sat-type-compact rounded-[var(--sat-radius-md)] bg-[var(--sat-accent-fill)] px-3 py-1.5 text-[var(--sat-text-on-accent)] hover:bg-[var(--sat-accent-strong)] disabled:opacity-50",
-      onClick: () => {
-        resetBtn.update({ disabled: true });
-        resetBtn.element.textContent = "Resetting layout…";
-        resetErrorEl.classList.add("hidden");
-        resetErrorEl.textContent = "";
-        void actions
-          .onResetLayout()
-          .then(() => actions.onReload())
-          .catch((cause: unknown) => {
-            resetBtn.update({ disabled: false });
-            resetBtn.element.textContent = "Reset workspace layout";
-            resetErrorEl.textContent = `Reset failed: ${
-              cause instanceof Error ? cause.message : String(cause)
-            }`;
-            resetErrorEl.classList.remove("hidden");
-          });
-      },
-    });
-    resetBtn.element.textContent = "Reset workspace layout";
-
-    this.bootErrorControls = [reloadBtn, resetBtn];
-    buttonRow.append(reloadBtn.element, resetBtn.element);
     container.append(textBlock, buttonRow);
-
     this.bootErrorEl = container;
     this.rootEl.appendChild(container);
+    const gen = ++this.bootErrorGen;
+    void import("@workspace/ui/components/ui/vanilla-primitive").then(({ mountVanillaButton }) => {
+      if (this.disposed || this.bootErrorGen !== gen) return;
+      const reloadBtn = mountVanillaButton({ type: "button", ariaLabel: "Reload Basalt", className: "sat-type-compact rounded-[var(--sat-radius-md)] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] px-3 py-1.5 text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)]", onClick: () => actions.onReload() });
+      reloadBtn.element.textContent = "Reload Basalt";
+      const resetBtn = mountVanillaButton({
+        type: "button", ariaLabel: "Reset workspace layout",
+        className: "sat-type-compact rounded-[var(--sat-radius-md)] bg-[var(--sat-accent-fill)] px-3 py-1.5 text-[var(--sat-text-on-accent)] hover:bg-[var(--sat-accent-strong)] disabled:opacity-50",
+        onClick: () => {
+          resetBtn.update({ disabled: true }); resetBtn.element.textContent = "Resetting layout…";
+          resetErrorEl.classList.add("hidden"); resetErrorEl.textContent = "";
+          void actions.onResetLayout().then(() => actions.onReload()).catch((cause: unknown) => {
+            resetBtn.update({ disabled: false }); resetBtn.element.textContent = "Reset workspace layout";
+            resetErrorEl.textContent = `Reset failed: ${cause instanceof Error ? cause.message : String(cause)}`;
+            resetErrorEl.classList.remove("hidden");
+          });
+        },
+      });
+      resetBtn.element.textContent = "Reset workspace layout";
+      this.bootErrorControls = [reloadBtn, resetBtn];
+      buttonRow.append(reloadBtn.element, resetBtn.element);
+    }).catch((err: unknown) => console.error("[OverlayHost] failed to load boot error actions:", err));
   }
 
   hideBootError(): void {
+    this.bootErrorGen++;
     for (const control of this.bootErrorControls) {
       control.destroy();
     }
@@ -319,21 +309,24 @@ export class OverlayHost {
   connectVaultHuds(options: ConnectVaultHudsOptions): void {
     if (this.disposed || !this.rootEl) return;
     this.disconnectVaultHuds();
-    this.hudHandles = [
-      mountIndexingProgressHud({ container: this.rootEl, vault: options.vault }),
-      mountZoomIndicatorHud({
-        container: this.rootEl,
-        source: options.zoomSource,
-      }),
-      mountRecoveryToastHud({
-        container: this.rootEl,
-        notices: this.notices,
-        onOpen: options.onOpenRecovered,
-      }),
-    ];
+    const container = this.rootEl;
+    if (options.createHuds) {
+      this.hudHandles = options.createHuds(container);
+      return;
+    }
+    const gen = ++this.vaultHudsGen;
+    void import("./hudChrome").then((mod) => {
+      if (this.disposed || this.vaultHudsGen !== gen) return;
+      this.hudHandles = [
+        mod.mountIndexingProgressHud({ container, vault: options.vault }),
+        mod.mountZoomIndicatorHud({ container, source: options.zoomSource }),
+        mod.mountRecoveryToastHud({ container, notices: this.notices, onOpen: options.onOpenRecovered }),
+      ];
+    }).catch((err: unknown) => console.error("[OverlayHost] failed to load vault HUDs:", err));
   }
 
   disconnectVaultHuds(): void {
+    this.vaultHudsGen++;
     for (const handle of this.hudHandles) {
       handle.destroy();
     }

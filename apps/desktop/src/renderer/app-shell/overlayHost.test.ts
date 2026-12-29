@@ -82,28 +82,31 @@ describe("OverlayHost", () => {
     expect(root.textContent).toContain("Workspace failed to load");
     expect(root.textContent).toContain("boom");
 
-    const reloadBtn = root.querySelector<HTMLButtonElement>(
-      'button[aria-label="Reload Basalt"]',
-    );
+    const reloadBtn = await vi.waitFor(() => {
+      const btn = root.querySelector<HTMLButtonElement>(
+        'button[aria-label="Reload Basalt"]',
+      );
+      expect(btn).not.toBeNull();
+      return btn!;
+    });
     const resetBtn = root.querySelector<HTMLButtonElement>(
       'button[aria-label="Reset workspace layout"]',
-    );
-    expect(reloadBtn).not.toBeNull();
+    )!;
     expect(resetBtn).not.toBeNull();
 
-    reloadBtn!.click();
+    reloadBtn.click();
     expect(onReload).toHaveBeenCalledTimes(1);
 
-    resetBtn!.click();
-    expect(resetBtn!.disabled).toBe(true);
-    expect(resetBtn!.textContent).toBe("Resetting layout…");
+    resetBtn.click();
+    expect(resetBtn.disabled).toBe(true);
+    expect(resetBtn.textContent).toBe("Resetting layout…");
 
     resetGate.reject(new Error("permission denied"));
     await vi.waitFor(() => {
       expect(root.textContent).toContain("Reset failed: permission denied");
     });
-    expect(resetBtn!.disabled).toBe(false);
-    expect(resetBtn!.textContent).toBe("Reset workspace layout");
+    expect(resetBtn.disabled).toBe(false);
+    expect(resetBtn.textContent).toBe("Reset workspace layout");
 
     host.dispose();
     expect(host.isBootErrorVisible).toBe(false);
@@ -269,7 +272,7 @@ describe("OverlayHost", () => {
     host.dispose();
   });
 
-  it("resets ephemeral overlay, notice, recovery modal, recovery toast, zoom, and indexing HUDs across vault switch", () => {
+  it("resets ephemeral overlay, notice, recovery modal, recovery toast, zoom, and indexing HUDs across vault switch", async () => {
     vi.useFakeTimers();
     const root = document.createElement("div");
     document.body.appendChild(root);
@@ -313,6 +316,9 @@ describe("OverlayHost", () => {
       settleEpoch: 0,
     });
 
+    await import("./hudChrome");
+    await Promise.resolve();
+    await Promise.resolve();
     expect(root.querySelector("[data-basalt-indexing-toast]")).not.toBeNull();
     expect(root.querySelector('[data-testid="zoom-indicator-pill"]')?.textContent).toBe("130%");
     expect(root.querySelector("[data-basalt-recovery-toast]")?.textContent).toContain("restored.md restored");

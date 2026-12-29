@@ -34,6 +34,7 @@ export function registerPrivilegedSchemes(): void {
         secure: true,
         supportFetchAPI: true,
         corsEnabled: false,
+        codeCache: true,
       },
     },
     {
@@ -141,10 +142,14 @@ export function setupAppProtocol(rendererRoot: string): void {
       const body = await fs.promises.readFile(filePath);
       const ext = path.extname(filePath).toLowerCase();
       const isHtml = ext === '.html';
+      const isHashedAsset = url.pathname.startsWith('/assets/');
       const headers: Record<string, string> = {
         'Content-Type': MIME_BY_EXT[ext] ?? 'application/octet-stream',
         'Content-Security-Policy': prodCsp(isHtml ? inlineScriptHashes(body.toString('utf8')) : []),
         'Timing-Allow-Origin': '*',
+        'Cache-Control': isHashedAsset && !isHtml
+          ? 'public, max-age=31536000, immutable'
+          : 'no-cache',
       };
       return new Response(body, { headers });
     } catch (err) {
