@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  acquireDarkCanvasColors,
   applyDarkFilter,
   installDarkCanvasColors,
   mapColorForDarkCanvas,
   mappingDecision,
   parseCssColor,
+  releaseDarkCanvasColors,
   setDarkCanvasMapping,
   withDarkCanvasMappingSuspended,
 } from "./darkCanvasColors";
@@ -263,5 +265,48 @@ describe("ctx.filter interception (image dark-mode invert)", () => {
     const ctx = new FakeContext2D();
     ctx.strokeStyle = "#ffffff";
     expect(ctx.strokeStyle).toBe("#121212");
+  });
+
+  it("ref-counts acquire/release and restores original descriptors at zero", () => {
+    class RefCountedContext2D {
+      canvas = { closest: () => null };
+      #strokeStyle = "#000000";
+      get strokeStyle() {
+        return this.#strokeStyle;
+      }
+      set strokeStyle(value: string) {
+        this.#strokeStyle = value;
+      }
+    }
+    const orig = Object.getOwnPropertyDescriptor(
+      RefCountedContext2D.prototype,
+      "strokeStyle",
+    );
+
+    acquireDarkCanvasColors(RefCountedContext2D);
+    acquireDarkCanvasColors(RefCountedContext2D);
+    setDarkCanvasMapping(true);
+    const ctx = new RefCountedContext2D();
+    ctx.strokeStyle = "#ffffff";
+    expect(ctx.strokeStyle).toBe("#121212");
+
+    // Still patched with 1 remaining holder.
+    releaseDarkCanvasColors(RefCountedContext2D);
+    ctx.strokeStyle = "#000000";
+    expect(ctx.strokeStyle).toBe("#ededed");
+
+    // At 0 holders the original descriptor is restored.
+    releaseDarkCanvasColors(RefCountedContext2D);
+    expect(
+      Object.getOwnPropertyDescriptor(
+        RefCountedContext2D.prototype,
+        "strokeStyle",
+      )?.set,
+    ).toBe(orig?.set);
+    ctx.strokeStyle = "#ffffff";
+    expect(ctx.strokeStyle).toBe("#ffffff");
+
+    // Extra release is a safe no-op.
+    expect(() => releaseDarkCanvasColors(RefCountedContext2D)).not.toThrow();
   });
 });

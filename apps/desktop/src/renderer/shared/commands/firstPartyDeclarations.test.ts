@@ -5,22 +5,43 @@ import {
 } from "@workspace/keybindings/pure";
 import { describe, expect, it } from "vitest";
 import { createContributionHost } from "../services/contributionHostInstance";
+import { shellCommandDeclarations } from "../session/shellCommands";
+import {
+  allDevCommandDeclarations,
+  editorAndTableCommandDeclarations,
+} from "./editorCommandContributions";
 import {
   contributeCommands,
-  firstPartyCommandDeclarations,
+  firstPartyHostCommandDeclarations,
   validateRenderedCommandDeclarations,
 } from "./firstPartyDeclarations";
 
+function allFirstPartyDeclarations() {
+  return [
+    ...firstPartyHostCommandDeclarations(),
+    ...editorAndTableCommandDeclarations(),
+  ];
+}
+
+function allRenderedDeclarations() {
+  const devActive = import.meta.env.DEV || __VITE_BENCH__;
+  return [
+    ...allFirstPartyDeclarations(),
+    ...(devActive ? [] : allDevCommandDeclarations()),
+    ...shellCommandDeclarations(),
+  ];
+}
+
 describe("first-party command contribution", () => {
   it("assembles one declaration list with unique ids", () => {
-    const declarations = firstPartyCommandDeclarations();
+    const declarations = allFirstPartyDeclarations();
     const ids = declarations.map((declaration) => declaration.id);
     expect(ids.length).toBeGreaterThan(0);
     expect(new Set(ids).size).toBe(ids.length);
   });
 
   it("validates the combined rendered declarations against the unfiltered manifest", () => {
-    expect(validateRenderedCommandDeclarations()).toEqual([]);
+    expect(validateRenderedCommandDeclarations(allRenderedDeclarations())).toEqual([]);
     const diagnostics = validateRenderedCommandDeclarations([]);
     expect(
       diagnostics.filter((diagnostic) => diagnostic.code === "manifest-id-without-handler"),
@@ -49,7 +70,11 @@ describe("first-party command contribution", () => {
     });
 
     const before = commandService.getAllCommands().length;
-    const disposable = contributeCommands(contributions);
+    const devActive = import.meta.env.DEV || __VITE_BENCH__;
+    const disposable = contributeCommands(contributions, [
+      ...editorAndTableCommandDeclarations(),
+      ...(devActive ? [] : allDevCommandDeclarations()),
+    ]);
 
     expect(commandService.getAllCommands().length).toBeGreaterThan(before);
     expect(commandService.hasCommand("editor:save")).toBe(true);

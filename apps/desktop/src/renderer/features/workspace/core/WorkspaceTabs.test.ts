@@ -663,7 +663,7 @@ describe("workspace barrel exports", () => {
     const mdIcon = mdLeaf.tabHeaderEl.querySelector<HTMLElement>(
       ".workspace-tab-header-inner-icon",
     );
-    // The glyph is always in the DOM. Visibility is structural CSS:
+    // The glyph stays in the DOM; visibility is structural CSS:
     // main-area markdown tabs hide it, sidedock icon-only tabs show it.
     // Rendering order (leaf built before its pane joins the dock, as in
     // hydration) therefore cannot strand an empty dock tab.

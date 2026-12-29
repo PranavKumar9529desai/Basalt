@@ -22,6 +22,7 @@ import type { EditorControllersLike, FocusTargetLike } from "./types";
 import { VaultClient } from "./VaultClient";
 import { ViewRegistry } from "./ViewRegistry";
 import { createVaultPresentation, type VaultPresentation } from "./vaultPresentation";
+import type { HostPresentation } from "./hostPresentation";
 
 export interface CreateAppOptions {
   /**
@@ -68,6 +69,8 @@ export interface CreateAppOptions {
   editorControllers?: EditorControllersLike;
   /** Optional vault-lifetime presentation bundle (defaults to a fresh one). */
   presentation?: VaultPresentation;
+  /** Optional host-lifetime presentation bundle owned by BasaltHost. */
+  hostPresentation?: HostPresentation;
 }
 
 function defaultFocusTarget(): FocusTargetLike | null {
@@ -173,6 +176,7 @@ export function createApp(options: CreateAppOptions): App {
     search,
     tagRecords,
     presentation,
+    hostPresentation: options.hostPresentation,
     requestFocusCheck: () => ingress.requestFocusCheck(),
     resetIngressEpoch: (reason) => ingress.resetIngressEpoch(reason),
     dispose: () => {

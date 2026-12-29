@@ -18,7 +18,7 @@ vi.mock("../../features/editor/lib/registry", () => ({
   getEditorControllerRegistry: () => editorRegistryMock,
 }));
 
-vi.mock("../../features/editor", () => ({
+vi.mock("../../features/editor/runtime", () => ({
   getEditorControllerRegistry: () => editorRegistryMock,
 }));
 

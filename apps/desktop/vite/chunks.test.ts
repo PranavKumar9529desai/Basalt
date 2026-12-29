@@ -144,10 +144,6 @@ describe("manual chunk boundaries", () => {
     ["/x/node_modules/@codemirror/lang-python/dist/index.js", undefined],
     // Split so the icon-policy scanner keeps its literal-ban gate on sources.
     [`/x/node_modules/@tabler/${"icons-react"}/dist/index.js`, "icons"],
-    ["/x/node_modules/@xyflow/react/dist/index.js", "xyflow-vendor"],
-    ["/x/node_modules/d3-scale/dist/d3-scale.js", "xyflow-vendor"],
-    ["/x/node_modules/zustand/esm/index.mjs", "xyflow-vendor"],
-    ["/x/node_modules/use-sync-external-store/shim/index.js", "xyflow-vendor"],
     [
       "/x/node_modules/@excalidraw/mermaid-to-excalidraw/dist/index.js",
       "mermaid-vendor",
@@ -239,7 +235,6 @@ describe("renderer production config", () => {
       "editor-controller",
       "app-shared",
       "codemirror-vendor",
-      "xyflow-vendor",
       "excalidraw-vendor",
       "ui-sdk-core",
       "tanstack-vendor",
@@ -331,7 +326,6 @@ const namedBuckets = [
   "editor-controller",
   "app-shared",
   "codemirror-vendor",
-  "xyflow-vendor",
   "excalidraw-vendor",
   "ui-sdk-core",
   "tanstack-vendor",
@@ -368,7 +362,6 @@ const chunkPolicy: ChunkGraphPolicy = {
     "react-vendor-",
     "editor-controller-",
     "codemirror-vendor-",
-    "xyflow-vendor-",
     "mermaid-vendor-",
     "excalidraw-vendor-",
   ],
@@ -384,8 +377,10 @@ const chunkPolicy: ChunkGraphPolicy = {
     ["hostVaultLoader", "search"],
     ["hostVaultLoader", "tags"],
     ["hostVaultLoader", "bookmarks"],
+    ["hostVaultLoader", "editor"],
+    ["hostVaultLoader", "editor-controller"],
+    ["hostVaultLoader", "codemirror-vendor"],
     ["hostVaultLoader", "react-vendor"],
-    ["hostVaultLoader", "xyflow-vendor"],
     ["hostVaultLoader", "mermaid-vendor"],
     ["hostVaultLoader", "excalidraw-vendor"],
   ],
@@ -477,8 +472,6 @@ describe.skipIf(!rendererDistPresent && !ciRequiresRendererDist)(
           ),
           `${prefix} chunk emitted`,
         ).toBe(true);
-        const html = readFileSync(`${rendererDist}/index.html`, "utf8");
-        expect(html).not.toContain("xyflow-vendor-");
         expect(emittedGraph?.entry, "HTML entry script").toBeDefined();
         const offender = errorsOfKind("entry-forbidden").find(
           (diagnostic) =>

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mountNativeCard } from "./native/card";
 import { mountNativeCardMenu } from "./native/cardMenu";
@@ -17,7 +17,7 @@ const cleanups: Array<() => void> = [];
 
 afterEach(() => {
   while (cleanups.length > 0) cleanups.pop()?.();
-  cleanup();
+  document.body.replaceChildren();
   document.body.replaceChildren();
 });
 

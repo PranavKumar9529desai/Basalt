@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
   EditorControllerRegistry,
   setEditorControllerRegistryForTest,
-} from "../../features/editor";
+} from "../../features/editor/runtime";
 import {
   switchVaultOrchestrated,
   useVaultSwitchStore,

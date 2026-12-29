@@ -1,4 +1,7 @@
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/dom";
+function act<T>(fn: () => T): T {
+  return fn();
+}
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {

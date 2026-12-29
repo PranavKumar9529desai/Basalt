@@ -4,7 +4,7 @@ import { expectSuccess, type EndpointTables } from "@workspace/platform";
 import type { KeybindingService } from "@workspace/keybindings/pure";
 import { registerBenchmarkEntries } from "../shared";
 import type { ContributionHost } from "../shared/services/ContributionHost";
-import { contributeCommands } from "../shared/commands/firstPartyDeclarations";
+import { contributeHostCommands } from "../shared/commands/firstPartyDeclarations";
 
 export interface HostContributionServices {
   readonly commands: CommandService;
@@ -35,6 +35,6 @@ export function runBootContributions(
       await endpoints.queries.save_hotkeys({ data: entries }).then(expectSuccess);
     },
   });
-  contributeCommands(services.contributions);
+  contributeHostCommands(services.contributions);
   registerBenchmarkEntries();
 }

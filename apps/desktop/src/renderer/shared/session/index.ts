@@ -2,7 +2,6 @@
 export {
   useVaultSwitchStore,
   switchVaultOrchestrated,
-  syncVaultSwitchStoreFromHost,
 } from "./vaultSwitch";
 export {
   getActiveBasaltHost,

@@ -29,7 +29,12 @@ export interface ViewHostOptions {
   ) => BasaltView;
 }
 
-type DisposeReason = "close" | "type-change" | "dispose" | "replace-fallback";
+type DisposeReason =
+  | "close"
+  | "type-change"
+  | "dispose"
+  | "replace-fallback"
+  | "idle-shed";
 
 interface MountedLeafRecord {
   readonly leafId: string;
@@ -41,6 +46,7 @@ interface MountedLeafRecord {
   readonly providerDisposables: DisposableStore;
   readonly isFallback: boolean;
   visible: boolean;
+  shedTimer: ReturnType<typeof setTimeout> | null;
   lastPath: string;
   lastStateVersion: number | undefined;
   lastNavigationVersion: number | undefined;
@@ -279,6 +285,7 @@ export class ViewHost {
     if (nextVisible === record.visible || record.disposed) return;
     record.visible = nextVisible;
     if (nextVisible) {
+      this.clearShedTimer(record);
       runIsolated(`onShow failed for leaf ${record.leafId} (${record.viewType})`, () =>
         record.view.onShow?.(),
       );
@@ -290,6 +297,42 @@ export class ViewHost {
     runIsolated(`onHide failed for leaf ${record.leafId} (${record.viewType})`, () =>
       record.view.onHide?.(),
     );
+    this.scheduleIdleShed(record);
+  }
+
+  private clearShedTimer(record: MountedLeafRecord): void {
+    if (record.shedTimer !== null) {
+      clearTimeout(record.shedTimer);
+      record.shedTimer = null;
+    }
+  }
+
+  private scheduleIdleShed(record: MountedLeafRecord): void {
+    this.clearShedTimer(record);
+    if (this.disposed || record.disposed || record.visible || record.isFallback) return;
+    const ttl = this.app.views.get(record.viewType)?.idleShedMs;
+    if (typeof ttl !== "number" || !Number.isFinite(ttl) || ttl <= 0) return;
+    record.shedTimer = setTimeout(() => {
+      record.shedTimer = null;
+      this.tryShedIdleRecord(record);
+    }, ttl);
+  }
+
+  private tryShedIdleRecord(record: MountedLeafRecord): void {
+    if (this.disposed || record.disposed || record.visible) return;
+    const path = record.lastPath || readLeafPath(record.leaf.state);
+    // Never shed a leaf with uncommitted edits or an unresolved conflict.
+    if (path && this.app.documentAuthority?.isDirty?.(path)) return;
+    const harvested = path
+      ? this.app.viewStates.harvestToPath(record.leafId, path)
+      : record.view.getViewState?.();
+    this.disposeRecord(record, "idle-shed");
+    if (harvested !== undefined && harvested !== null) {
+      record.leaf.setViewState(
+        { state: { ...record.leaf.state, viewState: harvested } },
+        { pushHistory: false },
+      );
+    }
   }
 
   private syncFallbackViews(): void {
@@ -358,6 +401,7 @@ export class ViewHost {
       providerDisposables,
       isFallback: resolved.isFallback,
       visible: false,
+      shedTimer: null,
       lastPath: readLeafPath(leaf.state),
       lastStateVersion: leaf.stateVersion,
       lastNavigationVersion: leaf.navigationVersion,
@@ -396,9 +440,10 @@ export class ViewHost {
   private disposeRecord(record: MountedLeafRecord, reason: DisposeReason): void {
     if (record.disposed) return;
     record.disposed = true;
+    this.clearShedTimer(record);
     this.records.delete(record.leafId);
 
-    if (reason !== "replace-fallback") {
+    if (reason !== "replace-fallback" && reason !== "idle-shed") {
       const harvestPath =
         reason === "type-change"
           ? record.lastPath

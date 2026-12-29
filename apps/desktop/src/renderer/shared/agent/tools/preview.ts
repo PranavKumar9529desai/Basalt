@@ -11,7 +11,7 @@ import { inspectPreview } from "@workspace/editor/preview-inspect";
 import type { PreviewInspection } from "@workspace/editor/preview-inspect";
 import { livePreviewField } from "@workspace/editor/live-preview";
 import type { EditorView } from "@codemirror/view";
-import { getEditorControllerRegistry } from "../../../features/editor";
+import { getEditorControllerRegistry } from "../../../features/editor/runtime";
 import { getActiveNote } from "../../hooks/useActiveNote";
 import { resolveActiveController } from "../../actions/activeEditor";
 

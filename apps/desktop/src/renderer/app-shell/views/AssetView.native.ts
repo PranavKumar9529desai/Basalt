@@ -29,6 +29,8 @@ export interface MountAssetViewOptions {
 export interface AssetViewHandle {
   readonly element: HTMLElement;
   update(next: Partial<MountAssetViewOptions>): void;
+  onShow(): void;
+  onHide(): void;
   destroy(): void;
 }
 
@@ -197,6 +199,18 @@ export function mountAssetView(
       current = { ...current, ...next };
       render();
     },
+    onShow() {
+      if (destroyed) return;
+      htmlWidget?.onShow();
+    },
+    onHide() {
+      if (destroyed) return;
+      for (const media of root.querySelectorAll("video, audio")) {
+        const el = media as HTMLMediaElement;
+        if (!el.paused) el.pause();
+      }
+      htmlWidget?.onHide();
+    },
     destroy() {
       if (destroyed) return;
       destroyed = true;
@@ -240,6 +254,12 @@ export function createAssetViewBasaltView(
       if (nextPath === currentPath) return;
       currentPath = nextPath;
       handle?.update({ path: nextPath });
+    },
+    onShow(): void {
+      handle?.onShow();
+    },
+    onHide(): void {
+      handle?.onHide();
     },
     dispose(): void {
       handle?.destroy();

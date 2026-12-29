@@ -15,8 +15,6 @@ import { vaultFileCommandDeclarations } from "./vaultFileCommands";
 import { vaultAdvancedCommandDeclarations } from "./vaultAdvancedCommands";
 import { bookmarksCommandDeclarations } from "./bookmarkCommands";
 import { dockCommandDeclarations } from "./dockCommands";
-import { editorCommandDeclarationsAll } from "./editorCommands";
-import { tableCommandDeclarations } from "./tableCommands";
 import { editorContextSubmenus } from "./editorMenuLayout";
 import { onboardingCommandDeclarations } from "./onboardingCommands";
 import { createBookmarkGroupCommandDeclarations } from "../../features/bookmarks/runtime";
@@ -29,8 +27,6 @@ import { createSettingsCommandDeclarations } from "../../features/settings/runti
 import { createTaskCommandDeclarations } from "../../features/tasks/runtime";
 import { createTemplateCommandDeclarations } from "../../features/templates/runtime";
 import { getActiveNote } from "../hooks/useActiveNote";
-import { devBenchmarkCommandDeclarations } from "./devBenchmarks";
-import { devLensCommandDeclarations } from "./devLens";
 import { viewZoomCommandDeclarations } from "./viewZoomCommands";
 import { getAppRuntime } from "../actions/appRuntimeRef";
 import { shellCommandDeclarations } from "../session/shellCommands";
@@ -108,8 +104,8 @@ function lazyBookmarkDeclarations(): CommandDeclaration[] {
   );
 }
 
-export function firstPartyCommandDeclarations(): CommandDeclaration[] {
-  const declarations: CommandDeclaration[] = [
+export function firstPartyHostCommandDeclarations(): CommandDeclaration[] {
+  return [
     commandDeclaration("command-palette:open", {
       available: () => true,
       defaultKeybinding: "CmdOrCtrl+P",
@@ -123,8 +119,6 @@ export function firstPartyCommandDeclarations(): CommandDeclaration[] {
     ...vaultAdvancedCommandDeclarations(),
     ...bookmarksCommandDeclarations(),
     ...dockCommandDeclarations(),
-    ...editorCommandDeclarationsAll(),
-    ...tableCommandDeclarations(),
     ...lazyBookmarkDeclarations(),
     ...createBasesCommandDeclarations(),
     ...createCanvasCommandDeclarations(),
@@ -136,33 +130,10 @@ export function firstPartyCommandDeclarations(): CommandDeclaration[] {
     ...lazyTemplateDeclarations(),
     ...viewZoomCommandDeclarations(),
   ];
-  if (import.meta.env.DEV || __VITE_BENCH__) {
-    declarations.push(
-      ...devBenchmarkCommandDeclarations(),
-      ...devLensCommandDeclarations(),
-    );
-  }
-  return declarations;
-}
-
-export function combinedRenderedCommandDeclarations(): CommandDeclaration[] {
-  const declarations = firstPartyCommandDeclarations();
-  const devActive = import.meta.env.DEV || __VITE_BENCH__;
-  return [
-    ...declarations,
-    ...(devActive
-      ? []
-      : [
-          ...devBenchmarkCommandDeclarations(),
-          ...devLensCommandDeclarations(),
-        ]),
-    ...shellCommandDeclarations(),
-  ];
 }
 
 export function validateRenderedCommandDeclarations(
-  declarations: readonly CommandDeclaration[] =
-    combinedRenderedCommandDeclarations(),
+  declarations: readonly CommandDeclaration[],
 ) {
   return validateCommandDeclarations({
     manifest: COMMANDS,
@@ -172,15 +143,30 @@ export function validateRenderedCommandDeclarations(
   });
 }
 
-export function contributeCommands(
+/** Contribute boot-safe host commands synchronously without CodeMirror. */
+export function contributeHostCommands(
   contributions: ContributionHost,
 ): IDisposable {
-  const diagnostics = validateRenderedCommandDeclarations();
+  return contributions.apply(featureOwner("app-shell"), {
+    commands: firstPartyHostCommandDeclarations(),
+    contextSubmenus: editorContextSubmenus(),
+  });
+}
+
+export function contributeCommands(
+  contributions: ContributionHost,
+  extraCommands: readonly CommandDeclaration[] = [],
+): IDisposable {
+  const declarations = [...firstPartyHostCommandDeclarations(), ...extraCommands];
+  const diagnostics = validateRenderedCommandDeclarations([
+    ...declarations,
+    ...shellCommandDeclarations(),
+  ]);
   if (diagnostics.length > 0) {
     throw new InvalidCommandDeclarationsError(diagnostics);
   }
   return contributions.apply(featureOwner("app-shell"), {
-    commands: firstPartyCommandDeclarations(),
+    commands: declarations,
     contextSubmenus: editorContextSubmenus(),
   });
 }

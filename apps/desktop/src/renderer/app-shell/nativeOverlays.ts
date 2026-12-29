@@ -42,7 +42,8 @@ export interface NativeOverlaysOptions {
   readonly app: App;
   readonly services: EditorViewServices;
   readonly overlayHost: OverlayHost;
-  readonly previewDeps: PreviewDeps;
+  readonly previewDeps?: PreviewDeps;
+  readonly getPreviewDeps?: () => Promise<PreviewDeps>;
   readonly keymap: KeybindingService;
   readonly clipboard?: ClipboardService;
   readonly vaultPath?: string | null;
@@ -68,10 +69,16 @@ export function mountNativeOverlays(
     services,
     overlayHost,
     previewDeps,
+    getPreviewDeps,
     keymap,
     clipboard,
     vaultPath,
   } = options;
+  const resolvePreviewDeps = async (): Promise<PreviewDeps> => {
+    if (previewDeps) return previewDeps;
+    if (getPreviewDeps) return getPreviewDeps();
+    throw new Error("Preview dependencies are not configured.");
+  };
   const host = options.hostPresentation;
   const presentation = app.presentation;
   const store = new DisposableStore();
@@ -155,14 +162,18 @@ export function mountNativeOverlays(
   store.add(() => { unsubCommandPalette(); syncOverlay("command-palette", false); });
 
   // Search modal & quick switcher: overlay scopes stay synchronous; UI loads on first open.
-  const searchModal = createLazy("search modal", async () =>
-    (await import("../features/search")).mountSearchModal({
+  const searchModal = createLazy("search modal", async () => {
+    const [mod, deps] = await Promise.all([
+      import("../features/search"),
+      resolvePreviewDeps(),
+    ]);
+    return mod.mountSearchModal({
       onOpen: (path, target) => void openNote(path, { ...(target?.line !== undefined ? { line: target.line } : {}), ...(target?.mode !== undefined ? { mode: target.mode } : {}) }),
-      previewDeps,
+      previewDeps: deps,
       app: { events: app.events as unknown as SearchEventsLike, search: app.search } satisfies SearchAppLike,
       services,
-    }),
-  );
+    });
+  });
   const quickSwitcher = createLazy("quick switcher", async () => {
     const mod = await import("../features/search");
     return mod.mountQuickSwitcher({
@@ -190,9 +201,13 @@ export function mountNativeOverlays(
 
   // Export dialog, template picker, and task modal (lazy on first open)
   const exportStore = presentation.exportStore;
-  const exportDialog = createLazy("export dialog", async () =>
-    (await import("../features/export")).mountExportDialog({ previewDeps, store: exportStore }),
-  );
+  const exportDialog = createLazy("export dialog", async () => {
+    const [mod, deps] = await Promise.all([
+      import("../features/export"),
+      resolvePreviewDeps(),
+    ]);
+    return mod.mountExportDialog({ previewDeps: deps, store: exportStore });
+  });
   store.add(exportStore.subscribe((state, prev) => {
     if (state.isOpen === prev.isOpen) return;
     if (state.isOpen) exportDialog.ensure();

@@ -1,4 +1,6 @@
-import { act, cleanup } from "@testing-library/react";
+function act<T>(fn: () => T): T {
+  return fn();
+}
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DocumentAuthority, type FileChangeBatch } from "@workspace/app-api";
 import type { KanbanBoard } from "../types";
@@ -101,7 +103,7 @@ afterEach(() => {
   controller?.destroy();
   controller = null;
   authority.dispose();
-  cleanup();
+  document.body.replaceChildren();
   vi.useRealTimers();
 });
 

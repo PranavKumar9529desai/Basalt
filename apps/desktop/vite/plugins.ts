@@ -129,17 +129,16 @@ export function severEntryPreloadEdges(): Plugin {
       // (VaultProfile, FileExplorerToolbar), so that band is boot-transitive
       // through genuine binding imports this sever cannot (and must not) strip.
       const spuriousVendor = (f: string) =>
-        /^assets\/(editor-controller|codemirror-vendor|mermaid-vendor|xyflow-vendor|excalidraw-vendor)-[^/]+\.js$/.test(f);
+        /^assets\/(editor-controller|codemirror-vendor|mermaid-vendor|excalidraw-vendor)-[^/]+\.js$/.test(f);
       for (const chunk of Object.values(bundle)) {
         if (chunk.type !== "chunk" || !chunk.isEntry) continue;
         chunk.imports = chunk.imports.filter(
-          (f) => !/^assets\/(editor-controller|codemirror-vendor|mermaid-vendor|xyflow-vendor|excalidraw-vendor)-/.test(f),
+          (f) => !/^assets\/(editor-controller|codemirror-vendor|mermaid-vendor|excalidraw-vendor)-/.test(f),
         );
         const stripped = chunk.code
           .replace(/import"\.\/editor-controller-[^"]+\.js";?/g, "")
           .replace(/import"\.\/codemirror-vendor-[^"]+\.js";?/g, "")
           .replace(/import"\.\/mermaid-vendor-[^"]+\.js";?/g, "")
-          .replace(/import"\.\/xyflow-vendor-[^"]+\.js";?/g, "")
           .replace(/import"\.\/excalidraw-vendor-[^"]+\.js";?/g, "");
         if (stripped !== chunk.code) chunk.code = stripped;
       }
@@ -177,7 +176,6 @@ export const FORBIDDEN_ENTRY_PATTERNS: readonly RegExp[] = [
   /codemirror-vendor/,
   /editor-controller/,
   /mermaid-vendor/,
-  /xyflow-vendor/,
   /katex/,
 ];
 
@@ -296,8 +294,8 @@ export function debugChunkEdges(): Plugin {
  *
  * The tap stays minimal (one counter + a forwarded root) and the fibre walk
  * lives in `shared/perf/reactCommitProbe.ts`, attached later by the agent
- * layer. Injected for dev and `VITE_BENCH=1` only, so a release build has no
- * hook and no counter.
+ * layer. Registered by `vite.config.ts` for dev and `VITE_BENCH=1` only, so
+ * a stock release build never includes this hook or counter.
  */
 const REACT_COMMIT_TAP = `(function () {
   if (window.__REACT_DEVTOOLS_GLOBAL_HOOK__) return;
@@ -333,12 +331,9 @@ const REACT_COMMIT_TAP = `(function () {
 })();`;
 
 export function injectReactProbeEntry(): Plugin {
-  const enabled =
-    process.env.VITE_BENCH === "1" || process.env.NODE_ENV !== "production";
   return {
     name: "inject-react-probe-entry",
     transformIndexHtml(html) {
-      if (!enabled) return html;
       return {
         html,
         tags: [

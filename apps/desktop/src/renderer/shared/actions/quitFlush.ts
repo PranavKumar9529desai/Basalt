@@ -1,6 +1,6 @@
 import { getLiveEndpoints } from "../session/liveEndpoints";
 import { expectSuccess } from "@workspace/platform";
-import { getEditorControllerRegistry } from "../../features/editor";
+import { getEditorControllerRegistry } from "../../features/editor/runtime";
 import { getAppRuntime } from "./appRuntimeRef";
 
 /**

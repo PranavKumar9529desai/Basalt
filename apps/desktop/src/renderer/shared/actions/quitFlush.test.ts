@@ -11,9 +11,9 @@ vi.mock("@workspace/platform", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@workspace/platform")>()),
   hostCommands: { flush_and_close: mocks.flushAndClose },
 }));
-vi.mock("../../features/editor", async (importOriginal) => {
+vi.mock("../../features/editor/runtime", async (importOriginal) => {
   const actual =
-    await importOriginal<typeof import("../../features/editor")>();
+    await importOriginal<typeof import("../../features/editor/runtime")>();
   return {
     ...actual,
     getEditorControllerRegistry: () => ({

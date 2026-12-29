@@ -32,9 +32,11 @@ function testViewServiceDeps() {
 
 function makeServices(vaultPath: string | null) {
   return createViewServices({
-    app: { presentation: testPresentation } as unknown as App,
+    app: {
+      presentation: testPresentation,
+      vault: { vaultPath },
+    } as unknown as App,
     workspace: {} as Workspace,
-    vaultPath,
     ...testViewServiceDeps(),
   }).services;
 }
@@ -205,7 +207,6 @@ describe("viewServices - indexing gate", () => {
     const bundle = createViewServices({
       app: { events, vault, presentation: testPresentation } as unknown as App,
       workspace: {} as Workspace,
-      vaultPath: "/vault",
       ...testViewServiceDeps(),
     });
     return { events, vault, bundle, services: bundle.services };
@@ -318,7 +319,6 @@ describe("viewServices - onTabStructureChanged", () => {
     const bundle = createViewServices({
       app: { events, presentation: testPresentation } as unknown as App,
       workspace,
-      vaultPath: "/vault",
       ...testViewServiceDeps(),
     });
     const cb = vi.fn();
@@ -351,7 +351,6 @@ describe("viewServices - external-only file changes and bundle disposal", () => 
     const bundle = createViewServices({
       app: { events, vault, presentation: testPresentation } as unknown as App,
       workspace: {} as Workspace,
-      vaultPath: "/vault",
       ...testViewServiceDeps(),
     });
     return { events, vault, bundle, services: bundle.services };
@@ -467,7 +466,6 @@ describe("viewServices - ViewStateRegistry single owner", () => {
     const bundle = createViewServices({
       app: { viewStates, presentation: testPresentation } as unknown as App,
       workspace: {} as Workspace,
-      vaultPath: "/vault",
       ...testViewServiceDeps(),
     });
 
@@ -489,7 +487,6 @@ describe("viewServices - ViewStateRegistry single owner", () => {
     const bundle = createViewServices({
       app: { viewStates, presentation: testPresentation } as unknown as App,
       workspace: {} as Workspace,
-      vaultPath: "/vault",
       ...testViewServiceDeps(),
     });
 
@@ -513,7 +510,6 @@ describe("viewServices - ViewStateRegistry single owner", () => {
     const bundle = createViewServices({
       app: { vault, events, presentation: testPresentation } as unknown as App,
       workspace: {} as Workspace,
-      vaultPath: "/vault/stale",
       ...testViewServiceDeps(),
     });
 

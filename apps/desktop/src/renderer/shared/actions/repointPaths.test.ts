@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { EditorController } from "../../features/editor";
-import { getEditorControllerRegistry } from "../../features/editor";
+import { getEditorControllerRegistry } from "../../features/editor/runtime";
 import { getAppRuntime } from "./appRuntimeRef";
 import { leafTitle } from "./workspaceLeaves";
 import {

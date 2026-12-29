@@ -3,12 +3,9 @@ import { expectSuccess } from "@workspace/platform";
 import { getOrCreateBootTransport } from "./bootTransport";
 import { flushVaultWithBarrier } from "./flushBarrier";
 import { getActiveBasaltHost } from "./hostRef";
-import { getEditorControllerRegistry } from "../../features/editor";
+import { getEditorControllerRegistry } from "../../features/editor/runtime";
 import { getAppRuntime } from "../actions/appRuntimeRef";
-import {
-  getHostPresentation,
-  getOptionalHostPresentation,
-} from "../app/hostPresentation";
+import { getOptionalHostPresentation } from "../app/hostPresentation";
 import {
   createVaultSwitchStore,
   type VaultSwitchState,
@@ -64,31 +61,6 @@ export const useVaultSwitchStore = Object.freeze({
     return store.subscribe(listener);
   },
 });
-
-/**
- * Mirror `BasaltHost`'s authoritative switch signal into the host-owned
- * presentation store. Called by `BasaltHost` on activation; returns the
- * unsubscribe callback.
- */
-export function syncVaultSwitchStoreFromHost(
-  subscribe: (
-    listener: (snapshot: {
-      isSwitching: boolean;
-      targetVaultPath: string | null;
-      statusMessage: string;
-      errorMessage: string | null;
-    }) => void,
-  ) => () => void,
-): () => void {
-  return subscribe((snapshot) => {
-    getHostPresentation().vaultSwitch.setState({
-      isSwitching: snapshot.isSwitching,
-      targetVaultPath: snapshot.targetVaultPath,
-      statusMessage: snapshot.statusMessage,
-      errorMessage: snapshot.errorMessage,
-    });
-  });
-}
 
 /**
  * Switch vaults through the active `BasaltHost`.

@@ -3,8 +3,6 @@ import type { App } from "../shared/app";
 import {
   EditorControllerRegistry,
   installEditorControllerRegistry,
-} from "../features/editor";
-import {
   createComposerOverlayStore,
   createPasteAsPickerStore,
   installComposerOverlayStore,

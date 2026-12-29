@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { VaultChangeBatch } from "@workspace/platform";
 import type { EditorViewServices } from "../../features/editor/types";
-import { registerAppViews } from "../../app-shell/appViews";
+import { registerAppViews } from "../../app-shell/registrations";
 import { createApp, type App } from "./index";
 import { createFakeTransport, type FakeTransport } from "./testing";
 import type { FocusTargetLike } from "./types";

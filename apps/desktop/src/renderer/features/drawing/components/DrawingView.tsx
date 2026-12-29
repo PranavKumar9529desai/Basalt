@@ -14,6 +14,10 @@ import { useDrawingState } from "../hooks/useDrawingState";
 import { DrawingHeaderActions } from "./DrawingHeaderActions";
 import { clearActiveDrawing, setActiveDrawing } from "../lib/activeDrawing";
 import {
+  acquireDarkCanvasColors,
+  releaseDarkCanvasColors,
+} from "../lib/darkCanvasColors";
+import {
   DrawingActionBanner,
   DrawingConflictBanner,
   DrawingOverlayPortal,
@@ -113,6 +117,13 @@ export const DrawingView = memo(function DrawingView({
       clearActiveDrawing(api);
     }
   }, [isVisible]);
+
+  useEffect(() => {
+    acquireDarkCanvasColors();
+    return () => {
+      releaseDarkCanvasColors();
+    };
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -368,6 +379,7 @@ export const DrawingView = memo(function DrawingView({
             initialData={initialDataWithViewport}
             sourcePath={tab.path}
             viewContext={viewContext}
+            isVisible={isVisible}
             onChange={onSceneChange}
             onApiReady={handleApiReady}
           />

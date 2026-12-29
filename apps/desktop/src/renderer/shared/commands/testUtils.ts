@@ -14,7 +14,7 @@ import {
   EditorControllerRegistry,
   getEditorControllerRegistry,
   setEditorControllerRegistryForTest,
-} from "../../features/editor";
+} from "../../features/editor/runtime";
 import { Workspace } from "../../features/workspace";
 import type { FlatTreeNode } from "../../features/vault";
 import { clearAppRuntime, setAppRuntime } from "../actions/appRuntimeRef";

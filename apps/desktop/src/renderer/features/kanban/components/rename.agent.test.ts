@@ -5,7 +5,7 @@
  * form submit commit. The drag activator guard, midpoint insertion, unmount
  * cleanup and cross-lane lane rendering sit at the end.
  */
-import { cleanup, fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createAgent } from "@workspace/ui/components/ui/agent";
 import { expectChromeLess } from "../../../test/test-utils";
@@ -22,7 +22,7 @@ const cleanups: Array<() => void> = [];
 
 afterEach(() => {
   while (cleanups.length > 0) cleanups.pop()?.();
-  cleanup();
+  document.body.replaceChildren();
   document.body.replaceChildren();
 });
 
@@ -434,7 +434,7 @@ describe("kanban rename agent snapshot", () => {
     expect(ghost?.style.transform).toBe("translate3d(10px, 130px, 0)");
     expect(dnd.dropTarget.get()?.insertIndex).toBe(1);
     expect(document.querySelector("[data-drag-shield]")).not.toBeNull();
-    // Items do not shuffle mid-drag (header counts stay truthful).
+    // Items hold their positions mid-drag (header counts stay truthful).
     expect(dnd.items.get().cards["lane-1"]).toEqual(["card-1-0"]);
 
     // Back above the midpoint past hysteresis: the card lands before the over card.

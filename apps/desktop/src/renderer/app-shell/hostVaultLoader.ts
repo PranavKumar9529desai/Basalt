@@ -9,10 +9,9 @@ import {
 } from "../features/settings/runtime";
 import { openNote } from "../shared/actions/workspaceActions";
 import { getActiveNote } from "../shared/hooks/useActiveNote";
-import { getOptionalVaultPresentation } from "../shared/app/vaultPresentation";
-import { getHostPresentation } from "../shared/app/hostPresentation";
-import { syncVaultSwitchStoreFromHost } from "../shared/session/vaultSwitch";
-import { createAppRuntime, getRegisteredAppRuntime } from "./appRuntime";
+import type { VaultPresentation } from "../shared/app/vaultPresentation";
+import type { HostPresentation } from "../shared/app/hostPresentation";
+import { createAppRuntime, type AppRuntime } from "./appRuntime";
 import { runBootContributions } from "./contributions";
 import { applyBootHostState, startHostTreeSeed } from "./hostHelpers";
 import type { ZoomIndicatorSource } from "./hudChrome";
@@ -25,59 +24,63 @@ export {
   openNote,
   runBootContributions,
   startHostTreeSeed,
-  syncVaultSwitchStoreFromHost,
 };
 
-export function resetVaultTreeStore(): void {
-  getOptionalVaultPresentation()?.vaultTree.store.getState().resetTree();
+export function resetVaultTreeStore(presentation?: VaultPresentation | null): void {
+  presentation?.vaultTree.store.getState().resetTree();
 }
 
-export function notifyEditorStatus(message: string | null): void {
-  const controllers = getRegisteredAppRuntime()?.app.editorControllers as
+export function notifyEditorStatus(
+  message: string | null,
+  runtime?: AppRuntime | null,
+): void {
+  const controllers = runtime?.app.editorControllers as
     | { notifyStatus?: (message: string | null) => void }
     | undefined;
   controllers?.notifyStatus?.(message);
 }
 
-export function registerVaultOverlayReset(overlayHost: OverlayHost): () => void {
+export function registerVaultOverlayReset(
+  overlayHost: OverlayHost,
+  getVaultPresentation: () => VaultPresentation | null,
+): () => void {
   return overlayHost.registerResetHandler(() => {
-    getOptionalVaultPresentation()?.vaultModal.getState().reset();
+    getVaultPresentation()?.vaultModal.getState().reset();
   });
 }
 
-export function createNativeStatusBarSources(): StatusBarSources {
-  const presentation = getHostPresentation();
-  const readEditorStatus = () => {
-    const runtime = getOptionalVaultPresentation();
-    return runtime?.editorStatus.getState();
-  };
+export function createNativeStatusBarSources(
+  hostPresentation: HostPresentation,
+  getVaultPresentation: () => VaultPresentation | null,
+): StatusBarSources {
+  const readEditorStatus = () => getVaultPresentation()?.editorStatus.getState();
   return {
     readStats: () => {
       const state = readEditorStatus();
       return state?.selectionStats ?? state?.docStats ?? null;
     },
     subscribeStats: (listener) => {
-      const runtime = getOptionalVaultPresentation();
-      return runtime
-        ? runtime.editorStatus.subscribe(listener)
-        : () => {};
+      const presentation = getVaultPresentation();
+      return presentation ? presentation.editorStatus.subscribe(listener) : () => {};
     },
     readActiveNote: () => getActiveNote(),
     readZoomLevel: () => {
-      const val = presentation.settingsData.getRaw("zoomLevel");
+      const val = hostPresentation.settingsData.getRaw("zoomLevel");
       return typeof val === "number" ? val : ZOOM_BOUNDS.default;
     },
     readEditorFontSize: () => {
-      const val = presentation.settingsData.getRaw("editorFontSize");
+      const val = hostPresentation.settingsData.getRaw("editorFontSize");
       return typeof val === "number" ? val : EDITOR_FONT_SIZE_BOUNDS.default;
     },
     subscribeSettings: (listener) =>
-      presentation.settingsData.subscribe(listener),
+      hostPresentation.settingsData.subscribe(listener),
     defaultZoomLevel: ZOOM_BOUNDS.default,
     defaultEditorFontSize: EDITOR_FONT_SIZE_BOUNDS.default,
   };
 }
 
-export function createNativeZoomIndicatorSource(): ZoomIndicatorSource {
-  return getHostPresentation().zoomIndicator;
+export function createNativeZoomIndicatorSource(
+  hostPresentation: HostPresentation,
+): ZoomIndicatorSource {
+  return hostPresentation.zoomIndicator;
 }

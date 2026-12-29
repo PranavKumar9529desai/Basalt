@@ -10,7 +10,7 @@ vi.mock("../actions/activeEditor", () => ({
   resolveActiveController: resolveActiveControllerMock,
 }));
 
-vi.mock("../../features/editor", () => ({
+vi.mock("../../features/editor/runtime", () => ({
   getEditorControllerRegistry: getRegistryMock,
 }));
 

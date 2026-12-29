@@ -16,7 +16,7 @@
 
 ## 1. Naming & Layout
 
-- Native views implement `BasaltView` in vanilla modules/classes; `PascalCase.tsx` covers quarantined React vendor islands (`features/canvas`, `features/drawing`, `app-shell/vendorEscapeRoot.tsx`) only.
+- Native views implement `BasaltView` in vanilla modules/classes; `PascalCase.tsx` covers the quarantined React vendor island (`features/drawing`, `app-shell/vendorEscapeRoot.tsx`) only; `features/canvas` is native Vanilla TS.
 - Types live in `types.ts` (never `.types.ts`, `-types.ts`); folders are kebab-case, domain nouns (`vault/`, not `file-tree/`).
 - **Feature contract (ADR-0150):** `runtime.ts` = boot-safe pure descriptor/activation/controllers (no React, heavy vendors, or import-time side effects); `index.ts` = lazy UI views/modals/factories only (no runtime re-exports); `types.ts` = type-only. Other layers import only these entries.
 - Domain modules don't repeat the folder name (`frontmatter/widget.ts`); packages use `{concern}-{role}` (`table-source.ts`).
@@ -25,7 +25,7 @@
 | Kind | Name | Example |
 | --- | --- | --- |
 | Native view | `<Thing>View.ts` (`BasaltView`) | `FileExplorerView.ts` |
-| React component | `PascalCase.tsx` (vendor islands only) | `CanvasView.tsx` |
+| React component | `PascalCase.tsx` (drawing vendor island only) | `DrawingView.tsx` |
 | Feature runtime entry | `runtime.ts` | `features/search/runtime.ts` |
 | Feature lazy UI entry | `index.ts` | `features/search/index.ts` |
 | Service/controller | `camelCase.ts`, one job | `lib/treeIndex.ts` |
@@ -66,7 +66,7 @@ Downward only, no exception: `packages/` → `features/` → `shared/` → `app-
 
 **Lazy leaf boundaries (startup TTI):** heavy runtimes/React never enter eager chunks. The two-entrypoint contract + pure leaf entries remove deep-import hacks; the production build (`assertCleanEntryPreload` in `apps/desktop/vite/plugins.ts` via `findEagerClosureViolations` in `chunkGraph.ts`, plus `chunks.test.ts`) asserts zero `react`/`react-dom`/`scheduler`/`@ui-sdk/react` module IDs and zero React/Zustand/heavy vendor chunk prefixes across the entire entry static closure. Pure `@ui-sdk/core` lives in `ui-sdk-core`. Only quarantined lazy vendor chunks may contain React. No boot preview prefetch; pure entries export no heavy/React coupling; lazy UI entries re-export no runtime symbols.
 
-**Machine-checked, not advice.** Rules live in `.oxlintrc.json` + `oxlint-plugins/basalt-architecture.mjs` and run in `bun run lint` alongside `check-pure-leaf-graph.mjs` (pure-leaf zero-React graph), `check-feature-entrypoints.mjs` (two-entrypoint feature contract), `check-suppressions.mjs` (shrink-only ledger + runtime-layer file-level disable ban), `check-rust-write-lane.mjs` (raw `std::fs` note mutation ban), `check-settings-contract.mjs` (generated schema integrity + conditional Rust clean-diff), and `check:app-api-deps`. `check:settings-schema` and `check:settings-migration` run Rust clean-diff and no-loss migration tests in `check:types`/`check:release`. Imperative prompt stack stays React-free (`basalt/no-react-in-imperative-prompt`); icons use semantic names (`basalt/no-adhoc-icon-dom`); prompt list windowing stays over `@tanstack/virtual-core` (`basalt/no-adhoc-prompt-virtualizer`); `check-ui-contract` blocks deleted renderer/prompt/virtualizer paths, `.tsx`/`.jsx` under first-party `packages/ui/src` and renderer outside exact vendor islands, and first-party React/JSX outside `features/canvas`, `features/drawing`, and `app-shell/vendorEscapeRoot.tsx`; `basalt/no-adhoc-font-size` is wired in `.oxlintrc.json`. `basalt/max-file-lines` is warn-level; the hard gate is the `check-file-budget.mjs` ledger.
+**Machine-checked, not advice.** Rules live in `.oxlintrc.json` + `oxlint-plugins/basalt-architecture.mjs` and run in `bun run lint` alongside `check-pure-leaf-graph.mjs` (pure-leaf zero-React graph), `check-feature-entrypoints.mjs` (two-entrypoint feature contract), `check-suppressions.mjs` (shrink-only ledger + runtime-layer file-level disable ban), `check-rust-write-lane.mjs` (raw `std::fs` note mutation ban), `check-settings-contract.mjs` (generated schema integrity + conditional Rust clean-diff), and `check:app-api-deps`. `check:settings-schema` and `check:settings-migration` run Rust clean-diff and no-loss migration tests in `check:types`/`check:release`. Imperative prompt stack stays React-free (`basalt/no-react-in-imperative-prompt`); icons use semantic names (`basalt/no-adhoc-icon-dom`); prompt list windowing stays over `@tanstack/virtual-core` (`basalt/no-adhoc-prompt-virtualizer`); `check-ui-contract` blocks deleted renderer/prompt/virtualizer paths, `.tsx`/`.jsx` under first-party `packages/ui/src` and renderer outside exact vendor islands, and first-party React/JSX outside `features/drawing` and `app-shell/vendorEscapeRoot.tsx`; `basalt/no-adhoc-font-size` is wired in `.oxlintrc.json`. `basalt/max-file-lines` is warn-level; the hard gate is the `check-file-budget.mjs` ledger.
 
 **Implication:** never "fix" a violation silently. Route the import or name through the canonical surface the rule names. If a rule is wrong, update rule + `.oxlintrc.json` together; never bypass with an unreasoned disable. New architecture rules are added after a real violation exists (bug → rule), never speculatively.
 

@@ -21,7 +21,7 @@ import {
 } from "@workspace/editor/fixtures";
 import { getMeasureCount } from "@workspace/editor/layout-probe";
 import { rebuildStats, resetRebuildStats } from "@workspace/editor/rebuild-stats";
-import { getEditorControllerRegistry } from "../../features/editor";
+import { getEditorControllerRegistry } from "../../features/editor/runtime";
 import { resolveActiveController } from "../actions/activeEditor";
 
 export interface NoteOpenFixture {

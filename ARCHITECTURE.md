@@ -209,8 +209,8 @@ app-shell/                       main.ts · BasaltHost/VaultRuntime · imperativ
   providers registered through `ViewMountContext` are harvested only by
   `ViewStateRegistry`.
 - **React escape root & overlay host:** one host-owned lazy portal root
-  (`app-shell/vendorEscapeRoot.tsx`) serves only quarantined React vendor
-  islands (`features/drawing`, `features/canvas`); stable per-leaf host elements
+  (`app-shell/vendorEscapeRoot.tsx`) serves only the quarantined React vendor
+  island (`features/drawing`); `features/canvas` is native Vanilla TS; stable per-leaf host elements
   survive reparent/hide. `OverlayHost` is purely imperative and lazy
   (`nativeOverlays.ts`), owns the modal/picker/notice stack, and hoists
   modal/picker/conflict-banner/context-menu UI out of leaf containment.
@@ -233,11 +233,10 @@ app-shell/                       main.ts · BasaltHost/VaultRuntime · imperativ
   DOM binding helpers in `@workspace/ui` and `@ui-sdk/core` `vanilla-primitive/`
   controls. No SolidJS, no second signal implementation, no Zustand. Local
   state stays local to the view.
-- React is quarantined to `app-shell/vendorEscapeRoot.tsx` for React-only
-  vendor islands (`features/canvas`, `features/drawing`); zero first-party
-  React remains (`check-ui-contract.mjs`). Calendar runs natively on
-  `@fullcalendar/core`; Canvas keeps `@xyflow/react` as a lazy vendor island;
-  Excalidraw stays lazy.
+- React is quarantined to `app-shell/vendorEscapeRoot.tsx` for the sole React
+  vendor island (`features/drawing`); zero first-party React remains
+  (`check-ui-contract.mjs`). Calendar runs natively on `@fullcalendar/core`;
+  Canvas runs natively in Vanilla TS; Excalidraw stays lazy.
 - `vanilla-primitive/` expands only with one isolated private-renderer adapter,
   fixed attribute merge/class/style composition, documented dialog cleanup and
   segmented item update contract, and `.agent.test.ts` parity for every adapter.
@@ -349,7 +348,7 @@ Active final gates in `bun run lint` / `package.json`:
 - `scripts/checks/check-suppressions.mjs` + `scripts/checks/suppressions.ledger.json` (reasoned suppressions, shrink-only ratchet, file-level disables banned in runtime layers)
 - `scripts/checks/check-rust-write-lane.mjs` (raw `std::fs` note mutation ban outside lane/choke)
 - `scripts/checks/check-settings-contract.mjs` (static schema/defaults/keys integrity + conditional Rust clean-diff), `check:settings-schema`, `check:settings-migration` (TS + Rust schema & no-loss migration tests in `check:types`/`check:release`)
-- `scripts/checks/check-ui-contract.mjs` (deleted legacy modules absent, `InputClearButton` importer allowlist, reduced-motion & floating-surface checks, `.tsx`/`.jsx` banned under first-party `packages/ui/src` and renderer outside exact vendor islands, React/JSX import ban across `apps/desktop/src` outside `features/canvas`, `features/drawing`, and `app-shell/vendorEscapeRoot.tsx`, removed legacy service-locator/bridge symbol ban, `scheduler` in banned React imports)
+- `scripts/checks/check-ui-contract.mjs` (deleted legacy modules absent, `InputClearButton` importer allowlist, reduced-motion & floating-surface checks, `.tsx`/`.jsx` banned under first-party `packages/ui/src` and renderer outside exact vendor islands, React/JSX import ban across `apps/desktop/src` outside `features/drawing` and `app-shell/vendorEscapeRoot.tsx`, removed legacy service-locator/bridge symbol ban, `scheduler` in banned React imports)
 - `scripts/checks/check-package-dependencies.mjs` (first-party packages and desktop manifest free of banned React/Zustand/router/legacy-views deps and removed React exports)
 - `scripts/checks/check-runtime-globals.mjs` (`window.__basalt*` / `globalThis.__basalt*` confinement: allowlist is `shared/dev/hostDevBridge.ts` (the bridge), the one-shot `__basaltStart` early-IPC handoff in `index.html`, `main.ts`, and `shared/benchmarks/tti/marks.ts`, and the dev-only graph parity harness `features/graph/parity/harness.ts`)
 - `scripts/checks/check-workspace-css-contract.mjs` + `scripts/checks/check-workspace-barrel-surface.mjs` (workspace containment/CSS and 38-export curated barrel gates)

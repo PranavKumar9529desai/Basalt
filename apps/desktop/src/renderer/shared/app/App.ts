@@ -19,6 +19,7 @@ import type { EditorControllersLike } from "./types";
 import type { VaultClient } from "./VaultClient";
 import type { ViewRegistry } from "./ViewRegistry";
 import type { VaultPresentation } from "./vaultPresentation";
+import type { HostPresentation } from "./hostPresentation";
 
 export interface App extends AppHub {
   readonly events: EventBus;
@@ -35,7 +36,8 @@ export interface App extends AppHub {
   readonly search: SearchClient;
   readonly tagRecords: TagRecordsClient;
   readonly presentation: VaultPresentation;
-  readonly workspace?: unknown;
+  readonly hostPresentation?: HostPresentation;
+  workspace?: unknown;
   readonly commands?: unknown;
   readonly keymap?: unknown;
   readonly scopeManager?: unknown;

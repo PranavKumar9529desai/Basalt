@@ -15,9 +15,8 @@ import type { BootResult, FileSortOrder } from "../features/vault";
 import { bindBasesHost } from "../features/bases/runtime";
 import { bindTaskContext } from "../features/tasks/runtime";
 import { getActiveNote } from "../shared/hooks/useActiveNote";
-import { createPreviewDeps } from "../shared/hooks/usePreviewDeps";
+import type { PreviewDeps } from "../features/search";
 import { mountNativeOverlays } from "./nativeOverlays";
-import type { VendorEscapeRoot } from "./vendorEscapeRoot";
 import type { VendorEscapeRootLoader } from "./vendorViews";
 import {
   DragController,
@@ -61,8 +60,8 @@ import {
   type HostPresentation,
 } from "../shared/app/hostPresentation";
 import { createWorkspaceCommandsPresentation, readWorkspaceSaveState, type WorkspaceCommandsPresentation } from "../shared/commands/workspaceCommandsPresentation";
-import { getActiveBasaltHost } from "../shared/session/hostRef";
-import { registerAppViews } from "./appViews";
+import { registerAppViews } from "./registrations";
+import type { HostServices } from "./hostServices";
 import type { OverlayHost } from "./overlayHost";
 import { attachVaultPluginHosts } from "./pluginOverlays";
 import {
@@ -109,6 +108,8 @@ export interface CreateAppRuntimeOptions {
   hostEndpoints?: EndpointTables;
   hostEvents?: EventBus;
   hostSettings?: SettingsClient;
+  /** Preferred host-owned service bundle passed by `BasaltHost`. */
+  hostServices?: HostServices;
   hostCommands?: CommandService;
   hostKeymap?: KeybindingService;
   hostScopeManager?: ScopeManager;
@@ -154,25 +155,28 @@ export function createAppRuntime(
   const { editorControllers, reset: resetFeatureState } =
     installRuntimeFeatureState(disposables);
 
-  const host = getActiveBasaltHost();
-  const ownsHostPresentation = host?.services?.presentation === undefined;
-  const hostPresentation =
-    host?.services?.presentation ?? createHostPresentation();
+  const bundled = options.hostServices;
+  const hostPresentation = bundled?.presentation ?? createHostPresentation();
+  const activeCommands = bundled?.commands ?? options.hostCommands ?? createCommandService();
+  const activeScopeManager = bundled?.scopeManager ?? options.hostScopeManager ?? createScopeManager();
+  const activeKeymap = bundled?.keymap ?? options.hostKeymap ?? createKeybindingService({ commands: activeCommands, scopeManager: activeScopeManager });
+  const activeFileDrag = bundled?.fileDrag ?? options.hostFileDrag ?? createFileDragService();
+  const activeWasm = bundled?.wasm ?? options.hostWasm ?? createWasmRuntimeService();
+  const activeDevBridge = bundled?.devBridge ?? options.hostDevBridge ?? (import.meta.env.DEV || (typeof __VITE_BENCH__ !== "undefined" && __VITE_BENCH__) ? createHostDevBridge() : createNoopHostDevBridge());
+  const transport = options.directTransport ?? getOrCreateBootTransport();
+  const appRef: { current: App | null } = { current: null };
+  const activeClipboard = bundled?.clipboard ?? options.hostClipboard ?? createClipboardService({ getEndpoints: () => appRef.current!.endpoints });
   const app = createApp({
-    directTransport: options.directTransport ?? getOrCreateBootTransport(),
-    endpoints: options.hostEndpoints,
-    events: options.hostEvents,
-    settings: options.hostSettings,
-    listen: options.listen,
-    initialSettings: options.initialSettings,
-    updates: options.updates,
-    editorControllers,
+    directTransport: transport, endpoints: options.hostEndpoints,
+    events: options.hostEvents, settings: options.hostSettings,
+    listen: options.listen, initialSettings: options.initialSettings,
+    updates: options.updates, editorControllers, hostPresentation,
+    commands: activeCommands, keymap: activeKeymap,
+    scopeManager: activeScopeManager, clipboard: activeClipboard,
+    fileDrag: activeFileDrag, wasm: activeWasm, devBridge: activeDevBridge,
   });
-  (app as { hostPresentation?: HostPresentation }).hostPresentation =
-    hostPresentation;
-  if (ownsHostPresentation) {
-    disposables.add(() => hostPresentation.dispose());
-  }
+  appRef.current = app;
+  if (!bundled) disposables.add(() => hostPresentation.dispose());
   bindRuntimePluginState(app, disposables);
 
   let workspaceRef: Workspace | null = null;
@@ -240,49 +244,22 @@ export function createAppRuntime(
     }),
   );
 
-  const ownsCommands = options.hostCommands === undefined;
-  const activeCommands = options.hostCommands ?? createCommandService();
-  const activeScopeManager = options.hostScopeManager ?? createScopeManager();
-  const ownsKeymap = options.hostKeymap === undefined;
-  const activeKeymap =
-    options.hostKeymap ??
-    createKeybindingService({
-      commands: activeCommands,
-      scopeManager: activeScopeManager,
-    });
-  const ownsClipboard = options.hostClipboard === undefined;
-  const activeClipboard =
-    options.hostClipboard ??
-    createClipboardService({ getEndpoints: () => app.endpoints });
-  const ownsFileDrag = options.hostFileDrag === undefined;
-  const activeFileDrag = options.hostFileDrag ?? createFileDragService();
-  const ownsWasm = options.hostWasm === undefined;
-  const activeWasm = options.hostWasm ?? createWasmRuntimeService();
-  const ownsDevBridge = options.hostDevBridge === undefined;
-  const activeDevBridge =
-    options.hostDevBridge ??
-    (import.meta.env.DEV || (typeof __VITE_BENCH__ !== "undefined" && __VITE_BENCH__) ? createHostDevBridge() : createNoopHostDevBridge());
   const activeContributions = createContributionHost({
     commands: createCommandDeclarationServices(activeCommands, activeKeymap),
   });
   disposables.add(() => {
     activeContributions.dispose();
-    if (ownsFileDrag) activeFileDrag.dispose();
-    if (ownsClipboard) activeClipboard.dispose?.();
-    if (ownsWasm) activeWasm.dispose();
-    if (ownsKeymap) activeKeymap.dispose();
-    if (ownsCommands) activeCommands.dispose();
-    if (ownsDevBridge) activeDevBridge.dispose();
+    if (!bundled) {
+      if (!options.hostFileDrag) activeFileDrag.dispose();
+      if (!options.hostClipboard) activeClipboard.dispose?.();
+      if (!options.hostWasm) activeWasm.dispose();
+      if (!options.hostKeymap) activeKeymap.dispose();
+      if (!options.hostCommands) activeCommands.dispose();
+      if (!options.hostDevBridge) activeDevBridge.dispose();
+    }
   });
 
-  (app as { workspace?: unknown }).workspace = workspace;
-  (app as { commands?: unknown }).commands = activeCommands;
-  (app as { keymap?: unknown }).keymap = activeKeymap;
-  (app as { scopeManager?: unknown }).scopeManager = activeScopeManager;
-  (app as { clipboard?: unknown }).clipboard = activeClipboard;
-  (app as { fileDrag?: unknown }).fileDrag = activeFileDrag;
-  (app as { wasm?: unknown }).wasm = activeWasm;
-  (app as { devBridge?: unknown }).devBridge = activeDevBridge;
+  app.workspace = workspace;
   app.vault.setSessionInfo({
     vaultPath: options.vaultPath ?? null,
     bootReady: Boolean(options.vaultPath),
@@ -304,7 +281,6 @@ export function createAppRuntime(
   const viewServices = createViewServices({
     app,
     workspace,
-    vaultPath: options.vaultPath ?? null,
     commands: activeCommands,
     clipboard: activeClipboard,
     wasm: activeWasm,
@@ -371,48 +347,51 @@ export function createAppRuntime(
   disposables.add(() => hostPresentation.communityRoster.set(null));
   disposables.add(installSettingsAppearanceEffects(hostPresentation));
 
-  let fallbackEscapeRoot: VendorEscapeRoot | null = null;
-  let fallbackEscapeRootPromise: Promise<VendorEscapeRoot> | null = null;
-  const getEscapeRoot: VendorEscapeRootLoader = options.getEscapeRoot ?? (() => {
-    if (!fallbackEscapeRootPromise) {
-      fallbackEscapeRootPromise = import("./vendorEscapeRoot").then((mod) => {
-        const container = document.createElement("div");
-        container.setAttribute("data-basalt-vendor-escape-root", "");
-        container.style.display = "contents";
-        (document.getElementById("root") ?? document.body).appendChild(container);
-        fallbackEscapeRoot = mod.createVendorEscapeRoot({ rootEl: container });
-        return fallbackEscapeRoot;
-      });
-    }
-    return fallbackEscapeRootPromise;
-  });
-  disposables.add(() => {
-    if (options.getEscapeRoot === undefined && fallbackEscapeRoot) {
-      fallbackEscapeRoot.dispose();
-      fallbackEscapeRoot = null;
-      fallbackEscapeRootPromise = null;
-    }
-  });
+  const getEscapeRoot: VendorEscapeRootLoader =
+    options.getEscapeRoot ??
+    (() =>
+      Promise.reject(
+        new Error("Vendor escape root is owned by BasaltHost and was not provided."),
+      ));
 
   disposables.add(
     registerAppViews(app, {
       services: viewServices.services,
       pickerServices: viewServices.pickerServices,
       keymap: activeKeymap,
+      contributions: activeContributions,
       getEscapeRoot,
       overlayHost: activeOverlayHost,
       presentation: app.presentation, hostPresentation,
     }),
   );
 
-  const previewDeps = createPreviewDeps(viewServices.services);
-  disposables.add(() => previewDeps.dispose());
+  let previewDepsBundle: { deps: PreviewDeps; dispose(): void } | null = null;
+  let previewDepsPromise: Promise<PreviewDeps> | null = null;
+  const getPreviewDeps = (): Promise<PreviewDeps> => {
+    if (previewDepsBundle) return Promise.resolve(previewDepsBundle.deps);
+    previewDepsPromise ??= import("../shared/hooks/usePreviewDeps").then((mod) => {
+      const bundle = mod.createPreviewDeps(viewServices.services);
+      if (disposed) {
+        bundle.dispose();
+        return bundle.deps;
+      }
+      previewDepsBundle = bundle;
+      return bundle.deps;
+    });
+    return previewDepsPromise;
+  };
+  disposables.add(() => {
+    previewDepsBundle?.dispose();
+    previewDepsBundle = null;
+    previewDepsPromise = null;
+  });
   disposables.add(
     mountNativeOverlays({
       app,
       services: viewServices.services,
       overlayHost: activeOverlayHost,
-      previewDeps: previewDeps.deps,
+      getPreviewDeps,
       keymap: activeKeymap,
       clipboard: activeClipboard,
       vaultPath: options.vaultPath ?? null,

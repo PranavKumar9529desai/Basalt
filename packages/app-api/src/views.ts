@@ -62,6 +62,11 @@ export interface ViewDescriptorMetadata {
   dockable?: ViewSide[];
   canPin?: boolean;
   keepAlive?: boolean;
+  /**
+   * Optional idle TTL (ms) after which `ViewHost` may harvest view state and
+   * dispose this view while hidden, provided no document lease is dirty.
+   */
+  idleShedMs?: number;
   pluginId?: string;
   canRename?: boolean;
   canToggleMode?: boolean;

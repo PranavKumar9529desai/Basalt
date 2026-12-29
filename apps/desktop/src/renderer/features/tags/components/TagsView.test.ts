@@ -1,9 +1,11 @@
 import {
-  act,
   fireEvent,
   screen,
   waitFor,
-} from "@testing-library/react";
+} from "@testing-library/dom";
+function act<T>(fn: () => T): T {
+  return fn();
+}
 
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TagEntry } from "../types";
@@ -416,7 +418,7 @@ describe("TagsView", () => {
     fireEvent.keyDown(input, { key: "Enter" });
     fireEvent.click(await screen.findByRole("button", { name: "Rename" }));
 
-    await waitFor(() => expect(undo).toBeEnabled());
+    await waitFor(() => expect(undo).not.toHaveAttribute("aria-disabled", "true"));
     fireEvent.click(undo);
     expect(hostCall).toHaveBeenCalledWith("undo_tag_rename");
   });
@@ -645,7 +647,7 @@ describe("TagsView", () => {
     });
     expect(await screen.findByText("fresh")).toBeInTheDocument();
 
-    // The older in-flight fetch settling late must not overwrite the fresh
+    // The older in-flight fetch settling late leaves the fresh result intact
     // rows or its loading state.
     await act(async () => {
       stalePull.resolve([{ tag: "stale", count: 1, recursive: 1 }]);

@@ -1,4 +1,4 @@
-import type { EditorSettings } from "@workspace/editor";
+import type { EditorSettings, ExtensionSpec } from "@workspace/editor";
 import type { EditorViewServices } from "../features/editor/types";
 import type { CommandService } from "@workspace/commands/pure";
 import { ASSET_FORMATS, DisposableStore, extensionOf } from "@workspace/utils/pure";
@@ -18,12 +18,7 @@ import {
   filterAssets,
   type AssetFilter,
 } from "../features/assets";
-import {
-  installSubpathResolver,
-  pluginRuntime,
-  type ExtensionSpec,
-} from "../features/editor";
-import { EditorPaneStatus } from "../features/editor/runtime";
+import { EditorPaneStatus, pluginRuntime } from "../features/editor/runtime";
 import { pluginEventBus } from "../features/plugins";
 async function loadSearchApi() {
   return await import("../features/search/lib/searchApi");
@@ -32,7 +27,6 @@ async function loadNoteToPickerCandidate() {
   return (await import("../features/search/lib/toPickerCandidate"))
     .toPickerCandidate;
 }
-import { editTaskRow, toggleTaskRow } from "../features/tasks";
 import { VaultTreeIndex } from "../features/vault";
 import { openInSystem } from "../shared/actions/openEntry";
 import { repointPaths } from "../shared/actions/repointPaths";
@@ -117,7 +111,6 @@ export interface ViewServicesBundle {
 export interface CreateViewServicesOptions {
   app: App;
   workspace: Workspace;
-  vaultPath: string | null;
   commands: CommandService;
   clipboard: ClipboardService;
   wasm: WasmRuntimeService<unknown>;
@@ -140,7 +133,6 @@ export function createViewServices(
   const {
     app,
     workspace,
-    vaultPath,
     commands,
     clipboard,
     wasm,
@@ -155,12 +147,19 @@ export function createViewServices(
   subscriptions.add(() => assetUrlCache.clear());
   const paneStatus = new EditorPaneStatus(); subscriptions.add(() => paneStatus.dispose());
   let bundleDisposed = false;
+  void wasm.ensureLoaded().catch(() => undefined);
   subscriptions.add(
-    installSubpathResolver(
-      (exports) =>
-        tree.setLinkKeyRules(VaultTreeIndex.createLinkKeyRules(exports)),
-      wasm,
-    ),
+    wasm.registerLinkRulesInstaller((exports) => {
+      try {
+        tree.setLinkKeyRules(
+          VaultTreeIndex.createLinkKeyRules(
+            exports as Parameters<typeof VaultTreeIndex.createLinkKeyRules>[0],
+          ),
+        );
+      } catch (err) {
+        console.error("[viewServices] link rules install failed:", err);
+      }
+    }),
   );
   const trackSubscription = (off: () => void): (() => void) => {
     if (bundleDisposed) {
@@ -192,7 +191,7 @@ export function createViewServices(
     directTransport: app.directTransport,
     documentAuthority: app.documentAuthority,
     get vaultPath(): string | null {
-      return app.vault ? app.vault.vaultPath : vaultPath;
+      return app.vault?.vaultPath ?? null;
     },
     openNote,
     createNoteFromQuery: (name, options) =>
@@ -339,7 +338,7 @@ export function createViewServices(
     },
     renameNote: renameTabNote,
     resolveAsset: (target, sourcePath) => {
-      const currentVaultPath = app.vault ? app.vault.vaultPath : vaultPath;
+      const currentVaultPath = app.vault?.vaultPath ?? null;
       if (!currentVaultPath) return null;
       const path = findLinkTarget(target, sourcePath)?.path ?? vaultRelativeTarget(target);
       if (!path) return null;
@@ -390,21 +389,10 @@ export function createViewServices(
       app.endpoints.queries.classify_entry({ path }).then(expectSuccess),
     onToggleTask: async (path: string, line: number, expectedLine?: string) => {
       await app.documentAuthority.flushPath(path);
-      const configuredSequence = settingsData
-        .get("tasksStatusSequence")
-        .split(",")
-        .map((status) => status.trim())
-        .filter(Boolean);
-      const statusSequence =
-        configuredSequence.length > 0
-          ? configuredSequence
-          : ["in_progress", "done"];
-      const next = await toggleTaskRow(
-        path,
-        line,
-        statusSequence,
-        expectedLine,
-      );
+      const configuredSequence = settingsData.get("tasksStatusSequence").split(",").map((s) => s.trim()).filter(Boolean);
+      const statusSequence = configuredSequence.length > 0 ? configuredSequence : ["in_progress", "done"];
+      const { toggleTaskRow } = await import("../features/tasks");
+      const next = await toggleTaskRow(path, line, statusSequence, expectedLine);
       if (next) {
         app.editorControllers?.reloadPath(path);
         const { invalidateBlockWidgets } = await import("@workspace/editor");
@@ -415,8 +403,10 @@ export function createViewServices(
       }
       return next;
     },
-    onEditTask: (path, line) =>
-      editTaskRow(path, line, app.presentation.taskModal),
+    onEditTask: async (path, line) => {
+      const { editTaskRow } = await import("../features/tasks");
+      return editTaskRow(path, line, app.presentation.taskModal);
+    },
     flushNoteIfDirty: (path) => app.documentAuthority.flushPath(path),
     reloadNote: (path) => {
       app.editorControllers?.reloadPath(path);

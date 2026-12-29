@@ -2,7 +2,7 @@ import { declareForTest, testCommandService as commandService } from "./testUtil
 import { EditorView } from "@codemirror/view";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getEditorControllerRegistry } from "../../features/editor";
+import { getEditorControllerRegistry } from "../../features/editor/runtime";
 import { getHostPresentation } from "../app/hostPresentation";
 import { EventBus, SettingsClient } from "../app";
 import { resetTestWorkspace, unregisterTestEditor } from "./testUtils";

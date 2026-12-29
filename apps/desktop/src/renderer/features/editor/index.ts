@@ -31,19 +31,12 @@ export {
   handleComposerStepKey,
   subscribeComposerStep,
 } from "./lib/composerOverlay";
-export {
-  EditorControllerRegistry,
-  getEditorControllerRegistry,
-  installEditorControllerRegistry,
-  setEditorControllerRegistryForTest,
-} from "./lib/registry";
 export type { EditorController } from "./lib/controller";
 export type { EditorViewServices } from "./types";
 export { linkSurfaceConfig } from "./lib/controller/linkSurface";
 export { installSubpathResolver } from "./lib/wikilink-wasm";
 export { HoverPopoverManager } from "./lib/popover/manager";
 export {
-  pluginRuntime,
   installPluginRuntime,
   type PluginRuntime,
   type ExtensionSpec,

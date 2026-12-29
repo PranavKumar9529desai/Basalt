@@ -11,7 +11,7 @@ import {
 import { Workspace } from "../features/workspace";
 import { createWorkspaceEventSink, ViewRegistry } from "../shared/app";
 import type { App } from "../shared/app/App";
-import { registerNativeView } from "./appViews";
+import { registerNativeView } from "./registrations";
 import { ViewHost } from "./viewHost";
 
 interface LifecycleRecord {
@@ -522,5 +522,142 @@ describe("ViewHost", () => {
     h.workspace.handleLayoutChange("split");
     expect(host.isMounted(goodLeaf.id)).toBe(true);
     expect(records.get(goodLeaf.id)?.[0]?.events).toEqual(["mount", "onShow"]);
+  });
+
+  it("sheds clean hidden opt-in leaves after idleShedMs and restores state on next show", () => {
+    vi.useFakeTimers();
+    cleanups.push(() => vi.useRealTimers());
+    const h = createHarness();
+    const isDirty = vi.fn(() => false);
+    (h.app as { documentAuthority?: unknown }).documentAuthority = { isDirty };
+    cleanups.push(h.cleanup);
+    const records = new Map<string, LifecycleRecord[]>();
+
+    registerNativeView(h.app, {
+      type: "drawing",
+      name: "Drawing",
+      idleShedMs: 1_000,
+      createView: (ctx) => createTrackingView("drawing", records, { ctx }),
+    });
+    registerNativeView(h.app, {
+      type: "note",
+      name: "Note",
+      createView: (ctx) => createTrackingView("note", records, { ctx }),
+    });
+
+    const tabs = h.workspace.ensureRootTabs();
+    const drawLeaf = h.workspace.createLeaf("drawing", { path: "sketch.excalidraw.md" });
+    const noteLeaf = h.workspace.createLeaf("note", { path: "other.md" });
+    tabs.insertChild(drawLeaf);
+    tabs.insertChild(noteLeaf);
+    tabs.setCurrentTab(0);
+    h.workspace.setActiveLeaf(drawLeaf);
+    h.workspace.handleLayoutChange("split");
+
+    const host = h.makeHost();
+    const first = records.get(drawLeaf.id)![0]!;
+    first.scrollTop = 420;
+
+    // Hide drawing leaf; before TTL it stays mounted.
+    h.workspace.setActiveLeaf(noteLeaf);
+    h.workspace.handleLayoutChange("split");
+    vi.advanceTimersByTime(999);
+    expect(host.isMounted(drawLeaf.id)).toBe(true);
+
+    // At TTL, clean leaf is harvested, disposed, and viewState stored on leaf.
+    vi.advanceTimersByTime(1);
+    expect(isDirty).toHaveBeenCalledWith("sketch.excalidraw.md");
+    expect(host.isMounted(drawLeaf.id)).toBe(false);
+    expect(first.events.at(-1)).toBe("dispose");
+    expect(drawLeaf.state.viewState).toEqual({ type: "drawing", scrollTop: 420 });
+
+    // Showing the leaf again transparently remounts it with the saved state.
+    h.workspace.setActiveLeaf(drawLeaf);
+    h.workspace.handleLayoutChange("split");
+    expect(host.isMounted(drawLeaf.id)).toBe(true);
+    expect(records.get(drawLeaf.id)).toHaveLength(2);
+    expect(records.get(drawLeaf.id)![1]!.events).toEqual(["mount", "onShow"]);
+  });
+
+  it("never sheds a hidden leaf whose document lease is dirty", () => {
+    vi.useFakeTimers();
+    cleanups.push(() => vi.useRealTimers());
+    const h = createHarness();
+    (h.app as { documentAuthority?: unknown }).documentAuthority = {
+      isDirty: () => true,
+    };
+    cleanups.push(h.cleanup);
+    const records = new Map<string, LifecycleRecord[]>();
+
+    registerNativeView(h.app, {
+      type: "drawing",
+      name: "Drawing",
+      idleShedMs: 500,
+      createView: (ctx) => createTrackingView("drawing", records, { ctx }),
+    });
+    registerNativeView(h.app, {
+      type: "note",
+      name: "Note",
+      createView: (ctx) => createTrackingView("note", records, { ctx }),
+    });
+
+    const tabs = h.workspace.ensureRootTabs();
+    const drawLeaf = h.workspace.createLeaf("drawing", { path: "dirty.excalidraw.md" });
+    const noteLeaf = h.workspace.createLeaf("note", { path: "other.md" });
+    tabs.insertChild(drawLeaf);
+    tabs.insertChild(noteLeaf);
+    tabs.setCurrentTab(0);
+    h.workspace.setActiveLeaf(drawLeaf);
+    h.workspace.handleLayoutChange("split");
+
+    const host = h.makeHost();
+    h.workspace.setActiveLeaf(noteLeaf);
+    h.workspace.handleLayoutChange("split");
+    vi.advanceTimersByTime(1_000);
+    expect(host.isMounted(drawLeaf.id)).toBe(true);
+  });
+
+  it("cancels idle shedding if the leaf becomes visible before TTL elapses", () => {
+    vi.useFakeTimers();
+    cleanups.push(() => vi.useRealTimers());
+    const h = createHarness();
+    (h.app as { documentAuthority?: unknown }).documentAuthority = {
+      isDirty: () => false,
+    };
+    cleanups.push(h.cleanup);
+    const records = new Map<string, LifecycleRecord[]>();
+
+    registerNativeView(h.app, {
+      type: "drawing",
+      name: "Drawing",
+      idleShedMs: 1_000,
+      createView: (ctx) => createTrackingView("drawing", records, { ctx }),
+    });
+    registerNativeView(h.app, {
+      type: "note",
+      name: "Note",
+      createView: (ctx) => createTrackingView("note", records, { ctx }),
+    });
+
+    const tabs = h.workspace.ensureRootTabs();
+    const drawLeaf = h.workspace.createLeaf("drawing", { path: "quick.excalidraw.md" });
+    const noteLeaf = h.workspace.createLeaf("note", { path: "other.md" });
+    tabs.insertChild(drawLeaf);
+    tabs.insertChild(noteLeaf);
+    tabs.setCurrentTab(0);
+    h.workspace.setActiveLeaf(drawLeaf);
+    h.workspace.handleLayoutChange("split");
+
+    const host = h.makeHost();
+    const original = host.getMountedView(drawLeaf.id);
+    h.workspace.setActiveLeaf(noteLeaf);
+    h.workspace.handleLayoutChange("split");
+    vi.advanceTimersByTime(600);
+    h.workspace.setActiveLeaf(drawLeaf);
+    h.workspace.handleLayoutChange("split");
+    vi.advanceTimersByTime(2_000);
+    expect(host.isMounted(drawLeaf.id)).toBe(true);
+    expect(host.getMountedView(drawLeaf.id)).toBe(original);
+    expect(records.get(drawLeaf.id)).toHaveLength(1);
   });
 });

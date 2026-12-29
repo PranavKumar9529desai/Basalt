@@ -27,6 +27,13 @@ export {
 } from "./store";
 
 export { createNoteIOCache, type NoteIOCache } from "./lib/noteIOCache";
+export {
+  EditorControllerRegistry,
+  getEditorControllerRegistry,
+  installEditorControllerRegistry,
+  setEditorControllerRegistryForTest,
+} from "./lib/registry";
+export { pluginRuntime } from "./lib/pluginRuntime";
 export { EditorPaneStatus } from "./lib/controller/paneStatus";
 export {
   createPasteAsPickerStore,

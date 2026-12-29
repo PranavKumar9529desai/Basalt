@@ -79,7 +79,6 @@ export const ALLOWED_CHUNK_GROUPS = new Set([
   "react-vendor",
   "codemirror-vendor",
   "icons",
-  "xyflow-vendor",
   "mermaid-vendor",
   "excalidraw-vendor",
   "ui-sdk-core",

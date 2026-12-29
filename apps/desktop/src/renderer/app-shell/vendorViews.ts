@@ -197,6 +197,8 @@ export function createDrawingVendorView(
   });
 }
 
+export const DEFAULT_DRAWING_IDLE_SHED_MS = 5 * 60_000;
+
 /**
  * Pure native `BasaltViewDescriptor` factories for the quarantined Drawing
  * vendor island.
@@ -213,6 +215,7 @@ export function createVendorViewDescriptors(
       extensions: [...LEAF_EXTENSIONS.drawing],
       dataMode: "text",
       canRename: true,
+      idleShedMs: DEFAULT_DRAWING_IDLE_SHED_MS,
       createView: () => createDrawingVendorView(options),
     },
   ];

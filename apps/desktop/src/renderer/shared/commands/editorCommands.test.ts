@@ -21,7 +21,7 @@ import { getHostPresentation } from "../app/hostPresentation";
 import {
   type EditorControllerRegistry,
   getEditorControllerRegistry,
-} from "../../features/editor";
+} from "../../features/editor/runtime";
 import { resolveActiveController } from "../actions/activeEditor";
 import {
   declareForTest,
@@ -135,7 +135,7 @@ describe("editor:find / editor:replace", () => {
     );
 
     commandService.execute("editor:bold");
-    // Document must not be modified in reading mode
+    // Document stays unmodified in reading mode
     expect(view.state.doc.toString()).toBe("alpha beta\nsecond alpha");
   });
 
@@ -175,7 +175,7 @@ describe("editor:find / editor:replace", () => {
     titleInput.focus();
 
     commandService.execute("editor:bold");
-    // Document must not be modified when focus is in note title input
+    // Document stays unmodified when focus is in note title input
     expect(view.state.doc.toString()).toBe("alpha beta\nsecond alpha");
 
     titleInput.remove();

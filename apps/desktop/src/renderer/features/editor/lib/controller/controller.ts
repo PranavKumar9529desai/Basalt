@@ -40,6 +40,7 @@ import {
   scanNoteOutlineSync,
 } from "../wikilink-wasm";
 import { installPluginRuntime } from "../pluginRuntime";
+import { installSubpathResolver } from "../wikilink-wasm";
 import type { KeybindingService } from "@workspace/keybindings/pure";
 import {
   isDocumentConflictError,
@@ -285,6 +286,7 @@ export class EditorController {
     // it before any leaf-service consumer (constructor + compartment reconfigure)
     // reads it synchronously.
     installPluginRuntime({ parsePluginExtension, buildPluginExtensions });
+    installSubpathResolver();
     this.leafId = options.leafId;
     this.io = options.io;
     this.services = options.services;

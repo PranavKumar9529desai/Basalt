@@ -6,7 +6,7 @@
  * main, left and right). Editor state still resolves through the controller
  * registry.
  */
-import { getEditorControllerRegistry } from "../../../features/editor";
+import { getEditorControllerRegistry } from "../../../features/editor/runtime";
 import { getActiveNote } from "../../hooks/useActiveNote";
 import { openNote } from "../../actions/workspaceActions";
 import { getAppRuntime } from "../../actions/appRuntimeRef";

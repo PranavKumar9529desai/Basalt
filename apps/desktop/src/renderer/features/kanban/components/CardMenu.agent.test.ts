@@ -2,7 +2,7 @@
  * Agent snapshot seam for the lifted card menu: the trigger is labelled per
  * card and Delete is refused without approval and runs with it.
  */
-import { cleanup, screen } from "@testing-library/react";
+import { screen } from "@testing-library/dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createAgent } from "@workspace/ui/components/ui/agent";
 import type { Card as CardModel } from "../types";
@@ -26,7 +26,7 @@ const cleanups: Array<() => void> = [];
 afterEach(() => {
   while (cleanups.length > 0) cleanups.pop()?.();
   approved = true;
-  cleanup();
+  document.body.replaceChildren();
   document.body.replaceChildren();
 });
 

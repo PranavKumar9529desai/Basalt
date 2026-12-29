@@ -92,4 +92,21 @@ describe("native AssetView", () => {
     expect(container.innerHTML).not.toContain("asset://should-not-run");
     handle.destroy();
   });
+
+  it("pauses active video and audio elements on onHide", () => {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const handle = mountAssetView(container, {
+      path: "clips/demo.mp4",
+      resolveAssetUrl: () => "asset://localhost/clips/demo.mp4",
+    });
+    const video = container.querySelector("video")!;
+    expect(video).toBeTruthy();
+    const pauseSpy = vi.spyOn(video, "pause").mockImplementation(() => {});
+    Object.defineProperty(video, "paused", { get: () => false, configurable: true });
+    handle.onHide();
+    expect(pauseSpy).toHaveBeenCalledTimes(1);
+    pauseSpy.mockRestore();
+    handle.destroy();
+  });
 });

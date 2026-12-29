@@ -192,6 +192,56 @@ export function createHostSplashController(params: {
   };
 }
 
+export function createSplashMutableState(): SplashMutableState {
+  return {
+    isIndexing: false,
+    status: null,
+    isCreateOpen: false,
+    importObsidian: true,
+    recentVaults: [],
+  };
+}
+
+export interface CreateVaultDialogController {
+  open(controller: HostSplashController): Promise<void>;
+  close(): void;
+}
+
+/** Lazy CreateVaultDialog lifecycle helper owned by `BasaltHost`. */
+export function createVaultDialogController(params: {
+  readonly state: SplashMutableState;
+  readonly getRootEl: () => HTMLElement | null;
+  readonly isDisposed: () => boolean;
+}): CreateVaultDialogController {
+  let handle: import("../features/vault").CreateVaultDialogHandle | null = null;
+  const close = (): void => {
+    handle?.destroy();
+    handle = null;
+    params.state.isCreateOpen = false;
+  };
+  return {
+    async open(controller: HostSplashController): Promise<void> {
+      params.state.isCreateOpen = true;
+      if (handle) {
+        handle.update({ open: true });
+        return;
+      }
+      const mod = await import("../features/vault");
+      if (params.isDisposed() || !params.state.isCreateOpen || !params.getRootEl()) return;
+      handle = mod.mountCreateVaultDialog({
+        open: true,
+        onOpenChange: (open) => {
+          if (!open) close();
+        },
+        onSubmit: (parentPath, name) => controller.createVault(parentPath, name),
+        onPickParent: () => controller.pickParentPath(),
+        getDefaultParent: () => controller.getDefaultParentPath(),
+      });
+    },
+    close,
+  };
+}
+
 /**
  * Mount the adaptive welcome splash on `chrome` using the host's settings and
  * theme sync callbacks, then refresh recent vaults asynchronously.

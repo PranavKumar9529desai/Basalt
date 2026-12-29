@@ -7,7 +7,7 @@ import {
 import { createFakeTransport, type FakeTransport } from "../shared/app/testing";
 import { getAppRuntime } from "../shared/actions/appRuntimeRef";
 import { resolveActiveController } from "../shared/actions/activeEditor";
-import { getEditorControllerRegistry } from "../features/editor";
+import { getEditorControllerRegistry } from "../features/editor/runtime";
 import { basesHost } from "../features/bases";
 import {
   getPluginHostClient,

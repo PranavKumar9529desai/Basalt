@@ -15,7 +15,7 @@ import type { DraggedFile } from "../../features/vault";
 /** CM6's root view element carries the `.cm-editor` class; matching it back
  *  to the registry entry whose view owns that element resolves the pane. */
 async function findEditorView(cm: Element): Promise<EditorView | null> {
-  const { getEditorControllerRegistry } = await import("../../features/editor");
+  const { getEditorControllerRegistry } = await import("../../features/editor/runtime");
   let found: EditorView | null = null;
   getEditorControllerRegistry()?.forEach((controller) => {
     if (found) return;

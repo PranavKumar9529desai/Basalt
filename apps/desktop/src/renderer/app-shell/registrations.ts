@@ -4,12 +4,14 @@
  * `createView` factory; heavy feature chunks load lazily on first mount.
  */
 import { folderUriFor, IN_APP_ASSET_EXTENSIONS, LEAF_EXTENSIONS } from "@workspace/utils/pure";
-import type { BasaltViewDescriptor } from "@workspace/app-api";
+import type { BasaltViewDescriptor, ViewFactory } from "@workspace/app-api";
+import type { IDisposable } from "@workspace/utils/pure";
 import type { KeybindingService } from "@workspace/keybindings/pure";
 import type { PickerServices } from "@workspace/ui/components/preview";
+import type { ContributionHost } from "../shared/services/ContributionHost";
 import type { EditorViewServices } from "../features/editor/types";
 import type { GraphSessionServiceLike } from "@workspace/app-api";
-import type { ViewDescriptorInput } from "../shared/app";
+import type { App, ViewDescriptorInput } from "../shared/app";
 import type { VaultPresentation } from "../shared/app/vaultPresentation";
 import {
   getOptionalHostPresentation,
@@ -29,7 +31,6 @@ import {
   createBacklinksBasaltView,
   createOutgoingLinksBasaltView,
 } from "./views/LinkPanelBasaltViews";
-import { createEditorLensBasaltView } from "./views/EditorLens.native";
 import { createLazyBasaltView } from "./lazyView";
 import { ttiMark } from "./tti";
 import {
@@ -44,6 +45,7 @@ export interface BuiltinViewRegistryOptions {
   readonly services: EditorViewServices;
   readonly pickerServices?: PickerServices;
   readonly keymap?: KeybindingService;
+  readonly contributions?: ContributionHost;
   readonly getEscapeRoot: VendorEscapeRootLoader;
   readonly overlayHost?: OverlayHost;
   readonly presentation: VaultPresentation;
@@ -57,7 +59,20 @@ const openNoteVoid = (path: string, line?: number): void => {
 export function createBuiltinViewDescriptors(
   options: BuiltinViewRegistryOptions,
 ): BasaltViewDescriptor[] {
-  const { services, pickerServices, keymap, getEscapeRoot, overlayHost, presentation } = options;
+  const { services, pickerServices, keymap, contributions, getEscapeRoot, overlayHost, presentation } = options;
+  let editorCommandsLoaded = false;
+  const ensureEditorCommands = async (): Promise<void> => {
+    if (editorCommandsLoaded || !contributions) return;
+    editorCommandsLoaded = true;
+    try {
+      const mod = await import("../shared/commands/editorCommandContributions");
+      mod.contributeEditorCommands(contributions);
+      keymap?.reloadPersistence();
+    } catch (err) {
+      editorCommandsLoaded = false;
+      console.error("[registrations] failed to contribute editor commands:", err);
+    }
+  };
 
   const descriptors: BasaltViewDescriptor[] = [];
 
@@ -69,7 +84,11 @@ export function createBuiltinViewDescriptors(
       placement: "both",
       side: "right",
       defaultOpen: false,
-      createView: () => createEditorLensBasaltView(),
+      createView: () =>
+        createLazyBasaltView("editor-lens", async () => {
+          const mod = await import("./views/EditorLens.native");
+          return mod.createEditorLensBasaltView();
+        }),
     });
   }
 
@@ -213,8 +232,7 @@ export function createBuiltinViewDescriptors(
           const mod = await import("../features/settings");
           const hostPresentation =
             options.hostPresentation ??
-            (ctx.app as { hostPresentation?: HostPresentation })
-              .hostPresentation ??
+            (ctx.app as App).hostPresentation ??
             getOptionalHostPresentation();
           if (!hostPresentation) {
             throw new Error("Settings view requires host presentation.");
@@ -238,7 +256,10 @@ export function createBuiltinViewDescriptors(
       canToggleMode: true,
       createView: () =>
         createLazyBasaltView("markdown", async () => {
-          const mod = await import("../features/editor");
+          const [mod] = await Promise.all([
+            import("../features/editor"),
+            ensureEditorCommands(),
+          ]);
           ttiMark("editor_chunk_loaded");
           return mod.createMarkdownEditorBasaltView({
             services,
@@ -251,6 +272,7 @@ export function createBuiltinViewDescriptors(
       glyph: "git-fork",
       name: "Graph",
       placement: "both",
+      idleShedMs: 5 * 60_000,
       createView: (ctx) =>
         createLazyBasaltView("graph", async () => {
           const mod = await import("../features/graph");
@@ -401,6 +423,39 @@ export function createBuiltinViewDescriptors(
   return descriptors;
 }
 
+export type RegisterAppViewsOptions = BuiltinViewRegistryOptions;
+
+/** Register a native `BasaltView` descriptor directly on `app.views`. */
+export function registerNativeView(
+  app: App,
+  view: BasaltViewDescriptor,
+): IDisposable {
+  return app.views.register({
+    ...view,
+    title: view.title ?? view.name,
+    extensions: view.extensions ? [...view.extensions] : undefined,
+    dockable: view.dockable ? [...view.dockable] : undefined,
+  });
+}
+
+/**
+ * Register every built-in native view descriptor on the headless
+ * `app.views` registry. No legacy component bridge or React wrapper.
+ */
+export function registerAppViews(
+  app: App,
+  options: RegisterAppViewsOptions,
+): () => void {
+  const disposables: IDisposable[] = [];
+  for (const descriptor of createBuiltinViewDescriptors(options)) {
+    disposables.push(registerNativeView(app, descriptor));
+  }
+  return () => {
+    for (const disposable of disposables) disposable.dispose();
+    disposables.length = 0;
+  };
+}
+
 export function registerBuiltinViews(
   register: (view: ViewDescriptorInput | BasaltViewDescriptor) => unknown,
   options: BuiltinViewRegistryOptions,
@@ -409,3 +464,5 @@ export function registerBuiltinViews(
     register(descriptor as unknown as ViewDescriptorInput);
   }
 }
+
+export type { ViewDescriptorInput, ViewFactory };

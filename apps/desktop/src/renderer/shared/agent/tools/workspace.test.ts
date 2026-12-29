@@ -9,7 +9,7 @@ import {
 import {
   EditorControllerRegistry,
   installEditorControllerRegistry,
-} from "../../../features/editor";
+} from "../../../features/editor/runtime";
 import {
   appState,
   editorState,

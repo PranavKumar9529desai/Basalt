@@ -2,7 +2,7 @@
  * Agent snapshot seam for native KanbanSettings: the trigger, both display
  * switches and both segmented controls are labelled and wired to BoardPrefs.
  */
-import { cleanup, fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createAgent } from "@workspace/ui/components/ui/agent";
 import { createBoardPrefs, type BoardPrefs } from "../lib/boardPrefs";
@@ -27,7 +27,7 @@ function mountSettings(prefs: BoardPrefs, floating = false) {
 
 afterEach(() => {
   while (cleanups.length > 0) cleanups.pop()?.();
-  cleanup();
+  document.body.replaceChildren();
   document.body.replaceChildren();
 });
 

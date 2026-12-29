@@ -91,6 +91,7 @@ export interface ExcalidrawWrapperProps {
    *  vault-root (`/`) transclusion targets resolve against it. */
   sourcePath?: string;
   viewContext?: DrawingViewContextValue | null;
+  isVisible?: boolean;
   onChange: (
     elements: readonly ExcalidrawElementStub[],
     appState: Partial<ExcalidrawAppStateStub>,
@@ -116,6 +117,7 @@ export const ExcalidrawWrapper = memo(function ExcalidrawWrapper({
   initialData,
   sourcePath,
   viewContext,
+  isVisible = true,
   onChange,
   onApiReady,
 }: ExcalidrawWrapperProps) {
@@ -236,6 +238,8 @@ export const ExcalidrawWrapper = memo(function ExcalidrawWrapper({
    * no handling — it is transparent and shows the pane's theme-driven colour.
    */
   useEffect(() => {
+    if (!isVisible) return;
+    setTheme(detectTheme());
     const el = document.documentElement;
     const observer = new MutationObserver(() => setTheme(detectTheme()));
     observer.observe(el, {
@@ -243,7 +247,7 @@ export const ExcalidrawWrapper = memo(function ExcalidrawWrapper({
       attributeFilter: ["data-theme-mode"],
     });
     return () => observer.disconnect();
-  }, []);
+  }, [isVisible]);
   // No unmount reset: StrictMode's simulated unmount fires cleanup between
   // the two mount passes, flipping the flag false while Excalidraw paints
   // real cache canvases. Every mounted wrapper re-syncs the flag each render

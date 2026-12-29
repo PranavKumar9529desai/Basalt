@@ -64,18 +64,12 @@ const rules: readonly ChunkRule[] = [
     test: /[\\/]node_modules[\\/]@codemirror[\\/](?!lang-|language-data|legacy-modes)|[\\/]node_modules[\\/]@lezer[\\/](common|lr|highlight)[\\/]|[\\/]node_modules[\\/](@uiw|codemirror)[\\/]|[\\/]node_modules[\\/](style-mod|w3c-keyname|crelt|@marijn[\\/]find-cluster-break)[\\/]/,
   },
   { name: "icons", test: /[\\/]node_modules[\\/]@tabler[\\/]/ },
-  // The d3 match is deliberately anchor-free: shared d3 modules reach the
-  // canvas through mermaid's prebundled dist maps. This rule precedes mermaid
-  // so the canvas's d3 wins over mermaid's.
-  {
-    name: "xyflow-vendor",
-    test: /[\\/]node_modules[\\/](@xyflow|classcat|internmap|zustand|use-sync-external-store)[\\/]|d3-(array|axis|color|delaunay|dispatch|drag|ease|format|hierarchy|interpolate|path|sankey|scale|scale-chromatic|selection|shape|time|time-format|timer|transition|zoom)|delaunator|robust-predicates/,
-  },
   // Precedes excalidraw-vendor: a broad @excalidraw match would drag mermaid
   // core + dagre + elk into the drawing chunk and onto every editor open.
+  // d3-* modules are reached solely through mermaid's prebundled dist maps.
   {
     name: "mermaid-vendor",
-    test: /[\\/]node_modules[\\/]@excalidraw[\\/]mermaid-to-excalidraw[\\/]|[\\/]node_modules[\\/](mermaid|@mermaid-js|pele)[\\/]/,
+    test: /[\\/]node_modules[\\/]@excalidraw[\\/]mermaid-to-excalidraw[\\/]|[\\/]node_modules[\\/](mermaid|@mermaid-js|pele|internmap|dayjs)[\\/]|d3-(array|axis|color|delaunay|dispatch|drag|ease|format|hierarchy|interpolate|path|sankey|scale|scale-chromatic|selection|shape|time|time-format|timer|transition|zoom)|delaunator|robust-predicates/,
   },
   {
     // @radix-ui/@floating-ui land here, NOT in an entry band: their only live

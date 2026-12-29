@@ -24,7 +24,7 @@ apps/desktop/src/renderer/
 │   │   hostSplash.ts, hudChrome.ts, vaultProfileController.ts
 │   ├── overlayHost.ts, nativeOverlays.ts, pluginOverlays.ts
 │   ├── vendorEscapeRoot.tsx, vendorViews.ts   # single lazy React escape root
-│   │                          #   for quarantined canvas/drawing vendor islands only
+│   │                          #   for quarantined drawing vendor island only
 │   └── tti.ts                 # TTI instrumentation marks
 ├── shared/                    # cross-feature wiring + the headless hub
 │   ├── app/                   # App hub (ADR-0139 §2.6): App.ts / createApp.ts,
@@ -52,8 +52,9 @@ apps/desktop/src/renderer/
     │   │                      #   PersistenceController, snapshotPayload
     │   ├── styles/workspace.css
     │   └── index.ts           # curated barrel (check-workspace-barrel-surface)
-    ├── canvas/, drawing/      # the only quarantined React vendor islands
-    │                          #   (@xyflow/react, @excalidraw/excalidraw + vendorUi.tsx)
+    ├── canvas/                # native Vanilla TS canvas engine
+    ├── drawing/               # sole quarantined React vendor island
+    │                          #   (@excalidraw/excalidraw + vendorUi.tsx)
     ├── editor/, vault/, search/, tags/, settings/, graph/, kanban/,
     ├── calendar/, tasks/, templates/, export/, assets/, plugins/, bases/,
     ├── folder-view/, bookmarks/, onboarding/

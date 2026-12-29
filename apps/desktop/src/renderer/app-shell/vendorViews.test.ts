@@ -133,6 +133,7 @@ describe("vendor quarantine (T33)", () => {
     });
     expect(descriptors.map((d) => d.type)).toEqual(["drawing"]);
     expect(typeof descriptors[0]?.createView).toBe("function");
+    expect(descriptors[0]?.idleShedMs).toBeGreaterThan(0);
     expect(escapeLoads).toBe(0);
     expect(drawingLoads).toBe(0);
 

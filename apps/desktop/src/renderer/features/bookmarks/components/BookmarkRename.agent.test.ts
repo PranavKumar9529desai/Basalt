@@ -3,7 +3,7 @@
  * of the sr-only submit commits the trimmed title for both a bookmark item
  * and a group, Escape cancels, and blur still commits for humans.
  */
-import { cleanup, fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAgent } from "@workspace/ui/components/ui/agent";
 import { expectChromeLess } from "../../../test/test-utils";
@@ -106,7 +106,7 @@ async function openRename(title: string) {
 }
 
 /**
- * The shared Input adapter always emits a focus-ring color token; a
+ * The shared Input adapter emits a focus-ring color token; a
  * `focus-visible:ring-0` override makes it inert, so strip that inert token
  * before the generic chrome-less check (ring width 0 means no ring).
  */
@@ -146,7 +146,7 @@ describe("BookmarkRename agent snapshot", () => {
 
   afterEach(() => {
     for (const run of cleanups.splice(0)) run();
-    cleanup();
+    document.body.replaceChildren();
     service.dispose();
   });
 

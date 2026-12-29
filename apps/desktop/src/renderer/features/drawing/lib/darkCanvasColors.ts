@@ -44,7 +44,27 @@ interface ContextScope {
 }
 
 const CONTEXT_SCOPE = Symbol("basalt.darkCanvasContextScope");
-const PROTOTYPE_INSTALLED = Symbol("basalt.darkCanvasPrototypeInstalled");
+const PROTOTYPE_PATCH = Symbol("basalt.darkCanvasPrototypePatch");
+
+interface PrototypePatchState {
+  count: number;
+  originals: Array<{ prop: string; descriptor: PropertyDescriptor }>;
+}
+
+type PatchedPrototype = Record<symbol, PrototypePatchState | undefined>;
+
+function patchStateOf(proto: object): PrototypePatchState | undefined {
+  return (proto as unknown as PatchedPrototype)[PROTOTYPE_PATCH];
+}
+
+function setPatchState(
+  proto: object,
+  state: PrototypePatchState | undefined,
+): void {
+  const target = proto as unknown as PatchedPrototype;
+  if (state === undefined) delete target[PROTOTYPE_PATCH];
+  else target[PROTOTYPE_PATCH] = state;
+}
 
 function scopeFor(ctx: CanvasRenderingContext2D): ContextScope | null {
   const slot = ctx as unknown as Record<symbol, ContextScope | undefined>;
@@ -80,13 +100,19 @@ interface ContextAccessor {
 }
 
 /** Live get/set pair for a 2D-context property, or null when it has none. */
-function accessorFor(proto: object, prop: string): ContextAccessor | null {
+function accessorFor(
+  proto: object,
+  prop: string,
+): { descriptor: PropertyDescriptor; accessor: ContextAccessor } | null {
   const descriptor = Object.getOwnPropertyDescriptor(proto, prop);
   if (!descriptor?.get || !descriptor.set) return null;
   return {
-    enumerable: descriptor.enumerable ?? true,
-    get: descriptor.get,
-    set: descriptor.set,
+    descriptor,
+    accessor: {
+      enumerable: descriptor.enumerable ?? true,
+      get: descriptor.get,
+      set: descriptor.set,
+    },
   };
 }
 
@@ -100,13 +126,16 @@ export function installDarkCanvasColors(
   ctor: ContextConstructor | undefined = globalContextConstructor,
 ): void {
   if (!ctor) return;
-  const proto = ctor.prototype as unknown as Record<symbol, boolean | undefined>;
-  if (proto[PROTOTYPE_INSTALLED]) return;
-  proto[PROTOTYPE_INSTALLED] = true;
+  const proto = ctor.prototype;
+  if (patchStateOf(proto)) return;
+
+  const originals: Array<{ prop: string; descriptor: PropertyDescriptor }> = [];
 
   for (const prop of ["strokeStyle", "fillStyle"] as const) {
-    const accessor = accessorFor(proto, prop);
-    if (!accessor) continue;
+    const found = accessorFor(proto, prop);
+    if (!found) continue;
+    originals.push({ prop, descriptor: found.descriptor });
+    const { accessor } = found;
     Object.defineProperty(proto, prop, {
       configurable: true,
       enumerable: accessor.enumerable,
@@ -126,8 +155,10 @@ export function installDarkCanvasColors(
     });
   }
 
-  const filterAccessor = accessorFor(proto, "filter");
-  if (filterAccessor) {
+  const filterFound = accessorFor(proto, "filter");
+  if (filterFound) {
+    originals.push({ prop: "filter", descriptor: filterFound.descriptor });
+    const filterAccessor = filterFound.accessor;
     Object.defineProperty(proto, "filter", {
       configurable: true,
       enumerable: filterAccessor.enumerable,
@@ -139,4 +170,32 @@ export function installDarkCanvasColors(
       },
     });
   }
+
+  setPatchState(proto, { count: 0, originals });
+}
+
+/** Reference-counted install called when a drawing leaf mounts. */
+export function acquireDarkCanvasColors(
+  ctor: ContextConstructor | undefined = globalContextConstructor,
+): void {
+  if (!ctor) return;
+  installDarkCanvasColors(ctor);
+  const state = patchStateOf(ctor.prototype);
+  if (state) state.count += 1;
+}
+
+/** Decrement refcount and restore original prototype descriptors at 0. */
+export function releaseDarkCanvasColors(
+  ctor: ContextConstructor | undefined = globalContextConstructor,
+): void {
+  if (!ctor) return;
+  const proto = ctor.prototype;
+  const state = patchStateOf(proto);
+  if (!state) return;
+  state.count = Math.max(0, state.count - 1);
+  if (state.count > 0) return;
+  for (const { prop, descriptor } of state.originals) {
+    Object.defineProperty(proto, prop, descriptor);
+  }
+  setPatchState(proto, undefined);
 }

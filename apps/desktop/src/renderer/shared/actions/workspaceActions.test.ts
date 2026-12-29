@@ -56,8 +56,8 @@ vi.mock("@workspace/platform", async (importOriginal) => {
   };
 });
 
-vi.mock("../../features/editor", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../features/editor")>();
+vi.mock("../../features/editor/runtime", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../features/editor/runtime")>();
   return {
     ...actual,
     getEditorControllerRegistry: () => ({}),

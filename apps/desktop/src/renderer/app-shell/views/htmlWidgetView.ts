@@ -38,6 +38,8 @@ export interface MountHtmlWidgetOptions {
 
 export interface HtmlWidgetHandle {
   update(next: { path?: string; onOpenSystem?: () => void }): void;
+  onShow(): void;
+  onHide(): void;
   destroy(): void;
 }
 
@@ -75,6 +77,8 @@ export function mountHtmlWidgetView(
   let frameVersion = 0;
   let openSystemBtn: VanillaControl<VanillaButtonOptions> | null = null;
   let currentFrame: HTMLIFrameElement | null = null;
+  let hidden = false;
+  let pendingRender = false;
   let destroyed = false;
 
   const shell = document.createElement("div");
@@ -240,6 +244,11 @@ export function mountHtmlWidgetView(
 
   const render = () => {
     if (destroyed) return;
+    if (hidden) {
+      pendingRender = true;
+      return;
+    }
+    pendingRender = false;
     renderHeaderControls();
     renderBody(false);
   };
@@ -317,6 +326,24 @@ export function mountHtmlWidgetView(
         render();
       }
     },
+    onShow() {
+      if (destroyed || !hidden) return;
+      hidden = false;
+      shell.removeAttribute("data-widget-hidden");
+      if (currentFrame) currentFrame.hidden = false;
+      if (pendingRender) render();
+    },
+    onHide() {
+      if (destroyed || hidden) return;
+      hidden = true;
+      shell.setAttribute("data-widget-hidden", "true");
+      if (currentFrame) {
+        if (document.activeElement === currentFrame) {
+          sourceBtn.element.focus();
+        }
+        currentFrame.hidden = true;
+      }
+    },
     destroy() {
       if (destroyed) return;
       destroyed = true;
@@ -363,6 +390,12 @@ export function createHtmlWidgetBasaltView(options: {
         currentPath = nextPath;
         handle?.update({ path: nextPath });
       }
+    },
+    onShow(): void {
+      handle?.onShow();
+    },
+    onHide(): void {
+      handle?.onHide();
     },
     dispose(): void {
       handle?.destroy();

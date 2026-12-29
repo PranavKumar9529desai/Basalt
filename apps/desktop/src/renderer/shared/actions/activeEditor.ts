@@ -10,7 +10,7 @@
  */
 import { ContextKey } from "@workspace/keybindings/pure";
 import { getActiveKeymap } from "./activeServices";
-import { getEditorControllerRegistry } from "../../features/editor";
+import { getEditorControllerRegistry } from "../../features/editor/runtime";
 import type { EditorController } from "../../features/editor";
 import { getAppRuntime } from "./appRuntimeRef";
 import { getOptionalVaultPresentation } from "../app/vaultPresentation";
@@ -19,7 +19,7 @@ import { leafToTabModel, type LeafTabModel } from "./workspaceLeaves";
 
 /** The controller of the currently active leaf, or null when it isn't an
  *  editor leaf (or isn't mounted yet). Controllers register by leaf id (see
- *  `appViews.ts`): non-stacked panes keep every tab mounted, so the shared
+ *  `registrations.ts`): non-stacked panes keep every tab mounted, so the shared
  *  pane id would route commands to whichever tab registered last. The pane
  *  id remains a fallback for legacy registrations keyed by pane. */
 export function resolveActiveController(): EditorController | null {
