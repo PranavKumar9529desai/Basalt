@@ -5,14 +5,18 @@
 //! tag nodes — and `basalt-graph` cannot depend on the vault crate. The app's
 //! `get_graph` command is a thin wrapper over [`build_graph_snapshot`].
 
-use std::collections::{HashMap, HashSet};
+use std::borrow::Cow;
+use std::cmp::Ordering;
 use std::path::Path;
 
 use basalt_graph::NodeId;
+use basalt_types::path_utils::simplified;
 use basalt_types::DocumentKind;
+use rayon::prelude::*;
+use rustc_hash::{FxHashMap, FxHashSet};
 use serde::{Serialize, Serializer};
 
-use crate::links::LinkClaims;
+use crate::links::{FolderClaims, LinkResolver, PreparedTarget, ResolvedTarget};
 use crate::{FlatTreeNode, NodeKind, Vault};
 #[derive(Default)]
 struct FastHasher(u64);
@@ -207,22 +211,24 @@ pub struct GraphSnapshot {
 }
 
 #[inline]
-fn to_forward_slash(p: &str) -> String {
-    p.replace('\\', "/")
+fn forward_slash_cow(p: &str) -> Cow<'_, str> {
+    if p.contains('\\') {
+        Cow::Owned(p.replace('\\', "/"))
+    } else {
+        Cow::Borrowed(p)
+    }
 }
 
 #[inline]
-fn relative_virtual_path(path: &str, root: &Path) -> Option<String> {
-    let p = basalt_types::path_utils::simplified(Path::new(path));
-    let root = basalt_types::path_utils::simplified(root);
-    if p.is_absolute() {
-        p.strip_prefix(root)
-            .ok()
-            .and_then(Path::to_str)
-            .map(to_forward_slash)
-    } else {
-        Some(to_forward_slash(path))
+fn relative_virtual_path_cow<'a>(path: &'a str, root_simplified: &Path) -> Option<Cow<'a, str>> {
+    if !Path::new(path).is_absolute() {
+        return Some(forward_slash_cow(path));
     }
+    let p = simplified(Path::new(path));
+    p.strip_prefix(root_simplified)
+        .ok()
+        .and_then(Path::to_str)
+        .map(|rel| Cow::Owned(forward_slash_cow(rel).into_owned()))
 }
 
 /// Build the graph snapshot from the in-memory vault and the current flat tree.
@@ -234,70 +240,71 @@ pub fn build_graph_snapshot(
     vault_path: &Path,
     flat_tree: &[FlatTreeNode],
 ) -> Result<GraphSnapshot, GraphSnapshotError> {
-    let tree_files: HashSet<String> = flat_tree
+    let tree_files: FxHashSet<Cow<'_, str>> = flat_tree
         .iter()
         .filter(|node| node.kind == NodeKind::File)
-        .map(|node| to_forward_slash(&node.path))
+        .map(|node| forward_slash_cow(&node.path))
         .collect();
-    let mut paths: Vec<String> = vault
-        .notes()
-        .map(|(_, path, _)| path.to_string())
-        .filter(|path| {
-            relative_virtual_path(path, vault_path).is_some_and(|rel| tree_files.contains(&rel))
+    let root_simplified = simplified(vault_path);
+    let mut selected: Vec<(NodeId, &str, crate::MetadataRef<'_>)> =
+        Vec::with_capacity(vault.note_count());
+    for (id, path, meta) in vault.notes() {
+        if let Some(rel) = relative_virtual_path_cow(path, root_simplified) {
+            if tree_files.contains(rel.as_ref()) {
+                selected.push((id, path, meta));
+            }
+        }
+    }
+    selected.sort_unstable_by(|a, b| a.1.cmp(b.1));
+    let note_count = selected.len();
+    let arena_len = vault.arena.len();
+    let mut dense: Vec<u32> = vec![u32::MAX; arena_len];
+    let estimated_nodes = note_count + flat_tree.len() + 64;
+    let built_nodes: Vec<(NodeId, GraphNodeMeta, u32)> = selected
+        .par_iter()
+        .map(|&(id, path, meta)| {
+            let tags = meta.tags().to_string_vec();
+            let time = vault
+                .timestamps_for_id(id)
+                .and_then(|(mtime, ctime)| match (mtime, ctime) {
+                    (Some(m), Some(c)) => Some(m.min(c)),
+                    (Some(m), None) => Some(m),
+                    (None, Some(c)) => Some(c),
+                    (None, None) => None,
+                })
+                .and_then(|seconds| u32::try_from(seconds).ok())
+                .unwrap_or(0);
+            let rel = if Path::new(path).is_absolute() {
+                Path::new(path)
+                    .strip_prefix(vault_path)
+                    .ok()
+                    .and_then(|s| s.to_str())
+                    .map(|s| s.trim_start_matches('/').to_string())
+                    .unwrap_or_else(|| path.to_string())
+            } else {
+                path.to_string()
+            };
+            let node = GraphNodeMeta::new(
+                rel,
+                tags,
+                0,
+                GraphNodeMeta::pack_flags(
+                    !path.ends_with(".md"),
+                    false,
+                    false,
+                    false,
+                    meta.leaf_kind(),
+                ),
+            );
+            (id, node, time)
         })
         .collect();
-    paths.sort();
-
-    let root = vault_path;
-    // dense: document NodeId -> dense index. Links resolve through the same
-    // source-aware claim table as backlinks/outgoing, because
-    // `metadata.links` stores raw targets rather than the actual document
-    // path (see `extract_metadata`).
-    let mut dense: HashMap<NodeId, u32> = HashMap::with_capacity(paths.len());
-    let mut nodes: Vec<GraphNodeMeta> = Vec::with_capacity(paths.len());
-    let mut times: Vec<u32> = Vec::with_capacity(paths.len());
-    let mut note_dense: HashMap<&str, u32> = HashMap::with_capacity(paths.len());
-    let mut rel_paths: Vec<String> = Vec::with_capacity(paths.len());
-    for (i, p) in paths.iter().enumerate() {
-        let id = vault
-            .arena
-            .get_id(p)
-            .ok_or_else(|| GraphSnapshotError::NotInterned(p.clone()))?;
-        let rel = if Path::new(p).is_absolute() {
-            Path::new(p)
-                .strip_prefix(root)
-                .ok()
-                .and_then(|s| s.to_str())
-                .map(|s| s.trim_start_matches('/').to_string())
-                .unwrap_or_else(|| p.clone())
-        } else {
-            p.clone()
-        };
-        rel_paths.push(rel.clone());
-        note_dense.insert(p.as_str(), i as u32);
-        let tags = vault
-            .metadata(p)
-            .map(|m| m.tags().to_string_vec())
-            .unwrap_or_default();
-        let leaf_kind = vault.metadata(p).and_then(|m| m.leaf_kind());
-        let time = vault
-            .get_timestamps(p)
-            .and_then(|(mtime, ctime)| match (mtime, ctime) {
-                (Some(m), Some(c)) => Some(m.min(c)),
-                (Some(m), None) => Some(m),
-                (None, Some(c)) => Some(c),
-                (None, None) => None,
-            })
-            .and_then(|seconds| u32::try_from(seconds).ok())
-            .unwrap_or(0);
+    let mut nodes: Vec<GraphNodeMeta> = Vec::with_capacity(estimated_nodes);
+    let mut times: Vec<u32> = Vec::with_capacity(estimated_nodes);
+    for (i, (id, node, time)) in built_nodes.into_iter().enumerate() {
+        dense[id.index()] = i as u32;
+        nodes.push(node);
         times.push(time);
-        nodes.push(GraphNodeMeta::new(
-            rel.clone(),
-            tags,
-            0,
-            GraphNodeMeta::pack_flags(!p.ends_with(".md"), false, false, false, leaf_kind),
-        ));
-        dense.insert(id, i as u32);
     }
 
     // Sorted so the node list (and therefore every edge index the renderer's
@@ -307,15 +314,18 @@ pub fn build_graph_snapshot(
         .filter(|node| node.kind == NodeKind::Folder)
         .map(|node| node.path.clone())
         .collect();
-    folder_paths.sort();
+    folder_paths.sort_unstable();
 
     // Every claim a note or folder publishes, resolved from the writing
     // note's position exactly like backlinks and the outgoing panel.
-    let claims = LinkClaims::build_with_folders(vault, &folder_paths);
+    let index = vault.link_key_index();
+    let folder_claims = FolderClaims::build(&folder_paths);
+    let resolver = LinkResolver::new(vault, &index, Some(&folder_claims));
 
     // Add folder nodes
     let folder_start_idx = nodes.len();
-    let mut folder_dense: HashMap<String, u32> = HashMap::new();
+    let mut folder_dense: FxHashMap<&str, u32> =
+        FxHashMap::with_capacity_and_hasher(folder_paths.len(), Default::default());
     for (fi, fp) in folder_paths.iter().enumerate() {
         let idx = (folder_start_idx + fi) as u32;
         nodes.push(GraphNodeMeta::new(
@@ -324,7 +334,7 @@ pub fn build_graph_snapshot(
             0,
             GraphNodeMeta::pack_flags(false, false, true, false, None),
         ));
-        folder_dense.insert(fp.clone(), idx);
+        folder_dense.insert(fp.as_str(), idx);
         times.push(0);
     }
 
@@ -338,7 +348,7 @@ pub fn build_graph_snapshot(
     // part of the graph identity (the renderer's layout cache hashes it), and a
     // per-process hash seed must not change it.
     let tag_nodes: Vec<(String, NodeId)> = {
-        let carried: HashSet<&str> = nodes
+        let carried: FxHashSet<&str> = nodes
             .iter()
             .flat_map(|node| node.tags.iter().map(String::as_str))
             .collect();
@@ -348,14 +358,14 @@ pub fn build_graph_snapshot(
             .filter_map(|id| vault.arena.get_string(id).map(|tag| (tag, id)))
             .filter(|(tag, _)| carried.contains(tag.trim_start_matches('#')))
             .collect();
-        ids.sort_by(|a, b| a.0.cmp(b.0));
+        ids.sort_unstable_by(|a, b| a.0.cmp(b.0));
         ids.into_iter()
             .map(|(tag, id)| (tag.to_string(), id))
             .collect()
     };
-    for (tag_str, tag_id) in tag_nodes {
+    for (tag_str, tag_id) in &tag_nodes {
         let idx = nodes.len() as u32;
-        dense.insert(tag_id, idx);
+        dense[tag_id.index()] = idx;
         nodes.push(GraphNodeMeta::new(
             tag_str.trim_start_matches('#').to_string(),
             vec![],
@@ -364,78 +374,133 @@ pub fn build_graph_snapshot(
         ));
         times.push(0);
     }
-    let mut pair_counts: FastHashMap<u64, u32> = FastHashMap::default();
-    let mut unresolved_dense: HashMap<String, u32> = HashMap::new();
 
-    // Note-to-note/tag/unresolved edges. `iter_forward_links` walks a HashMap
-    // and each target list is ordered by arena id, so iterate both in string
-    // order: unresolved ghost nodes are appended while this runs, and their
-    // order must be stable across processes.
-    let id_key =
-        |id: NodeId| -> &str { vault.arena.get_string(id).unwrap_or("") };
-    let mut forward_links: Vec<(NodeId, &[NodeId])> = vault.graph.iter_forward_links().collect();
-    forward_links.sort_by(|a, b| id_key(a.0).cmp(id_key(b.0)));
-    for (src_id, targets) in forward_links {
-        let Some(&u) = dense.get(&src_id) else {
+    let mut pair_entries: Vec<(u32, u32, u32)> = Vec::with_capacity(note_count.saturating_mul(8));
+    let mut unresolved_dense: FxHashMap<String, u32> = FxHashMap::default();
+
+    // Note-to-note/tag/unresolved edges. Edge order does not affect the
+    // deterministic sorted output; unresolved ghost nodes are created after
+    // the pass in the same (source path, target spelling) order the sorted
+    // traversal used to produce.
+    let id_key = |id: NodeId| -> &str { vault.arena.get_string(id).unwrap_or("") };
+    enum CachedTarget<'a> {
+        FixedNote(NodeId),
+        FixedUnresolved,
+        Skip,
+        SourceDependent(PreparedTarget<'a>),
+    }
+    let mut target_cache: Vec<Option<CachedTarget<'_>>> =
+        std::iter::repeat_with(|| None).take(arena_len).collect();
+    let mut pending_unresolved: Vec<(u32, &str, NodeId)> = Vec::new();
+    for (src_id, targets) in vault.graph.iter_forward_links() {
+        let u = dense[src_id.index()];
+        if u == u32::MAX {
             continue;
-        };
+        }
         let Some(source) = vault.arena.get_string(src_id) else {
             continue;
         };
-        let mut ordered_targets: Vec<NodeId> = targets.to_vec();
-        ordered_targets.sort_by(|a, b| id_key(*a).cmp(id_key(*b)));
-        for t in &ordered_targets {
-            let v = if let Some(&idx) = dense.get(t) {
-                Some(idx)
-            } else if let Some(raw) = vault.arena.get_string(*t) {
-                match claims.resolve_in_vault(raw, source) {
-                    // Same-note anchors and self links map to the source
-                    // note: the `u == v` guard drops the edge instead of
-                    // creating a ghost.
-                    Some(path) => note_dense
-                        .get(path)
-                        .copied()
-                        .or_else(|| folder_dense.get(path).copied()),
-                    // Unresolved wikilink: allocate a ghost node so graph view can render it
-                    None => {
-                        let clean = raw.trim_start_matches('#').trim();
-                        if clean.is_empty() {
-                            None
-                        } else {
-                            let key = clean.to_lowercase();
-                            if let Some(&existing) = unresolved_dense.get(&key) {
-                                Some(existing)
-                            } else {
-                                let unres_idx = nodes.len() as u32;
-                                unresolved_dense.insert(key, unres_idx);
-                                nodes.push(GraphNodeMeta::new(
-                                    clean.to_string(),
-                                    vec![],
-                                    0,
-                                    GraphNodeMeta::pack_flags(false, false, false, true, None),
-                                ));
-                                times.push(0);
-                                Some(unres_idx)
+        for &t in targets {
+            let mut v = dense[t.index()];
+            if v == u32::MAX {
+                let Some(raw) = vault.arena.get_string(t) else {
+                    continue;
+                };
+                if raw.starts_with('#') || raw.is_empty() {
+                    continue;
+                }
+                let slot = &mut target_cache[t.index()];
+                if slot.is_none() {
+                    let prepared = PreparedTarget::from_raw(raw);
+                    *slot = Some(if prepared.is_source_note() {
+                        CachedTarget::Skip
+                    } else {
+                        match resolver.fixed_resolution(&prepared) {
+                            Some(Some(id)) => CachedTarget::FixedNote(id),
+                            Some(None) => CachedTarget::FixedUnresolved,
+                            None => CachedTarget::SourceDependent(prepared),
+                        }
+                    });
+                }
+                let cached = slot.as_ref().expect("target cache just populated");
+                match cached {
+                    CachedTarget::Skip => continue,
+                    CachedTarget::FixedNote(id) => {
+                        v = dense[id.index()];
+                        if v == u32::MAX {
+                            continue;
+                        }
+                    }
+                    CachedTarget::FixedUnresolved => {
+                        pending_unresolved.push((u, source, t));
+                        continue;
+                    }
+                    CachedTarget::SourceDependent(prepared) => {
+                        match resolver.resolve(prepared, source) {
+                            Some(ResolvedTarget::Note(id)) => {
+                                v = dense[id.index()];
+                                if v == u32::MAX {
+                                    continue;
+                                }
+                            }
+                            Some(ResolvedTarget::Folder(path)) => {
+                                v = folder_dense.get(path).copied().unwrap_or(u32::MAX);
+                                if v == u32::MAX {
+                                    continue;
+                                }
+                            }
+                            None => {
+                                pending_unresolved.push((u, source, t));
+                                continue;
                             }
                         }
                     }
                 }
-            } else {
-                None
-            };
-            if let Some(v) = v {
-                if u == v {
-                    continue;
-                }
-                // Obsidian's tag nodes are flat: a nested tag is linked from
-                // notes only, never from its parent tag. Drop the synthesized
-                // parent→child tag edges so the shape matches.
-                if nodes[u as usize].is_tag() && nodes[v as usize].is_tag() {
-                    continue;
-                }
-                let key = (u as u64) << 32 | (v as u64);
-                *pair_counts.entry(key).or_insert(0) += 1;
             }
+            if u == v {
+                continue;
+            }
+            // Obsidian's tag nodes are flat: a nested tag is linked from notes
+            // only, never from its parent tag. Drop the synthesized parent→child
+            // tag edges so the shape matches.
+            if nodes[u as usize].is_tag() && nodes[v as usize].is_tag() {
+                continue;
+            }
+            pair_entries.push((u, v, 1));
+        }
+    }
+
+    if !pending_unresolved.is_empty() {
+        pending_unresolved
+            .sort_unstable_by(|a, b| a.1.cmp(b.1).then_with(|| id_key(a.2).cmp(id_key(b.2))));
+        for (u, _, t) in pending_unresolved {
+            let raw = vault.arena.get_string(t).unwrap_or("");
+            let clean = raw.trim_start_matches('#').trim();
+            if clean.is_empty() {
+                continue;
+            }
+            let key = clean.to_lowercase();
+            let v = if let Some(&existing) = unresolved_dense.get(&key) {
+                existing
+            } else {
+                let unres_idx = nodes.len() as u32;
+                unresolved_dense.insert(key, unres_idx);
+                nodes.push(GraphNodeMeta::new(
+                    clean.to_string(),
+                    vec![],
+                    0,
+                    GraphNodeMeta::pack_flags(false, false, false, true, None),
+                ));
+                times.push(0);
+                unres_idx
+            };
+            if u == v {
+                continue;
+            }
+            if nodes[u as usize].is_tag() && nodes[v as usize].is_tag() {
+                continue;
+            }
+            pair_entries.push((u, v as u32, 1));
         }
     }
 
@@ -444,106 +509,153 @@ pub fn build_graph_snapshot(
             continue;
         };
         let (Some(&parent_idx), Some(&folder_idx)) =
-            (folder_dense.get(parent), folder_dense.get(fp))
+            (folder_dense.get(parent), folder_dense.get(fp.as_str()))
         else {
             continue;
         };
-        let key = (parent_idx as u64) << 32 | folder_idx as u64;
-        *pair_counts.entry(key).or_insert(0) += 10;
+        pair_entries.push((parent_idx, folder_idx, 10));
     }
 
-    let note_indices: HashMap<&str, u32> = rel_paths
-        .iter()
-        .enumerate()
-        .map(|(index, path)| (path.as_str(), index as u32))
-        .collect();
-    for node in flat_tree.iter().filter(|node| node.kind == NodeKind::File) {
-        let Some(&note_idx) = note_indices.get(node.path.as_str()) else {
-            continue;
-        };
+    for (index, node) in nodes[..note_count].iter().enumerate() {
         let Some((parent, _)) = node.path.rsplit_once('/') else {
             continue;
         };
         let Some(&folder_idx) = folder_dense.get(parent) else {
             continue;
         };
-        let key = (folder_idx as u64) << 32 | note_idx as u64;
-        *pair_counts.entry(key).or_insert(0) += 5;
+        if !tree_files.contains(node.path.as_str()) {
+            continue;
+        }
+        pair_entries.push((folder_idx, index as u32, 5));
     }
+
+    // Dense sorted tag ids per node: the edge-weight shared-tag count is a
+    // zero-allocation two-pointer merge over aligned `u32` slices. Tags are
+    // numbered in sorted string order so already-sorted note carry slices need
+    // no per-node re-sort.
+    let tag_dictionary: FxHashMap<&str, u32> = tag_nodes
+        .iter()
+        .enumerate()
+        .map(|(i, (tag, _))| (tag.trim_start_matches('#'), i as u32))
+        .collect();
+    let mut tag_offsets: Vec<u32> = Vec::with_capacity(nodes.len() + 1);
+    let mut tag_ids: Vec<u32> = Vec::with_capacity(note_count.saturating_mul(3));
+    tag_offsets.push(0);
+    for node in &nodes {
+        let start = tag_ids.len();
+        let mut sorted = true;
+        let mut previous: Option<&str> = None;
+        for tag in &node.tags {
+            if previous.is_some_and(|prev| prev > tag.as_str()) {
+                sorted = false;
+            }
+            previous = Some(tag.as_str());
+            let tag_id = *tag_dictionary
+                .get(tag.as_str())
+                .expect("carried note tag has a graph tag node");
+            tag_ids.push(tag_id);
+        }
+        if !sorted && tag_ids.len().saturating_sub(start) > 1 {
+            tag_ids[start..].sort_unstable();
+        }
+        tag_offsets.push(tag_ids.len() as u32);
+    }
+    drop(tag_dictionary);
 
     // Connection strength between two endpoints = number of resolved links
     // between them plus the count of tags they share. Co-tagged notes therefore
     // read as stronger edges even when they only meet through a shared tag hub.
     let shared_tags = |a: usize, b: usize| -> u32 {
-        if a >= nodes.len() || b >= nodes.len() {
+        let (a_start, a_end) = (tag_offsets[a] as usize, tag_offsets[a + 1] as usize);
+        let (b_start, b_end) = (tag_offsets[b] as usize, tag_offsets[b + 1] as usize);
+        if a_start == a_end || b_start == b_end {
             return 0;
         }
-        let (ta, tb) = (&nodes[a].tags, &nodes[b].tags);
-        if ta.is_empty() || tb.is_empty() {
-            return 0;
-        }
-        let mut sa: Vec<&String> = ta.iter().collect();
-        let mut sb: Vec<&String> = tb.iter().collect();
-        sa.sort();
-        sb.sort();
-        let (mut i, mut j) = (0usize, 0usize);
-        let mut c = 0u32;
+        let (sa, sb) = (&tag_ids[a_start..a_end], &tag_ids[b_start..b_end]);
+        let (mut i, mut j, mut count) = (0usize, 0usize, 0u32);
         while i < sa.len() && j < sb.len() {
-            if sa[i] == sb[j] {
-                c += 1;
-                i += 1;
-                j += 1;
-            } else if sa[i] < sb[j] {
-                i += 1;
-            } else {
-                j += 1;
+            match sa[i].cmp(&sb[j]) {
+                Ordering::Equal => {
+                    count += 1;
+                    i += 1;
+                    j += 1;
+                }
+                Ordering::Less => i += 1,
+                Ordering::Greater => j += 1,
             }
         }
-        c
+        count
     };
 
-    // Deterministic order: sort deduped pairs by (src, dst).
-    let mut pairs: Vec<(u32, u32)> = pair_counts
-        .keys()
-        .map(|k| (((*k >> 32) as u32), (*k & 0xffff_ffff) as u32))
-        .collect();
-    pairs.sort();
-    let mut edges: Vec<u32> = Vec::with_capacity(pairs.len() * 2);
-    let mut edge_weights: Vec<f32> = Vec::with_capacity(pairs.len());
-    for (u, v) in pairs {
+    // Deterministic order: counting-sort pairs by packed `(src, dst)` and fold
+    // duplicate endpoints into one weighted edge, unioning clusters in the
+    // same sorted pass.
+    let pair_entries = counting_sort_pairs(pair_entries, nodes.len());
+    let real_count = nodes.len() - unresolved_dense.len();
+    let mut parent: Vec<u32> = (0..real_count as u32).collect();
+    let mut sizes: Vec<u32> = vec![1; real_count];
+    let mut unres_source = vec![u32::MAX; nodes.len()];
+    let mut edges: Vec<u32> = Vec::with_capacity(pair_entries.len() * 2);
+    let mut edge_weights: Vec<f32> = Vec::with_capacity(pair_entries.len());
+    let mut cursor = 0usize;
+    while cursor < pair_entries.len() {
+        let (u, v, mut links) = pair_entries[cursor];
+        cursor += 1;
+        while cursor < pair_entries.len() {
+            let next = pair_entries[cursor];
+            if next.0 != u || next.1 != v {
+                break;
+            }
+            links += next.2;
+            cursor += 1;
+        }
+        if (u as usize) < real_count && (v as usize) < real_count {
+            let ru = cc_find(&mut parent, u);
+            let rv = cc_find(&mut parent, v);
+            if ru != rv {
+                if sizes[ru as usize] < sizes[rv as usize] {
+                    parent[ru as usize] = rv;
+                    sizes[rv as usize] += sizes[ru as usize];
+                } else {
+                    parent[rv as usize] = ru;
+                    sizes[ru as usize] += sizes[rv as usize];
+                }
+            }
+        } else if (u as usize) < real_count
+            && (v as usize) >= real_count
+            && (v as usize) < nodes.len()
+            && unres_source[v as usize] == u32::MAX
+        {
+            unres_source[v as usize] = u;
+        }
         edges.push(u);
         edges.push(v);
-        let links = pair_counts[&((u as u64) << 32 | (v as u64))];
-        let w = links + shared_tags(u as usize, v as usize);
-        edge_weights.push(w as f32);
+        let weight = links + shared_tags(u as usize, v as usize);
+        edge_weights.push(weight as f32);
     }
-    // Connected-component id per node so the frontend can auto-color clusters.
-    // Crucial: evaluate union-find ONLY over real notes to prevent common stubs (e.g. [[TODO]])
-    // from bridging all disparate clusters into one giant monochrome component.
-    let real_count = nodes.len() - unresolved_dense.len();
-    let mut real_edges: Vec<u32> = Vec::with_capacity(edges.len());
-    for pair in edges.chunks(2) {
-        if (pair[0] as usize) < real_count && (pair[1] as usize) < real_count {
-            real_edges.push(pair[0]);
-            real_edges.push(pair[1]);
+
+    let mut root_to_cluster = vec![u32::MAX; real_count];
+    let mut next_cluster = 0u32;
+    let mut clusters = vec![0u32; real_count];
+    for (i, cluster) in clusters.iter_mut().enumerate() {
+        let root = cc_find(&mut parent, i as u32);
+        let slot = &mut root_to_cluster[root as usize];
+        if *slot == u32::MAX {
+            *slot = next_cluster;
+            next_cluster += 1;
         }
+        *cluster = *slot;
     }
-    let clusters = cc_clusters(real_count, &real_edges);
     for i in 0..real_count {
         nodes[i].cluster = clusters[i];
     }
-    // Unresolved nodes inherit the cluster of their primary incoming real note
-    let mut unres_parent: HashMap<u32, u32> = HashMap::new();
-    for pair in edges.chunks(2) {
-        let u = pair[0];
-        let v = pair[1];
-        if (u as usize) < real_count && (v as usize) >= real_count {
-            unres_parent.entry(v).or_insert(nodes[u as usize].cluster);
-        }
-    }
-    for (offset, node) in nodes[real_count..].iter_mut().enumerate() {
-        let idx = (real_count + offset) as u32;
-        node.cluster = unres_parent.get(&idx).copied().unwrap_or(0);
+    for v in real_count..nodes.len() {
+        let source = unres_source[v];
+        nodes[v].cluster = if source == u32::MAX {
+            0
+        } else {
+            clusters[source as usize]
+        };
     }
     Ok(GraphSnapshot {
         node_count: nodes.len() as u32,
@@ -893,30 +1005,39 @@ fn cc_find(parent: &mut [u32], mut x: u32) -> u32 {
 /// as flat dense pairs (`edges[0..2]` = src/dst of the first edge, and so
 /// on). Deterministic order: union edges in `edges` order, then number
 /// roots in node-index order — cluster ids are stable for a fixed snapshot.
-fn cc_clusters(node_count: usize, edges: &[u32]) -> Vec<u32> {
-    let mut parent: Vec<u32> = (0..node_count as u32).collect();
-    for pair in edges.chunks(2) {
-        let u = pair[0];
-        let v = pair[1];
-        let ru = cc_find(&mut parent, u);
-        let rv = cc_find(&mut parent, v);
-        if ru != rv {
-            parent[rv as usize] = ru;
-        }
+fn counting_sort_pairs(entries: Vec<(u32, u32, u32)>, bound: usize) -> Vec<(u32, u32, u32)> {
+    if entries.len() < 2 || bound == 0 {
+        return entries;
     }
-    let mut root_to_cluster = HashMap::new();
-    let mut next_cluster = 0;
-    let mut clusters = vec![0u32; node_count];
-    for (i, cluster_slot) in clusters.iter_mut().enumerate() {
-        let r = cc_find(&mut parent, i as u32);
-        let cluster = *root_to_cluster.entry(r).or_insert_with(|| {
-            let c = next_cluster;
-            next_cluster += 1;
-            c
-        });
-        *cluster_slot = cluster;
+    let mut src = entries;
+    let mut dst = vec![(0u32, 0u32, 0u32); src.len()];
+    let mut counts = vec![0u32; bound + 1];
+    for &(_, v, _) in &src {
+        counts[v as usize + 1] += 1;
     }
-    clusters
+    for i in 0..bound {
+        counts[i + 1] += counts[i];
+    }
+    for &item in &src {
+        let bucket = item.1 as usize;
+        let pos = counts[bucket] as usize;
+        dst[pos] = item;
+        counts[bucket] += 1;
+    }
+    counts.fill(0);
+    for &(u, _, _) in &dst {
+        counts[u as usize + 1] += 1;
+    }
+    for i in 0..bound {
+        counts[i + 1] += counts[i];
+    }
+    for &item in &dst {
+        let bucket = item.0 as usize;
+        let pos = counts[bucket] as usize;
+        src[pos] = item;
+        counts[bucket] += 1;
+    }
+    src
 }
 
 #[cfg(test)]

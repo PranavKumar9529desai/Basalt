@@ -37,23 +37,41 @@ pub fn get_unlinked_mentions(
         return Ok(Vec::new());
     }
 
-    let candidate_paths = {
+    let searched = {
         let search_guard = session.search.read();
-        if let Some(search) = search_guard.as_ref() {
-            search
-                .unlinked_candidate_paths(&terms)
-                .unwrap_or_else(|_| session.vault.read().note_paths())
-        } else {
-            session.vault.read().note_paths()
-        }
+        search_guard
+            .as_ref()
+            .and_then(|search| search.unlinked_candidate_paths(&terms).ok())
+    };
+    let candidate_paths = match searched {
+        Some(paths) => paths,
+        None => session.vault.read().note_paths(),
     };
 
     if session.unlinked_search.is_superseded(seq) {
         return Ok(Vec::new());
     }
 
-    let vault = session.vault.read();
-    Ok(vault.unlinked_mentions_with_root(&rel_path, &candidate_paths, Some(&vault_root)))
+    let (inner_terms, candidates) = {
+        let vault = session.vault.read();
+        let inner_terms = vault.unlinked_mention_terms(&rel_path);
+        if inner_terms.is_empty() {
+            (inner_terms, Vec::new())
+        } else {
+            let candidates = vault.unlinked_mention_candidates(&rel_path, &candidate_paths);
+            (inner_terms, candidates)
+        }
+    };
+    if inner_terms.is_empty() || candidates.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    Ok(basalt_vault::Vault::compute_unlinked_mentions_with_root(
+        &rel_path,
+        &inner_terms,
+        &candidates,
+        Some(&vault_root),
+    ))
 }
 
 /// Vault-relative form of a renderer path, accepting already-relative paths
@@ -104,7 +122,9 @@ pub fn get_outgoing_links_with_session(
         }),
         None => Vec::new(),
     };
-    session.outgoing_links_cache.insert(cache_key, links.clone());
+    session
+        .outgoing_links_cache
+        .insert(cache_key, links.clone());
     Ok(links)
 }
 
@@ -152,6 +172,21 @@ pub fn get_outgoing_unlinked_mentions(
     let rel_path = normalize_vault_path(&path, &state)?;
     let session = state.session()?;
     let vault_root = session.path.clone();
-    let vault = session.vault.read();
-    Ok(vault.outgoing_unlinked_mentions_with_root(&rel_path, Some(&vault_root)))
+    let fs_path = match basalt_types::VaultPath::new(&rel_path) {
+        Ok(vp) => vp.to_fs_path(&vault_root),
+        Err(_) => std::path::PathBuf::from(&rel_path),
+    };
+    let Some(content) = std::fs::read_to_string(&fs_path)
+        .or_else(|_| std::fs::read_to_string(&rel_path))
+        .ok()
+    else {
+        return Ok(Vec::new());
+    };
+    let terms = session.vault.read().outgoing_unlinked_terms(&rel_path);
+    if terms.is_empty() {
+        return Ok(Vec::new());
+    }
+    Ok(basalt_vault::Vault::outgoing_unlinked_mentions_from_terms(
+        &rel_path, &content, &terms,
+    ))
 }
