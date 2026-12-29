@@ -384,7 +384,12 @@ export function createBuiltinViewDescriptors(
     readPasteImage: services.readPasteImage,
   };
   descriptors.push(
-    createCanvasViewDescriptor(hostServices),
+    createCanvasViewDescriptor(() =>
+      createLazyBasaltView("canvas", async () => {
+        const mod = await import("../features/canvas");
+        return mod.createNativeCanvasView(hostServices);
+      }),
+    ),
     ...createVendorViewDescriptors({
       getEscapeRoot,
       overlayHost,

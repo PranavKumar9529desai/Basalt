@@ -121,9 +121,7 @@ describe("CanvasEdgeRenderer", () => {
     expect(polygons[1]!.getAttribute("data-end")).toBe("to");
     expect(polygons[1]!.style.transform).toContain("translate(50px, 400px)");
     expect(polygons[1]!.style.transform).toContain("rotate(0deg)");
-    expect(polygons[0]!.style.transform).toContain(
-      "scale(var(--zoom-multiplier))",
-    );
+    expect(polygons[0]!.style.transform).not.toContain("scale(");
 
     const horizontal = [textNode("a", 0, 0), textNode("b", 300, 0)];
     const leftRight = edge("e1", "a", "b", {

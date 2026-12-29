@@ -115,7 +115,10 @@ describe("Canvas group selection overlay", () => {
     const { wrapper, world, store, nodeRenderer, controller, client } = setup(twoNodes());
     const layer = world.querySelector<HTMLElement>(".canvas-selection.mod-group-selection")!;
     expect(layer).not.toBeNull();
-    expect(layer.querySelectorAll(":scope > .canvas-node-resizer")).toHaveLength(8);
+    const resizers = layer.querySelectorAll<HTMLElement>(":scope > .canvas-node-resizer");
+    expect(resizers).toHaveLength(8);
+    expect(layer.style.pointerEvents).toBe("none");
+    expect(Array.from(resizers).every((resizer) => resizer.style.pointerEvents === "auto")).toBe(true);
     expect(layer.querySelectorAll(".canvas-node-connection-point")).toHaveLength(0);
     expect(layer.style.display).toBe("none");
 

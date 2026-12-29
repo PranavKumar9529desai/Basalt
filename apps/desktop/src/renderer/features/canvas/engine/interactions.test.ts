@@ -17,63 +17,26 @@ afterEach(() => {
 });
 
 function setup(doc: CanvasDocument, overrides: Partial<CanvasInteractionDeps> = {}) {
-  const wrapper = document.createElement("div");
-  wrapper.className = "canvas-wrapper";
-  const world = document.createElement("div");
-  world.className = "canvas";
-  wrapper.appendChild(world);
-  document.body.appendChild(wrapper);
-  const camera = new CanvasCamera(800, 600);
-  camera.setViewport(0, 0, 0, true);
-  const store = new CanvasSceneStore();
-  store.load(doc);
-  const nodeRenderer = new CanvasNodeRenderer(world);
-  const edgeRenderer = new CanvasEdgeRenderer(world);
+  const wrapper = document.createElement("div"), world = document.createElement("div");
+  wrapper.className = "canvas-wrapper"; world.className = "canvas";
+  wrapper.appendChild(world); document.body.appendChild(wrapper);
+  const camera = new CanvasCamera(800, 600), store = new CanvasSceneStore();
+  camera.setViewport(0, 0, 0, true); store.load(doc);
+  const nodeRenderer = new CanvasNodeRenderer(world), edgeRenderer = new CanvasEdgeRenderer(world);
   let controller: ReturnType<typeof createCanvasInteractions>;
-  const client = (p: Pt): Pt => ({
-    x: 400 + (p.x - camera.x) * camera.scale,
-    y: 300 + (p.y - camera.y) * camera.scale,
-  });
+  const client = (p: Pt): Pt => ({ x: 400 + (p.x - camera.x) * camera.scale, y: 300 + (p.y - camera.y) * camera.scale });
   const sync = (): void => {
-    nodeRenderer.sync(Array.from(store.nodes.values()), [], {
-      zoom: camera.zoom,
-      selectedIds: controller.selection,
-    });
-    edgeRenderer.sync(
-      Array.from(store.edges.values()),
-      (id) => store.getNode(id),
-      new Set(),
-      controller.selection,
-    );
+    nodeRenderer.sync(Array.from(store.nodes.values()), [], { zoom: camera.zoom, selectedIds: controller.selection });
+    edgeRenderer.sync(Array.from(store.edges.values()), (id) => store.getNode(id), new Set(), controller.selection);
   };
-  controller = createCanvasInteractions({
-    wrapperEl: wrapper,
-    worldEl: world,
-    store,
-    camera,
-    nodeRenderer,
-    edgeRenderer,
-    ...overrides,
-  });
-  cleanups.push(() => {
-    controller.destroy();
-    nodeRenderer.destroy();
-    edgeRenderer.destroy();
-    wrapper.remove();
-  });
+  controller = createCanvasInteractions({ wrapperEl: wrapper, worldEl: world, store, camera, nodeRenderer, edgeRenderer, ...overrides });
+  cleanups.push(() => { controller.destroy(); nodeRenderer.destroy(); edgeRenderer.destroy(); wrapper.remove(); });
   sync();
   return { wrapper, world, camera, store, nodeRenderer, edgeRenderer, controller, client, sync };
 }
 
 function mouse(type: string, target: EventTarget, at: Pt, init: MouseEventInit = {}): MouseEvent {
-  const event = new MouseEvent(type, {
-    bubbles: true,
-    cancelable: true,
-    clientX: at.x,
-    clientY: at.y,
-    button: 0,
-    ...init,
-  });
+  const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: at.x, clientY: at.y, button: 0, ...init });
   target.dispatchEvent(event);
   return event;
 }
@@ -84,8 +47,7 @@ function key(target: EventTarget, init: KeyboardEventInit): KeyboardEvent {
   return event;
 }
 
-const text = (id: string, x: number, y: number, width = 100, height = 100) =>
-  ({ id, type: "text" as const, text: id, x, y, width, height });
+const text = (id: string, x: number, y: number, width = 100, height = 100) => ({ id, type: "text" as const, text: id, x, y, width, height });
 
 describe("CanvasInteractionController marquee selection", () => {
   it("requires full containment for groups while cards intersect", () => {
@@ -143,6 +105,38 @@ describe("CanvasInteractionController selection drag", () => {
     mouse("pointermove", window, client({ x: 510, y: 400 }), { shiftKey: true });
     mouse("pointerup", window, client({ x: 510, y: 400 }), { shiftKey: true });
     expect(store.getNode("n")).toMatchObject({ x: 450, y: 350 });
+  });
+});
+
+describe("CanvasInteractionController context menu", () => {
+  it("selects the right-clicked target unless it is already selected", () => {
+    const onContextMenu = vi.fn();
+    const { wrapper, nodeRenderer, controller, client } = setup(
+      {
+        nodes: [text("a", 0, 0), text("b", 200, 0)],
+        edges: [{ id: "e1", fromNode: "a", toNode: "b" }],
+      },
+      { onContextMenu },
+    );
+    expect(controller.selection.add).toBe(Set.prototype.add);
+    controller.selection.add("a");
+    const bEl = nodeRenderer.getNodeElement("b")!;
+    mouse("contextmenu", bEl, client({ x: 250, y: 50 }), { button: 2 });
+    expect([...controller.selection]).toEqual(["b"]);
+    expect(onContextMenu).toHaveBeenLastCalledWith(
+      expect.objectContaining({ kind: "node", id: "b" }),
+      client({ x: 250, y: 50 }),
+    );
+    controller.selection.add("a");
+    mouse("contextmenu", bEl, client({ x: 250, y: 50 }), { button: 2 });
+    expect(new Set(controller.selection)).toEqual(new Set(["a", "b"]));
+    const edgeEl = wrapper.querySelector('[data-edge-id="e1"]')!;
+    mouse("contextmenu", edgeEl, client({ x: 100, y: 50 }), { button: 2 });
+    expect([...controller.selection]).toEqual(["e1"]);
+    expect(onContextMenu).toHaveBeenLastCalledWith(
+      expect.objectContaining({ kind: "edge", id: "e1" }),
+      client({ x: 100, y: 50 }),
+    );
   });
 });
 

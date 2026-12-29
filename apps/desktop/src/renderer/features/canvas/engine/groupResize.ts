@@ -44,10 +44,12 @@ export function mountGroupSelection(worldEl: HTMLElement): GroupSelectionHandle 
   const element = doc.createElement("div");
   element.className = "canvas-selection mod-group-selection";
   element.style.display = "none";
+  element.style.pointerEvents = "none";
   for (const direction of RESIZE_DIRECTIONS) {
     const resizer = doc.createElement("div");
     resizer.className = "canvas-node-resizer";
     resizer.dataset.resize = direction;
+    resizer.style.pointerEvents = "auto";
     element.appendChild(resizer);
   }
   worldEl.appendChild(element);

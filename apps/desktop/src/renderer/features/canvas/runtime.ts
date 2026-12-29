@@ -4,12 +4,7 @@
  * renderers, chrome, clipboard, and endpoint IO stay behind the lazy
  * `index.ts` entry.
  */
-import type {
-  BasaltView,
-  BasaltViewDescriptor,
-  ViewMountContext,
-  ViewStateUpdateMeta,
-} from "@workspace/app-api";
+import type { BasaltView, BasaltViewDescriptor } from "@workspace/app-api";
 import { LEAF_EXTENSIONS } from "@workspace/utils/pure";
 import {
   createCanvasRuntimeController,
@@ -17,7 +12,6 @@ import {
   type CanvasRuntimeOptions,
 } from "./lib/canvasRuntime";
 import type { GuidelinesState } from "./lib/guidelines";
-import type { CanvasNativeViewServices } from "./viewTypes";
 
 export type { CanvasRuntimeController, CanvasRuntimeOptions } from "./lib/canvasRuntime";
 export {
@@ -65,93 +59,23 @@ export const canvasRuntimeDescriptor: CanvasRuntimeDescriptor = Object.freeze({
   activate: activateCanvasRuntime,
 });
 
-function createLazyNativeCanvasView(
-  services: CanvasNativeViewServices,
-): BasaltView {
-  let inner: BasaltView | null = null;
-  let containerEl: HTMLElement | null = null;
-  let ctx: ViewMountContext | null = null;
-  let latestState: unknown;
-  let hasState = false;
-  let latestMeta: ViewStateUpdateMeta | undefined;
-  let visible = true;
-  let loading = false;
-  let disposed = false;
-
-  const ensure = (): void => {
-    if (inner || loading || disposed || !containerEl || !ctx) return;
-    loading = true;
-    const mountEl = containerEl;
-    const mountCtx = ctx;
-    void import("./index").then(
-      (mod) => {
-        loading = false;
-        const view = mod.createNativeCanvasView(services);
-        if (disposed || !containerEl || !ctx) {
-          view.dispose();
-          return;
-        }
-        inner = view;
-        view.mount(mountEl, mountCtx);
-        if (!visible) view.onHide?.();
-        if (hasState) view.updateState?.(latestState, latestMeta);
-      },
-      (error: unknown) => {
-        loading = false;
-        console.error("[canvas] failed to load view:", error);
-      },
-    );
-  };
-
-  return {
-    type: "canvas",
-    mount(el: HTMLElement, mountCtx: ViewMountContext): void {
-      if (disposed) return;
-      containerEl = el;
-      ctx = mountCtx;
-      ensure();
-    },
-    updateState(state: unknown, meta?: ViewStateUpdateMeta): void {
-      latestState = state;
-      latestMeta = meta;
-      hasState = true;
-      inner?.updateState?.(state, meta);
-    },
-    onShow(): void {
-      visible = true;
-      inner?.onShow?.();
-    },
-    onHide(): void {
-      visible = false;
-      inner?.onHide?.();
-    },
-    getViewState(): unknown {
-      return inner?.getViewState?.();
-    },
-    dispose(): void {
-      if (disposed) return;
-      disposed = true;
-      inner?.dispose();
-      inner = null;
-      containerEl = null;
-      ctx = null;
-    },
-  };
-}
+export const CANVAS_VIEW_DESCRIPTOR_META: Omit<
+  BasaltViewDescriptor,
+  "createView"
+> = Object.freeze({
+  type: "canvas",
+  glyph: "layout-dashboard",
+  name: "Canvas",
+  placement: "both",
+  extensions: [...LEAF_EXTENSIONS.canvas],
+  dataMode: "text",
+  headerMode: "overlay",
+  leafSurface: "canvas",
+  canRename: true,
+});
 
 export function createCanvasViewDescriptor(
-  services: CanvasNativeViewServices = {},
+  createView: () => BasaltView,
 ): BasaltViewDescriptor {
-  return {
-    type: "canvas",
-    glyph: "layout-dashboard",
-    name: "Canvas",
-    placement: "both",
-    extensions: [...LEAF_EXTENSIONS.canvas],
-    dataMode: "text",
-    headerMode: "overlay",
-    leafSurface: "canvas",
-    canRename: true,
-    createView: () => createLazyNativeCanvasView(services),
-  };
+  return { ...CANVAS_VIEW_DESCRIPTOR_META, createView };
 }

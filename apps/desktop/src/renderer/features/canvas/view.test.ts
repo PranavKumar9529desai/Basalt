@@ -18,6 +18,7 @@ import {
 } from "./lib/canvasFeatureState";
 import type { CanvasDocument } from "./types";
 import { computeCanvasSelectionState } from "./viewChrome";
+import { createCanvasTransfer } from "./viewTransfer";
 
 const SAMPLE_DOC: CanvasDocument = {
   nodes: [
@@ -318,6 +319,54 @@ describe("createNativeCanvasView", () => {
     expect(opened.openCalls).toEqual(["boards/plan.canvas", "boards/next.canvas"]);
     expect(getActiveCanvas()!.scene.nodes.has("replaced")).toBe(true);
     expect(leaf.viewType).toBe("canvas");
+  });
+
+  it("lets newer system clipboard text win over a stale in-memory canvas payload", async () => {
+    let systemText = "";
+    vi.stubGlobal("navigator", {
+      clipboard: {
+        writeText: async (text: string) => {
+          systemText = text;
+        },
+        readText: async () => systemText,
+      },
+    });
+    const store = new CanvasSceneStore();
+    store.load(SAMPLE_DOC);
+    const camera = new CanvasCamera(1000, 800);
+    camera.setViewport(0, 0, 0, true);
+    const wrapper = document.createElement("div");
+    document.body.appendChild(wrapper);
+    const selection = new Set(["n1", "n2"]);
+    let counter = 0;
+    const transfer = createCanvasTransfer({
+      wrapperEl: wrapper,
+      store,
+      camera,
+      selection,
+      leafId: "leaf-canvas-1",
+      createId: (prefix) => `${prefix}-${(counter += 1)}`,
+      endpoints: {} as never,
+      actions: {} as never,
+      isReadOnly: () => false,
+      selectionChanged: () => {},
+      requestRender: () => {},
+    });
+    cleanups.push(() => transfer.destroy());
+
+    transfer.copy();
+    await Promise.resolve();
+    expect(systemText).toBe("One\nTwo");
+    await transfer.paste();
+    expect(store.nodes.size).toBe(4);
+    expect(selection.size).toBe(2);
+
+    systemText = "external clipboard text";
+    await transfer.paste();
+    expect(store.nodes.size).toBe(5);
+    expect(selection.size).toBe(1);
+    const pasted = Array.from(store.nodes.values())[4]!;
+    expect(pasted).toMatchObject({ type: "text", text: "external clipboard text" });
   });
 
   it("anchors a single selected edge above its Bezier midpoint and keeps bbox anchoring for nodes", () => {

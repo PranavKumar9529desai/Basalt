@@ -24,7 +24,7 @@ export interface CanvasInteractionController {
   readonly selection: Set<string>; readonly readonly: boolean; snapToGrid: boolean; snapToObjects: boolean;
   readonly isDragging: boolean; readonly isResizing: boolean; readonly isConnecting: boolean;
   attach(wrapperEl: HTMLElement, deps?: Partial<CanvasInteractionDeps>): void;
-  setReadonly(value: boolean): void; setOptions(options: CanvasInteractionOptions): void; destroy(): void;
+  setReadonly(value: boolean): void; setOptions(options: CanvasInteractionOptions): void; syncSelection(): void; destroy(): void;
 }
 interface Gesture {
   kind: "pan" | "node" | "marquee" | "resize" | "group-resize" | "connect" | "reconnect";
@@ -54,10 +54,6 @@ export function createCanvasInteractions(initialDeps: CanvasInteractionDeps): Ca
     idCounter += 1; return `${prefix}-${Date.now().toString(36)}-${idCounter}`;
   };
   const syncGroupSelection = (): void => { groupSelection?.sync(store, selection, readOnly); };
-  const addSelected = selection.add.bind(selection), removeSelected = selection.delete.bind(selection), clearSelected = selection.clear.bind(selection);
-  selection.add = (id) => { addSelected(id); syncGroupSelection(); return selection; };
-  selection.delete = (id) => { const removed = removeSelected(id); if (removed) syncGroupSelection(); return removed; };
-  selection.clear = () => { clearSelected(); syncGroupSelection(); };
   const notifySelection = (): void => { syncGroupSelection(); deps.onSelectionChange?.(selection); };
   const measure = () => {
     const rect = wrapperEl.getBoundingClientRect();
@@ -436,7 +432,11 @@ export function createCanvasInteractions(initialDeps: CanvasInteractionDeps): Ca
     const target = asElement(event.target);
     if (!target || target.closest(CHROME_SELECTOR)) return;
     event.preventDefault(); if (suppressContextMenu) { suppressContextMenu = false; return; }
-    deps.onContextMenu?.(resolveCanvasContextTarget(store, target, toWorld(pointOf(event))), pointOf(event));
+    const anchor = pointOf(event), contextTarget = resolveCanvasContextTarget(store, target, toWorld(anchor));
+    if ((contextTarget.kind === "node" || contextTarget.kind === "edge") && !selection.has(contextTarget.id)) {
+      selection.clear(); selection.add(contextTarget.id); notifySelection();
+    }
+    deps.onContextMenu?.(contextTarget, anchor);
   };
   const onKeyDown = (event: Event): void => handleCanvasKeyDown(event as KeyboardEvent, keyboardContext);
   const onKeyUp = (event: Event): void => { handleCanvasKeyUp(event as KeyboardEvent, (held) => { spaceHeld = held; mover?.setActive(held); }); };
@@ -488,6 +488,7 @@ export function createCanvasInteractions(initialDeps: CanvasInteractionDeps): Ca
       if (typeof options.snapToObjects === "boolean") snapToObjects = options.snapToObjects;
       if (typeof options.readOnly === "boolean") controller.setReadonly(options.readOnly);
     },
+    syncSelection: syncGroupSelection,
     destroy() {
       if (destroyed) return;
       destroyed = true; teardown(); wrapperEl.classList.remove("mod-readonly"); edgeRenderer.setDraftEdge(null);

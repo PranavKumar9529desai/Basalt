@@ -20,6 +20,8 @@ import type { CanvasNode } from "./types";
 import type { CanvasActions } from "./viewActions";
 import { clientToWorld } from "./viewActions";
 
+const CANVAS_CLIPBOARD_TEXT_KEY = `${CANVAS_CLIPBOARD_MIME}:text`;
+
 export interface CanvasTransferDeps {
   readonly wrapperEl: HTMLElement;
   readonly store: CanvasSceneStore;
@@ -72,11 +74,15 @@ export function createCanvasTransfer(deps: CanvasTransferDeps): CanvasTransfer {
     if (deps.isReadOnly()) return;
     const payload = serializeSelectionForClipboard(store, selection);
     if (!payload) return;
+    const text = clipboardText(payload.nodes);
     const typed = typedStore();
-    if (typed) typed.set(CANVAS_CLIPBOARD_MIME, payload);
+    if (typed) {
+      typed.set(CANVAS_CLIPBOARD_MIME, payload);
+      typed.set(CANVAS_CLIPBOARD_TEXT_KEY, text);
+    }
     if (!endpoints) return;
     void createClipboard(endpoints)
-      .writeText(clipboardText(payload.nodes))
+      .writeText(text)
       .catch(() => undefined);
   };
 
@@ -86,10 +92,25 @@ export function createCanvasTransfer(deps: CanvasTransferDeps): CanvasTransfer {
     const payload = typed?.get(CANVAS_CLIPBOARD_MIME) as
       | CanvasClipboardPayload
       | undefined;
-    if (payload && Array.isArray(payload.nodes) && payload.nodes.length > 0) {
+    const copiedText = typed?.get(CANVAS_CLIPBOARD_TEXT_KEY);
+    let systemText: string | null = null;
+    if (endpoints) {
+      try {
+        systemText = await createClipboard(endpoints).readText();
+      } catch {
+        systemText = null;
+      }
+    }
+    const inMemory =
+      payload && Array.isArray(payload.nodes) && payload.nodes.length > 0
+        ? payload
+        : null;
+    const matchesCopied =
+      typeof copiedText === "string" && systemText === copiedText;
+    if (inMemory && (systemText === null || matchesCopied)) {
       const center = { x: camera.x, y: camera.y };
       const cloned = cloneClipboardPayload(
-        payload,
+        inMemory,
         center,
         () => deps.createId("node"),
       );
@@ -103,13 +124,9 @@ export function createCanvasTransfer(deps: CanvasTransferDeps): CanvasTransfer {
       deps.requestRender();
       return;
     }
-    if (!endpoints) return;
-    const text = await createClipboard(endpoints)
-      .readText()
-      .catch(() => "");
-    if (!text) return;
+    if (!systemText) return;
     const node = parseExternalPasteText(
-      text,
+      systemText,
       { x: camera.x, y: camera.y },
       () => deps.createId("node"),
     );

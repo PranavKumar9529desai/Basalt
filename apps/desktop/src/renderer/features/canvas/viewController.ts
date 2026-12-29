@@ -155,7 +155,7 @@ export function mountCanvasController(
   }
 
   function selectionChanged(): void {
-    syncChromeNow();
+    interaction?.syncSelection(); syncChromeNow();
     requestRender();
   }
 

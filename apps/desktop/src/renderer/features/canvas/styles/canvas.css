@@ -100,18 +100,14 @@
 
 .canvas-selection.mod-group-selection {
   z-index: 0;
-  pointer-events: initial;
+  pointer-events: none;
   background-color: color-mix(in oklch, var(--sat-accent-primary) 12%, transparent);
   border: 1px solid var(--sat-accent-primary);
   border-radius: var(--sat-radius-sm);
 }
 
-.canvas-wrapper:not(.mod-readonly) .canvas-selection.mod-group-selection {
-  cursor: grab;
-}
-
-.canvas-wrapper:not(.mod-readonly) .canvas-selection.mod-group-selection:active {
-  cursor: grabbing;
+.canvas-selection.mod-group-selection > .canvas-node-resizer {
+  pointer-events: auto;
 }
 
 .canvas-marquee {

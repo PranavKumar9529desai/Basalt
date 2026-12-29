@@ -114,12 +114,16 @@ describe("CanvasNodeRenderer node chrome", () => {
     renderer.sync([group, first, second], [], { zoom: 0 });
     const groupEl = renderer.getNodeElement("g")!;
     expect(groupEl.dataset.nodeType).toBe("group");
+    expect(groupEl.classList.contains("canvas-node-group")).toBe(true);
+    expect(renderer.getNodeElement("a")!.classList.contains("canvas-node-group")).toBe(false);
     expect(groupEl.style.zIndex).toBe(String(Math.round(-400 * 300)));
     const z1 = Number(renderer.getNodeElement("a")!.style.zIndex);
     const z2 = Number(renderer.getNodeElement("b")!.style.zIndex);
     expect(z2).toBeGreaterThan(z1);
     renderer.sync([group, first, second], [], { zoom: 0, selectedIds: new Set(["a"]) });
     expect(Number(renderer.getNodeElement("a")!.style.zIndex)).toBeGreaterThan(z2);
+    renderer.sync([textNode("g")], [], { zoom: 0 });
+    expect(groupEl.classList.contains("canvas-node-group")).toBe(false);
   });
 
   it("renders a content blocker that hides only for a focused card", () => {

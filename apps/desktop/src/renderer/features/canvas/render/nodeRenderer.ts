@@ -236,7 +236,7 @@ export class CanvasNodeRenderer {
   private applyChrome(m: MountedNode): void {
     const node = m.node, selected = this.selectedIds?.has(m.id) ?? false;
     const soleSelected = this.soleSelectedId() === m.id, editing = this.editingNodeId === m.id;
-    m.el.classList.toggle("is-selected", selected); m.el.classList.toggle("is-focused", soleSelected); m.el.classList.toggle("is-editing", editing);
+    m.el.classList.toggle("is-selected", selected); m.el.classList.toggle("is-focused", soleSelected); m.el.classList.toggle("is-editing", editing); m.el.classList.toggle("canvas-node-group", node.type === "group");
     if (soleSelected && node.type !== "group" && !m.elevated) { this.zIndexCounter += 1; m.zIndex = this.zIndexCounter; m.elevated = true; }
     else if (!soleSelected) m.elevated = false;
     m.el.style.zIndex = node.type === "group" ? String(Math.round(-node.width * node.height)) : String(m.zIndex);

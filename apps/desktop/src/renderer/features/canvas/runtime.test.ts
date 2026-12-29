@@ -1,6 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import type { BasaltView } from "@workspace/app-api";
 import {
   activateCanvasRuntime,
+  CANVAS_VIEW_DESCRIPTOR_META,
   canvasRuntimeDescriptor,
   createCanvasFeatureState,
   createCanvasViewDescriptor,
@@ -30,9 +32,8 @@ describe("canvas runtime activation", () => {
     runtime.dispose();
   });
 
-  it("describes the native canvas view with a lazy view factory", () => {
-    const descriptor = createCanvasViewDescriptor();
-    expect(descriptor).toMatchObject({
+  it("describes the native canvas view with a lazy view factory", async () => {
+    expect(CANVAS_VIEW_DESCRIPTOR_META).toMatchObject({
       type: "canvas",
       name: "Canvas",
       placement: "both",
@@ -41,10 +42,29 @@ describe("canvas runtime activation", () => {
       leafSurface: "canvas",
       canRename: true,
     });
-    expect(descriptor.extensions).toEqual([".canvas"]);
+    expect(CANVAS_VIEW_DESCRIPTOR_META.extensions).toEqual([".canvas"]);
+    const inner = {
+      type: "canvas",
+      mount: vi.fn(),
+      dispose: vi.fn(),
+    } as unknown as BasaltView;
+    const { createLazyBasaltView } = await import("../../app-shell/lazyView");
+    const load = vi.fn(async () => inner);
+    const descriptor = createCanvasViewDescriptor(() =>
+      createLazyBasaltView("canvas", load),
+    );
+    expect(descriptor).toMatchObject(CANVAS_VIEW_DESCRIPTOR_META);
     const view = descriptor.createView!({} as never);
     expect(view.type).toBe("canvas");
+    expect(load).not.toHaveBeenCalled();
+    view.onShow?.();
+    expect(load).not.toHaveBeenCalled();
+    view.mount({} as HTMLElement, {} as never);
+    await Promise.resolve();
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(inner.mount).toHaveBeenCalledTimes(1);
     view.dispose();
+    expect(inner.dispose).toHaveBeenCalledTimes(1);
   });
 
   it("creates scene stores and cameras from documents", () => {

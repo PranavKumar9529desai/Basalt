@@ -303,7 +303,7 @@ export class CanvasEdgeRenderer {
     polygon.setAttribute("points", ARROW_POINTS);
     polygon.style.transform =
       `translate(${anchor.x}px, ${anchor.y}px) ` +
-      `rotate(${SIDE_ROTATION[side]}deg) scale(var(--zoom-multiplier))`;
+      `rotate(${SIDE_ROTATION[side]}deg)`;
   }
 
   private ensureLabel(entry: EdgeEntry): void {
