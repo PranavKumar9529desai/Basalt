@@ -49,7 +49,7 @@ beforeAll(async () => {
   outside = await fs.promises.mkdtemp(path.join(os.tmpdir(), "basalt-asset-outside-"));
   rendererRoot = await fs.promises.mkdtemp(path.join(os.tmpdir(), "basalt-app-renderer-"));
   await fs.promises.mkdir(path.join(rendererRoot, "assets"), { recursive: true });
-  await fs.promises.writeFile(path.join(rendererRoot, "index.html"), "<html><body>ok</body></html>");
+  await fs.promises.writeFile(path.join(rendererRoot, "index.html"), "<html><head><script>window.__boot=1;</script></head><body>ok</body></html>");
   await fs.promises.writeFile(path.join(rendererRoot, "assets", "index-AbCdEf12.js"), "console.log(1);");
   await fs.promises.writeFile(path.join(rendererRoot, "assets", "index-AbCdEf12.css"), "body{}");
   await fs.promises.writeFile(path.join(vault, "note.png"), "png-bytes");
@@ -152,6 +152,8 @@ describe("app:// V8 code cache and cache headers", () => {
       "public, max-age=31536000, immutable",
     );
     expect(assetsRoute?.source.headers?.["Timing-Allow-Origin"]).toBe("*");
+    expect(assetsRoute?.source.headers?.["Content-Security-Policy"]).toBeDefined();
+    expect(assetsRoute?.source.headers?.["Content-Security-Policy"]).not.toContain("'sha256-");
 
     const rootRoute = appSource?.routes[1];
     expect(rootRoute?.match).toEqual({ host: "app", path: "/" });
@@ -160,5 +162,6 @@ describe("app:// V8 code cache and cache headers", () => {
     expect(rootRoute?.source.index).toBe("index.html");
     expect(rootRoute?.source.headers?.["Cache-Control"]).toBe("no-cache");
     expect(rootRoute?.source.headers?.["Timing-Allow-Origin"]).toBe("*");
+    expect(rootRoute?.source.headers?.["Content-Security-Policy"]).toContain("'sha256-");
   });
 });

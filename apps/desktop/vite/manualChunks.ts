@@ -19,12 +19,11 @@ interface ChunkRule {
   priority?: number;
 }
 
-// Desktop boot chunks are fetched from local disk over the `app://` IPC
-// handler, not a CDN: every fragment costs a protocol round-trip and a V8
-// script-cache lookup, and `modulePreload: false` discovers them as a chain.
-// Keep the eager entry closure and the Phase-A `hostVaultLoader` closure in a
-// few coarse chunks instead of dozens of micro-chunks. Heavy/optional islands
-// stay in their own lazy buckets below.
+// Desktop boot chunks are fetched from local disk via `protocol.registerSource`,
+// not a CDN: every fragment still carries a V8 script-cache lookup and chain
+// discovery cost with `modulePreload: false`. Keep the eager entry closure and
+// the Phase-A `hostVaultLoader` closure in a few coarse chunks instead of dozens
+// of micro-chunks. Heavy/optional islands stay in their own lazy buckets below.
 const APP_SHARED_TEST = new RegExp(
   [
     String.raw`[\\/]packages[\\/]ui[\\/]src[\\/]index\.ts`,
@@ -45,8 +44,8 @@ const APP_SHARED_TEST = new RegExp(
 
 // Static Phase-A dependencies of `hostVaultLoader` (workspace, vault tree,
 // feature runtimes, shared clients). They are already required before the
-// workspace mounts; folding them into one `vault-boot` chunk removes ~40
-// `app://` fetches without pulling Phase-B/optional UI into the closure.
+// workspace mounts; folding them into one `vault-boot` chunk keeps the closure
+// coarse without pulling Phase-B/optional UI into it.
 const VAULT_BOOT_TEST = new RegExp(
   [
     String.raw`[\\/]renderer[\\/]features[\\/]assets[\\/]lib[\\/]`,
@@ -93,13 +92,8 @@ const rules: readonly ChunkRule[] = [
   // Shared deps of BOTH the entry graph and editor-controller. Rollup otherwise
   // absorbs them into editor-controller and puts heavy vendor chunks on the
   // modulepreload critical path. This rule precedes the broader editor rules.
-  // dompurify joins the entry-shared vendor set (it is statically imported by
-  // the entry graph via editor-controller/mermaid and must never co-host in a
-  // lazy feature chunk); tabbable/reselect left with the old ui-vendor bucket
-  // — baseline build emitted zero of their modules (only @base-ui depended on
-  // them), so they are dead alternatives, not moved. The task-line /
-  // task-signifier modules ride along: pure/index re-exports them, and
-  // leaving them in editor-controller closes an app-shared ->
+  // The task-line / task-signifier modules ride along: pure/index re-exports
+  // them, and leaving them in editor-controller closes an app-shared ->
   // editor-controller cycle that TDZ-crashes packaged boot.
   {
     name: "app-shared",

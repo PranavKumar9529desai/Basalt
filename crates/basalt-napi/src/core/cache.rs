@@ -72,9 +72,9 @@ pub fn load_cached_vault(
 ) -> Result<(usize, std::collections::HashMap<String, u64>), CacheLoadError> {
     let redb_file = db_path(vault_path);
     let db = match VaultDb::open_if_ready(&redb_file) {
-        basalt_vault::db::VaultDbOpenIfReady::Ready(db) => db,
-        basalt_vault::db::VaultDbOpenIfReady::Busy => return Err(CacheLoadError::Busy),
-        basalt_vault::db::VaultDbOpenIfReady::Invalid => {
+        basalt_vault::VaultDbOpenIfReady::Ready(db) => db,
+        basalt_vault::VaultDbOpenIfReady::Busy => return Err(CacheLoadError::Busy),
+        basalt_vault::VaultDbOpenIfReady::Invalid => {
             return Err(CacheLoadError::Unavailable(
                 "cache missing or invalid".to_string(),
             ))

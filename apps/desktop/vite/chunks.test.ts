@@ -319,12 +319,14 @@ const rendererDist = path.resolve(process.cwd(), "apps/desktop/dist/renderer");
 // Stage 2 entry baseline (pure imperative `main.ts` -> `BasaltHost`):
 // measured 86,165 bytes on #626 production renderer build (down from 702,956).
 const entryByteCeiling = 100_000;
+const entryClosureByteCeiling = 300_000; // measured ~258 kB after 969d0a49f app-shared diet
 const namedBuckets = [
   "vite-preload",
   "early-ipc",
   "react-vendor",
   "editor-controller",
   "app-shared",
+  "vault-boot",
   "codemirror-vendor",
   "excalidraw-vendor",
   "ui-sdk-core",
@@ -523,6 +525,14 @@ describe.skipIf(!rendererDistPresent && !ciRequiresRendererDist)(
         entryFiles.length,
         `entry closure (${entryFiles.length} files): ${entryFiles.join(", ")}`,
       ).toBeLessThanOrEqual(5);
+      const entryClosureBytes = entryFiles.reduce(
+        (sum, name) => sum + (emittedGraph?.sizes.get(name) ?? 0),
+        0,
+      );
+      expect(
+        entryClosureBytes,
+        `entry closure bytes (${entryClosureBytes}): ${entryFiles.join(", ")}`,
+      ).toBeLessThanOrEqual(entryClosureByteCeiling);
 
       const loader = (emittedGraph?.files ?? []).find((name) =>
         name.startsWith("hostVaultLoader-"),

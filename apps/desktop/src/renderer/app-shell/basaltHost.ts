@@ -90,7 +90,7 @@ export class BasaltHost implements ActiveBasaltHost {
   private chrome: HostChromeController | null = null;
   private splashState: SplashMutableState | null = null;
   private createVaultDialog: CreateVaultDialogController | null = null;
-  private contributionsRan = false;
+  private contributionsRan = false; private contributionsPromise: Promise<void> | null = null;
   private phaseBGeneration = 0; private phaseBRafId: number | null = null;
   private phaseBTimerId: ReturnType<typeof setTimeout> | null = null; private pendingPhaseB: (() => void) | null = null;
   private ttiCleanup: (() => void) | null = null;
@@ -128,7 +128,9 @@ export class BasaltHost implements ActiveBasaltHost {
         this.flushPendingPhaseB();
         const ke = e as KeyboardEvent;
         if (ke.key === "Escape" && shouldDeferEscapeToNestedSdkPopup(ke)) return;
-        this.keymap.handleKeydown(ke);
+        if (this.keymap.handleKeydown(ke)) return;
+        const p = this.contributionsPromise;
+        if (p) void p.then(() => { if (!this.disposed && this.stateSignal.get() !== "splash") this.keymap.handleKeydown(ke); });
       }, { capture: true });
     }
     this.store.add(this.listen<void>("app://request-close", () => void this.requestClose()));
@@ -157,10 +159,9 @@ export class BasaltHost implements ActiveBasaltHost {
       this.runContributionsOverride(this.endpoints, services);
       return;
     }
-    void mod.loadBootContributionsModule().then((contribMod) => {
-      if (this.disposed) return;
-      contribMod.runBootContributions(this.endpoints, services);
-    });
+    this.contributionsPromise = mod.loadBootContributionsModule()
+      .then((m) => { if (!this.disposed) m.runBootContributions(this.endpoints, services); })
+      .finally(() => { this.contributionsPromise = null; });
   }
   private hasReturningVaultHint(): boolean { try { return typeof window !== "undefined" && window.localStorage?.getItem(LAST_VAULT_HINT_KEY) === "1"; } catch { return false; } }
   private setReturningVaultHint(hasVault: boolean): void { try { if (typeof window === "undefined") return; if (hasVault) window.localStorage?.setItem(LAST_VAULT_HINT_KEY, "1"); else window.localStorage?.removeItem(LAST_VAULT_HINT_KEY); } catch { /* ignore storage errors */ } }

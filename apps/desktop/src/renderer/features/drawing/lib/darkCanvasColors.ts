@@ -116,7 +116,7 @@ function accessorFor(
   };
 }
 
-/** The prototype the eager install below targets (absent on jsdom). */
+/** The prototype targeted by `installDarkCanvasColors` (absent on jsdom). */
 const globalContextConstructor: ContextConstructor | undefined =
   typeof CanvasRenderingContext2D === "undefined"
     ? undefined

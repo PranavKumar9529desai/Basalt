@@ -126,13 +126,13 @@ async fn perform_set_vault(
     // cancelling the active session's watcher so a Busy target DB fails
     // cleanly without side effects, and a warm switch never re-opens redb.
     let cached_db = match basalt_vault::VaultDb::open_if_ready(&crate::cache::db_path(&vault_path)) {
-        basalt_vault::db::VaultDbOpenIfReady::Busy => {
+        basalt_vault::VaultDbOpenIfReady::Busy => {
             return Err(AppError::Other(
                 "vault database is in use by another session".to_string(),
             ))
         }
-        basalt_vault::db::VaultDbOpenIfReady::Ready(db) => Some(db),
-        basalt_vault::db::VaultDbOpenIfReady::Invalid => None,
+        basalt_vault::VaultDbOpenIfReady::Ready(db) => Some(db),
+        basalt_vault::VaultDbOpenIfReady::Invalid => None,
     };
 
     // 1. Prepare new VaultSession completely

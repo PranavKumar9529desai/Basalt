@@ -200,6 +200,7 @@ impl VaultDb {
     ///
     /// `DatabaseAlreadyOpen` means a live handle owns the file: the cache is
     /// healthy and callers must not delete or cold-rebuild it.
+    #[must_use]
     pub fn open_if_ready(path: &Path) -> VaultDbOpenIfReady {
         if !path.exists() {
             return VaultDbOpenIfReady::Invalid;

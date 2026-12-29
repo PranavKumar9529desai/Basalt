@@ -99,7 +99,7 @@ shell chrome (`hostChrome.ts`, `statusBarController.ts`,
 `vaultProfileController.ts`, `windowControlsController.ts`, `hudChrome.ts`),
 imperative `OverlayHost` with reset handlers, native plugin overlay hosts
 (`pluginOverlays.ts`), `ViewHost`, native `BasaltView` surfaces, lazy
-`hostVaultLoader.ts`, and `vendorEscapeRoot.tsx` (quarantined Excalidraw/XYFlow
+`hostVaultLoader.ts`, and `vendorEscapeRoot.tsx` (quarantined Excalidraw
 vendor islands only). Stage 4 deleted `LegacyViewBridge`, `reactEscapeRoot.tsx`,
 `@workspace/views`, `@fullcalendar/react`, and all first-party React/Zustand so
 `main.ts` -> `BasaltHost` and all first-party views run 100% pure imperative
@@ -261,6 +261,7 @@ app-shell/                       main.ts · BasaltHost/VaultRuntime · imperativ
 | Search index | app cache `search_<hash>/` (Tantivy) + in-memory Nucleo | Disposable derived cache |
 | Vault-interop files | legacy `.obsidian`/`.basalt` bookmark JSON read once only when redb table is empty then preserved untouched; `.basalt/hotkeys.json` only if retained by settings migration | Compatibility import/export only; no JSON writeback |
 | Pre-paint theme cache | `localStorage["basalt.theme"]` | Disposable cache only |
+| Returning-vault boot hint | `localStorage["basalt:last-vault-hint"]` | Disposable hint (`"1"`) gating speculative `hostVaultLoader` prefetch |
 
 - No `localStorage`/`sessionStorage` for workspace/preferences/pins/layout;
   `.basalt/workspace.json` and legacy JSON are migration/import input only;
