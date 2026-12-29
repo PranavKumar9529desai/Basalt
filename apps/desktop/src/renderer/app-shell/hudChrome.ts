@@ -48,7 +48,7 @@ export function mountIndexingProgressHud({
   root.setAttribute("aria-live", "polite");
   root.setAttribute("data-basalt-indexing-toast", "");
   root.className =
-    "fixed top-4 right-4 z-50 pointer-events-auto block w-80 rounded-lg border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] p-3.5 shadow-xl select-none";
+    "fixed top-4 right-4 z-50 pointer-events-auto block w-80 rounded-[10px] border border-[var(--sat-layout-border)] bg-[var(--sat-editor-popover-bg)] p-3.5 shadow-[var(--sat-shadow-lg)] select-none";
 
   const topRow = document.createElement("div");
   topRow.className = "flex items-start justify-between gap-2";
@@ -195,7 +195,7 @@ export function mountZoomIndicatorHud(options: {
   root.setAttribute("aria-live", "polite");
   root.setAttribute("data-testid", "zoom-indicator-pill");
   root.className =
-    "pointer-events-none fixed bottom-10 left-1/2 z-50 -translate-x-1/2 rounded-full border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] px-3 py-1 sat-type-compact font-medium text-[var(--sat-text-primary)] shadow-md select-none";
+    "pointer-events-none fixed bottom-10 left-1/2 z-50 -translate-x-1/2 rounded-full border border-[var(--sat-layout-border)] bg-[var(--sat-editor-popover-bg)] px-3 py-1 sat-type-compact font-medium text-[var(--sat-text-primary)] shadow-[var(--sat-shadow-md)] select-none";
 
   let destroyed = false;
   const render = () => {
@@ -235,7 +235,7 @@ export function mountRecoveryToastHud(options: {
   root.setAttribute("aria-live", "polite");
   root.setAttribute("data-basalt-recovery-toast", "");
   root.className =
-    "fixed top-4 right-4 z-50 pointer-events-auto block select-none w-80 max-w-[calc(100vw-2rem)] rounded-lg border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] p-3 shadow-xl";
+    "fixed top-4 right-4 z-50 pointer-events-auto block select-none w-80 max-w-[calc(100vw-2rem)] rounded-[10px] border border-[var(--sat-layout-border)] bg-[var(--sat-editor-popover-bg)] p-3 shadow-[var(--sat-shadow-lg)]";
 
   const topRow = document.createElement("div");
   topRow.className = "flex items-start justify-between gap-2";
@@ -374,7 +374,7 @@ export function mountNoticeStackHud(options: {
       card.setAttribute("role", "status");
       card.setAttribute("data-notice-id", entry.id);
       card.className =
-        "pointer-events-auto rounded-lg border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] p-3 shadow-xl select-none";
+        "pointer-events-auto rounded-[10px] border border-[var(--sat-layout-border)] bg-[var(--sat-editor-popover-bg)] p-3 shadow-[var(--sat-shadow-lg)] select-none";
 
       const topRow = document.createElement("div");
       topRow.className = "flex items-start justify-between gap-2";

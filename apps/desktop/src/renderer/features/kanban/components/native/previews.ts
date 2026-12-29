@@ -40,7 +40,7 @@ export function createCardPreviewElement(
   const root = document.createElement("div");
   root.className = cx(
     "rounded-lg border border-[var(--sat-layout-border)] px-2.5 py-2",
-    elevated ? "w-64 shadow-xl" : "w-full",
+    elevated ? "w-64 shadow-[var(--sat-shadow-lg)]" : "w-full",
     done
       ? "bg-[var(--sat-surface-2)]"
       : "bg-[var(--sat-surface-1)]",
@@ -130,7 +130,7 @@ export function createCardPreviewElement(
 export function createLanePreviewElement(lane: Lane): HTMLDivElement {
   const root = document.createElement("div");
   root.className =
-    "w-72 rounded-lg border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] p-3 shadow-xl";
+    "w-72 rounded-[10px] border border-[var(--sat-layout-border)] bg-[var(--sat-editor-popover-bg)] p-3 shadow-[var(--sat-shadow-lg)]";
   const row = document.createElement("div");
   row.className = "flex items-center gap-2";
   const title = document.createElement("span");

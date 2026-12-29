@@ -540,6 +540,13 @@ describe("Native shell chrome controllers", () => {
     views.register({ type: "file-explorer", name: "Files" });
     views.register({ type: "empty", name: "New tab" });
     views.register({ type: "folder", name: "Folder" });
+    views.register({
+      type: "canvas",
+      name: "Canvas",
+      headerMode: "overlay",
+      leafSurface: "canvas",
+      canRename: true,
+    });
     const workspace = new Workspace({
       views,
       events: createWorkspaceEventSink(events),
@@ -600,6 +607,8 @@ describe("Native shell chrome controllers", () => {
     });
 
     const leaf = workspace.getLeafById("leaf-1")!;
+    expect(leaf.containerEl.dataset.leafSurface).toBe("editor");
+    expect(leaf.tabHeaderEl.dataset.leafSurface).toBe("editor");
     const header = leaf.viewHeaderEl.querySelector<HTMLElement>(
       "[data-basalt-leaf-header]",
     );
@@ -657,6 +666,34 @@ describe("Native shell chrome controllers", () => {
     expect(
       folder.viewHeaderEl.querySelector("[data-basalt-leaf-header]"),
     ).toBeNull();
+    expect(empty.containerEl.dataset.leafHeader).toBe("hidden");
+    expect(folder.containerEl.dataset.leafHeader).toBe("hidden");
+
+    const canvas = workspace.getLeaf({
+      viewType: "canvas",
+      state: { path: "boards/plan.canvas" },
+      newTab: true,
+    });
+    expect(canvas.containerEl.dataset.leafHeader).toBe("overlay");
+    expect(canvas.containerEl.dataset.leafSurface).toBe("canvas");
+    expect(canvas.tabHeaderEl.dataset.leafSurface).toBe("canvas");
+    const canvasHeader = canvas.viewHeaderEl.querySelector<HTMLElement>(
+      "[data-basalt-leaf-header]",
+    );
+    expect(canvasHeader).not.toBeNull();
+    expect(canvasHeader!.dataset.leafHeaderMode).toBe("overlay");
+    expect(
+      canvasHeader!.querySelector("[data-basalt-leaf-title-row]"),
+    ).not.toBeNull();
+    expect(
+      canvasHeader!.querySelector('button[aria-label^="Rename "]'),
+    ).not.toBeNull();
+    expect(
+      canvasHeader!.querySelector("[data-basalt-leaf-history]"),
+    ).not.toBeNull();
+    expect(
+      canvasHeader!.querySelector("[data-basalt-leaf-actions]"),
+    ).not.toBeNull();
 
     host.dispose();
     expect(host.mountedCount).toBe(0);

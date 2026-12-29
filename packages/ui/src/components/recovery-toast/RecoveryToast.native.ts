@@ -74,7 +74,7 @@ export function mountRecoveryToast(
     host.setAttribute("aria-live", "polite");
     host.className = cn(
       "fixed top-4 right-4 z-50 pointer-events-auto block select-none",
-      "w-80 max-w-[calc(100vw-2rem)] rounded-lg border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] p-3 shadow-xl",
+      "w-80 max-w-[calc(100vw-2rem)] rounded-[10px] border border-[var(--sat-layout-border)] bg-[var(--sat-editor-popover-bg)] p-3 shadow-[var(--sat-shadow-lg)]",
       "animate-in fade-in slide-in-from-top-2 duration-300",
       current.className,
     );

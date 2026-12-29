@@ -89,20 +89,14 @@ export async function graphRefit(): Promise<unknown> {
 export function canvasState(): unknown {
   const handle = getActiveCanvas();
   if (!handle) return { open: false };
-  const nodes = handle.scene.nodes;
+  const nodes = Array.from(handle.scene.nodes.values());
   const files = nodes
-    .filter((node) => node.type === "canvasFile")
+    .filter((node) => node.type === "file")
     .slice(0, CANVAS_FILE_SAMPLE)
-    .map((node) => {
-      const path = typeof node.data.file === "string" ? node.data.file : "";
-      return {
-        id: node.id,
-        path,
-        fileType:
-          typeof node.data.fileType === "string"
-            ? node.data.fileType
-            : classifyFileType(path),
-      };
-    });
+    .map((node) => ({
+      id: node.id,
+      path: node.file,
+      fileType: classifyFileType(node.file),
+    }));
   return { open: true, nodeCount: nodes.length, files };
 }

@@ -9,13 +9,13 @@ describe("canvas stage marks", () => {
     setCanvasStageMarker((label) => labels.push(label));
 
     markCanvasStage("JSON.parse");
-    markCanvasStage("mapToXYFlow");
+    markCanvasStage("loadDocument");
     markCanvasStage("initial mount");
     markCanvasStage("fitView");
 
     expect(labels).toEqual([
       "JSON.parse",
-      "mapToXYFlow",
+      "loadDocument",
       "initial mount",
       "fitView",
     ]);

@@ -53,7 +53,10 @@ export default defineConfig(async ({ command, mode }) => {
       // inline `babel` option. The compiler stays active through the exported
       // preset on the Babel bridge.
       react(),
-      babel({ presets: [reactCompilerPreset()] }),
+      babel({
+        presets: [reactCompilerPreset()],
+        exclude: [/node_modules/, /vite-cache/],
+      }),
       wasm(),
     ],
     worker: { format: "es" as const },

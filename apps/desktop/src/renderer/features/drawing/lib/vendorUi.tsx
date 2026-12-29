@@ -11,6 +11,7 @@ import {
   forwardRef,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -272,6 +273,32 @@ export function VendorContextMenuContent({
   const ctx = useContext(MenuContext);
   const { open, close } = ctx;
   const menuRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!open) return;
+    const menu = menuRef.current;
+    const rect = anchor?.getBoundingClientRect();
+    if (!menu || !rect) return;
+    const bounds = menu.getBoundingClientRect();
+    const padding = 8;
+    let left = rect.left;
+    let top = rect.top;
+    if (
+      bounds.width > 0 &&
+      left + bounds.width > window.innerWidth - padding
+    ) {
+      left = Math.max(padding, window.innerWidth - padding - bounds.width);
+    }
+    if (
+      bounds.height > 0 &&
+      top + bounds.height > window.innerHeight - padding
+    ) {
+      top = Math.max(padding, rect.top - bounds.height);
+    }
+    left = Math.max(padding, left);
+    top = Math.max(padding, top);
+    menu.style.left = `${left}px`;
+    menu.style.top = `${top}px`;
+  }, [open, anchor]);
   useEffect(() => {
     if (!open) return;
     let closed = false;
@@ -306,7 +333,7 @@ export function VendorContextMenuContent({
       role="menu"
       tabIndex={-1}
       className={cn(
-        "fixed z-[1000] min-w-[180px] rounded-lg border border-[var(--sat-layout-border)] bg-[var(--sat-editor-popover-bg)] p-1 shadow-lg",
+        "fixed z-[1000] min-w-[180px] max-w-[min(20rem,calc(100vw-1.5rem))] rounded-[10px] border border-[var(--sat-layout-border)] bg-[var(--sat-editor-popover-bg)] p-1 sat-type-compact text-[var(--sat-text-primary)] shadow-[var(--sat-shadow-lg)] outline-hidden",
         className,
       )}
       style={{ left: rect?.left ?? 0, top: rect?.top ?? 0 }}
@@ -326,6 +353,7 @@ export function VendorContextMenuContent({
 export function VendorContextMenuItem({
   children,
   onClick,
+  variant,
   className,
 }: {
   children?: ReactNode;
@@ -334,12 +362,16 @@ export function VendorContextMenuItem({
   className?: string;
 }) {
   const ctx = useContext(MenuContext);
+  const destructive = variant === "destructive";
   return (
     <button
       type="button"
       role="menuitem"
       className={cn(
-        "flex w-full items-center gap-2 rounded px-2 py-1.5 text-left sat-type-body text-[var(--sat-text-primary)] hover:bg-[var(--sat-wash-hover)]",
+        "flex w-full items-center gap-2 rounded-[6px] px-2 py-1.5 text-left sat-type-compact outline-hidden transition-colors hover:bg-[var(--sat-wash-hover)] focus-visible:bg-[var(--sat-wash-active)]",
+        destructive
+          ? "text-[var(--sat-state-danger)]"
+          : "text-[var(--sat-text-primary)]",
         className,
       )}
       onClick={() => {
@@ -353,103 +385,7 @@ export function VendorContextMenuItem({
 }
 
 export function VendorContextMenuSeparator() {
-  return <hr className="my-1 border-[var(--sat-layout-border)]" />;
-}
-
-export interface VendorPickerSource {
-  query: (text: string) => Promise<PickerCandidate[]>;
-  placeholder?: string;
-  emptyLabel?: string;
-  idPrefix?: string;
-  kinds?: readonly string[];
-  kind?: string;
-  onKindChange?: (value: string) => void;
-}
-
-export function VendorFilePicker({
-  open,
-  source,
-  onClose,
-  onConfirm,
-}: {
-  open: boolean;
-  source: VendorPickerSource;
-  onClose: () => void;
-  onConfirm: (candidate: PickerCandidate) => void;
-}) {
-  const [text, setText] = useState("");
-  const [items, setItems] = useState<PickerCandidate[]>([]);
-  useEffect(() => {
-    if (!open) return;
-    let cancelled = false;
-    void source.query(text).then((next) => {
-      if (!cancelled) setItems(next);
-    }).catch(() => {
-      if (!cancelled) setItems([]);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [open, text, source]);
-  if (!open) return null;
-  return (
-    <dialog
-      open
-      aria-label={source.placeholder ?? "Select item"}
-      className="pointer-events-auto flex max-h-[70vh] w-[420px] flex-col gap-2 rounded-lg border border-[var(--sat-layout-border)] bg-[var(--sat-editor-popover-bg)] p-2 shadow-xl"
-      onKeyDown={(event) => {
-        if (event.key === "Escape") onClose();
-      }}
-      tabIndex={-1}
-    >
-      <div className="flex items-center gap-2">
-        <VendorInput
-          autoFocus
-          value={text}
-          placeholder={source.placeholder}
-          onChange={(event) => setText(event.target.value)}
-        />
-        <VendorButton onClick={onClose}>Close</VendorButton>
-      </div>
-      {source.kinds && (
-        <div className="flex flex-wrap gap-1">
-          {source.kinds.map((kind) => (
-            <VendorButton
-              key={kind}
-              variant={kind === source.kind ? "default" : "ghost"}
-              onClick={() => source.onKindChange?.(kind)}
-            >
-              {kind}
-            </VendorButton>
-          ))}
-        </div>
-      )}
-      <div className="max-h-[50vh] overflow-auto">
-        {items.length === 0 ? (
-          <div className="p-2 sat-type-compact text-[var(--sat-text-muted)]">
-            {source.emptyLabel ?? "No results"}
-          </div>
-        ) : (
-          items.map((candidate) => (
-            <button
-              key={candidate.id}
-              type="button"
-              className="flex w-full flex-col rounded px-2 py-1.5 text-left hover:bg-[var(--sat-wash-hover)]"
-              onClick={() => {
-                onConfirm(candidate);
-                onClose();
-              }}
-            >
-              <span className="sat-type-body text-[var(--sat-text-primary)]">{candidate.title}</span>
-              {candidate.subtitle && (
-                <span className="sat-type-compact text-[var(--sat-text-muted)]">{candidate.subtitle}</span>
-              )}
-            </button>
-          ))
-        )}
-      </div>
-    </dialog>
-  );
+  return <hr className="my-1 h-px border-0 bg-[var(--sat-layout-divider)]" />;
 }
 
 export function VendorPreviewFrame({

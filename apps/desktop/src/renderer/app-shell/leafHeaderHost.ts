@@ -31,11 +31,19 @@ interface MountedHeader {
   readonly stateSubscription: { dispose(): void };
 }
 
-function shouldRenderHeader(leaf: WorkspaceLeaf): boolean {
-  if (leaf.isInSidedock()) return false;
-  if (leaf.viewType === "empty") return false;
+type LeafHeaderMode = "standard" | "overlay" | "hidden";
+type LeafSurface = "editor" | "canvas";
+
+function resolveHeaderMode(leaf: WorkspaceLeaf, app: AppHub): LeafHeaderMode {
+  if (leaf.isInSidedock()) return "hidden";
+  if (leaf.viewType === "empty") return "hidden";
   const path = typeof leaf.state.path === "string" ? leaf.state.path : "";
-  return !path.startsWith("folder://");
+  if (path.startsWith("folder://")) return "hidden";
+  return app.views.get(leaf.viewType)?.headerMode ?? "standard";
+}
+
+function resolveLeafSurface(leaf: WorkspaceLeaf, app: AppHub): LeafSurface {
+  return app.views.get(leaf.viewType)?.leafSurface ?? "editor";
 }
 
 function headerKeyFor(leaf: WorkspaceLeaf): string {
@@ -80,24 +88,30 @@ export class LeafHeaderHost {
 
   sync(): void {
     if (this.disposed) return;
-    const liveLeaves = new Map<string, WorkspaceLeaf>();
+    const liveLeaves = new Map<string, { leaf: WorkspaceLeaf; mode: LeafHeaderMode }>();
     for (const leaf of this.workspace.getAllLeaves()) {
-      liveLeaves.set(leaf.id, leaf);
+      const mode = resolveHeaderMode(leaf, this.app);
+      const surface = resolveLeafSurface(leaf, this.app);
+      leaf.containerEl.dataset.leafHeader = mode;
+      leaf.containerEl.dataset.leafSurface = surface;
+      leaf.tabHeaderEl.dataset.leafSurface = surface;
+      liveLeaves.set(leaf.id, { leaf, mode });
     }
 
     for (const [leafId, mounted] of Array.from(this.headers)) {
-      if (liveLeaves.get(leafId) !== mounted.leaf || !shouldRenderHeader(mounted.leaf)) {
+      const live = liveLeaves.get(leafId);
+      if (!live || live.leaf !== mounted.leaf || live.mode === "hidden") {
         this.disposeHeader(leafId);
       }
     }
 
-    for (const leaf of liveLeaves.values()) {
-      if (!shouldRenderHeader(leaf)) continue;
+    for (const { leaf, mode } of liveLeaves.values()) {
+      if (mode === "hidden") continue;
       const existing = this.headers.get(leaf.id);
       if (existing) {
-        this.updateHeader(existing, leaf);
+        this.updateHeader(existing, leaf, mode);
       } else {
-        this.mountHeader(leaf);
+        this.mountHeader(leaf, mode);
       }
     }
   }
@@ -111,10 +125,11 @@ export class LeafHeaderHost {
     this.hostDisposables.dispose();
   }
 
-  private descriptorOptions(leaf: WorkspaceLeaf) {
+  private descriptorOptions(leaf: WorkspaceLeaf, mode: LeafHeaderMode) {
     const descriptor = this.app.views.get(leaf.viewType);
     return {
       headerKey: headerKeyFor(leaf),
+      headerMode: mode === "overlay" ? ("overlay" as const) : ("standard" as const),
       viewName: descriptor?.name ?? descriptor?.title,
       canRename: Boolean(descriptor?.canRename),
       canToggleMode: Boolean(descriptor?.canToggleMode),
@@ -123,11 +138,11 @@ export class LeafHeaderHost {
     };
   }
 
-  private mountHeader(leaf: WorkspaceLeaf): void {
+  private mountHeader(leaf: WorkspaceLeaf, mode: LeafHeaderMode): void {
     const handle = mountLeafHeader({
       leaf,
       workspace: this.workspace,
-      ...this.descriptorOptions(leaf),
+      ...this.descriptorOptions(leaf, mode),
     });
     leaf.viewHeaderEl.appendChild(handle.element);
     const stateSubscription = leaf.onDidChangeState(() => {
@@ -136,11 +151,15 @@ export class LeafHeaderHost {
     this.headers.set(leaf.id, { leaf, handle, stateSubscription });
   }
 
-  private updateHeader(mounted: MountedHeader, leaf: WorkspaceLeaf): void {
+  private updateHeader(
+    mounted: MountedHeader,
+    leaf: WorkspaceLeaf,
+    mode: LeafHeaderMode,
+  ): void {
     mounted.handle.update({
       leaf,
       workspace: this.workspace,
-      ...this.descriptorOptions(leaf),
+      ...this.descriptorOptions(leaf, mode),
     });
   }
 

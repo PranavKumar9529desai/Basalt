@@ -5,7 +5,7 @@
  * pointerup by hit-testing the element under the cursor, then routed to the
  * owning feature — an editor pane (wikilink at the caret), the canvas (a
  * new file node), or a drawing (a linked card). Receivers are looked up at
- * execution time via a lazy dynamic import, so @xyflow/react is never
+ * execution time via a lazy dynamic import, so the canvas engine is never
  * pulled into the startup bundle.
  */
 import type { EditorView } from "@codemirror/view";
@@ -56,8 +56,7 @@ export async function dispatchFileDrop(
     return false;
   }
 
-  if (el.closest(".react-flow")) {
-    // Lazy: load @xyflow (canvas) only when a drop actually claims it.
+  if (el.closest(".canvas-wrapper")) {
     const { canvasFileDropAt } = await import("../../features/canvas");
     return canvasFileDropAt(x, y, file.path);
   }

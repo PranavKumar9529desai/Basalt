@@ -1,12 +1,9 @@
 /**
- * Canvas benchmark spec (ADR-045) — drives the live scene through its real
- * verbs on a tier-scaled JSON Canvas fixture (`open_canvas` IPC -> JSON.parse
- * -> mapToXYFlow -> ReactFlow mount -> fitView -> first paint).
- *
- * Uses `benchTrace` for end-to-end Rust/IPC/Browser/OS attribution and writes
- * `canvas-trace.md` after the run finishes.
+ * Canvas benchmark spec (ADR-045) — drives the live native scene through its
+ * real store/camera verbs on a tier-scaled JSON Canvas fixture
+ * (`open_canvas` IPC -> JSON.parse -> CanvasSceneStore load -> fitView ->
+ * first paint).
  */
-import type { NodeChange } from "@xyflow/react";
 import { benchTrace } from "@workspace/benchmarks/openTrace";
 import type {
   MountPhase,
@@ -20,9 +17,9 @@ import {
   setCanvasStageMarker,
   waitForCanvasReady,
 } from "./benchHook";
-import { mapToXYFlow, type CanvasXYNode } from "./mapper";
-import type { CanvasScene } from "./scene";
-import { getActiveCanvas } from "./commands";
+import { getActiveCanvas, type CanvasCommandHandle } from "./commands";
+import { createTextNode } from "./nodeKinds";
+import type { CanvasDocument } from "../types";
 
 export interface CanvasFixture {
   id: string;
@@ -66,12 +63,12 @@ export function coldOpenRepsForSize(size: number): number | undefined {
   return size >= HEAVY_TIER_MIN ? HEAVY_TIER_COLD_REPS : undefined;
 }
 
-function cardPosition(i: number) {
+export function cardPosition(i: number): { x: number; y: number } {
   return { x: (i % 50) * 300, y: Math.floor(i / 50) * 180 };
 }
 
 /** JSON Canvas doc (markdown cards + edges on a 50-col grid) sized to the tier. */
-function makeCanvasDoc(size: number) {
+export function makeCanvasDoc(size: number): CanvasDocument {
   const nodes = Array.from({ length: size }, (_, i) => ({
     id: `n${i}`,
     type: "text" as const,
@@ -105,22 +102,18 @@ function canvasTier(size: number): TierDef<CanvasFixture> {
   };
 }
 
-/** Return the dragged card to its deterministic slot and end the gesture. */
-export function dragResetChange(nodeId: string): NodeChange {
-  return {
-    type: "position",
-    id: nodeId,
-    position: cardPosition(0),
-    dragging: false,
-  };
+/** Return the dragged card to its deterministic slot. */
+export function dragResetCard(
+  handle: CanvasCommandHandle,
+  nodeId: string,
+): void {
+  handle.scene.updateNode(nodeId, cardPosition(0));
 }
 
 const openCold: MountPhase = {
   kind: "mount",
   id: "open-cold",
-  note: "open_canvas IPC + JSON.parse + mapToXYFlow + fitView + first paint",
-  // The kernel reads a phase's warmup and reps once per tier, after build()
-  // has run, so both caps are per fixture instead of shared across tiers.
+  note: "open_canvas IPC + JSON.parse + CanvasSceneStore load + fitView + first paint",
   get warmup() {
     return activeColdOpenWarmup;
   },
@@ -129,7 +122,7 @@ const openCold: MountPhase = {
   },
 };
 
-export const canvasBenchSpec: SurfaceSpec<CanvasScene, CanvasFixture> = {
+export const canvasBenchSpec: SurfaceSpec<CanvasCommandHandle, CanvasFixture> = {
   mount: async (h, fixture) => {
     if (!benchTrace.isEnabled() || benchTrace.getWindows().length === 0) {
       sampledTiers.clear();
@@ -139,11 +132,15 @@ export const canvasBenchSpec: SurfaceSpec<CanvasScene, CanvasFixture> = {
     }
     if (!sampledTiers.has(fixture.id)) {
       if (activeTierId) {
-        await benchTrace.snapshotOsMetrics(`${activeTierId}:end`).catch(() => {});
+        await benchTrace
+          .snapshotOsMetrics(`${activeTierId}:end`)
+          .catch(() => undefined);
       }
       activeTierId = fixture.id;
       sampledTiers.add(fixture.id);
-      await benchTrace.snapshotOsMetrics(`${fixture.id}:start`).catch(() => {});
+      await benchTrace
+        .snapshotOsMetrics(`${fixture.id}:start`)
+        .catch(() => undefined);
     }
     if (!fixture.path) {
       const content = JSON.stringify(makeCanvasDoc(fixture.size));
@@ -174,11 +171,11 @@ export const canvasBenchSpec: SurfaceSpec<CanvasScene, CanvasFixture> = {
       await readyPromise;
       await frame();
       benchTrace.mark("first-paint");
-      const c = getActiveCanvas();
-      if (!c || c.scene.nodes.length < fixture.size) {
+      const handle = getActiveCanvas();
+      if (!handle || handle.scene.nodes.size < fixture.size) {
         throw new Error("canvas scene missing active handle after ready");
       }
-      return c.scene;
+      return handle;
     } finally {
       setCanvasSpanRecorder(null);
       setCanvasStageMarker(null);
@@ -187,11 +184,7 @@ export const canvasBenchSpec: SurfaceSpec<CanvasScene, CanvasFixture> = {
   },
 
   unmount: async (leaf) => {
-    // Tier-end OS metrics are captured on next tier start or run-end.
-    // Clearing the live scene commits the empty node/edge arrays, which
-    // destroys every card editor. Drain frames so the kernel closes the tab
-    // only after that release, not while its DOM is still alive.
-    leaf.resetNodes([], []);
+    leaf.resetScene?.({ nodes: [], edges: [] });
     await drainCanvasFrames();
   },
 
@@ -202,61 +195,56 @@ export const canvasBenchSpec: SurfaceSpec<CanvasScene, CanvasFixture> = {
     {
       id: "install",
       reset: (ctx) => {
-        const xy = mapToXYFlow(makeCanvasDoc(ctx.fixture.size));
-        ctx.leaf!.resetNodes(xy.nodes, xy.edges);
+        ctx.leaf!.resetScene?.(makeCanvasDoc(ctx.fixture.size));
       },
       run: (ctx) => {
-        const scene = ctx.leaf!;
-        const base = scene.nodes.length;
-        const nodes: CanvasXYNode[] = Array.from(
-          { length: ctx.fixture.size },
-          (_, i) => ({
-            id: `install-${base + i}`,
-            type: "canvasText",
-            position: {
-              x: (i % 50) * 320 + 10,
-              y: Math.floor(i / 50) * 190 + 10,
-            },
-            style: { width: 250, height: 140 },
-            data: { text: "" },
-          }),
-        );
-        scene.addNodes(nodes);
+        const store = ctx.leaf!.scene;
+        const base = store.nodes.size;
+        store.batch(() => {
+          for (let i = 0; i < ctx.fixture.size; i += 1) {
+            const x = (i % 50) * 320 + 10;
+            const y = Math.floor(i / 50) * 190 + 10;
+            store.addNode(
+              createTextNode(
+                `install-${base + i}`,
+                x,
+                y,
+                "",
+              ),
+            );
+          }
+        });
       },
-      note: "addNodes batch commit",
+      note: "store.batch addNode commit",
     },
     {
       id: "drag",
       reset: (ctx) => {
-        const n = ctx.leaf!.nodes[0];
-        if (n) ctx.leaf!.onNodesChange([dragResetChange(n.id)]);
+        const node = ctx.leaf!.scene.nodes.values().next().value;
+        if (node) dragResetCard(ctx.leaf!, node.id);
       },
       run: (ctx) => {
-        const scene = ctx.leaf!;
-        const n = scene.nodes[0];
-        if (n) {
-          scene.onNodesChange([
-            {
-              type: "position",
-              id: n.id,
-              position: { x: n.position.x + 80, y: n.position.y + 40 },
-              dragging: true,
-            },
-          ]);
-        }
+        const store = ctx.leaf!.scene;
+        const node = store.nodes.values().next().value;
+        if (!node) return;
+        const pos = cardPosition(0);
+        store.updateNode(node.id, {
+          x: pos.x + 80,
+          y: pos.y + 40,
+        });
       },
-      note: "onNodesChange position + snap scan",
+      note: "updateNode position + dirty flush",
     },
     {
       id: "pan-zoom",
       run: (ctx) => {
-        const scene = ctx.leaf!;
-        const vp = scene.reactFlowInstance.getViewport();
-        scene.reactFlowInstance.setViewport({
-          x: vp.x - 40,
-          y: vp.y - 30,
-          zoom: vp.zoom * 1.3,
-        });
+        const camera = ctx.leaf!.camera;
+        camera.setViewport(
+          camera.x - 40,
+          camera.y - 30,
+          camera.zoom + Math.log2(1.3),
+          true,
+        );
       },
       note: "viewport pan + zoom re-raster",
     },

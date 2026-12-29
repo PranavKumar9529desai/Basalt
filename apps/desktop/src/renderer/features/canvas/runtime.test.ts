@@ -4,26 +4,10 @@ import {
   canvasRuntimeDescriptor,
   createCanvasFeatureState,
   installCanvasFeatureState,
-  type CanvasRuntimeController,
 } from "./runtime";
 import { getCanvasFeatureState } from "./lib/canvasFeatureState";
-
-type CanvasNode = Parameters<CanvasRuntimeController["computeGuidelines"]>[0];
-type CanvasChange = Parameters<CanvasRuntimeController["applySnap"]>[0][number];
-
-function node(id: string, x: number, y: number): CanvasNode {
-  return {
-    id,
-    type: "canvasText",
-    position: { x, y },
-    width: 100,
-    height: 100,
-    initialWidth: 100,
-    initialHeight: 100,
-    style: { width: 100, height: 100 },
-    data: { text: id },
-  } as unknown as CanvasNode;
-}
+import { EMPTY_GUIDELINES } from "./lib/guidelines";
+import { createTextNode } from "./lib/nodeKinds";
 
 describe("canvas runtime activation", () => {
   it("exposes descriptor metadata and pure controller helpers", () => {
@@ -45,35 +29,63 @@ describe("canvas runtime activation", () => {
     runtime.dispose();
   });
 
-  it("tracks snapping guidelines and resets/disposes cleanly", () => {
+  it("creates scene stores and cameras from documents", () => {
     const runtime = activateCanvasRuntime();
-    const other = node("a", 0, 0);
-    const dragged = node("b", 4, 20);
-    const change = {
-      type: "position",
-      id: "b",
-      dragging: true,
-      position: { x: 4, y: 20 },
-    } as unknown as CanvasChange;
+    const doc = {
+      nodes: [createTextNode("a", 10, 20, "hello")],
+      edges: [],
+    };
+    const store = runtime.controller.createSceneStore(doc);
+    expect(store.getNode("a")?.x).toBe(10);
+    expect(store.serialize().nodes).toHaveLength(1);
 
-    const result = runtime.controller.applySnap([change], [other, dragged]);
-    expect(result.hasSnapChange).toBe(true);
-    expect(result.nextChanges[0]).toMatchObject({
-      position: { x: 0, y: 20 },
+    const camera = runtime.controller.createCamera(800, 600);
+    expect(camera.viewportWidth).toBe(800);
+    expect(camera.viewportHeight).toBe(600);
+    runtime.dispose();
+  });
+
+  it("tracks snapped guidelines and resets/disposes cleanly", () => {
+    const runtime = activateCanvasRuntime();
+    const other = createTextNode("a", 0, 0, "A");
+    const dragged = createTextNode("b", 4, 20, "B");
+
+    const snap = runtime.controller.snapDrag(dragged, [other, dragged], {
+      gridSpacing: 20,
+      scale: 1,
+      snapToGrid: false,
+      snapToObjects: true,
     });
+    expect(snap.x).toBe(0);
+    expect(snap.y).toBe(30);
+    expect(snap.guidelines.length).toBeGreaterThan(0);
+
+    const aligned = runtime.controller.computeGuidelines(dragged, [other, dragged]);
+    expect(aligned.x).toBe(0);
     expect(runtime.getGuidelines().vertical).toBe(0);
-    expect(runtime.getGuidelines().verticalLines).toEqual([0, 50, 100]);
 
     runtime.clearGuidelines();
-    expect(runtime.getGuidelines().vertical).toBeNull();
+    expect(runtime.getGuidelines()).toEqual(EMPTY_GUIDELINES);
     runtime.setGuidelines({ vertical: 12, horizontal: 8 });
+    expect(runtime.getGuidelines()).toMatchObject({ vertical: 12, horizontal: 8 });
     runtime.reset();
-    expect(runtime.getGuidelines()).toEqual({
-      vertical: null,
-      horizontal: null,
-      verticalLines: [],
-      horizontalLines: [],
-    });
+    expect(runtime.getGuidelines()).toEqual(EMPTY_GUIDELINES);
+    runtime.dispose();
+    runtime.controller.setGuidelines({ vertical: 5, horizontal: 5 });
+    expect(runtime.getGuidelines().vertical).toBeNull();
+  });
+
+  it("aligns a selection through the alignment seam", () => {
+    const runtime = activateCanvasRuntime();
+    const aligned = runtime.controller.alignSelection(
+      [
+        { id: "a", x: 0, y: 0, width: 100, height: 50 },
+        { id: "b", x: 40, y: 80, width: 60, height: 50 },
+      ],
+      "left",
+      20,
+    );
+    expect(aligned.map((node) => node.x)).toEqual([0, 0]);
     runtime.dispose();
   });
 
@@ -84,18 +96,14 @@ describe("canvas runtime activation", () => {
       handler: () => {},
     });
     oldState.clipboardTyped.set("canvas:nodes", {});
-    oldState.extraNodeKinds.push({});
     oldState.activeCanvas = {};
-    oldState.nodeTypesCache = {};
     installCanvasFeatureState(oldState);
     expect(getCanvasFeatureState()).toBe(oldState);
 
     oldState.reset();
     expect(oldState.dropRegistrations.size).toBe(0);
     expect(oldState.clipboardTyped.size).toBe(0);
-    expect(oldState.extraNodeKinds).toEqual([]);
     expect(oldState.activeCanvas).toBeNull();
-    expect(oldState.nodeTypesCache).toBeNull();
 
     oldState.dropRegistrations.set("leaf-2", {
       dom: {} as HTMLElement,
@@ -109,52 +117,7 @@ describe("canvas runtime activation", () => {
     const nextState = createCanvasFeatureState();
     installCanvasFeatureState(nextState);
     expect(getCanvasFeatureState()).toBe(nextState);
-    expect(nextState.dropRegistrations.size).toBe(0);
     installCanvasFeatureState(null);
     expect(getCanvasFeatureState()).toBeNull();
-    installCanvasFeatureState(createCanvasFeatureState());
-  });
-
-  it("computes routes, bezier paths, sizes, and save predicates", () => {
-    const runtime = activateCanvasRuntime();
-    const source = node("source", 0, 0);
-    const route = runtime.controller.findRoute(
-      { x: 0, y: 0 },
-      { x: 400, y: 0 },
-      [{ id: "block", x: 150, y: -50, width: 100, height: 100 }],
-    );
-    expect(route?.at(0)).toEqual({ x: 0, y: 0 });
-    expect(route?.at(-1)).toEqual({ x: 400, y: 0 });
-
-    const bezier = runtime.controller.createBezier(
-      { id: "source", point: { x: 100, y: 50 }, side: "right" },
-      { id: "target", point: { x: 400, y: 50 }, side: "left" },
-    );
-    expect(bezier.path.startsWith("M100,50")).toBe(true);
-    expect(runtime.controller.resolveNodeSize(source)).toEqual({ width: 100, height: 100 });
-    expect(runtime.controller.withExplicitSize(node("c", 0, 0)).measured).toEqual({
-      width: 100,
-      height: 100,
-    });
-
-    expect(
-      runtime.controller.shouldTriggerSave([
-        { type: "select", id: "source", selected: true } as unknown as CanvasChange,
-      ]),
-    ).toBe(false);
-    expect(
-      runtime.controller.shouldTriggerSave([
-        {
-          type: "position",
-          id: "source",
-          dragging: false,
-          position: { x: 5, y: 5 },
-        } as unknown as CanvasChange,
-      ]),
-    ).toBe(true);
-
-    runtime.dispose();
-    runtime.controller.setGuidelines({ vertical: 5, horizontal: 5 });
-    expect(runtime.getGuidelines().vertical).toBeNull();
   });
 });

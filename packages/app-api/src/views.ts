@@ -13,6 +13,12 @@ export type ViewPlacement = "dock" | "pane" | "both";
 
 export type ViewPriority = "builtin" | "default" | "option";
 
+/** How the leaf renders its `.view-header` bar. */
+export type ViewHeaderMode = "standard" | "overlay" | "hidden";
+
+/** Surface role shared by the leaf body and its active tab chrome. */
+export type ViewLeafSurface = "editor" | "canvas";
+
 export interface ViewStateUpdateMeta {
   readonly isNavigation: boolean;
   readonly navigationVersion?: number;
@@ -45,6 +51,8 @@ export interface ViewDescriptorMetadata {
   glyph?: string;
   placement?: ViewPlacement;
   side?: ViewSide;
+  headerMode?: ViewHeaderMode;
+  leafSurface?: ViewLeafSurface;
   /** Primary native lifecycle factory for this view type. */
   createView?: ViewFactory;
   preview?: unknown;

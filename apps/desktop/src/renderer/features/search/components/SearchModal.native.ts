@@ -158,7 +158,7 @@ export function mountSearchModal(
     modal: true,
     className: cn(
       DIALOG_CONTENT_CLASS,
-      "sm:max-w-[min(92vw,1060px)] w-full h-[84vh] p-0 gap-0 overflow-hidden grid grid-rows-[auto_minmax(0,1fr)_auto] bg-[var(--sat-surface-1)] ring-1 ring-[var(--sat-layout-border)] shadow-2xl",
+      "sm:max-w-[min(92vw,1060px)] w-full h-[84vh] p-0 gap-0 overflow-hidden grid grid-rows-[auto_minmax(0,1fr)_auto]",
     ),
     overlayClassName: cn(
       DIALOG_OVERLAY_CLASS,

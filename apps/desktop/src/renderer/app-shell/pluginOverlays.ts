@@ -71,9 +71,9 @@ interface ActivePromptRecord {
 }
 
 const DIALOG_OVERLAY_CLASS =
-  "fixed inset-0 z-50 bg-black/50 backdrop-blur-[1px]";
+  "fixed inset-0 z-50 bg-[var(--sat-overlay-scrim)] backdrop-blur-[1px]";
 const DIALOG_CONTENT_CLASS =
-  "fixed left-1/2 top-1/2 z-50 w-full max-w-md -translate-x-1/2 -translate-y-1/2 rounded-[var(--sat-radius-lg)] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] p-4 text-[var(--sat-text-primary)] shadow-xl focus:outline-none";
+  "fixed left-1/2 top-1/2 z-50 w-full max-w-md -translate-x-1/2 -translate-y-1/2 rounded-[var(--sat-radius-lg)] border border-[var(--sat-layout-border)] bg-[var(--sat-editor-popover-bg)] p-4 text-[var(--sat-text-primary)] shadow-[var(--sat-shadow-lg)] focus:outline-none";
 
 function isPluginOverlayActive(host: OverlayHost, id: string): boolean {
   return host.getOverlays().some((entry) => entry.id === id);

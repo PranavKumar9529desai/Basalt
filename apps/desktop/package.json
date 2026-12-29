@@ -32,7 +32,8 @@
     "build:prod:core": "bun build src/core/index.ts --target=node --format=cjs --outfile=dist/core/index.cjs --external=electron --minify"
   },
   "dependencies": {
-    "electron-updater": "^6.8.11"
+    "electron-updater": "^6.8.11",
+    "rbush": "^4.0.1"
   },
   "devDependencies": {
     "@babel/core": "^7.29.0",
@@ -52,13 +53,13 @@
     "@testing-library/react": "^16.3.3",
     "@types/babel__core": "^7.20.5",
     "@types/node": "^22.0.0",
+    "@types/rbush": "^4.0.0",
     "@types/react": "catalog:default",
     "@types/react-dom": "catalog:default",
     "@vitejs/plugin-react": "^6.3.0",
     "@workspace/editor": "workspace:*",
     "@workspace/platform": "workspace:*",
     "@workspace/utils": "workspace:*",
-    "@xyflow/react": "^12.11.6",
     "babel-plugin-react-compiler": "^1.0.0",
     "electron": "^45.2.1",
     "electron-builder": "^25.1.8",

@@ -163,7 +163,7 @@ export function createColumnDragController(
           ghost.setAttribute("data-column-drag-ghost", current.columnId);
           ghost.setAttribute("aria-hidden", "true");
           ghost.className =
-            "pointer-events-none fixed left-0 top-0 z-[80] flex items-center truncate rounded-[var(--sat-radius-sm)] border border-[color-mix(in_oklch,var(--sat-text-primary)_10%,var(--sat-layout-border))] bg-[var(--sat-surface-3)] px-3 shadow-md sat-type-compact font-medium text-[var(--sat-text-primary)]";
+            "pointer-events-none fixed left-0 top-0 z-[80] flex items-center truncate rounded-[10px] border border-[var(--sat-layout-border)] bg-[var(--sat-editor-popover-bg)] px-3 shadow-[var(--sat-shadow-md)] sat-type-compact font-medium text-[var(--sat-text-primary)]";
           ghost.style.width = `${current.origin.width}px`;
           ghost.style.height = `${current.origin.height}px`;
           ghost.style.opacity = "0.94";

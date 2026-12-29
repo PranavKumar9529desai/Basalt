@@ -210,10 +210,6 @@ describe("check-ui-contract", () => {
     const root = freshRoot();
     for (const [rel, source] of [
       [
-        "apps/desktop/src/renderer/features/canvas/components/CanvasView.tsx",
-        'import { useState } from "react";\nexport const View = () => <div />;\n',
-      ],
-      [
         "apps/desktop/src/renderer/features/drawing/components/DrawingView.tsx",
         'import { useState } from "react";\nexport const View = () => <div />;\n',
       ],
@@ -225,6 +221,19 @@ describe("check-ui-contract", () => {
       writeFixture(root, rel, source);
     }
     expect(run(root).status).toBe(0);
+  });
+
+  it("rejects React and TSX under features/canvas now that canvas is native", () => {
+    const root = freshRoot();
+    writeFixture(
+      root,
+      "apps/desktop/src/renderer/features/canvas/components/CanvasView.tsx",
+      'import { useState } from "react";\nexport const View = () => <div />;\n',
+    );
+    const result = run(root);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("FIRST_PARTY_TSX");
+    expect(result.stderr).toContain("features/canvas/components/CanvasView.tsx");
   });
 
   it("fails when first-party source references removed legacy service-locator symbols", () => {
@@ -387,5 +396,26 @@ describe("check-ui-contract", () => {
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("FLOATING_SURFACE_RECESSED_BG");
     expect(result.stderr).toContain("popup-placement.ts");
+  });
+
+  it("fails when floating chrome uses a raw Tailwind shadow class", () => {
+    const root = freshRoot();
+    writeFixture(
+      root,
+      "apps/desktop/src/renderer/app-shell/toast.ts",
+      'export const c = "rounded-[10px] shadow-xl";\n',
+    );
+    const rawResult = run(root);
+    expect(rawResult.status).toBe(1);
+    expect(rawResult.stderr).toContain("RAW_FLOATING_SHADOW");
+    expect(rawResult.stderr).toContain("toast.ts");
+
+    const tokenRoot = freshRoot();
+    writeFixture(
+      tokenRoot,
+      "apps/desktop/src/renderer/app-shell/toast.ts",
+      'export const c = "shadow-[var(--sat-shadow-lg)] shadow-[var(--sat-shadow-md)]";\n',
+    );
+    expect(run(tokenRoot).status).toBe(0);
   });
 });

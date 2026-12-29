@@ -1176,6 +1176,18 @@
     "icon": "photo"
   },
   {
+    "id": "canvas:add-link",
+    "name": "Add Web Link to Canvas",
+    "category": "Canvas",
+    "icon": "link"
+  },
+  {
+    "id": "canvas:add-group",
+    "name": "Add Group to Canvas",
+    "category": "Canvas",
+    "icon": "layout-grid"
+  },
+  {
     "id": "templates:insert",
     "name": "Insert Template",
     "category": "Templates",

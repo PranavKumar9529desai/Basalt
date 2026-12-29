@@ -17,7 +17,7 @@ export function mountExternalDropOverlay(label: string): ExternalDropOverlayHand
     "pointer-events-none absolute inset-2 z-40 flex items-center justify-center rounded-[var(--sat-radius-xl)] border-2 border-dashed border-[var(--sat-accent-primary)] bg-[var(--sat-surface-1)]/85 backdrop-blur-[2px]";
   const pill = document.createElement("div");
   pill.className =
-    "flex items-center gap-2 rounded-full border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] px-4 py-2 sat-type-compact text-[var(--sat-text-primary)] shadow-md";
+    "flex items-center gap-2 rounded-full border border-[var(--sat-layout-border)] bg-[var(--sat-editor-popover-bg)] px-4 py-2 sat-type-compact text-[var(--sat-text-primary)] shadow-[var(--sat-shadow-md)]";
   const icon = createIconSvg("folder", {
     size: 14,
     className: "text-[var(--sat-accent-primary)]",
@@ -267,7 +267,7 @@ export function createGridDragOverlay(
     }
 
     root.className = cn(
-      "pointer-events-none fixed left-0 top-0 z-50 flex overflow-hidden border border-[color-mix(in_oklch,var(--sat-text-primary)_8%,var(--sat-layout-border))] bg-[var(--sat-surface-2)] shadow-lg",
+      "pointer-events-none fixed left-0 top-0 z-50 flex overflow-hidden border border-[var(--sat-layout-border)] bg-[var(--sat-editor-popover-bg)] shadow-[var(--sat-shadow-lg)]",
       isPill
         ? "items-center gap-2 rounded-full px-3"
         : "flex-col rounded-[10px] px-3 py-3",

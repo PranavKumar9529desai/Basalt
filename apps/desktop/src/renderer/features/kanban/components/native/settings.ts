@@ -16,7 +16,7 @@ import type { BoardPrefs, LaneWidth } from "../../lib/boardPrefs";
 import { appendIcon } from "./dom";
 
 const TRIGGER_FLOATING_CLASS =
-  "inline-flex h-10 w-10 items-center justify-center rounded-full bg-[var(--sat-accent-fill)] text-[var(--sat-text-on-accent)] shadow-lg transition-[filter] hover:brightness-110 active:brightness-95";
+  "inline-flex h-10 w-10 items-center justify-center rounded-full bg-[var(--sat-accent-fill)] text-[var(--sat-text-on-accent)] shadow-[var(--sat-shadow-md)] transition-[filter] hover:brightness-110 active:brightness-95";
 const TRIGGER_DOCKED_CLASS =
   "inline-flex h-8 w-8 items-center justify-center rounded-md text-[var(--sat-text-secondary)] transition-colors hover:bg-[var(--sat-wash-hover)] hover:text-[var(--sat-text-primary)]";
 

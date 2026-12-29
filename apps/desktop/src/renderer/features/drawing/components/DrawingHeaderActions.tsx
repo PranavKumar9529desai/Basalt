@@ -12,7 +12,7 @@ export interface DrawingHeaderActionsProps {
 }
 
 const ICON_BTN =
-  "h-7 w-7 p-0 flex items-center justify-center rounded-md text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)]";
+  "h-7 w-7 p-0 flex items-center justify-center rounded-[6px] text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)] hover:bg-[var(--sat-wash-hover)] active:bg-[var(--sat-wash-active)]";
 
 /**
  * Drawing pane settings strip — floats at the top-right of the pane, above
@@ -62,11 +62,11 @@ export const DrawingHeaderActions = memo(function DrawingHeaderActions({
   };
 
   const itemClass =
-    "flex w-full items-center gap-2 rounded px-2 py-1.5 text-left sat-type-body text-[var(--sat-text-primary)] hover:bg-[var(--sat-wash-hover)] focus-visible:outline-hidden";
+    "flex w-full items-center gap-2 rounded-[6px] px-2 py-1.5 text-left sat-type-compact text-[var(--sat-text-primary)] outline-hidden hover:bg-[var(--sat-wash-hover)] focus-visible:bg-[var(--sat-wash-active)]";
 
   return (
-    <div className="pointer-events-auto">
-      <div className="absolute top-[72px] right-3 z-30 flex flex-col items-center gap-1 rounded-lg border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)]/90 backdrop-blur-md p-1 shadow-sm">
+    <div className="pointer-events-auto absolute top-[72px] right-3 z-30">
+      <div className="flex flex-col items-center gap-1 rounded-[10px] border border-[var(--sat-layout-border)] bg-[var(--sat-editor-popover-bg)] p-1 shadow-[var(--sat-shadow-lg)]">
         <Button
           ref={triggerRef}
           type="button"
@@ -88,7 +88,7 @@ export const DrawingHeaderActions = memo(function DrawingHeaderActions({
           ref={menuRef}
           role="menu"
           tabIndex={-1}
-          className="absolute top-[114px] right-14 z-40 min-w-[160px] rounded-lg border border-[var(--sat-layout-border)] bg-[var(--sat-editor-popover-bg)] p-2 shadow-lg"
+          className="absolute top-full right-0 z-40 mt-2 min-w-[180px] rounded-[10px] border border-[var(--sat-layout-border)] bg-[var(--sat-editor-popover-bg)] p-1 shadow-[var(--sat-shadow-lg)]"
         >
           <fieldset className="m-0 border-0 p-0">
             <legend className="px-2 py-1 sat-type-micro uppercase tracking-wide text-[var(--sat-text-muted)]">

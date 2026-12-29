@@ -43,7 +43,7 @@ describe("KanbanSettings agent snapshot", () => {
     mountSettings(prefs, true);
     const floating = screen.getByRole("button", { name: "Board settings" });
     expect(floating.className).toContain("rounded-full");
-    expect(floating.className).toContain("shadow-lg");
+    expect(floating.className).toContain("shadow-[var(--sat-shadow-md)]");
 
     const addInput = mountNativeAddCardInput({ onAdd: vi.fn(), laneTitle: "To Do" });
     document.body.appendChild(addInput.element);

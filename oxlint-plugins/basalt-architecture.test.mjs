@@ -260,9 +260,16 @@ describe("basalt/no-app-context", () => {
 
   it("allows an allowlisted local context", () => {
     const reported = run(
-      "/home/user/Basalt/apps/desktop/src/renderer/features/canvas/lib/CanvasContext.ts",
+      "/home/user/Basalt/apps/desktop/src/renderer/features/graph/store/graphLeafStore.ts",
     );
     expect(reported).toHaveLength(0);
+  });
+
+  it("reports a recreated canvas context outside the allowlist", () => {
+    const reported = run(
+      "/home/user/Basalt/apps/desktop/src/renderer/features/canvas/lib/CanvasContext.ts",
+    );
+    expect(reported).toHaveLength(1);
   });
 
   it("reports React.createContext too", () => {
@@ -1970,7 +1977,6 @@ describe("basalt/no-react-in-runtime-layers", () => {
 
   it("allows React only in the vendor islands and the host escape root", () => {
     for (const filename of [
-      "/home/user/Basalt/apps/desktop/src/renderer/features/canvas/components/CanvasView.tsx",
       "/home/user/Basalt/apps/desktop/src/renderer/features/drawing/components/DrawingView.tsx",
       "/home/user/Basalt/apps/desktop/src/renderer/app-shell/vendorEscapeRoot.tsx",
     ]) {
@@ -1979,6 +1985,16 @@ describe("basalt/no-react-in-runtime-layers", () => {
       });
       expect(reported, filename).toHaveLength(0);
     }
+  });
+
+  it("rejects React under features/canvas now that canvas is native", () => {
+    const reported = run(
+      "/home/user/Basalt/apps/desktop/src/renderer/features/canvas/view.tsx",
+      "ImportDeclaration",
+      { source: literal("react") },
+    );
+    expect(reported).toHaveLength(1);
+    expect(reported[0].message).toContain("First-party React import");
   });
 
   it("does not exempt recreated deleted first-party React paths", () => {

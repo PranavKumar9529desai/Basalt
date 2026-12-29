@@ -1,8 +1,9 @@
 /**
  * Zero-dependency benchmark hooks for canvas.
  *
- * Keeps `useCanvasScene.ts` decoupled from `@workspace/benchmarks` and
- * `benchmark.ts` while eliminating `sleep(50)` polling during `open-cold`.
+ * Keeps the document session and native view decoupled from
+ * `@workspace/benchmarks` and `benchmark.ts` while eliminating `sleep(50)`
+ * polling during `open-cold`.
  */
 
 type ReadyListener = (path: string, nodeCount: number) => void;
@@ -30,9 +31,9 @@ export function markCanvasStage(label: string): void {
 }
 
 /**
- * Yield long enough for React to commit an emptied scene and destroy its card
- * editors before the kernel closes the fixture tab. A macrotask lets the
- * scheduler flush the state update; two frames cover the release pass.
+ * Yield long enough for the native scene to clear and release its card
+ * editors before the kernel closes the fixture tab. A macrotask lets pending
+ * work drain; two frames cover the release pass.
  */
 export function drainCanvasFrames(): Promise<void> {
   return new Promise<void>((resolve) => {

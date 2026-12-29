@@ -121,8 +121,8 @@ export interface CreateVendorEscapeRootOptions {
 }
 
 /**
- * Single host-owned React escape root shared by all quarantined vendor islands
- * (`canvas`, `drawing`).
+ * Single host-owned React escape root shared by quarantined vendor island
+ * (`drawing`).
  *
  * Each open leaf gets one stable `hostEl` DOM node keyed by `leafId`. Moving a
  * leaf to another pane reparents `hostEl` imperatively without changing the

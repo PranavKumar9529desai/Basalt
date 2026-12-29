@@ -1,12 +1,12 @@
 /**
  * canvasDrop — registry of live canvas drop targets.
  *
- * The infinite canvas (ADR-028) is a ReactFlow pane per leaf. File-tree drags
- * run on pointer events (shared fileDnd session state), so the canvas's native
- * `onDrop` never sees them. Instead each mounted CanvasFlow
- * registers a handler here against its DOM element; the shared fileDnd layer
- * hit-tests the drop point against the registered panes and routes the drop
- * to the one under the cursor.
+ * The infinite canvas (ADR-028) is a native pane per leaf. File-tree drags run
+ * on pointer events (shared fileDnd session state), so the canvas's native
+ * `onDrop` never sees them. Instead each mounted canvas registers a handler
+ * here against its DOM element; the shared fileDnd layer hit-tests the drop
+ * point against the registered panes and routes the drop to the one under the
+ * cursor.
  *
  * Keyed by leafId with keyed unregister so closing one canvas can never clear
  * another's registration.

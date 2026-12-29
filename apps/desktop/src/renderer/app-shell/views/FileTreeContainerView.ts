@@ -48,7 +48,7 @@ function createDragGhost(): {
         el = document.createElement("div");
         el.setAttribute("data-file-drag-ghost", "");
         el.className =
-          "pointer-events-none fixed z-[100] flex items-center gap-2 rounded-md bg-[var(--sat-surface-2)] px-2.5 py-1.5 sat-type-body text-[var(--sat-text-primary)] shadow-lg ring-1 ring-[var(--sat-layout-border)]";
+          "pointer-events-none fixed z-[100] flex items-center gap-2 rounded-[10px] border border-[var(--sat-layout-border)] bg-[var(--sat-editor-popover-bg)] px-2.5 py-1.5 sat-type-body text-[var(--sat-text-primary)] shadow-[var(--sat-shadow-md)]";
         const icon = createIconSvg("file-text", {
           size: 14,
           stroke: 2,

@@ -16,7 +16,7 @@ export interface PluginNoticeContainerHandle {
 }
 
 const NOTICE_BUTTON_CLASS =
-  "pointer-events-auto h-auto cursor-pointer justify-start rounded-md border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] px-3.5 py-2 text-left sat-type-compact font-medium text-[var(--sat-text-primary)] shadow-lg transition-colors select-none hover:border-[var(--sat-accent-primary)] hover:bg-[var(--sat-surface-3)]";
+  "pointer-events-auto h-auto cursor-pointer justify-start rounded-[10px] border border-[var(--sat-layout-border)] bg-[var(--sat-editor-popover-bg)] px-3.5 py-2 text-left sat-type-compact font-medium text-[var(--sat-text-primary)] shadow-[var(--sat-shadow-lg)] transition-colors select-none hover:border-[var(--sat-accent-primary)] hover:bg-[var(--sat-wash-hover)]";
 
 /**
  * Native Obsidian-parity plugin notice stack (ADR-0151): transient top-right

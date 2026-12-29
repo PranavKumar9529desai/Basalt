@@ -37,7 +37,7 @@ export interface LeafHeaderHistoryHandle {
 }
 
 const HISTORY_BUTTON_CLASS =
-  "inline-flex h-6 w-6 items-center justify-center rounded text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)] focus-visible:bg-[var(--sat-surface-3)] disabled:pointer-events-none disabled:opacity-40";
+  "inline-flex h-6 w-6 items-center justify-center rounded-[6px] text-[var(--sat-text-muted)] hover:bg-[var(--sat-wash-hover)] hover:text-[var(--sat-text-primary)] focus-visible:bg-[var(--sat-wash-active)] focus-visible:text-[var(--sat-text-primary)] disabled:pointer-events-none disabled:opacity-40";
 
 interface HistoryButton {
   readonly button: VanillaControl<VanillaButtonOptions>;

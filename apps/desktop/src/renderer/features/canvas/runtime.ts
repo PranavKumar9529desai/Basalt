@@ -1,8 +1,8 @@
 /**
- * Boot-safe runtime entry (ADR-0150): pure canvas interaction controller
- * (snapping, routing, sizing, save predicates) and activation. React views,
- * node-kind rendering registrations, clipboard, and endpoint IO stay behind
- * the lazy `index.ts` entry.
+ * Boot-safe runtime entry (ADR-0150): pure canvas controller (guidelines,
+ * snapping, alignment, scene/camera helpers) and activation. DOM views,
+ * renderers, chrome, clipboard, and endpoint IO stay behind the lazy
+ * `index.ts` entry.
  */
 import {
   createCanvasRuntimeController,

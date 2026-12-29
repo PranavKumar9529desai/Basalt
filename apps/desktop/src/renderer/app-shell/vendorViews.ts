@@ -3,6 +3,7 @@ import type {
   BasaltViewDescriptor,
   ViewMountContext,
 } from "@workspace/app-api";
+import { createLazyBasaltView } from "./lazyView";
 import { LEAF_EXTENSIONS } from "@workspace/utils/pure";
 import type {
   VendorViewProps,
@@ -30,8 +31,8 @@ export interface CreateVendorBasaltViewOptions {
 
 /**
  * Create a native `BasaltView` adapter that lazily loads and mounts a
- * quarantined React vendor island (`canvas` or `drawing`) into the single
- * shared host escape root with a stable per-leaf host element.
+ * quarantined React vendor island (`drawing`) into the single shared host
+ * escape root with a stable per-leaf host element.
  */
 export function createVendorBasaltView(
   options: CreateVendorBasaltViewOptions,
@@ -177,14 +178,8 @@ export interface SharedVendorHostOptions {
   readonly getEscapeRoot: VendorEscapeRootLoader;
   readonly overlayHost?: OverlayHost;
   readonly hostServices?: VendorContextHostServices;
-  readonly loadCanvas?: VendorIslandLoader;
   readonly loadDrawing?: VendorIslandLoader;
 }
-
-const defaultLoadCanvas: VendorIslandLoader = () =>
-  import("../features/canvas").then(
-    (m) => m.CanvasView as unknown as VendorLeafMountOptions["Component"],
-  );
 
 const defaultLoadDrawing: VendorIslandLoader = () =>
   import("../features/drawing").then(
@@ -194,12 +189,9 @@ const defaultLoadDrawing: VendorIslandLoader = () =>
 export function createCanvasVendorView(
   options: SharedVendorHostOptions,
 ): BasaltView {
-  return createVendorBasaltView({
-    type: "canvas",
-    getEscapeRoot: options.getEscapeRoot,
-    loadComponent: options.loadCanvas ?? defaultLoadCanvas,
-    overlayHost: options.overlayHost,
-    hostServices: options.hostServices,
+  return createLazyBasaltView("canvas", async () => {
+    const mod = await import("../features/canvas");
+    return mod.createNativeCanvasView(options.hostServices);
   });
 }
 
@@ -216,8 +208,8 @@ export function createDrawingVendorView(
 }
 
 /**
- * Pure native `BasaltViewDescriptor` factories for quarantined Canvas and
- * Drawing vendor islands. Registration stays owned by the Stage 4 gate (#647).
+ * Pure native `BasaltViewDescriptor` factories for Canvas and the quarantined
+ * Drawing vendor island.
  */
 export function createVendorViewDescriptors(
   options: SharedVendorHostOptions,
@@ -230,6 +222,8 @@ export function createVendorViewDescriptors(
       placement: "both",
       extensions: [...LEAF_EXTENSIONS.canvas],
       dataMode: "text",
+      headerMode: "overlay",
+      leafSurface: "canvas",
       canRename: true,
       createView: () => createCanvasVendorView(options),
     },

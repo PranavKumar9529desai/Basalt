@@ -203,6 +203,8 @@ export const COMMAND_IDS = [
   "canvas:group-selection",
   "canvas:open-note-picker",
   "canvas:open-asset-picker",
+  "canvas:add-link",
+  "canvas:add-group",
   "templates:insert",
   "dailies:open-today",
   "periodic:open-weekly",

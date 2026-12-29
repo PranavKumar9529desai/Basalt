@@ -93,7 +93,7 @@ export class PromptShell {
     const contentClass = cn(
       DIALOG_CONTENT_CLASS,
       cn(
-        "p-0 gap-0 overflow-hidden bg-[var(--sat-surface-1)] top-[min(5rem,10vh)] translate-y-0 border border-[var(--sat-layout-border)] shadow-2xl backdrop-blur-md max-w-[80vw] max-h-[min(70vh,calc(100dvh-2rem))]",
+        "p-0 gap-0 overflow-hidden top-[min(5rem,10vh)] translate-y-0 max-w-[80vw] max-h-[min(70vh,calc(100dvh-2rem))]",
         paletteWidth,
       ),
     );

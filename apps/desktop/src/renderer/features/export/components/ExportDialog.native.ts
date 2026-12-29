@@ -341,7 +341,7 @@ export function mountExportDialog(
     modal: true,
     className: cn(
       DIALOG_CONTENT_CLASS,
-      "flex w-full max-h-[80vh] flex-col overflow-hidden rounded-xl bg-[var(--sat-surface-1)] p-0 shadow-2xl sm:max-w-[480px]",
+      "flex w-full max-h-[80vh] flex-col overflow-hidden p-0 sm:max-w-[480px]",
     ),
     overlayClassName: cn(
       DIALOG_OVERLAY_CLASS,

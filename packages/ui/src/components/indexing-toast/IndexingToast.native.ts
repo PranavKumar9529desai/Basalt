@@ -77,7 +77,7 @@ export function mountIndexingToast(
     host.setAttribute("aria-live", "polite");
     host.className = cn(
       "fixed top-4 right-4 z-50 pointer-events-auto block",
-      "w-80 rounded-lg border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] p-3.5 shadow-xl select-none",
+      "w-80 rounded-[10px] border border-[var(--sat-layout-border)] bg-[var(--sat-editor-popover-bg)] p-3.5 shadow-[var(--sat-shadow-lg)] select-none",
       "animate-in fade-in slide-in-from-top-2 duration-300",
       current.className,
     );

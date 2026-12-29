@@ -1,32 +1,20 @@
+import { CanvasCamera } from "../engine/camera";
+import { nodeBBox, type BBox } from "../engine/geometry";
+import { CanvasSceneStore } from "../engine/sceneStore";
 import {
-  createCanvasBezier,
-  resolveCanvasNodeSize,
-  withCanvasRoutingObstacles,
-} from "./bezier";
+  computeDragSnap,
+  computeSelectionAlignment,
+  type SelectionMode,
+  type SelectionNode,
+} from "../engine/snapping";
+import type { CanvasDocument, CanvasNode } from "../types";
 import { resolveCanvasColor } from "./colors";
 import { classifyFileType } from "./fileType";
 import {
   EMPTY_GUIDELINES,
-  getSmartGuidelines,
+  guidelinesFromSnaps,
   type GuidelinesState,
 } from "./guidelines";
-import {
-  applySnapChanges,
-  shouldTriggerSave,
-  syncDimensions,
-  withExplicitSize,
-  type SnapResult,
-} from "./nodeChanges";
-import {
-  CANVAS_ROUTING_CLEARANCE,
-  findCanvasRoute,
-  type CanvasNodeObstacle,
-} from "./route";
-
-type CanvasXYNode = Parameters<typeof getSmartGuidelines>[0];
-type CanvasEdge = Parameters<typeof withCanvasRoutingObstacles>[1][number];
-type CanvasNodeChange = Parameters<typeof applySnapChanges>[0][number];
-type CanvasEdgeAnchor = Parameters<typeof createCanvasBezier>[0];
 
 export interface CanvasRuntimeOptions {
   guidelines?: GuidelinesState;
@@ -36,10 +24,22 @@ export interface CanvasRuntimeSnapshot {
   readonly guidelines: GuidelinesState;
 }
 
+export interface GuidelineAlignmentResult {
+  x: number;
+  y: number;
+  verticalLine: number | null;
+  horizontalLine: number | null;
+  verticalLines: number[];
+  horizontalLines: number[];
+  guidelines: CanvasGuideline[];
+}
+
+export type CanvasGuideline = import("../engine/snapping").SnapGuideline;
+
 /**
- * Vault-scoped pure canvas interaction controller: snapping guidelines,
- * route/bezier geometry, node sizing and save-trigger predicates. ReactFlow
- * rendering, node-kind registration, and host IO stay outside this module.
+ * Vault-scoped pure canvas controller: guidelines, snapping, selection
+ * alignment, node sizing math, and factory helpers. DOM rendering and host IO
+ * stay outside this module.
  */
 export class CanvasRuntimeController {
   private guidelines: GuidelinesState;
@@ -79,72 +79,82 @@ export class CanvasRuntimeController {
     return resolveCanvasColor(color, fallback);
   }
 
+  createSceneStore(doc?: CanvasDocument): CanvasSceneStore {
+    const store = new CanvasSceneStore();
+    if (doc) store.load(doc);
+    return store;
+  }
+
+  createCamera(width = 0, height = 0): CanvasCamera {
+    return new CanvasCamera(width, height);
+  }
+
   computeGuidelines(
-    draggedNode: CanvasXYNode,
-    nodes: CanvasXYNode[],
+    draggedNode: CanvasNode,
+    nodes: readonly CanvasNode[],
     threshold = 8,
-  ) {
-    return getSmartGuidelines(draggedNode, nodes, threshold);
+  ): GuidelineAlignmentResult {
+    const moving = nodeBBox(draggedNode);
+    const candidates: BBox[] = nodes
+      .filter((candidate) => candidate.id !== draggedNode.id)
+      .map((candidate) => nodeBBox(candidate));
+    const scale = 15 / Math.max(1, threshold);
+    const snap = computeDragSnap({
+      movingBBox: moving,
+      candidates,
+      scale,
+      gridSpacing: 20,
+      snapToObjects: true,
+      snapToGrid: false,
+    });
+    const guidelines = [...snap.guidelines];
+    const state = guidelinesFromSnaps(guidelines);
+    if (this.active) this.guidelines = state;
+    return {
+      x: draggedNode.x + snap.dx,
+      y: draggedNode.y + snap.dy,
+      verticalLine: state.vertical,
+      horizontalLine: state.horizontal,
+      verticalLines: state.verticalLines ?? [],
+      horizontalLines: state.horizontalLines ?? [],
+      guidelines,
+    };
   }
 
-  applySnap(
-    changes: CanvasNodeChange[],
-    nodes: CanvasXYNode[],
-  ): SnapResult {
-    const result = applySnapChanges(changes, nodes);
-    if (this.active) {
-      this.guidelines = result.guidelines ?? { ...EMPTY_GUIDELINES };
-    }
-    return result;
+  snapDrag(
+    draggedNode: CanvasNode,
+    nodes: readonly CanvasNode[],
+    options: {
+      gridSpacing: number;
+      scale: number;
+      snapToGrid: boolean;
+      snapToObjects: boolean;
+    },
+  ): { x: number; y: number; guidelines: CanvasGuideline[] } {
+    const snap = computeDragSnap({
+      movingBBox: nodeBBox(draggedNode),
+      candidates: nodes
+        .filter((candidate) => candidate.id !== draggedNode.id)
+        .map((candidate) => nodeBBox(candidate)),
+      ...options,
+    });
+    const guidelines = [...snap.guidelines];
+    if (this.active) this.guidelines = guidelinesFromSnaps(guidelines);
+    return {
+      x: draggedNode.x + snap.dx,
+      y: draggedNode.y + snap.dy,
+      guidelines,
+    };
   }
 
-  findRoute(
-    start: { x: number; y: number },
-    end: { x: number; y: number },
-    obstacles: CanvasNodeObstacle[],
-  ) {
-    return findCanvasRoute(start, end, obstacles);
+  alignSelection(
+    nodes: readonly SelectionNode[],
+    mode: SelectionMode,
+    gridSpacing: number,
+    bounds?: BBox,
+  ): ReadonlyArray<SelectionNode> {
+    return computeSelectionAlignment(nodes, mode, gridSpacing, bounds);
   }
-
-  createBezier(
-    source: CanvasEdgeAnchor,
-    target: CanvasEdgeAnchor,
-    obstacles?: CanvasNodeObstacle[],
-  ) {
-    return createCanvasBezier(source, target, obstacles);
-  }
-
-  resolveNodeSize(node: CanvasXYNode) {
-    return resolveCanvasNodeSize(node);
-  }
-
-  withRoutingObstacles(
-    nodes: CanvasXYNode[],
-    edges: CanvasEdge[],
-  ): CanvasEdge[] {
-    return withCanvasRoutingObstacles(nodes, edges);
-  }
-
-  withExplicitSize(
-    node: CanvasXYNode,
-    fallback?: { width: number; height: number },
-  ): CanvasXYNode {
-    return withExplicitSize(node, fallback);
-  }
-
-  syncDimensions(
-    nodes: CanvasXYNode[],
-    changes: CanvasNodeChange[],
-  ): void {
-    if (!this.active) return;
-    syncDimensions(nodes, changes);
-  }
-
-  shouldTriggerSave(changes: CanvasNodeChange[]): boolean {
-    return shouldTriggerSave(changes);
-  }
-
-  readonly routingClearance = CANVAS_ROUTING_CLEARANCE;
 
   reset(): void {
     if (!this.active) return;

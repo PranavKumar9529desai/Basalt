@@ -37,6 +37,7 @@ export interface MountLeafHeaderOptions {
   readonly leaf: WorkspaceLeaf;
   readonly workspace: Workspace;
   readonly headerKey?: string;
+  readonly headerMode?: "standard" | "overlay";
   readonly viewName?: string;
   readonly canRename: boolean;
   readonly canToggleMode?: boolean;
@@ -54,7 +55,7 @@ export interface LeafHeaderHandle {
 }
 
 const ACTION_BTN_CLASS =
-  "inline-flex h-6 w-6 items-center justify-center rounded text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)] focus-visible:bg-[var(--sat-surface-3)] disabled:opacity-40 disabled:pointer-events-none";
+  "inline-flex h-6 w-6 items-center justify-center rounded-[6px] text-[var(--sat-text-muted)] hover:bg-[var(--sat-wash-hover)] hover:text-[var(--sat-text-primary)] focus-visible:bg-[var(--sat-wash-active)] focus-visible:text-[var(--sat-text-primary)] disabled:opacity-40 disabled:pointer-events-none";
 
 function icon(
   name:
@@ -142,6 +143,7 @@ export function mountLeafHeader(
 
   const root = document.createElement("div");
   root.setAttribute("data-basalt-leaf-header", "");
+  root.setAttribute("data-leaf-header-mode", current.headerMode ?? "standard");
   if (current.headerKey !== undefined) {
     root.setAttribute("data-header-key", current.headerKey);
   }
@@ -180,6 +182,7 @@ export function mountLeafHeader(
 
   // Trailing actions
   const trailing = document.createElement("div");
+  trailing.setAttribute("data-basalt-leaf-actions", "");
   trailing.className = "ml-auto flex shrink-0 items-center gap-1";
 
   let modeBtn: VanillaControl<VanillaButtonOptions> | null = null;
@@ -343,6 +346,7 @@ export function mountLeafHeader(
 
   const syncFromLeaf = () => {
     if (destroyed) return;
+    root.setAttribute("data-leaf-header-mode", current.headerMode ?? "standard");
     if (current.headerKey !== undefined) {
       root.setAttribute("data-header-key", current.headerKey);
     } else {

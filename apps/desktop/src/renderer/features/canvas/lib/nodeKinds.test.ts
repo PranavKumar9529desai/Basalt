@@ -1,115 +1,97 @@
 import { describe, expect, it } from "vitest";
 import {
-  assembleNodeTypes,
-  kindByDocumentType,
-  kindByNodeType,
-  kindForContent,
-  registerCanvasNodeKind,
-  type CanvasNodeKind,
+  FILE_SIZE,
+  GROUP_SIZE,
+  LINK_SIZE,
+  MIN_NODE_SIZE,
+  TEXT_SIZE,
+  VIDEO_LINK_SIZE,
+  classifyFileType,
+  createFileNode,
+  createGroupNode,
+  createLinkNode,
+  createTextNode,
+  fileSizeForPath,
+  linkSizeForUrl,
 } from "./nodeKinds";
 
-describe("canvas node-kind registry", () => {
-  it("resolves built-in kinds by document type and node type", () => {
-    expect(kindByDocumentType("text")?.nodeType).toBe("canvasText");
-    expect(kindByDocumentType("file")?.nodeType).toBe("canvasFile");
-    expect(kindByDocumentType("link")?.nodeType).toBe("canvasLink");
-    expect(kindByDocumentType("group")?.nodeType).toBe("canvasGroup");
-    expect(kindByNodeType("canvasText")?.documentType).toBe("text");
-    expect(kindByNodeType("canvasFile")?.documentType).toBe("file");
-    expect(kindByNodeType("canvasLink")?.documentType).toBe("link");
-    expect(kindByNodeType("canvasGroup")?.documentType).toBe("group");
+describe("canvas node kinds", () => {
+  it("exposes the JSON Canvas default sizes", () => {
+    expect(TEXT_SIZE).toEqual({ width: 250, height: 60 });
+    expect(LINK_SIZE).toEqual({ width: 400, height: 400 });
+    expect(VIDEO_LINK_SIZE).toEqual({ width: 640, height: 360 });
+    expect(GROUP_SIZE).toEqual({ width: 400, height: 400 });
+    expect(MIN_NODE_SIZE).toEqual({ width: 50, height: 50 });
+    expect(FILE_SIZE.audio).toEqual({ width: 400, height: 50 });
   });
 
-  it("returns undefined for unknown kinds", () => {
-    expect(kindByDocumentType("obsidian-group")).toBeUndefined();
-    expect(kindByNodeType("canvasWidget")).toBeUndefined();
+  it("creates text nodes with rounded coordinates", () => {
+    const node = createTextNode("n1", 1.4, 2.6);
+    expect(node).toEqual({
+      id: "n1",
+      type: "text",
+      text: "New Note",
+      x: 1,
+      y: 3,
+      width: 250,
+      height: 60,
+    });
+    const colored = createTextNode("n2", 0, 0, "hello", "1");
+    expect(colored.text).toBe("hello");
+    expect(colored.color).toBe("1");
   });
 
-  it("rejects duplicate registrations", () => {
-    const dup = {
-      documentType: "text",
-      nodeType: "canvasText",
-      component: undefined,
-      toXYFlow: undefined,
-      toDocument: undefined,
-      create: undefined,
-    } as unknown as CanvasNodeKind;
-    expect(() => registerCanvasNodeKind(dup)).toThrow(TypeError);
+  it("creates file and link nodes from their sizes", () => {
+    const image = createFileNode("f1", "shot.png", 10, 20);
+    expect(image.width).toBe(400);
+    expect(image.height).toBe(400);
+    expect(image.file).toBe("shot.png");
+
+    const audio = createFileNode("f2", "clip.mp3", 10, 20);
+    expect(audio.height).toBe(50);
+
+    const link = createLinkNode("l1", "https://example.com", 5, 6);
+    expect(link).toMatchObject({
+      id: "l1",
+      type: "link",
+      url: "https://example.com",
+      width: 400,
+      height: 400,
+    });
   });
 
-  it("assembles the ReactFlow nodeTypes map including ghost + unknown", () => {
-    const map = assembleNodeTypes();
-    expect(Object.keys(map).sort()).toEqual([
-      "canvasFile",
-      "canvasGhost",
-      "canvasGroup",
-      "canvasLink",
-      "canvasText",
-      "canvasUnknown",
-    ]);
-  });
-
-  it("creates nodes with per-kind geometry defaults", () => {
-    const text = kindByDocumentType("text")!.create({ x: 1, y: 2 });
-    expect(text.type).toBe("canvasText");
-    expect(text.style).toMatchObject({ width: 250, height: 140 });
-    expect(text.width).toBe(250);
-    expect(text.height).toBe(140);
-    expect(text.initialWidth).toBe(250);
-    expect(text.initialHeight).toBe(140);
-    expect(text.position).toEqual({ x: 1, y: 2 });
-
-    const link = kindByDocumentType("link")!.create({ x: 0, y: 0 });
-    expect(link.type).toBe("canvasLink");
-    expect(link.style).toMatchObject({ width: 260, height: 100 });
-    expect(link.width).toBe(260);
-    expect(link.height).toBe(100);
-
-    const group = kindByDocumentType("group")!.create({ x: 0, y: 0 });
-    expect(group.type).toBe("canvasGroup");
-    expect(group.style).toMatchObject({ width: 400, height: 300, zIndex: -1 });
-    expect(group.width).toBe(400);
-    expect(group.height).toBe(300);
-
-    const file = kindByDocumentType("file")!.create({ x: 0, y: 0 });
-    expect(file.type).toBe("canvasFile");
-    expect(file.style).toMatchObject({ width: 300, height: 220 });
-    expect(file.width).toBe(300);
-    expect(file.height).toBe(220);
-  });
-
-  it("routes plain text to the text kind", () => {
-    expect(kindForContent({ kind: "text", text: "hello" })?.documentType).toBe(
-      "text",
+  it("sizes video links larger than plain links", () => {
+    expect(linkSizeForUrl("https://example.com")).toEqual(LINK_SIZE);
+    expect(
+      linkSizeForUrl("https://www.youtube.com/watch?v=dQw4w9WgXcQ"),
+    ).toEqual(VIDEO_LINK_SIZE);
+    expect(linkSizeForUrl("https://example.com/demo.webm")).toEqual(
+      VIDEO_LINK_SIZE,
     );
   });
 
-  it("routes URLs to the link kind, not the earlier-registered text kind", () => {
-    // Registration order is routing priority, but the text kind's claim
-    // must not swallow URLs — the link kind is registered after it.
-    expect(
-      kindForContent({ kind: "text", text: "https://example.com" })
-        ?.documentType,
-    ).toBe("link");
-    expect(
-      kindForContent({ kind: "text", text: "http://example.com" })
-        ?.documentType,
-    ).toBe("link");
+  it("creates groups with defaults and explicit sizes", () => {
+    const group = createGroupNode("g1", "Group", 0, 0);
+    expect(group).toMatchObject({
+      type: "group",
+      label: "Group",
+      width: 400,
+      height: 400,
+    });
+    const sized = createGroupNode("g2", "Sized", 1, 2, 620, 480, "3");
+    expect(sized).toMatchObject({
+      width: 620,
+      height: 480,
+      color: "3",
+    });
   });
 
-  it("routes paths and images to the file kind", () => {
-    expect(
-      kindForContent({ kind: "path", path: "notes/a.md" })?.documentType,
-    ).toBe("file");
-    expect(
-      kindForContent({
-        kind: "image",
-        name: "shot.png",
-        bytes: new Uint8Array([1]),
-      })?.documentType,
-    ).toBe("file");
-    expect(
-      kindForContent({ kind: "uri", uris: ["file:///a.png"] })?.documentType,
-    ).toBe("file");
+  it("classifies file paths and resolves per-kind sizes", () => {
+    expect(classifyFileType("photo.png")).toBe("image");
+    expect(classifyFileType("voice.m4a")).toBe("audio");
+    expect(classifyFileType("note.md")).toBe("file");
+    expect(fileSizeForPath("photo.png")).toEqual(FILE_SIZE.image);
+    expect(fileSizeForPath("voice.m4a")).toEqual(FILE_SIZE.audio);
+    expect(fileSizeForPath("note.md")).toEqual(FILE_SIZE.file);
   });
 });

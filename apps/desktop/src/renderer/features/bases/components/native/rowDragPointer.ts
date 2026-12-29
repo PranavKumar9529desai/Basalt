@@ -34,7 +34,7 @@ function buildRowGhost(label: string): HTMLElement {
   ghost.setAttribute("aria-hidden", "true");
   ghost.setAttribute("data-row-drag-ghost", "");
   ghost.className =
-    "pointer-events-none fixed left-0 top-0 flex h-7 max-w-64 items-center truncate rounded-[var(--sat-radius-sm)] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-3)] px-2.5 sat-type-compact font-medium text-[var(--sat-text-primary)] shadow-lg";
+    "pointer-events-none fixed left-0 top-0 flex h-7 max-w-64 items-center truncate rounded-[10px] border border-[var(--sat-layout-border)] bg-[var(--sat-editor-popover-bg)] px-2.5 sat-type-compact font-medium text-[var(--sat-text-primary)] shadow-[var(--sat-shadow-md)]";
   ghost.textContent = label;
   return ghost;
 }

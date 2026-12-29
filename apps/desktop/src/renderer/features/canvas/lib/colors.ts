@@ -34,6 +34,20 @@ const OBSIDIAN_CANVAS_COLORS: Record<
   },
 });
 
+export interface CanvasColorPreset {
+  readonly id: string;
+  readonly label: string;
+}
+
+export const CANVAS_COLOR_PRESETS: readonly CanvasColorPreset[] = Object.freeze([
+  { id: "1", label: "Red" },
+  { id: "2", label: "Orange" },
+  { id: "3", label: "Yellow" },
+  { id: "4", label: "Green" },
+  { id: "5", label: "Cyan" },
+  { id: "6", label: "Purple" },
+]);
+
 export function resolveCanvasColor(
   color?: string,
   fallback = "var(--sat-layout-border)",

@@ -27,7 +27,7 @@ import {
 
 function makeFakeLeaf(
   id: string,
-  viewType: "canvas" | "drawing",
+  viewType: "drawing",
   path: string,
   contentEl: HTMLElement,
 ): WorkspaceLeafHandle {
@@ -112,9 +112,8 @@ describe("vendor quarantine (T33)", () => {
     paneB.remove();
   });
 
-  it("loads canvas and drawing lazily only when mounted", async () => {
+  it("describes canvas and drawing and loads the drawing island lazily only when mounted", async () => {
     let escapeLoads = 0;
-    let canvasLoads = 0;
     let drawingLoads = 0;
 
     const getEscapeRoot = async () => {
@@ -124,10 +123,6 @@ describe("vendor quarantine (T33)", () => {
         overlayEl: overlayContainer,
       });
     };
-    const loadCanvas = async () => {
-      canvasLoads += 1;
-      return (() => createElement("div", { "data-island": "canvas" })) as ComponentType<VendorViewProps>;
-    };
     const loadDrawing = async () => {
       drawingLoads += 1;
       return (() => createElement("div", { "data-island": "drawing" })) as ComponentType<VendorViewProps>;
@@ -135,30 +130,40 @@ describe("vendor quarantine (T33)", () => {
 
     const descriptors = createVendorViewDescriptors({
       getEscapeRoot,
-      loadCanvas,
       loadDrawing,
     });
     expect(descriptors.map((d) => d.type)).toEqual(["canvas", "drawing"]);
     expect(typeof descriptors[0]?.createView).toBe("function");
     expect(typeof descriptors[1]?.createView).toBe("function");
     expect(escapeLoads).toBe(0);
-    expect(canvasLoads).toBe(0);
     expect(drawingLoads).toBe(0);
 
     const app = makeFakeApp();
     const disposables = new DisposableStore();
-    const leaf = makeFakeLeaf("c1", "canvas", "a.canvas", leafAContainer);
-    const view = createCanvasVendorView({ getEscapeRoot, loadCanvas, loadDrawing });
+    const leaf = makeFakeLeaf("d1", "drawing", "a.excalidraw.md", leafAContainer);
+    const view = createDrawingVendorView({ getEscapeRoot, loadDrawing });
     expect(escapeLoads).toBe(0);
-    expect(canvasLoads).toBe(0);
+    expect(drawingLoads).toBe(0);
 
     view.mount(leafAContainer, makeMountCtx(app, leaf, disposables));
     await flushAsync();
     expect(escapeLoads).toBe(1);
-    expect(canvasLoads).toBe(1);
-    expect(drawingLoads).toBe(0);
+    expect(drawingLoads).toBe(1);
     view.dispose();
     disposables.dispose();
+  });
+
+  it("creates a native canvas view lazily without touching the vendor escape root", () => {
+    const getEscapeRoot = vi.fn(async () =>
+      createVendorEscapeRoot({
+        rootEl: escapeContainer,
+        overlayEl: overlayContainer,
+      }),
+    );
+    const view = createCanvasVendorView({ getEscapeRoot });
+    expect(view.type).toBe("canvas");
+    expect(getEscapeRoot).not.toHaveBeenCalled();
+    view.dispose();
   });
 
   it("preserves scene state and hostEl identity across reparent, hide, reopen, and two open leaves inside one shared React root", async () => {
@@ -231,9 +236,9 @@ describe("vendor quarantine (T33)", () => {
       readPasteImage: vi.fn(async () => null),
     };
 
-    const viewA = createCanvasVendorView({
+    const viewA = createDrawingVendorView({
       getEscapeRoot: async () => sharedRoot,
-      loadCanvas: async () => StatefulIsland,
+      loadDrawing: async () => StatefulIsland,
       overlayHost,
       hostServices,
     });
@@ -244,7 +249,7 @@ describe("vendor quarantine (T33)", () => {
       hostServices,
     });
 
-    const leafA = makeFakeLeaf("leaf-a", "canvas", "one.canvas", leafAContainer);
+    const leafA = makeFakeLeaf("leaf-a", "drawing", "one.excalidraw.md", leafAContainer);
     const leafB = makeFakeLeaf("leaf-b", "drawing", "two.excalidraw.md", leafBContainer);
 
     viewA.mount(leafAContainer, makeMountCtx(app, leafA, disposablesA));
@@ -367,11 +372,11 @@ describe("vendor quarantine (T33)", () => {
     });
     const app = makeFakeApp();
     const disposables = new DisposableStore();
-    const leaf = makeFakeLeaf("stale-1", "canvas", "stale.canvas", leafAContainer);
+    const leaf = makeFakeLeaf("stale-1", "drawing", "stale.excalidraw.md", leafAContainer);
 
-    const view = createCanvasVendorView({
+    const view = createDrawingVendorView({
       getEscapeRoot: async () => sharedRoot,
-      loadCanvas: () => deferredComponent,
+      loadDrawing: () => deferredComponent,
     });
     view.mount(leafAContainer, makeMountCtx(app, leaf, disposables));
     view.dispose();
@@ -392,7 +397,7 @@ describe("vendor quarantine (T33)", () => {
     });
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     function ThrowingIsland(): never {
-      throw new Error("canvas render exploded");
+      throw new Error("drawing render exploded");
     }
     function HealthyIsland(props: VendorViewProps) {
       return createElement("div", {
@@ -403,11 +408,11 @@ describe("vendor quarantine (T33)", () => {
     const app = makeFakeApp();
     const disposablesA = new DisposableStore();
     const disposablesB = new DisposableStore();
-    const leafA = makeFakeLeaf("bad-leaf", "canvas", "bad.canvas", leafAContainer);
+    const leafA = makeFakeLeaf("bad-leaf", "drawing", "bad.excalidraw.md", leafAContainer);
     const leafB = makeFakeLeaf("good-leaf", "drawing", "good.excalidraw.md", leafBContainer);
-    const viewA = createCanvasVendorView({
+    const viewA = createDrawingVendorView({
       getEscapeRoot: async () => sharedRoot,
-      loadCanvas: async () => ThrowingIsland as unknown as ComponentType<VendorViewProps>,
+      loadDrawing: async () => ThrowingIsland as unknown as ComponentType<VendorViewProps>,
     });
     const viewB = createDrawingVendorView({
       getEscapeRoot: async () => sharedRoot,
@@ -425,7 +430,7 @@ describe("vendor quarantine (T33)", () => {
           .getLeafHostEl("bad-leaf")
           ?.querySelector('[data-vendor-leaf-error="bad-leaf"]')
           ?.textContent,
-      ).toContain("canvas render exploded");
+      ).toContain("drawing render exploded");
       expect(
         sharedRoot
           .getLeafHostEl("good-leaf")
@@ -465,10 +470,10 @@ describe("vendor quarantine (T33)", () => {
     }
     const app = makeFakeApp();
     const disposables = new DisposableStore();
-    const leaf = makeFakeLeaf("focus-leaf", "canvas", "focus.canvas", leafAContainer);
-    const view = createCanvasVendorView({
+    const leaf = makeFakeLeaf("focus-leaf", "drawing", "focus.excalidraw.md", leafAContainer);
+    const view = createDrawingVendorView({
       getEscapeRoot: async () => sharedRoot,
-      loadCanvas: async () => OverlayIsland,
+      loadDrawing: async () => OverlayIsland,
       overlayHost,
     });
 
@@ -512,9 +517,8 @@ describe("vendor quarantine (T33)", () => {
     }
   });
 
-  it("documents agent coverage limits for both canvas and drawing vendor islands", () => {
+  it("documents agent coverage limits for the drawing vendor island", () => {
     expect(VENDOR_AGENT_COVERAGE_LIMITS.map((entry) => entry.viewType)).toEqual([
-      "canvas",
       "drawing",
     ]);
     for (const entry of VENDOR_AGENT_COVERAGE_LIMITS) {

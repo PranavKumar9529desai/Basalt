@@ -184,6 +184,26 @@ export function checkFloatingSurfacePolarity(root) {
   return problems;
 }
 
+const RAW_FLOATING_SHADOW_RE = /(^|[^\w-])shadow-(?:lg|xl|2xl)\b/;
+
+/** Floating chrome pairs --sat-shadow-* tokens with its hairline/surface. */
+export function checkRawFloatingShadows(root) {
+  const problems = [];
+  for (const sourceRoot of SOURCE_ROOTS) {
+    for (const file of walk(path.join(root, sourceRoot))) {
+      const rel = path.relative(root, file);
+      if (isTestPath(rel)) continue;
+      const contents = readFileSync(file, "utf8");
+      if (RAW_FLOATING_SHADOW_RE.test(contents)) {
+        problems.push(
+          `RAW_FLOATING_SHADOW: ${rel} uses an untokenized shadow class; use --sat-shadow-md/--sat-shadow-lg instead`,
+        );
+      }
+    }
+  }
+  return problems;
+}
+
 const REACT_IMPORT_RE =
   /^(?:react|react-dom|scheduler)(?:\/|$)|^@ui-sdk\/react(?:\/|$)|^@workspace\/views(?:\/|$)|^@workspace\/(?:utils|commands|keybindings)\/react(?:-entry)?$/;
 
@@ -195,7 +215,6 @@ function isTestPath(rel) {
 
 function isVendorOrEscapeRoot(rel) {
   return (
-    rel.startsWith("apps/desktop/src/renderer/features/canvas/") ||
     rel.startsWith("apps/desktop/src/renderer/features/drawing/") ||
     rel === "apps/desktop/src/renderer/app-shell/vendorEscapeRoot.tsx"
   );
@@ -287,7 +306,7 @@ export function checkFirstPartyReact(root) {
     for (const specifier of specifiers) {
       if (!REACT_IMPORT_RE.test(specifier)) continue;
       problems.push(
-        `FIRST_PARTY_REACT: ${rel} imports forbidden React/vendor module "${specifier}" (React is allowed only in features/canvas, features/drawing, and app-shell/vendorEscapeRoot.tsx)`,
+        `FIRST_PARTY_REACT: ${rel} imports forbidden React/vendor module "${specifier}" (React is allowed only in features/drawing and app-shell/vendorEscapeRoot.tsx)`,
       );
     }
     let hasJsx = false;
@@ -353,6 +372,7 @@ export function checkUiContract(root) {
     ...checkInputClearImporters(root),
     ...checkReducedMotion(root),
     ...checkFloatingSurfacePolarity(root),
+    ...checkRawFloatingShadows(root),
     ...checkFirstPartyFileTypes(root),
     ...checkFirstPartyReact(root),
     ...checkLegacySymbols(root),

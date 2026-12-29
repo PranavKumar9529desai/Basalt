@@ -74,10 +74,10 @@ const FEATURES: FeatureScope[] = [
     descriptor: "canvasRuntimeDescriptor",
     activate: "activateCanvasRuntime",
     indexAllowlist: [
-      "CanvasView",
       "canvasCommandDeclarations",
       "canvasFileDropAt",
       "classifyFileType",
+      "createNativeCanvasView",
       "getActiveCanvas",
     ],
   },

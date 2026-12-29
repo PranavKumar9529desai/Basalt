@@ -367,7 +367,6 @@ const noUiSdkImportsInApps = {
  * styling, no clickable `div`. JSX anywhere in apps/ stays bound to this rule.
  */
 const isVendorIslandFile = (file) =>
-  file.includes("/apps/desktop/src/renderer/features/canvas/") ||
   file.includes("/apps/desktop/src/renderer/features/drawing/");
 
 const noRawButtonInApps = {
@@ -1429,7 +1428,6 @@ const noDirectVaultReads = {
  */
 const LOCAL_CONTEXT_ALLOWLIST = [
   "/features/graph/store/graphLeafStore.ts",
-  "/features/canvas/lib/CanvasContext.ts",
   "/features/settings/lib/communityPluginContext.ts",
 ];
 
@@ -2317,9 +2315,9 @@ const REMOVED_ICON_SYMBOLS = new Set([
   "NodeIconDescriptor",
 ]);
 const NON_ICON_SVG_ALLOWLIST = [
-  "/apps/desktop/src/renderer/features/canvas/components/CanvasPreviewStage.tsx",
-  "/apps/desktop/src/renderer/features/canvas/components/GuidelineLines.tsx",
-  "/apps/desktop/src/renderer/features/canvas/nodes/GhostCardNode.tsx",
+  "/apps/desktop/src/renderer/features/canvas/viewDom.ts",
+  "/apps/desktop/src/renderer/features/canvas/render/edgeRenderer.ts",
+  "/apps/desktop/src/renderer/features/canvas/engine/interactionLayer.ts",
   "/apps/desktop/src/renderer/features/folder-view/components/FolderShape.ts",
   "/packages/editor/src/perf/fixtures.ts",
   "/packages/editor/src/preview/inline-marks.ts",
@@ -2548,11 +2546,11 @@ const noAdhocPromptVirtualizer = {
  *
  * All first-party Basalt code is Vanilla TS/JSX-free after Stage 4. React,
  * React DOM, @ui-sdk/react, removed @workspace/views and removed React hook
- * subpaths may be imported only by the quarantined vendor islands
- * (`features/canvas/**`, `features/drawing/**`) and the single host-owned
- * escape root (`app-shell/vendorEscapeRoot.tsx`). First-party source may not
- * author JSX outside those files either; type-only React imports are banned
- * so interfaces do not smuggle React back in.
+ * subpaths may be imported only by the quarantined vendor island
+ * (`features/drawing/**`) and the single host-owned escape root
+ * (`app-shell/vendorEscapeRoot.tsx`). First-party source may not author JSX
+ * outside those files either; type-only React imports are banned so
+ * interfaces do not smuggle React back in.
  *
  * Tests are skipped (test-only React renderers stay for vendor islands);
  * there is no first-party source allowlist, so recreated legacy paths cannot
@@ -2591,9 +2589,9 @@ const noReactInRuntimeLayers = {
         node,
         message:
           `First-party React import "${source}" outside the vendor islands/` +
-          `escape root. After Stage 4 only features/canvas/**, ` +
-          `features/drawing/**, and app-shell/vendorEscapeRoot.tsx may ` +
-          `import React or @ui-sdk/react (ADR-0151).`,
+          `escape root. After Stage 4 only features/drawing/** and ` +
+          `app-shell/vendorEscapeRoot.tsx may import React or ` +
+          `@ui-sdk/react (ADR-0151).`,
       });
     };
     return {

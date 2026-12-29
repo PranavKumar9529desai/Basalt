@@ -165,6 +165,10 @@ export interface ViewDescriptorInput {
   navigation?: boolean;
   placement?: "dock" | "pane" | "both";
   side?: "left" | "right";
+  /** How the owning leaf presents its `.view-header` bar. */
+  headerMode?: "standard" | "overlay" | "hidden";
+  /** Surface shared by the leaf body and its active tab chrome. */
+  leafSurface?: "editor" | "canvas";
   extensions?: string[];
   dataMode?: "text" | "binary" | "none";
   priority?: "builtin" | "default" | "option";
