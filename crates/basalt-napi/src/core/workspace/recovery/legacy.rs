@@ -101,6 +101,10 @@ fn rewrite_legacy_rows(
     Ok(())
 }
 
+fn error_to_storage(error: impl ToString) -> WorkspaceDbError {
+    WorkspaceDbError::Storage(error.to_string())
+}
+
 impl WorkspaceDb {
     /// One-time conversion of pre-binary rows (JSON payloads) into the binary
     /// format, building the index and age tables. Rows whose reason was never
@@ -119,6 +123,22 @@ impl WorkspaceDb {
                 .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?
                 .is_some()
             {
+                return Ok(0);
+            }
+            // Also skip the write transaction when the recovery table is
+            // empty or already binary — an empty-table boot backfill used to
+            // commit an empty transaction (and fsync) on every open.
+            let rows = read_txn
+                .open_table(FILE_RECOVERY_TABLE)
+                .map_err(error_to_storage)?;
+            let has_legacy = rows.iter().map_err(error_to_storage)?.try_fold(
+                false,
+                |found, entry| -> Result<bool, WorkspaceDbError> {
+                    let (_, value) = entry.map_err(error_to_storage)?;
+                    Ok(found || value.value().first() != Some(&ROW_VERSION))
+                },
+            )?;
+            if !has_legacy {
                 return Ok(0);
             }
         }

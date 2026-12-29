@@ -12,6 +12,8 @@ use basalt_types::VaultPath;
 /// Upper bound on how long a change may sit in the debounce window while more
 /// events keep arriving. Without it, continuous churn starves the flush.
 const MAX_BATCH_LATENCY: Duration = Duration::from_millis(400);
+/// Quiet period after the last event before a pending batch flushes.
+const DEBOUNCE_WINDOW: Duration = Duration::from_millis(100);
 
 /// Whether a notify event kind can change vault contents. Everything else
 /// — access reads, attribute churn, metadata-only updates — is noise that
@@ -130,36 +132,82 @@ impl VaultWatcher {
         // Debounce on silence, but never longer than MAX_BATCH_LATENCY: a
         // continuous stream (git checkout, rsync, cloud sync) resets a
         // silence-only timer forever, so the UI would never see the tree or
-        // the search index update.
+        // the search index update. With no pending batch the worker blocks
+        // in `recv()` — zero periodic wakeups while the vault is idle.
         let mut pending_files = HashSet::new();
         let mut oldest_pending: Option<std::time::Instant> = None;
+        let mut last_event_at: Option<std::time::Instant> = None;
         loop {
-            match rx.recv_timeout(Duration::from_millis(100)) {
-                Ok(WatchMsg::Event(event)) => {
-                    Self::handle_event(event, &path_buf, &mut pending_files);
-                    if !pending_files.is_empty() && oldest_pending.is_none() {
-                        oldest_pending = Some(std::time::Instant::now());
-                    }
-                    if oldest_pending.is_some_and(|t| t.elapsed() >= MAX_BATCH_LATENCY) {
+            let message = if pending_files.is_empty() {
+                oldest_pending = None;
+                last_event_at = None;
+                match rx.recv() {
+                    Ok(msg) => Some(msg),
+                    Err(_) => break,
+                }
+            } else {
+                let now = std::time::Instant::now();
+                let debounce_left = last_event_at
+                    .map(|t| DEBOUNCE_WINDOW.saturating_sub(now.saturating_duration_since(t)))
+                    .unwrap_or(Duration::ZERO);
+                let max_left = oldest_pending
+                    .map(|t| MAX_BATCH_LATENCY.saturating_sub(now.saturating_duration_since(t)))
+                    .unwrap_or(Duration::ZERO);
+                let wait = debounce_left.min(max_left);
+                if wait.is_zero() {
+                    Self::flush_pending(&mut pending_files, &path_buf, &vault_arc, on_change);
+                    oldest_pending = None;
+                    last_event_at = None;
+                    continue;
+                }
+                match rx.recv_timeout(wait) {
+                    Ok(msg) => Some(msg),
+                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
                         Self::flush_pending(&mut pending_files, &path_buf, &vault_arc, on_change);
                         oldest_pending = None;
+                        last_event_at = None;
+                        None
+                    }
+                    Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                        // Watcher dropped: deliver what was already noticed
+                        // instead of discarding the last batch.
+                        Self::flush_pending(&mut pending_files, &path_buf, &vault_arc, on_change);
+                        break;
                     }
                 }
-                Ok(WatchMsg::Error(error)) => {
+            };
+            let Some(message) = message else {
+                continue;
+            };
+            match message {
+                WatchMsg::Event(event) => {
+                    Self::handle_event(event, &path_buf, &mut pending_files);
+                    if !pending_files.is_empty() {
+                        let now = std::time::Instant::now();
+                        if oldest_pending.is_none() {
+                            oldest_pending = Some(now);
+                        }
+                        last_event_at = Some(now);
+                        if oldest_pending
+                            .is_some_and(|t| now.saturating_duration_since(t) >= MAX_BATCH_LATENCY)
+                        {
+                            Self::flush_pending(
+                                &mut pending_files,
+                                &path_buf,
+                                &vault_arc,
+                                on_change,
+                            );
+                            oldest_pending = None;
+                            last_event_at = None;
+                        }
+                    }
+                }
+                WatchMsg::Error(error) => {
                     eprintln!("[watcher] notify error; resyncing vault: {error}");
                     Self::flush_pending(&mut pending_files, &path_buf, &vault_arc, on_change);
                     oldest_pending = None;
+                    last_event_at = None;
                     on_resync();
-                }
-                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
-                    Self::flush_pending(&mut pending_files, &path_buf, &vault_arc, on_change);
-                    oldest_pending = None;
-                }
-                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
-                    // Watcher dropped: deliver what was already noticed
-                    // instead of discarding the last batch.
-                    Self::flush_pending(&mut pending_files, &path_buf, &vault_arc, on_change);
-                    break;
                 }
             }
         }

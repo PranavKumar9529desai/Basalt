@@ -1,7 +1,8 @@
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
-use parking_lot::{Mutex, RwLock};
+use parking_lot::{Condvar, Mutex, RwLock};
 use serde::Serialize;
 
 use crate::commands::boot::BootResult;
@@ -112,7 +113,11 @@ fn process_core_instance_id() -> u32 {
             .unwrap_or(0);
         let mixed = (pid.wrapping_mul(0x9E37_79B9_7F4A_7C15)) ^ nanos;
         let id = (mixed ^ (mixed >> 32)) as u32;
-        if id == 0 { 1 } else { id }
+        if id == 0 {
+            1
+        } else {
+            id
+        }
     })
 }
 
@@ -176,6 +181,9 @@ pub struct AppState {
     session_epoch: RwLock<SessionEpoch>,
     /// Booted plugin host + the vault path it was booted for (ADR-046).
     pub plugins: Arc<Mutex<Option<(String, basalt_plugin_host::PluginHost)>>>,
+    /// Lock-free gate for watcher/plugin event dispatch: false on zero-plugin
+    /// vaults so batches never spawn blocking-dispatch threads.
+    pub plugins_active: Arc<AtomicBool>,
     /// In-flight `ui::prompt` requests.
     pub plugin_prompts: Arc<crate::core::plugins::PromptBridge>,
     /// Vault-scoped settings cache (Tier 2 per ADR-030 §6, added by ADR-083).
@@ -195,6 +203,10 @@ pub struct AppState {
     pub cached_tree: Arc<Mutex<Option<CachedTree>>>,
     /// Boot readiness (ADR-038).
     pub boot_stage: Arc<RwLock<BootStage>>,
+    /// Condition variable pair waking `wait_for_ready` readers when the boot
+    /// stage changes, instead of 1 ms busy polling.
+    pub(crate) boot_wait_lock: Mutex<()>,
+    pub(crate) boot_wait_cv: Condvar,
     /// In-memory configuration cache eliminating autosave disk reads (ADR-056).
     pub config: RwLock<crate::config::AppConfig>,
     /// Pre-write contents of the last tag operation, for undo. Bounded; a
@@ -241,7 +253,10 @@ impl AppState {
     }
 
     /// Return the per-canonical-path write lock for serializing note writes.
-    pub(crate) fn note_write_lock(&self, canonical_path: &Path) -> Result<Arc<Mutex<()>>, AppError> {
+    pub(crate) fn note_write_lock(
+        &self,
+        canonical_path: &Path,
+    ) -> Result<Arc<Mutex<()>>, AppError> {
         Ok(self.session()?.note_write_lock(canonical_path))
     }
 
@@ -279,7 +294,10 @@ impl AppState {
     #[must_use]
     pub fn effective_file_sort_order(&self) -> basalt_types::FileSortOrder {
         self.effective_setting("fileSortOrder")
-            .and_then(|v| v.as_str().map(basalt_types::FileSortOrder::from_setting_str))
+            .and_then(|v| {
+                v.as_str()
+                    .map(basalt_types::FileSortOrder::from_setting_str)
+            })
             .unwrap_or_default()
     }
 
@@ -385,6 +403,11 @@ impl AppState {
     /// `reindex_vault` bump while the lane runs supersedes it. Returns false
     /// when a newer lane already claimed the stage — the loser's
     /// `perform_boot` generation guards make it bail without touching state.
+    pub(crate) fn notify_boot_waiters(&self) {
+        let _guard = self.boot_wait_lock.lock();
+        self.boot_wait_cv.notify_all();
+    }
+
     pub fn claim_booting(&self, generation: u64) -> bool {
         let mut stage = self.boot_stage.write();
         let superseded = matches!(
@@ -395,6 +418,8 @@ impl AppState {
             return false;
         }
         *stage = BootStage::Booting { generation };
+        drop(stage);
+        self.notify_boot_waiters();
         true
     }
 
@@ -430,6 +455,7 @@ impl AppState {
                 stage: STAGE_READY,
             },
         );
+        self.notify_boot_waiters();
         true
     }
 
@@ -439,6 +465,8 @@ impl AppState {
         let mut stage = self.boot_stage.write();
         if matches!(&*stage, BootStage::Booting { generation: g } if *g == generation) {
             *stage = BootStage::Empty;
+            drop(stage);
+            self.notify_boot_waiters();
         }
     }
 
@@ -535,11 +563,14 @@ impl Default for AppState {
                 vault_epoch: 0,
             }),
             plugins: Arc::new(Mutex::new(None)),
+            plugins_active: Arc::new(AtomicBool::new(false)),
             plugin_prompts: Arc::new(crate::core::plugins::PromptBridge::default()),
             link_suggest: RwLock::new(None),
             plugin_extensions: RwLock::new(PluginExtensionState::default()),
             cached_tree: Arc::new(Mutex::new(None)),
             boot_stage: Arc::new(RwLock::new(BootStage::Empty)),
+            boot_wait_lock: Mutex::new(()),
+            boot_wait_cv: Condvar::new(),
             vault_settings: RwLock::new(std::collections::HashMap::new()),
             config: RwLock::new(crate::config::AppConfig::default()),
             tag_undo: RwLock::new(None),

@@ -30,8 +30,11 @@ pub fn start_search_flusher(_state: &AppState) {
                 let state = crate::get_state();
                 if let Ok(session) = state.session() {
                     if !session.is_cancelled.load(Ordering::Relaxed) && session.token.is_current() {
-                        let mut guard = session.search.write();
-                        if let Some(search) = &mut *guard {
+                        // Flush is interior-synchronized on SearchState: a read
+                        // lock lets concurrent queries continue while pending
+                        // updates commit instead of blocking every reader.
+                        let guard = session.search.read();
+                        if let Some(search) = guard.as_ref() {
                             let _ = search.flush_if_due();
                         }
                     }
@@ -47,6 +50,7 @@ pub fn start_search_flusher(_state: &AppState) {
 struct WatcherContext {
     write_state: crate::core::write_choke::WriteState,
     plugins_slot: Arc<parking_lot::Mutex<Option<(String, basalt_plugin_host::PluginHost)>>>,
+    plugins_active: Arc<std::sync::atomic::AtomicBool>,
     change_publisher: Arc<crate::core::change::ChangePublisher>,
 }
 
@@ -340,28 +344,34 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
             }
         }
         if has_notes {
-            let mut guard = ctx.write_state.search.write();
-            if let Some(search) = &mut *guard {
-                for note in &prepared_notes {
+            {
+                let mut guard = ctx.write_state.search.write();
+                if let Some(search) = &mut *guard {
                     // Typed seam (ADR-0140 §14): `prepare_note_batch` output
                     // is already projected (canvas/drawing/kanban bodies
                     // extracted, leaf kind authoritative) — pass Prepared
-                    // verbatim. The old Raw adapter re-projected it and
-                    // emptied canvas bodies / downgraded kinds.
-                    let _ = search.update(
-                        &note.path,
-                        basalt_search::SearchUpdate::Prepared {
-                            body: &note.content,
-                            kind: note.leaf_kind,
-                            tags: &note.tags,
-                        },
-                    );
-                }
-                for path in &classified.removals {
-                    if live_removals.contains(path.as_str()) {
-                        let _ = search.remove_document(path);
+                    // verbatim through the batch entry point.
+                    let _ = search.update_batch(prepared_notes.iter().map(|note| {
+                        (
+                            note.path.as_str(),
+                            basalt_search::SearchUpdate::Prepared {
+                                body: &note.content,
+                                kind: note.leaf_kind,
+                                tags: &note.tags,
+                            },
+                        )
+                    }));
+                    for path in &classified.removals {
+                        if live_removals.contains(path.as_str()) {
+                            let _ = search.remove_document(path);
+                        }
                     }
                 }
+            }
+            // Pending flush only needs &self; take a read lock so queries and
+            // other read-lock flushes are never blocked behind this commit.
+            let guard = ctx.write_state.search.read();
+            if let Some(search) = guard.as_ref() {
                 let _ = search.flush_if_due();
             }
         }
@@ -478,7 +488,11 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
     }
     ctx.change_publisher.record_external(changes);
 
-    crate::core::plugins::dispatch_events_async(ctx.plugins_slot.clone(), classified.plugin_events);
+    crate::core::plugins::dispatch_events_async(
+        ctx.plugins_slot.clone(),
+        Arc::clone(&ctx.plugins_active),
+        classified.plugin_events,
+    );
 }
 
 fn watcher_session_is_current(session: &VaultSession, vault_path: &str) -> bool {
@@ -594,6 +608,7 @@ pub fn start_watcher_for_session(
     let ctx = WatcherContext {
         write_state: crate::core::write_choke::WriteState::from_session(session),
         plugins_slot: Arc::clone(&state.plugins),
+        plugins_active: Arc::clone(&state.plugins_active),
         change_publisher: Arc::clone(&session.change_publisher),
     };
 
@@ -624,8 +639,7 @@ pub fn start_watcher_for_session(
                 return;
             }
 
-            if batch.iter().any(|(_, needs_refresh)| *needs_refresh) && folder_refresh.kick()
-            {
+            if batch.iter().any(|(_, needs_refresh)| *needs_refresh) && folder_refresh.kick() {
                 let vault_path_for_refresh = vault_path_owned.clone();
                 let lane = Arc::clone(&folder_refresh);
                 let spawned = std::thread::Builder::new()
@@ -633,10 +647,7 @@ pub fn start_watcher_for_session(
                     .spawn(move || loop {
                         let refresh = std::panic::AssertUnwindSafe(|| {
                             let state = crate::get_state();
-                            crate::app_state::republish_tree_cache(
-                                state,
-                                &vault_path_for_refresh,
-                            );
+                            crate::app_state::republish_tree_cache(state, &vault_path_for_refresh);
                         });
                         if std::panic::catch_unwind(refresh).is_err() {
                             eprintln!("[watcher] folder refresh panicked; continuing");
@@ -685,7 +696,10 @@ mod tests {
 
         assert!(lane.kick(), "first kick claims the run");
         assert!(!lane.kick(), "kick during a run only marks pending");
-        assert!(!lane.kick(), "further kicks collapse into the same pending bit");
+        assert!(
+            !lane.kick(),
+            "further kicks collapse into the same pending bit"
+        );
         assert!(lane.finish(), "pending reruns exactly once");
         assert!(!lane.finish(), "no pending bit left: lane goes idle");
         assert!(lane.kick(), "idle lane can be claimed again");
@@ -709,7 +723,10 @@ mod tests {
         assert!(!lane.kick());
         lane.clear();
 
-        assert!(!lane.finish(), "clear drops pending so finish does not rerun");
+        assert!(
+            !lane.finish(),
+            "clear drops pending so finish does not rerun"
+        );
         assert!(lane.kick(), "clear returns the lane to idle");
     }
 
@@ -789,6 +806,7 @@ mod tests {
         let ctx = WatcherContext {
             write_state: crate::core::write_choke::WriteState::from_session(&session),
             plugins_slot: Arc::clone(&state.plugins),
+            plugins_active: Arc::clone(&state.plugins_active),
             change_publisher: Arc::clone(&session.change_publisher),
         };
 
@@ -849,6 +867,7 @@ mod tests {
         let ctx = WatcherContext {
             write_state: crate::core::write_choke::WriteState::from_session(&session),
             plugins_slot: Arc::clone(&state.plugins),
+            plugins_active: Arc::clone(&state.plugins_active),
             change_publisher: Arc::clone(&session.change_publisher),
         };
         let runtime = tokio::runtime::Builder::new_current_thread()
@@ -895,6 +914,7 @@ mod tests {
         let ctx = WatcherContext {
             write_state: crate::core::write_choke::WriteState::from_session(&session),
             plugins_slot: Arc::clone(&state.plugins),
+            plugins_active: Arc::clone(&state.plugins_active),
             change_publisher: Arc::clone(&session.change_publisher),
         };
         (session, ctx)

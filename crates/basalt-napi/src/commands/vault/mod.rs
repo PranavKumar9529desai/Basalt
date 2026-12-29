@@ -108,24 +108,42 @@ pub fn get_vault_tree(
         .sort_order
         .unwrap_or_else(|| state.effective_file_sort_order());
 
-    let vault = session.vault.read();
-    if let Some((_, bytes)) = session.cached_tree(&state.cached_tree, &vault, Some(sort_order)) {
+    let (cached, has_inventory_cache, has_notes) = {
+        let vault = session.vault.read();
+        let cached = session
+            .cached_tree(&state.cached_tree, &vault, Some(sort_order))
+            .map(|(_, bytes)| bytes);
+        let has_inventory_cache = session
+            .cached_tree(&state.cached_tree, &vault, None)
+            .is_some();
+        let has_notes = vault.note_count() > 0;
+        (cached, has_inventory_cache, has_notes)
+    };
+    if let Some(bytes) = cached {
         return Ok(bytes);
     }
-    let has_inventory_cache = session
-        .cached_tree(&state.cached_tree, &vault, None)
-        .is_some();
-    let tree = if vault.note_count() > 0 {
-        basalt_vault::build_flat_tree_warm_sorted(&vault, Path::new(&vault_path), sort_order)
+    let (tree, source_graph_revision) = if has_notes {
+        let vault = session.vault.read();
+        (
+            basalt_vault::build_flat_tree_warm_sorted(&vault, Path::new(&vault_path), sort_order),
+            vault.graph_revision(),
+        )
     } else {
+        // Never hold the vault read lock across the fallback disk walk: a
+        // 25k-file walk under the read lock stalls every writer and watcher.
         let mut tree = fast_scan_flat_tree(Path::new(&vault_path));
-        basalt_vault::hydrate_leaf_kinds(&mut tree, |path| {
-            vault.metadata(path).and_then(|m| m.leaf_kind)
-        });
-        basalt_vault::sort_flat_tree(tree, sort_order)
+        let source_graph_revision = {
+            let vault = session.vault.read();
+            basalt_vault::hydrate_leaf_kinds(&mut tree, |path| {
+                vault.metadata(path).and_then(|m| m.leaf_kind)
+            });
+            vault.graph_revision()
+        };
+        (
+            basalt_vault::sort_flat_tree(tree, sort_order),
+            source_graph_revision,
+        )
     };
-    let source_graph_revision = vault.graph_revision();
-    drop(vault);
 
     let bytes: Arc<[u8]> = basalt_vault::encode_flat_tree_binary(&tree).into();
     // Republish so the next refresh serves bytes instead of re-deriving rows

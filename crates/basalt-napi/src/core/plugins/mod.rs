@@ -16,7 +16,7 @@
 use parking_lot::{Mutex, MutexGuard};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -144,11 +144,18 @@ pub fn dispatch_event_unlocked(slot: &HostSlot, event: &str, payload: &str) {
 /// blocking task. The watcher delivers batches (its 100 ms debounce window):
 /// one task per file queued a task per changed file on a bulk external change,
 /// each locking the host slot in turn.
-pub fn dispatch_events_async(plugins: HostSlot, events: Vec<(String, String)>) {
-    if events.is_empty() {
+pub fn dispatch_events_async(
+    plugins: HostSlot,
+    active: Arc<AtomicBool>,
+    events: Vec<(String, String)>,
+) {
+    if events.is_empty() || !active.load(Ordering::Acquire) {
         return;
     }
     let run = move || {
+        if !active.load(Ordering::Acquire) {
+            return;
+        }
         for (event, payload) in events {
             dispatch_event_unlocked(&plugins, &event, &payload);
         }
@@ -310,11 +317,15 @@ pub fn vault_has_plugins(vault_path: &str) -> bool {
 /// Fire-and-forget host boot for a freshly opened vault; called from the boot
 /// pipeline so plugin startup overlaps the webview instead of adding to TTI.
 pub fn dispatch_boot(state: &AppState, vault_path: &str) {
+    let has_plugins = vault_has_plugins(vault_path);
     {
         let mut guard = state.plugins.lock();
         match guard.as_ref() {
             // Same vault already booted: reuse.
-            Some((booted_for, _)) if booted_for == vault_path => return,
+            Some((booted_for, _)) if booted_for == vault_path => {
+                state.plugins_active.store(has_plugins, Ordering::Release);
+                return;
+            }
             // Different vault: drop the old host NOW, not when the new one
             // finishes compiling. Otherwise the previous vault's guests stay
             // executable (and keep their ports) for the whole boot window.
@@ -322,7 +333,8 @@ pub fn dispatch_boot(state: &AppState, vault_path: &str) {
             None => {}
         }
     }
-    if !vault_has_plugins(vault_path) {
+    state.plugins_active.store(has_plugins, Ordering::Release);
+    if !has_plugins {
         eprintln!("[plugin] no plugin manifests; host boot deferred");
         return;
     }
@@ -344,7 +356,9 @@ pub fn dispatch_boot(state: &AppState, vault_path: &str) {
 /// touching the host; the vault is read from app state, never passed in.
 pub async fn ensure_booted(state: &AppState) -> AppResult<()> {
     let vault_path = current_vault(state)?;
-    if !vault_has_plugins(&vault_path) {
+    let has_plugins = vault_has_plugins(&vault_path);
+    state.plugins_active.store(has_plugins, Ordering::Release);
+    if !has_plugins {
         return Ok(());
     }
     // Fast path — a boot in flight waits on BOOT_LOCK inside boot_blocking and
@@ -410,10 +424,18 @@ mod tests {
     #[test]
     fn dispatch_outside_a_tokio_runtime_does_not_panic() {
         let plugins: HostSlot = Arc::new(Mutex::new(None));
+        let active = Arc::new(AtomicBool::new(true));
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            dispatch_events_async(plugins, vec![("vault:modify".into(), "{}".into())]);
+            dispatch_events_async(plugins, active, vec![("vault:modify".into(), "{}".into())]);
         }));
         assert!(result.is_ok());
+    }
+
+    #[test]
+    fn inactive_plugin_gate_drops_batches_without_spawning() {
+        let plugins: HostSlot = Arc::new(Mutex::new(None));
+        let active = Arc::new(AtomicBool::new(false));
+        dispatch_events_async(plugins, active, vec![("vault:modify".into(), "{}".into())]);
     }
 
     #[test]

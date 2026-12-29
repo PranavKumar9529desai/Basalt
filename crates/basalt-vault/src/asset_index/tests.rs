@@ -339,7 +339,9 @@ fn orphans_after_removing_notes_fails_closed_until_rebuilt() {
     };
     idx.set_note_refs("a.md", &meta.embeds, RefKind::Embeds);
     assert!(!idx.relationships_rebuilt());
-    assert!(idx.orphans_after_removing_notes(&["a.md".into()]).is_empty());
+    assert!(idx
+        .orphans_after_removing_notes(&["a.md".into()])
+        .is_empty());
 }
 
 #[test]
@@ -601,5 +603,65 @@ fn removed_asset_readded_at_same_path_regains_pending_refs() {
         idx.get("a.png").unwrap().embeds_by,
         vec!["note.md"],
         "remove converts the note's refs to pending; re-add flushes them"
+    );
+}
+
+#[test]
+fn plain_note_to_note_wikilinks_do_not_enter_pending_asset_maps() {
+    let mut idx = AssetIndex::new();
+    idx.register_links(
+        "notes/a.md",
+        &[
+            basalt_types::CompactString::from("Other Note"),
+            basalt_types::CompactString::from("Other.md"),
+            basalt_types::CompactString::from("folder/board.canvas"),
+        ],
+    );
+    idx.register_embeds(
+        "notes/a.md",
+        &[basalt_types::CompactString::from("Another Note")],
+    );
+    assert!(
+        idx.pending_by_key.is_empty(),
+        "note links stay out of pending maps"
+    );
+    assert!(
+        idx.refs_by_note.is_empty(),
+        "note-only links allocate no by-note entry"
+    );
+}
+
+#[test]
+fn asset_pending_targets_flush_for_recognized_and_unknown_extensions() {
+    let mut idx = AssetIndex::new();
+    idx.register_links(
+        "note.md",
+        &[
+            basalt_types::CompactString::from("photo.png"),
+            basalt_types::CompactString::from("Plan.base"),
+            basalt_types::CompactString::from("sketch.tldraw"),
+        ],
+    );
+    assert!(!idx.pending_by_key.is_empty());
+    idx.upsert(sample_asset("attachments/photo.png"));
+    idx.upsert(sample_asset("Plan.base"));
+    idx.upsert(sample_asset("sketch.tldraw"));
+    assert_eq!(
+        idx.get("attachments/photo.png").unwrap().linked_by,
+        vec!["note.md"]
+    );
+    assert_eq!(idx.get("Plan.base").unwrap().linked_by, vec!["note.md"]);
+    assert_eq!(idx.get("sketch.tldraw").unwrap().linked_by, vec!["note.md"]);
+    assert!(idx.pending_by_key.is_empty());
+}
+
+#[test]
+fn extensionless_embed_stem_still_flushes_when_asset_arrives_late() {
+    let mut idx = AssetIndex::new();
+    idx.register_embeds("note.md", &[basalt_types::CompactString::from("image")]);
+    idx.upsert(sample_asset("attachments/image.png"));
+    assert_eq!(
+        idx.get("attachments/image.png").unwrap().embeds_by,
+        vec!["note.md"]
     );
 }

@@ -3,7 +3,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use basalt_types::{TabsWorkspaceSnapshot, WorkspaceSnapshot};
-use redb::{Database, ReadableTable, TableDefinition};
+use redb::{Database, ReadableTable, TableDefinition, TableHandle};
 use serde_json::Value;
 use thiserror::Error;
 
@@ -100,9 +100,103 @@ pub fn migrate_v5_legacy_recent_files(snapshot: &mut WorkspaceSnapshot) {
     snapshot.recent_files.clear();
 }
 
+const WORKSPACE_DB_CACHE_BYTES: usize = 4 * 1024 * 1024;
+
+/// redb's builder defaults to a 1 GiB page cache; the workspace database is
+/// tiny relative to that, so 4 MiB bounds memory without hurting decode.
+fn workspace_db_builder() -> redb::Builder {
+    let mut builder = redb::Builder::new();
+    builder.set_cache_size(WORKSPACE_DB_CACHE_BYTES);
+    builder
+}
+
+/// Serialized handle to the redb database. Transactions are owned values;
+/// the mutex only serializes the `&mut Database` operations (open/create
+/// begin and compaction) and keeps the field shape compatible with callers
+/// that open transactions directly.
+#[derive(Clone)]
+struct WorkspaceDatabase {
+    inner: Arc<parking_lot::Mutex<Database>>,
+    #[cfg(test)]
+    read_txns: Arc<std::sync::atomic::AtomicU64>,
+    #[cfg(test)]
+    write_txns: Arc<std::sync::atomic::AtomicU64>,
+}
+
+impl WorkspaceDatabase {
+    fn new(database: Database) -> Self {
+        Self {
+            inner: Arc::new(parking_lot::Mutex::new(database)),
+            #[cfg(test)]
+            read_txns: Arc::new(std::sync::atomic::AtomicU64::new(0)),
+            #[cfg(test)]
+            write_txns: Arc::new(std::sync::atomic::AtomicU64::new(0)),
+        }
+    }
+
+    fn begin_read(&self) -> Result<redb::ReadTransaction, Box<redb::TransactionError>> {
+        #[cfg(test)]
+        self.read_txns
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        self.inner.lock().begin_read().map_err(Box::new)
+    }
+
+    fn begin_write(&self) -> Result<redb::WriteTransaction, Box<redb::TransactionError>> {
+        #[cfg(test)]
+        self.write_txns
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        self.inner.lock().begin_write().map_err(Box::new)
+    }
+
+    fn compact(&self) -> Result<bool, redb::CompactionError> {
+        #[cfg(test)]
+        self.write_txns
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        self.inner.lock().compact()
+    }
+
+    #[cfg(test)]
+    fn write_ops(&self) -> u64 {
+        self.write_txns.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    #[cfg(test)]
+    fn read_ops(&self) -> u64 {
+        self.read_txns.load(std::sync::atomic::Ordering::Relaxed)
+    }
+}
+
+/// All state read exactly once on the boot path from one read transaction.
+#[derive(Debug, Clone, Default)]
+pub struct BootState {
+    pub vault_settings: HashMap<String, Value>,
+    pub theme_bundle: Option<ThemeBundle>,
+    pub workspace: WorkspaceSnapshot,
+    pub workspace_recovery: Option<WorkspaceSnapshot>,
+}
+
+fn decode_snapshot_in(
+    read_txn: &redb::ReadTransaction,
+    table_def: TableDefinition<&str, &[u8]>,
+    key: &str,
+) -> Result<Option<WorkspaceSnapshot>, WorkspaceDbError> {
+    let table = read_txn
+        .open_table(table_def)
+        .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
+    let Some(entry) = table
+        .get(key)
+        .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?
+    else {
+        return Ok(None);
+    };
+    let mut decoded: WorkspaceSnapshot = serde_json::from_slice(entry.value())?;
+    migrate_v5_legacy_recent_files(&mut decoded);
+    Ok(Some(decoded))
+}
+
 #[derive(Clone)]
 pub struct WorkspaceDb {
-    db: Arc<Database>,
+    db: WorkspaceDatabase,
     view_state_cache: moka::sync::Cache<String, Option<Arc<[u8]>>>,
     view_state_write_lock: Arc<parking_lot::Mutex<()>>,
 }
@@ -114,7 +208,7 @@ impl WorkspaceDb {
         }
 
         let db = if path.exists() {
-            match Database::open(path) {
+            match workspace_db_builder().open(path) {
                 Ok(db) => db,
                 Err(err) => {
                     let err_str = err.to_string();
@@ -144,7 +238,8 @@ impl WorkspaceDb {
                                 quarantine_path.display()
                             );
                         }
-                        Database::create(path)
+                        workspace_db_builder()
+                            .create(path)
                             .map_err(|e| WorkspaceDbError::Storage(e.to_string()))?
                     } else {
                         return Err(WorkspaceDbError::Storage(err.to_string()));
@@ -152,16 +247,78 @@ impl WorkspaceDb {
                 }
             }
         } else {
-            Database::create(path).map_err(|error| WorkspaceDbError::Storage(error.to_string()))?
+            workspace_db_builder()
+                .create(path)
+                .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?
         };
         let db = Self {
-            db: Arc::new(db),
+            db: WorkspaceDatabase::new(db),
             view_state_cache: view_state::new_view_state_cache(),
             view_state_write_lock: Arc::new(parking_lot::Mutex::new(())),
         };
-        db.initialize_schema()?;
+        if !db.schema_is_current()? {
+            db.initialize_schema()?;
+        }
         db.backfill_legacy_recovery_rows()?;
         Ok(db)
+    }
+
+    /// Verify the schema version and every required table in a read
+    /// transaction, so a steady-state open never opens a write transaction
+    /// (and never fsyncs) just to rewrite the same version marker.
+    fn schema_is_current(&self) -> Result<bool, WorkspaceDbError> {
+        let read_txn = self
+            .db
+            .begin_read()
+            .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
+        let tables: std::collections::HashSet<String> = read_txn
+            .list_tables()
+            .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?
+            .map(|handle| handle.name().to_string())
+            .collect();
+        if tables.contains("meta") {
+            let meta = read_txn
+                .open_table(META_TABLE)
+                .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
+            let version = meta
+                .get("version")
+                .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?
+                .map(|value| value.value());
+            if let Some(version) = version {
+                if version > WORKSPACE_DB_VERSION {
+                    return Err(WorkspaceDbError::UnsupportedVersion(version));
+                }
+                if version != WORKSPACE_DB_VERSION {
+                    return Ok(false);
+                }
+            } else {
+                return Ok(false);
+            }
+        } else {
+            return Ok(false);
+        }
+        if tables.contains(view_state::LEGACY_FILE_MEMENTO_TABLE.name()) {
+            return Ok(false);
+        }
+        let required = [
+            VALUES_TABLE.name(),
+            RECOVERY_TABLE.name(),
+            SNAPSHOT_TABLE.name(),
+            SNAPSHOT_RECOVERY_TABLE.name(),
+            VAULT_SETTINGS_TABLE.name(),
+            ONBOARDING_STATE_TABLE.name(),
+            THEME_BUNDLE_TABLE.name(),
+            TAG_RECORDS_TABLE.name(),
+            FOLDER_VIEW_STATE_TABLE.name(),
+            FILE_RECOVERY_TABLE.name(),
+            FILE_RECOVERY_INDEX.name(),
+            FILE_RECOVERY_BY_TS.name(),
+            FILE_RECOVERY_PENDING.name(),
+            NAMED_WORKSPACES_TABLE.name(),
+            view_state::FILE_VIEW_STATE_TABLE.name(),
+            BOOKMARKS_TABLE.name(),
+        ];
+        Ok(required.iter().all(|name| tables.contains(*name)))
     }
 
     fn initialize_schema(&self) -> Result<(), WorkspaceDbError> {
@@ -302,6 +459,147 @@ impl WorkspaceDb {
             }
         }
     }
+    /// Read every boot dependency — vault settings, cached/reconciled theme
+    /// bundle, live workspace snapshot and recovery snapshot — from one redb
+    /// read transaction. Steady-state warm boots issue exactly one read and
+    /// zero writes.
+    pub fn load_boot_state(&self, vault_path: &Path) -> Result<BootState, WorkspaceDbError> {
+        let read_txn = self
+            .db
+            .begin_read()
+            .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
+
+        let mut vault_settings: HashMap<String, Value> = HashMap::new();
+        {
+            let table = read_txn
+                .open_table(VAULT_SETTINGS_TABLE)
+                .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
+            for entry in table
+                .iter()
+                .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?
+            {
+                let (key, value) =
+                    entry.map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
+                match serde_json::from_slice(value.value()) {
+                    Ok(decoded) => {
+                        vault_settings.insert(key.value().to_owned(), decoded);
+                    }
+                    Err(error) => {
+                        eprintln!(
+                            "[vault_settings] key {:?} is malformed and ignored: {error}",
+                            key.value()
+                        );
+                    }
+                }
+            }
+        }
+
+        let cached_theme: Option<ThemeBundle> = {
+            let table = read_txn
+                .open_table(THEME_BUNDLE_TABLE)
+                .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
+            match table
+                .get("active")
+                .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?
+            {
+                Some(bytes) => match serde_json::from_slice(bytes.value()) {
+                    Ok(bundle) => Some(bundle),
+                    Err(error) => {
+                        eprintln!("[theme] cached bundle is malformed and ignored: {error}");
+                        None
+                    }
+                },
+                None => None,
+            }
+        };
+
+        let live_snapshot =
+            decode_snapshot_in(&read_txn, SNAPSHOT_TABLE, "live").unwrap_or_else(|error| {
+                eprintln!("[workspace] snapshot table error, attempting recovery: {error}");
+                None
+            });
+        let workspace_recovery =
+            decode_snapshot_in(&read_txn, SNAPSHOT_RECOVERY_TABLE, "last_known_good")
+                .ok()
+                .flatten();
+
+        let mut migrated_legacy = false;
+        let mut workspace = if let Some(snapshot) = live_snapshot {
+            snapshot
+        } else if let Some(recovery) = &workspace_recovery {
+            recovery.clone()
+        } else {
+            let legacy_map = {
+                let table = read_txn
+                    .open_table(VALUES_TABLE)
+                    .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
+                let mut workspace = HashMap::new();
+                for entry in table
+                    .iter()
+                    .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?
+                {
+                    let (key, value) =
+                        entry.map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
+                    if let Ok(decoded) = serde_json::from_slice(value.value()) {
+                        workspace.insert(key.value().to_owned(), decoded);
+                    }
+                }
+                workspace
+            };
+            if !legacy_map.is_empty() {
+                migrated_legacy = true;
+                self.migrate_legacy_values(&legacy_map)
+            } else {
+                WorkspaceSnapshot::default()
+            }
+        };
+        migrate_v5_legacy_recent_files(&mut workspace);
+        drop(read_txn);
+
+        if migrated_legacy {
+            let _ = self.save_snapshot(&workspace);
+        }
+
+        let theme_bundle = {
+            let settings = &vault_settings;
+            let enabled: std::collections::HashSet<String> = settings
+                .get("enabled_snippets")
+                .and_then(|value| serde_json::from_value::<Vec<String>>(value.clone()).ok())
+                .unwrap_or_default()
+                .into_iter()
+                .collect();
+            let custom_theme = settings
+                .get("custom_theme")
+                .and_then(Value::as_str)
+                .map(str::to_owned);
+            match cached_theme {
+                Some(bundle) if theme::theme_mtimes_match(&bundle, vault_path) => Some(bundle),
+                Some(_) => {
+                    let bundle = theme::compute_theme_bundle(vault_path, enabled, custom_theme);
+                    let _ = self.persist_theme_bundle(&bundle);
+                    Some(bundle)
+                }
+                None => {
+                    let bundle = theme::compute_theme_bundle(vault_path, enabled, custom_theme);
+                    if !bundle.compiled_css.is_empty()
+                        || !bundle.enabled_snippets.is_empty()
+                        || bundle.custom_theme.is_some()
+                    {
+                        let _ = self.persist_theme_bundle(&bundle);
+                    }
+                    Some(bundle)
+                }
+            }
+        };
+
+        Ok(BootState {
+            vault_settings,
+            theme_bundle,
+            workspace,
+            workspace_recovery,
+        })
+    }
+
     fn read_snapshot_entry(
         &self,
         table_def: TableDefinition<&str, &[u8]>,
@@ -498,6 +796,14 @@ impl WorkspaceDb {
             .commit()
             .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
         Ok(())
+    }
+
+    /// Reclaim freed pages after recovery pruning. Returns true when redb
+    /// compacted the file.
+    pub fn compact(&self) -> Result<bool, WorkspaceDbError> {
+        self.db
+            .compact()
+            .map_err(|error| WorkspaceDbError::Storage(error.to_string()))
     }
 }
 
@@ -920,5 +1226,93 @@ mod tests {
                 .as_deref(),
             Some(br#"{"type":"markdown"}"#.as_slice())
         );
+    }
+
+    #[test]
+    fn steady_state_reopen_and_boot_state_perform_zero_writes() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("workspace.redb");
+        let snapshot = WorkspaceSnapshot {
+            version: 1,
+            pinned_commands: vec!["pin-steady".to_string()],
+            ..Default::default()
+        };
+        {
+            let db = WorkspaceDb::open_or_create(&path).expect("create");
+            db.set_vault_setting("attachmentFolder", &serde_json::json!("assets"))
+                .expect("set setting");
+            db.save_snapshot(&snapshot).expect("save snapshot");
+        }
+
+        let reopened = WorkspaceDb::open_or_create(&path).expect("reopen");
+        assert_eq!(
+            reopened.db.write_ops(),
+            0,
+            "schema verification and recovery backfill must not write on a steady-state open"
+        );
+        let boot_state = reopened
+            .load_boot_state(dir.path())
+            .expect("load boot state");
+        assert_eq!(reopened.db.write_ops(), 0, "boot read is read-only");
+        assert_eq!(
+            boot_state.vault_settings.get("attachmentFolder"),
+            Some(&serde_json::json!("assets"))
+        );
+        assert_eq!(boot_state.workspace, snapshot);
+        let _ = reopened
+            .purge_expired_versions(crate::commands::recovery::RECOVERY_KEEP_SECS)
+            .expect("purge");
+        assert_eq!(
+            reopened.db.write_ops(),
+            0,
+            "an empty recovery purge must not open a write transaction"
+        );
+    }
+
+    #[test]
+    fn load_boot_state_consolidates_all_reads_into_one_transaction() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("workspace.redb");
+        let db = WorkspaceDb::open_or_create(&path).expect("open");
+        db.set_vault_setting("attachmentFolder", &serde_json::json!("assets"))
+            .expect("set setting");
+        let first = WorkspaceSnapshot {
+            version: 1,
+            pinned_commands: vec!["first".to_string()],
+            ..Default::default()
+        };
+        let second = WorkspaceSnapshot {
+            version: 1,
+            pinned_commands: vec!["second".to_string()],
+            ..Default::default()
+        };
+        db.save_snapshot(&first).expect("save first");
+        db.save_snapshot(&second).expect("save second");
+        db.reconcile_theme_bundle(dir.path())
+            .expect("compile cached theme");
+
+        let expected_settings = db.load_vault_settings_raw().expect("settings");
+        let expected_theme = db.get_theme_bundle().expect("theme");
+        let expected_snapshot = db.load_snapshot().expect("snapshot");
+        let expected_recovery = db.load_snapshot_recovery().expect("recovery");
+
+        let reads_before = db.db.read_ops();
+        let state = db.load_boot_state(dir.path()).expect("boot state");
+        assert_eq!(
+            db.db.read_ops() - reads_before,
+            1,
+            "all boot state must come from a single read transaction"
+        );
+        assert_eq!(state.vault_settings, expected_settings);
+        assert_eq!(state.theme_bundle, expected_theme);
+        assert_eq!(Some(state.workspace), expected_snapshot);
+        assert_eq!(state.workspace_recovery, expected_recovery);
+    }
+
+    #[test]
+    fn compact_after_purge_succeeds() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let db = WorkspaceDb::open_or_create(&dir.path().join("workspace.redb")).expect("open");
+        let _ = db.compact().expect("compact");
     }
 }

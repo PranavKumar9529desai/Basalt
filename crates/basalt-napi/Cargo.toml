@@ -7,6 +7,12 @@ edition = "2021"
 name = "basalt"
 crate-type = ["cdylib", "rlib"]
 
+[features]
+# Opt-in lock-order diagnostics for debugging only. Production/release builds
+# must never pay parking_lot's thread-local tracking + petgraph/backtrace cost.
+default = []
+deadlock-detection = ["parking_lot/deadlock_detection"]
+
 [build-dependencies]
 napi-build = "2"
 
@@ -29,7 +35,7 @@ libmimalloc-sys = { version = "0.1.49", features = ["extended", "local_dynamic_t
 regex = "1"
 # Line and word diff for the File recovery timeline.
 similar = "2"
-parking_lot = { version = "0.12", features = ["deadlock_detection"] }
+parking_lot = "0.12"
 thiserror = "2"
 tracing = "0.1"
 chrono = "0.4"

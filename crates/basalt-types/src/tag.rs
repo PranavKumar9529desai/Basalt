@@ -90,20 +90,44 @@ impl TagKey {
         if trimmed.is_empty() {
             return Err(TagError::Empty);
         }
-        if trimmed.chars().any(char::is_whitespace) {
-            return Err(TagError::Whitespace);
+        if trimmed.is_ascii() {
+            for &b in trimmed.as_bytes() {
+                if !is_tag_name_byte(b) {
+                    if b.is_ascii_whitespace() {
+                        return Err(TagError::Whitespace);
+                    }
+                    return Err(TagError::InvalidChar(b as char));
+                }
+            }
+        } else {
+            if trimmed.chars().any(char::is_whitespace) {
+                return Err(TagError::Whitespace);
+            }
+            if let Some(c) = trimmed.chars().find(|&c| !is_tag_name_char(c)) {
+                return Err(TagError::InvalidChar(c));
+            }
         }
-        if let Some(c) = trimmed.chars().find(|&c| !is_tag_name_char(c)) {
-            return Err(TagError::InvalidChar(c));
-        }
-        let canonical = trimmed.to_lowercase().nfc().collect::<String>();
+        // ASCII lowercase is a byte-wise operation with no Unicode iteration /
+        // NFC allocation; only non-ASCII tags pay the general canonical path.
+        let canonical_owned;
+        let canonical: &str = if trimmed.is_ascii() {
+            if trimmed.bytes().any(|b| b.is_ascii_uppercase()) {
+                canonical_owned = trimmed.to_ascii_lowercase();
+                &canonical_owned
+            } else {
+                trimmed
+            }
+        } else {
+            canonical_owned = trimmed.to_lowercase().nfc().collect::<String>();
+            &canonical_owned
+        };
         if canonical.split('/').any(str::is_empty) {
             return Err(TagError::EmptySegment);
         }
         if canonical.bytes().all(|b| b.is_ascii_digit()) {
             return Err(TagError::AllDigits);
         }
-        if is_pseudo_tag(&canonical) {
+        if is_pseudo_tag(canonical) {
             return Err(TagError::HexColor);
         }
         Ok(Self(CompactString::from(canonical)))

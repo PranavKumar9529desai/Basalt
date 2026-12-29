@@ -348,6 +348,25 @@ impl WorkspaceDb {
         let cutoff =
             crate::commands::recovery::now_ms().saturating_sub(max_age_secs.saturating_mul(1000));
         let upper = ts_index_key(cutoff.saturating_add(1), "");
+        // Probe the age index in a read transaction first: an empty/non-expired
+        // store must not open a write transaction (and fsync) on every boot.
+        {
+            let read_txn = self
+                .db
+                .begin_read()
+                .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
+            let by_ts = read_txn
+                .open_table(FILE_RECOVERY_BY_TS)
+                .map_err(storage_error)?;
+            let has_expired = by_ts
+                .range(..upper.as_str())
+                .map_err(storage_error)?
+                .next()
+                .is_some();
+            if !has_expired {
+                return Ok(0);
+            }
+        }
         let mut txn = self
             .db
             .begin_write()

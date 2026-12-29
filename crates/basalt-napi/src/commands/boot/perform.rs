@@ -3,7 +3,7 @@
 //! command and the speculative preboot thread.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -117,23 +117,30 @@ pub(super) fn perform_boot(state: &AppState) -> AppResult<BootResult> {
     if let Err(error) = session.install_workspace_db() {
         eprintln!("[workspace] database unavailable: {error}");
     }
-    // Vault-tier settings (ADR-030 §6 Tier 2, ADR-083 §2.1): read raw values
-    // into a local map BEFORE the session CAS so a superseded boot never
-    // mutates process-wide `state.config` or `config.json`. Scope migration
-    // runs strictly after `install_session_for_token` wins (and is skipped in
-    // memory when no key is out of tier). Expired-version pruning runs in the
-    // background post-boot maintenance lane instead of blocking first paint.
-    let vault_settings = if let Some(db) = session.current_workspace_db() {
-        match db.load_vault_settings_raw() {
-            Ok(map) => map,
+    // One consolidated read transaction loads vault-tier settings, theme
+    // bundle, live workspace snapshot and recovery snapshot. Vault-tier
+    // settings (ADR-030 §6 Tier 2, ADR-083 §2.1) are read into a local map
+    // BEFORE the session CAS so a superseded boot never mutates process-wide
+    // `state.config` or `config.json`. Scope migration runs strictly after
+    // `install_session_for_token` wins (and is skipped in memory when no key
+    // is out of tier). Expired-version pruning runs in background post-boot.
+    let boot_state = match session.current_workspace_db() {
+        Some(db) => match db.load_boot_state(Path::new(&vault_path)) {
+            Ok(state) => state,
             Err(error) => {
-                eprintln!("[vault_settings] load failed: {error}");
-                Default::default()
+                eprintln!("[workspace] boot state load failed: {error}");
+                crate::core::workspace::BootState::default()
             }
-        }
-    } else {
-        Default::default()
+        },
+        None => crate::core::workspace::BootState::default(),
     };
+    let crate::core::workspace::BootState {
+        vault_settings,
+        theme_bundle: boot_theme_bundle,
+        workspace,
+        workspace_recovery,
+    } = boot_state;
+    let theme_bundle = boot_theme_bundle.map(|bundle| bundle.compiled_css);
     let needs_migration = crate::core::workspace::WorkspaceDb::needs_scope_migration(
         &config.settings,
         &vault_settings,
@@ -173,9 +180,7 @@ pub(super) fn perform_boot(state: &AppState) -> AppResult<BootResult> {
             .name("watcher".into())
             .spawn(move || {
                 let state = crate::get_state();
-                if let Err(e) =
-                    start_watcher_for_session(&watcher_session, state, &vault_path)
-                {
+                if let Err(e) = start_watcher_for_session(&watcher_session, state, &vault_path) {
                     eprintln!("[watcher] deferred start failed: {e}");
                 }
                 start_search_flusher(state);
@@ -210,14 +215,6 @@ pub(super) fn perform_boot(state: &AppState) -> AppResult<BootResult> {
         return Ok(superseded_boot(timings));
     }
 
-    let theme_bundle = state
-        .current_workspace_db()
-        .and_then(|db| {
-            db.get_or_reconcile_theme_bundle(&std::path::PathBuf::from(&vault_path))
-                .ok()
-        })
-        .map(|b| b.compiled_css);
-
     // ADR-046: Two-tier boot — branch on cache presence. Mode 1 (warm):
     // background populate, instant boot; the lane publishes the real count
     // with `Ready`. Mode 2 (cold): return immediately; the background loader
@@ -225,10 +222,6 @@ pub(super) fn perform_boot(state: &AppState) -> AppResult<BootResult> {
     // indexing inside the lane, so presence is a safe branch signal.
     if cache_present {
         // ── Mode 1: warm cache hit → background deserialization, instant boot (<100ms) ──
-        let t = Instant::now();
-        let (workspace, workspace_recovery) = super::load_boot_workspace(state);
-        phase(&mut timings, "rust:load_workspace", t);
-
         phase(&mut timings, "rust:boot_total", boot_start);
 
         let result = BootResult {
@@ -257,10 +250,6 @@ pub(super) fn perform_boot(state: &AppState) -> AppResult<BootResult> {
         Ok(result)
     } else {
         // ── Mode 2: cold boot (no cache) → background walk + fused indexing ──
-        let t = Instant::now();
-        let (workspace, workspace_recovery) = super::load_boot_workspace(state);
-        phase(&mut timings, "rust:load_workspace", t);
-
         phase(&mut timings, "rust:boot_total", boot_start);
 
         let result = BootResult {

@@ -54,11 +54,12 @@ pub fn run_preboot_for_generation(generation: u64) {
             return;
         }
     };
-    // Warm/cold lanes moved `result` into the cache-loader thread, which
-    // publishes `Ready` once the tree bytes land; no_vault published it
-    // inside perform_boot. This call is the no-op idempotency net: it only
-    // lands if some branch produced a result without a publish site.
-    let _ = state.publish_ready(generation, Arc::new(result));
+    // Warm/cold lanes moved `result` into the cache-loader thread, which is
+    // the sole publisher of `Ready` — after the BTRE v4 tree bytes land.
+    // no_vault published directly inside `perform_boot`. Letting preboot
+    // publish here raced the loader and could mark the stage ready while
+    // `get_vault_tree` still had to walk disk.
+    drop(result);
 }
 
 /// Run non-essential WorkspaceDb maintenance off the synchronous boot path.
@@ -71,7 +72,13 @@ pub(super) fn run_post_boot_maintenance(
         return;
     }
     if let Some(db) = session.current_workspace_db() {
-        let _ = db.purge_expired_versions(crate::commands::recovery::RECOVERY_KEEP_SECS);
+        match db.purge_expired_versions(crate::commands::recovery::RECOVERY_KEEP_SECS) {
+            Ok(purged) if purged > 0 => {
+                let _ = db.compact();
+            }
+            Ok(_) => {}
+            Err(error) => eprintln!("[recovery] expired-version purge failed: {error}"),
+        }
     }
 }
 
@@ -114,23 +121,6 @@ fn log_boot_timeline(status: &str, timings: &HashMap<String, u64>) {
         .collect();
     phases.sort();
     eprintln!("[boot] status={status} {}", phases.join(" "));
-}
-
-/// Load the live workspace snapshot plus the durable last-known-good recovery
-/// record so the renderer can reject a structurally invalid live layout and
-/// hydrate the recovery payload instead of silently falling back to defaults.
-pub(super) fn load_boot_workspace(
-    state: &AppState,
-) -> (
-    basalt_types::WorkspaceSnapshot,
-    Option<basalt_types::WorkspaceSnapshot>,
-) {
-    let Some(db) = state.current_workspace_db() else {
-        return (basalt_types::WorkspaceSnapshot::default(), None);
-    };
-    let workspace = db.load_snapshot_or_recover().unwrap_or_default();
-    let recovery = db.load_snapshot_recovery().ok().flatten();
-    (workspace, recovery)
 }
 
 #[derive(Serialize, Clone, ts_rs::TS)]
@@ -198,15 +188,16 @@ pub fn boot(state: &AppState) -> AppResult<BootResult> {
 
 /// Bounded wait for `Ready { generation >= entry_generation }` (ADR-038
 /// invariant 2: commands read state, and the wait closes the race where the
-/// invoke beats the lane).
-// ponytail: 10 s cap, 1 ms poll. The lane's pipeline holds no unbounded wait
-/// (the filesystem walk lives on the loader thread, not the boot lane), so
-/// expiry means a wedged lane — falling through to an inline compute is the
-/// self-heal, and publish_ready's generation guard keeps it from clobbering.
+/// invoke beats the lane). Wakes on the boot-stage condition variable; no
+/// periodic polling while the lane is healthy.
+// ponytail: 10 s cap. The lane's pipeline holds no unbounded wait (the
+// filesystem walk lives on the loader thread, not the boot lane), so expiry
+// means a wedged lane — falling through to an inline compute is the self-heal,
+// and publish_ready's generation guard keeps it from clobbering.
 fn wait_for_ready(state: &AppState, entry_generation: u64) -> Option<Arc<BootResult>> {
     const CAP: Duration = Duration::from_secs(10);
-    const POLL: Duration = Duration::from_millis(1);
     let start = Instant::now();
+    let mut guard = state.boot_wait_lock.lock();
     loop {
         if let Some(ready) = state.ready_boot(entry_generation) {
             return Some(ready);
@@ -221,10 +212,11 @@ fn wait_for_ready(state: &AppState, entry_generation: u64) -> Option<Arc<BootRes
             // Last look: the lane may have settled between the checks above.
             return state.ready_boot(entry_generation);
         }
-        if start.elapsed() >= CAP {
+        let elapsed = start.elapsed();
+        if elapsed >= CAP {
             return None;
         }
-        std::thread::sleep(POLL);
+        state.boot_wait_cv.wait_for(&mut guard, CAP - elapsed);
     }
 }
 
@@ -334,6 +326,7 @@ pub(super) fn install_session_for_token(
 /// session is installed.
 pub fn clear_vault(state: &AppState) -> AppResult<()> {
     state.generation_source.bump();
+    state.notify_boot_waiters();
     let previous = {
         let mut slot = state.session.write();
         let previous = slot.take();
@@ -357,6 +350,22 @@ pub async fn create_new_vault(
     state: &AppState,
     args: crate::commands::args::CreateNewVaultArgs,
 ) -> AppResult<BootResult> {
-    let vault_dir = crate::vault_dirs::create_vault_folder(&args.parent_path, &args.name)?;
-    set_vault::set_vault(vault_dir.to_string_lossy().to_string(), state).await
+    let create_and_switch = |state: &AppState, args: crate::commands::args::CreateNewVaultArgs| {
+        let vault_dir = crate::vault_dirs::create_vault_folder(&args.parent_path, &args.name)?;
+        set_vault::set_vault_blocking(vault_dir.to_string_lossy().to_string(), state)
+    };
+    if std::ptr::eq(state, crate::get_state()) {
+        let state = crate::get_state();
+        return tokio::task::spawn_blocking(move || create_and_switch(state, args))
+            .await
+            .map_err(|e| {
+                crate::error::AppError::Other(format!("create_new_vault task failed: {e}"))
+            })?;
+    }
+    match tokio::runtime::Handle::try_current() {
+        Ok(handle) if handle.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread => {
+            tokio::task::block_in_place(|| create_and_switch(state, args))
+        }
+        _ => create_and_switch(state, args),
+    }
 }

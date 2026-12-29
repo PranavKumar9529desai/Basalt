@@ -9,8 +9,10 @@ pub use info::AssetAuditReport;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
+use std::sync::Arc;
 
-use basalt_types::{stem_lower, AssetInfo, CompactString, FileMetadata};
+use basalt_graph::NodeId;
+use basalt_types::{asset_format, stem_lower, AssetInfo, CompactString, FileMetadata};
 
 /// One note's resolved and pending asset references (ADR-0140 §17/§53).
 ///
@@ -59,6 +61,116 @@ impl NoteAssetRefs {
             RefKind::Embeds => &mut self.pending_embeds,
             RefKind::Links => &mut self.pending_links,
         }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.embeds.is_empty()
+            && self.links.is_empty()
+            && self.pending_embeds.is_empty()
+            && self.pending_links.is_empty()
+    }
+}
+
+/// Compact note-path interner backing `refs_by_note` and `pending_by_key`.
+/// Reverse references store a `NodeId` instead of duplicating the note path
+/// string in every pending-key bucket and reverse-reference list.
+#[derive(Debug, Default, Clone)]
+struct NoteInterner {
+    paths: Vec<Arc<str>>,
+    ids: HashMap<Arc<str>, NodeId>,
+}
+
+impl NoteInterner {
+    fn intern(&mut self, path: &str) -> NodeId {
+        if let Some(&id) = self.ids.get(path) {
+            return id;
+        }
+        let id = NodeId(self.paths.len() as u32);
+        let arc: Arc<str> = Arc::from(path);
+        self.paths.push(Arc::clone(&arc));
+        self.ids.insert(arc, id);
+        id
+    }
+
+    fn id(&self, path: &str) -> Option<NodeId> {
+        self.ids.get(path).copied()
+    }
+
+    fn path(&self, id: NodeId) -> Option<&str> {
+        self.paths.get(id.0 as usize).map(Arc::as_ref)
+    }
+
+    fn clear(&mut self) {
+        self.paths.clear();
+        self.ids.clear();
+    }
+}
+
+/// Whether an unresolved target can ever be an asset-index row. Note formats
+/// (`.md`, `.canvas`, `.excalidraw`, …), searchable documents (PDF/Office) and
+/// extensionless `[[Note]]` links are never asset rows, so keeping them out of
+/// the pending maps avoids a per-wikilink memory/CPU bomb on linked vaults.
+fn is_pending_asset_target(target: &str, kind: RefKind) -> bool {
+    let ext = asset_format::extension_of(target);
+    if ext.is_empty() {
+        // Extensionless plain wikilinks are note links; an extensionless embed
+        // may still target an asset by stem (`![[image]]` -> image.png).
+        return kind == RefKind::Embeds && !target.chars().any(char::is_whitespace);
+    }
+    match asset_format::lookup(ext) {
+        Some(row) => !row.capabilities.in_fulltext && !row.capabilities.in_graph,
+        // Unknown extensions are indexed as assets by basalt-vault, so keep
+        // them eligible for pending resolution (dot-extension disambiguates
+        // them from plain note links).
+        None => true,
+    }
+}
+
+fn insert_sorted_string(vec: &mut Vec<String>, value: &str) -> bool {
+    match vec.binary_search_by(|item| item.as_str().cmp(value)) {
+        Ok(_) => false,
+        Err(pos) => {
+            vec.insert(pos, value.to_owned());
+            true
+        }
+    }
+}
+
+fn remove_sorted_string(vec: &mut Vec<String>, value: &str) -> bool {
+    match vec.binary_search_by(|item| item.as_str().cmp(value)) {
+        Ok(pos) => {
+            vec.remove(pos);
+            true
+        }
+        Err(_) => false,
+    }
+}
+
+fn insert_sorted_node(vec: &mut Vec<NodeId>, node: NodeId) -> bool {
+    match vec.last().copied() {
+        Some(last) if node > last => {
+            vec.push(node);
+            return true;
+        }
+        Some(last) if node == last => return false,
+        _ => {}
+    }
+    match vec.binary_search(&node) {
+        Ok(_) => false,
+        Err(pos) => {
+            vec.insert(pos, node);
+            true
+        }
+    }
+}
+
+fn remove_sorted_node(vec: &mut Vec<NodeId>, node: NodeId) -> bool {
+    match vec.binary_search(&node) {
+        Ok(pos) => {
+            vec.remove(pos);
+            true
+        }
+        Err(_) => false,
     }
 }
 
@@ -111,15 +223,19 @@ pub struct AssetIndex {
     /// asset looks orphaned — destructive callers must refuse until it is set.
     #[serde(default)]
     relationships_rebuilt: bool,
-    /// By-note reverse index (ADR-0140 §17): note path -> its resolved and
-    /// pending asset references. Maintained at registration so removing or
+    /// By-note reverse index (ADR-0140 §17): interned note id -> its resolved
+    /// and pending asset references. Maintained at registration so removing or
     /// renaming one note touches only that note's assets, never the vault.
     #[serde(skip)]
-    refs_by_note: HashMap<String, NoteAssetRefs>,
+    refs_by_note: HashMap<NodeId, NoteAssetRefs>,
     /// Pending-target lookup: lowercase target spellings (see
-    /// [`pending_keys`]) -> notes whose unresolved targets use them.
+    /// [`pending_keys`]) -> interned notes whose unresolved asset targets use
+    /// them. Sorted per key for binary-search dedup/removal.
     #[serde(skip)]
-    pending_by_key: HashMap<String, Vec<String>>,
+    pending_by_key: HashMap<String, Vec<NodeId>>,
+    /// One compact id per referenced note path.
+    #[serde(skip)]
+    note_interner: NoteInterner,
 }
 
 impl<'de> Deserialize<'de> for AssetIndex {
@@ -142,37 +258,46 @@ impl<'de> Deserialize<'de> for AssetIndex {
             relationships_rebuilt: false,
             refs_by_note: HashMap::new(),
             pending_by_key: HashMap::new(),
+            note_interner: NoteInterner::default(),
         };
         idx.rebuild_indices();
         // The by-note index is derived state: rebuild it from the persisted
         // reverse-reference lists so removals stay per-note after a restore.
+        let mut interner = NoteInterner::default();
+        let mut refs_by_note: HashMap<NodeId, NoteAssetRefs> = HashMap::new();
         for (path, info) in &idx.assets {
             for note in &info.embeds_by {
-                let refs = idx.refs_by_note.entry(note.clone()).or_default();
-                if !refs.embeds.contains(path) {
-                    refs.embeds.push(path.clone());
-                }
+                let id = interner.intern(note);
+                let refs = refs_by_note.entry(id).or_default();
+                insert_sorted_string(&mut refs.embeds, path);
             }
             for note in &info.linked_by {
-                let refs = idx.refs_by_note.entry(note.clone()).or_default();
-                if !refs.links.contains(path) {
-                    refs.links.push(path.clone());
-                }
+                let id = interner.intern(note);
+                let refs = refs_by_note.entry(id).or_default();
+                insert_sorted_string(&mut refs.links, path);
             }
         }
+        idx.note_interner = interner;
+        idx.refs_by_note = refs_by_note;
         Ok(idx)
     }
 }
 
+fn candidate_cmp(a: &str, b: &str) -> std::cmp::Ordering {
+    a.len().cmp(&b.len()).then_with(|| a.cmp(b))
+}
+
 fn insert_candidate(vec: &mut Vec<String>, path: String) {
-    if !vec.contains(&path) {
-        vec.push(path);
-        vec.sort_by(|a, b| a.len().cmp(&b.len()).then_with(|| a.cmp(b)));
+    match vec.binary_search_by(|p| candidate_cmp(p.as_str(), path.as_str())) {
+        Ok(_) => {}
+        Err(pos) => vec.insert(pos, path),
     }
 }
 
 fn remove_candidate(vec: &mut Vec<String>, path: &str) {
-    vec.retain(|p| p != path);
+    if let Ok(pos) = vec.binary_search_by(|p| candidate_cmp(p.as_str(), path)) {
+        vec.remove(pos);
+    }
 }
 
 impl AssetIndex {
@@ -221,7 +346,14 @@ impl AssetIndex {
     /// row's `embeds_by`/`linked_by` unioned with the caller's, and any
     /// pending note targets that now resolve to this asset are flushed onto
     /// it — no full-vault replay needed to reconnect a late-arriving asset.
-    pub fn upsert(&mut self, info: AssetInfo) {
+    pub fn upsert(&mut self, mut info: AssetInfo) {
+        // Public reverse-reference lists are canonical sorted sets so every
+        // update is a binary-search insert/removal rather than a linear scan.
+        info.embeds_by.sort_unstable();
+        info.embeds_by.dedup();
+        info.linked_by.sort_unstable();
+        info.linked_by.dedup();
+
         let path = info.path.clone();
         let path_lower = path.to_ascii_lowercase();
         let name_lower = info.file_name.to_ascii_lowercase();
@@ -242,11 +374,17 @@ impl AssetIndex {
             if old_name_lower != name_lower {
                 if let Some(c) = self.name_lookup.get_mut(&old_name_lower) {
                     remove_candidate(c, &path);
+                    if c.is_empty() {
+                        self.name_lookup.remove(&old_name_lower);
+                    }
                 }
             }
             if old_stem != stem {
                 if let Some(c) = self.stem_lookup.get_mut(&old_stem) {
                     remove_candidate(c, &path);
+                    if c.is_empty() {
+                        self.stem_lookup.remove(&old_stem);
+                    }
                 }
             }
             if old.content_hash != content_hash && !old.content_hash.is_empty() {
@@ -274,34 +412,27 @@ impl AssetIndex {
             );
         }
 
-        let mut info = info;
         // Preserve reverse references across the row replacement (the
         // by-note index owns them; a fresh `build_asset_info` carries none).
         for note in &previous_refs.0 {
-            if !info.embeds_by.contains(note) {
-                info.embeds_by.push(note.clone());
-            }
+            insert_sorted_string(&mut info.embeds_by, note);
         }
         for note in &previous_refs.1 {
-            if !info.linked_by.contains(note) {
-                info.linked_by.push(note.clone());
-            }
+            insert_sorted_string(&mut info.linked_by, note);
         }
         let caller_refs = (info.embeds_by.clone(), info.linked_by.clone());
         self.assets.insert(path.clone(), info);
-        // Record every merged reference in the by-note index so later
-        // per-note removal/rename finds it without scanning assets.
+        // Record every merged reference in the by-note index using the compact
+        // note id, so later per-note removal/rename never scans assets.
         for note in &caller_refs.0 {
-            let refs = self.refs_by_note.entry(note.clone()).or_default();
-            if !refs.embeds.contains(&path) {
-                refs.embeds.push(path.clone());
-            }
+            let note_id = self.note_interner.intern(note);
+            let refs = self.refs_by_note.entry(note_id).or_default();
+            insert_sorted_string(&mut refs.embeds, &path);
         }
         for note in &caller_refs.1 {
-            let refs = self.refs_by_note.entry(note.clone()).or_default();
-            if !refs.links.contains(&path) {
-                refs.links.push(path.clone());
-            }
+            let note_id = self.note_interner.intern(note);
+            let refs = self.refs_by_note.entry(note_id).or_default();
+            insert_sorted_string(&mut refs.links, &path);
         }
         // Flush pending targets that resolve to this (possibly new) asset.
         let flushed = self.flush_pending_for_asset(&path, &file_name);
@@ -338,12 +469,7 @@ impl AssetIndex {
             RefKind::Embeds => &mut asset.embeds_by,
             RefKind::Links => &mut asset.linked_by,
         };
-        if list.iter().any(|p| p == note_path) {
-            false
-        } else {
-            list.push(note_path.to_string());
-            true
-        }
+        insert_sorted_string(list, note_path)
     }
 
     fn remove_note_from_asset(&mut self, asset_path: &str, note_path: &str, kind: RefKind) -> bool {
@@ -354,27 +480,23 @@ impl AssetIndex {
             RefKind::Embeds => &mut asset.embeds_by,
             RefKind::Links => &mut asset.linked_by,
         };
-        let before = list.len();
-        list.retain(|p| p != note_path);
-        list.len() != before
+        remove_sorted_string(list, note_path)
     }
 
-    fn register_pending(&mut self, note_path: &str, targets: &[String]) {
+    fn register_pending(&mut self, note_id: NodeId, targets: &[String]) {
         for target in targets {
             for key in pending_keys(target) {
                 let notes = self.pending_by_key.entry(key).or_default();
-                if !notes.iter().any(|n| n == note_path) {
-                    notes.push(note_path.to_string());
-                }
+                insert_sorted_node(notes, note_id);
             }
         }
     }
 
-    fn unregister_pending(&mut self, note_path: &str, targets: &[String]) {
+    fn unregister_pending(&mut self, note_id: NodeId, targets: &[String]) {
         for target in targets {
             for key in pending_keys(target) {
                 if let Some(notes) = self.pending_by_key.get_mut(&key) {
-                    notes.retain(|n| n != note_path);
+                    remove_sorted_node(notes, note_id);
                     if notes.is_empty() {
                         self.pending_by_key.remove(&key);
                     }
@@ -383,37 +505,45 @@ impl AssetIndex {
         }
     }
 
+    fn all_pending_targets(refs: &NoteAssetRefs) -> Vec<String> {
+        let mut targets = Vec::with_capacity(refs.pending_embeds.len() + refs.pending_links.len());
+        targets.extend(refs.pending_embeds.iter().cloned());
+        targets.extend(refs.pending_links.iter().cloned());
+        targets
+    }
+
     /// Resolve pending targets of notes that may now point at the asset just
     /// upserted. Returns whether any asset list gained a note.
     fn flush_pending_for_asset(&mut self, asset_path: &str, file_name: &str) -> bool {
         if self.pending_by_key.is_empty() {
             return false;
         }
-        let mut notes: Vec<String> = Vec::new();
+        let mut note_ids: Vec<NodeId> = Vec::new();
         for key in pending_keys(asset_path)
             .into_iter()
             .chain(pending_keys(file_name))
         {
             if let Some(candidates) = self.pending_by_key.get(&key) {
-                for note in candidates {
-                    if !notes.contains(note) {
-                        notes.push(note.clone());
-                    }
-                }
+                note_ids.extend(candidates.iter().copied());
             }
         }
+        note_ids.sort_unstable();
+        note_ids.dedup();
         let mut changed = false;
-        for note in notes {
+        for note_id in note_ids {
+            let Some(note_path) = self.note_interner.path(note_id).map(str::to_owned) else {
+                continue;
+            };
             for kind in [RefKind::Embeds, RefKind::Links] {
                 let targets = self
                     .refs_by_note
-                    .get(&note)
+                    .get(&note_id)
                     .map(|refs| refs.pending(kind).clone())
                     .unwrap_or_default();
                 if targets.is_empty() {
                     continue;
                 }
-                let source_dir = Path::new(&note).parent().and_then(|p| p.to_str());
+                let source_dir = Path::new(&note_path).parent().and_then(|p| p.to_str());
                 for target in targets {
                     let resolved = self
                         .resolve_asset(&target, source_dir)
@@ -421,15 +551,20 @@ impl AssetIndex {
                     let Some(resolved_path) = resolved else {
                         continue;
                     };
-                    self.unregister_pending(&note, std::slice::from_ref(&target));
-                    let Some(refs) = self.refs_by_note.get_mut(&note) else {
-                        continue;
-                    };
-                    refs.pending_mut(kind).retain(|t| t != &target);
-                    if !refs.resolved(kind).contains(&resolved_path) {
-                        refs.resolved_mut(kind).push(resolved_path.clone());
+                    if let Some(refs) = self.refs_by_note.get(&note_id) {
+                        let old_pending = Self::all_pending_targets(refs);
+                        self.unregister_pending(note_id, &old_pending);
                     }
-                    changed |= self.add_note_to_asset(&resolved_path, &note, kind);
+                    let remaining_pending = {
+                        let Some(refs) = self.refs_by_note.get_mut(&note_id) else {
+                            continue;
+                        };
+                        remove_sorted_string(refs.pending_mut(kind), &target);
+                        insert_sorted_string(refs.resolved_mut(kind), &resolved_path);
+                        Self::all_pending_targets(refs)
+                    };
+                    self.register_pending(note_id, &remaining_pending);
+                    changed |= self.add_note_to_asset(&resolved_path, &note_path, kind);
                 }
             }
         }
@@ -467,18 +602,20 @@ impl AssetIndex {
             // The removed asset's referencing notes become pending again
             // (keyed by the asset path, which resolves on an exact re-add),
             // consulting only this asset's own lists — no vault scan.
+            let path_owned = path.to_string();
             for (note, kind) in info
                 .embeds_by
                 .iter()
                 .map(|note| (note, RefKind::Embeds))
                 .chain(info.linked_by.iter().map(|note| (note, RefKind::Links)))
             {
-                let refs = self.refs_by_note.entry(note.clone()).or_default();
-                refs.resolved_mut(kind).retain(|p| p != path);
-                if !refs.pending(kind).iter().any(|t| t == path) {
-                    refs.pending_mut(kind).push(path.to_string());
+                let note_id = self.note_interner.intern(note);
+                {
+                    let refs = self.refs_by_note.entry(note_id).or_default();
+                    remove_sorted_string(refs.resolved_mut(kind), path);
+                    insert_sorted_string(refs.pending_mut(kind), path);
                 }
-                self.register_pending(note, std::slice::from_ref(&path.to_string()));
+                self.register_pending(note_id, std::slice::from_ref(&path_owned));
             }
         }
         removed
@@ -536,13 +673,14 @@ impl AssetIndex {
     /// resolving to no indexed asset become pending for a later upsert.
     /// Returns whether any asset list actually changed.
     fn set_note_refs(&mut self, note_path: &str, targets: &[CompactString], kind: RefKind) -> bool {
-        let mut raw: Vec<String> = Vec::with_capacity(targets.len());
-        for target in targets {
-            let trimmed = target.trim();
-            if !trimmed.is_empty() && !raw.iter().any(|t| t == trimmed) {
-                raw.push(trimmed.to_string());
-            }
-        }
+        let mut raw: Vec<String> = targets
+            .iter()
+            .map(|target| target.trim())
+            .filter(|trimmed| !trimmed.is_empty())
+            .map(str::to_owned)
+            .collect();
+        raw.sort_unstable();
+        raw.dedup();
         let source_dir = Path::new(note_path).parent().and_then(|p| p.to_str());
         let mut new_resolved: Vec<String> = Vec::new();
         let mut new_pending: Vec<String> = Vec::new();
@@ -552,15 +690,32 @@ impl AssetIndex {
                 .map(|asset| asset.path.clone())
             {
                 Some(asset_path) => {
-                    if !new_resolved.contains(&asset_path) {
-                        new_resolved.push(asset_path);
-                    }
+                    insert_sorted_string(&mut new_resolved, &asset_path);
                 }
-                None => new_pending.push(target.clone()),
+                None if is_pending_asset_target(target, kind) => {
+                    insert_sorted_string(&mut new_pending, target);
+                }
+                None => {}
             }
         }
 
-        let Some(previous) = self.refs_by_note.get(note_path) else {
+        let Some(note_id) = self.note_interner.id(note_path) else {
+            if new_resolved.is_empty() && new_pending.is_empty() {
+                return false;
+            }
+            let note_id = self.note_interner.intern(note_path);
+            let mut changed = false;
+            for asset_path in &new_resolved {
+                changed |= self.add_note_to_asset(asset_path, note_path, kind);
+            }
+            let mut refs = NoteAssetRefs::default();
+            *refs.resolved_mut(kind) = new_resolved;
+            *refs.pending_mut(kind) = new_pending;
+            self.register_pending(note_id, refs.pending(kind));
+            self.refs_by_note.insert(note_id, refs);
+            return changed;
+        };
+        let Some(mut refs) = self.refs_by_note.remove(&note_id) else {
             if new_resolved.is_empty() && new_pending.is_empty() {
                 return false;
             }
@@ -568,40 +723,43 @@ impl AssetIndex {
             for asset_path in &new_resolved {
                 changed |= self.add_note_to_asset(asset_path, note_path, kind);
             }
-            self.register_pending(note_path, &new_pending);
             let mut refs = NoteAssetRefs::default();
             *refs.resolved_mut(kind) = new_resolved;
             *refs.pending_mut(kind) = new_pending;
-            self.refs_by_note.insert(note_path.to_string(), refs);
+            self.register_pending(note_id, refs.pending(kind));
+            self.refs_by_note.insert(note_id, refs);
             return changed;
         };
-        let old_resolved = previous.resolved(kind).clone();
-        let old_pending = previous.pending(kind).clone();
-        self.unregister_pending(note_path, &old_pending);
+        let old_resolved = refs.resolved(kind).clone();
+        let old_pending_all = Self::all_pending_targets(&refs);
+        self.unregister_pending(note_id, &old_pending_all);
 
         let mut changed = false;
         for asset_path in &old_resolved {
-            if !new_resolved.contains(asset_path) {
+            if new_resolved.binary_search(asset_path).is_err() {
                 changed |= self.remove_note_from_asset(asset_path, note_path, kind);
             }
         }
         for asset_path in &new_resolved {
-            if !old_resolved.contains(asset_path) {
+            if old_resolved.binary_search(asset_path).is_err() {
                 changed |= self.add_note_to_asset(asset_path, note_path, kind);
             }
         }
-        self.register_pending(note_path, &new_pending);
-        if let Some(refs) = self.refs_by_note.get_mut(note_path) {
-            *refs.resolved_mut(kind) = new_resolved;
-            *refs.pending_mut(kind) = new_pending;
+        *refs.resolved_mut(kind) = new_resolved;
+        *refs.pending_mut(kind) = new_pending;
+        if refs.is_empty() {
+            return changed;
         }
+        let new_pending_all = Self::all_pending_targets(&refs);
+        self.register_pending(note_id, &new_pending_all);
+        self.refs_by_note.insert(note_id, refs);
         changed
     }
 
     /// Register a note's embed targets, replacing its previous embed set.
     /// Each `target` string is resolved against the asset index by basename
-    /// and canonical path; unresolved targets stay pending until their
-    /// asset is upserted.
+    /// and canonical path; unresolved asset-shaped targets stay pending until
+    /// their asset is upserted.
     pub fn register_embeds(&mut self, note_path: &str, targets: &[CompactString]) {
         if self.set_note_refs(note_path, targets, RefKind::Embeds) {
             self.revision = self.revision.wrapping_add(1);
@@ -644,12 +802,13 @@ impl AssetIndex {
     /// `embeds_by`/`linked_by` equals the re-derived set. The bump invalidates
     /// the graph snapshot and tree caches, so unchanged replays must not bump.
     pub fn rebuild_relationships(&mut self, notes: &[(&str, &FileMetadata)]) {
+        self.refs_by_note.clear();
+        self.pending_by_key.clear();
+        self.note_interner.clear();
         if self.assets.is_empty() {
             // No rows to cover yet, and the marker must not arm (see above) —
             // but still record the notes' targets as pending so the assets'
             // later upserts flush them incrementally.
-            self.refs_by_note.clear();
-            self.pending_by_key.clear();
             for &(note_path, meta) in notes {
                 self.set_note_refs(note_path, &meta.embeds, RefKind::Embeds);
                 self.set_note_refs(note_path, &meta.links, RefKind::Links);
@@ -675,8 +834,6 @@ impl AssetIndex {
             asset.embeds_by.clear();
             asset.linked_by.clear();
         }
-        self.refs_by_note.clear();
-        self.pending_by_key.clear();
         for &(note_path, meta) in notes {
             self.set_note_refs(note_path, &meta.embeds, RefKind::Embeds);
             self.set_note_refs(note_path, &meta.links, RefKind::Links);
@@ -684,7 +841,9 @@ impl AssetIndex {
         let mut changed = false;
         for asset in self.assets.values_mut() {
             asset.embeds_by.sort_unstable();
+            asset.embeds_by.dedup();
             asset.linked_by.sort_unstable();
+            asset.linked_by.dedup();
         }
         for (path, asset) in &self.assets {
             if before.get(path) != Some(&(asset.embeds_by.clone(), asset.linked_by.clone())) {
@@ -709,6 +868,7 @@ impl AssetIndex {
         }
         self.refs_by_note.clear();
         self.pending_by_key.clear();
+        self.note_interner.clear();
         self.relationships_rebuilt = false;
         self.revision = self.revision.wrapping_add(1);
     }
@@ -717,11 +877,14 @@ impl AssetIndex {
     /// assets its by-note entry names (e.g. on document deletion). An
     /// unknown note is a true no-op: no scan, no revision bump.
     pub fn remove_note_references(&mut self, note_path: &str) {
-        let Some(refs) = self.refs_by_note.remove(note_path) else {
+        let Some(note_id) = self.note_interner.id(note_path) else {
             return;
         };
-        self.unregister_pending(note_path, &refs.pending_embeds);
-        self.unregister_pending(note_path, &refs.pending_links);
+        let Some(refs) = self.refs_by_note.remove(&note_id) else {
+            return;
+        };
+        self.unregister_pending(note_id, &refs.pending_embeds);
+        self.unregister_pending(note_id, &refs.pending_links);
         let mut changed = false;
         for asset_path in &refs.embeds {
             changed |= self.remove_note_from_asset(asset_path, note_path, RefKind::Embeds);
@@ -740,7 +903,10 @@ impl AssetIndex {
         if old_path == new_path {
             return;
         }
-        let Some(refs) = self.refs_by_note.remove(old_path) else {
+        let Some(old_id) = self.note_interner.id(old_path) else {
+            return;
+        };
+        let Some(refs) = self.refs_by_note.remove(&old_id) else {
             return;
         };
         let mut changed = false;
@@ -754,22 +920,20 @@ impl AssetIndex {
                         RefKind::Embeds => &mut asset.embeds_by,
                         RefKind::Links => &mut asset.linked_by,
                     };
-                    if entries.iter().any(|p| p == old_path) {
-                        entries.retain(|p| p != old_path);
-                        if !entries.iter().any(|p| p == new_path) {
-                            entries.push(new_path.to_string());
-                        }
+                    if remove_sorted_string(entries, old_path) {
+                        insert_sorted_string(entries, new_path);
                         changed = true;
                     }
                 }
             }
         }
+        let new_id = self.note_interner.intern(new_path);
         for kind in [RefKind::Embeds, RefKind::Links] {
             let pending = refs.pending(kind).clone();
-            self.unregister_pending(old_path, &pending);
-            self.register_pending(new_path, &pending);
+            self.unregister_pending(old_id, &pending);
+            self.register_pending(new_id, &pending);
         }
-        match self.refs_by_note.entry(new_path.to_string()) {
+        match self.refs_by_note.entry(new_id) {
             std::collections::hash_map::Entry::Vacant(slot) => {
                 slot.insert(refs);
             }
@@ -777,14 +941,10 @@ impl AssetIndex {
                 let existing = slot.get_mut();
                 for kind in [RefKind::Embeds, RefKind::Links] {
                     for path in refs.resolved(kind).clone() {
-                        if !existing.resolved(kind).contains(&path) {
-                            existing.resolved_mut(kind).push(path);
-                        }
+                        insert_sorted_string(existing.resolved_mut(kind), &path);
                     }
                     for target in refs.pending(kind).clone() {
-                        if !existing.pending(kind).contains(&target) {
-                            existing.pending_mut(kind).push(target);
-                        }
+                        insert_sorted_string(existing.pending_mut(kind), &target);
                     }
                 }
             }
@@ -843,7 +1003,10 @@ impl AssetIndex {
         let deleting: HashSet<&str> = note_paths.iter().map(String::as_str).collect();
         let mut candidate_assets: HashSet<&str> = HashSet::new();
         for note in &deleting {
-            if let Some(refs) = self.refs_by_note.get(*note) {
+            let Some(note_id) = self.note_interner.id(note) else {
+                continue;
+            };
+            if let Some(refs) = self.refs_by_note.get(&note_id) {
                 for asset in &refs.embeds {
                     candidate_assets.insert(asset.as_str());
                 }

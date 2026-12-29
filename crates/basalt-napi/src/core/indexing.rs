@@ -443,9 +443,11 @@ pub fn start_fused_indexing(
                     .collect();
                 let mut vault_guard = vault_arc.write();
                 vault_guard.end_note_batch();
-                // Full cold index: every note and asset is in the vault, so one
-                // replay marks the relationships safe for destructive cleanup.
-                vault_guard.rebuild_asset_relationships();
+                // Every note registered incrementally against the already
+                // upserted assets, so the by-note index already holds every
+                // resolvable edge: arm the cleanup guard without re-running a
+                // full-vault relationship replay (O(N) saved on cold index).
+                vault_guard.asset_index.mark_relationships_complete();
                 // A rebuild must also SHRINK assets: drop indexed assets whose
                 // files are gone or this reindex re-persists them via the tree.
                 let stale_assets: Vec<String> = vault_guard
@@ -463,10 +465,8 @@ pub fn start_fused_indexing(
             // readers are never blocked and peak RSS does not spike from a full
             // Vault clone. The slot write guard is held across the open so a
             // concurrent lane cannot open twice.
-            let db_opt = crate::core::cache::open_vault_db_if_missing(
-                &vault_db_arc,
-                Path::new(&vault_path),
-            );
+            let db_opt =
+                crate::core::cache::open_vault_db_if_missing(&vault_db_arc, Path::new(&vault_path));
             if let Some(db) = db_opt {
                 let vault_guard = vault_arc.read();
                 if let Err(e) = db.persist_vault(&vault_guard, Path::new(&vault_path)) {
@@ -486,6 +486,17 @@ pub fn start_fused_indexing(
             );
         })
         .expect("failed to spawn fused indexer thread");
+}
+
+/// Map a walker entry to its vault-relative path without per-entry filesystem
+/// canonicalization: the root was canonicalized once, so stripping the known
+/// prefix and validating the relative string is pure string work.
+fn relative_walk_path(canonical_root: &Path, vault_root: &Path, path: &Path) -> Option<VaultPath> {
+    let relative = path
+        .strip_prefix(canonical_root)
+        .or_else(|_| path.strip_prefix(vault_root))
+        .ok()?;
+    VaultPath::new(&relative.to_string_lossy()).ok()
 }
 
 /// Asynchronously reconciles disk mtimes against the cached vault in the background.
@@ -597,20 +608,23 @@ pub fn start_background_mtime_sync(
                     if let Ok(entry) = entry {
                         if entry.file_type().is_some_and(|ft| ft.is_file()) {
                             let path = entry.path();
-                            let vault_path = VaultPath::from_fs_path(&self.canonical_root, path)
-                                .or_else(|_| VaultPath::from_fs_path(&self.vault_root, path))
-                                .ok();
+                            let vault_path =
+                                relative_walk_path(&self.canonical_root, &self.vault_root, path);
                             if let Some(vp) = vault_path {
-                                let stamp = basalt_vault::indexer::file_stamp(path)
-                                    .unwrap_or(FileStamp { mtime_ns: 0, size: 0 });
+                                let stamp =
+                                    basalt_vault::indexer::file_stamp(path).unwrap_or(FileStamp {
+                                        mtime_ns: 0,
+                                        size: 0,
+                                    });
                                 let current_mtime = stamp.mtime_ns / 1_000_000_000;
                                 self.local.push((vp.into_inner(), current_mtime, stamp));
                             }
-                        } else if entry.depth() > 0 && entry.file_type().is_some_and(|ft| ft.is_dir()) {
+                        } else if entry.depth() > 0
+                            && entry.file_type().is_some_and(|ft| ft.is_dir())
+                        {
                             let path = entry.path();
-                            let vault_path = VaultPath::from_fs_path(&self.canonical_root, path)
-                                .or_else(|_| VaultPath::from_fs_path(&self.vault_root, path))
-                                .ok();
+                            let vault_path =
+                                relative_walk_path(&self.canonical_root, &self.vault_root, path);
                             if let Some(vp) = vault_path {
                                 self.local_dirs.push(vp.into_inner());
                             }
@@ -651,19 +665,16 @@ pub fn start_background_mtime_sync(
             // point (lane save, watcher batch) is provably newer than the
             // walk snapshot and survives the merge untouched.
             let (cached_stamps, stamp_baseline) =
-                crate::core::cache::open_vault_db_if_missing(
-                    &vault_db_arc,
-                    Path::new(&vault_path),
-                )
-                .map(|db| {
-                    (
-                        db.get_all_stamps().unwrap_or_default(),
-                        // A failed read is no guard at all: `None` runs
-                        // unguarded instead of treating every row as newer.
-                        db.stamp_seq_baseline().ok(),
-                    )
-                })
-                .unwrap_or_default();
+                crate::core::cache::open_vault_db_if_missing(&vault_db_arc, Path::new(&vault_path))
+                    .map(|db| {
+                        (
+                            db.get_all_stamps().unwrap_or_default(),
+                            // A failed read is no guard at all: `None` runs
+                            // unguarded instead of treating every row as newer.
+                            db.stamp_seq_baseline().ok(),
+                        )
+                    })
+                    .unwrap_or_default();
 
             let shared = Arc::new(std::sync::Mutex::new(Vec::new()));
             let shared_dirs = Arc::new(std::sync::Mutex::new(Vec::new()));
@@ -696,8 +707,7 @@ pub fn start_background_mtime_sync(
 
             let use_exact = !cached_stamps.is_empty();
 
-            let collected =
-                std::mem::take(&mut *shared.lock().unwrap_or_else(|e| e.into_inner()));
+            let collected = std::mem::take(&mut *shared.lock().unwrap_or_else(|e| e.into_inner()));
             let count = collected.len();
             // Skip allocating `disk_mtimes` on the exact-stamp path: `disk_stamps`
             // already holds the complete disk key set.
@@ -845,11 +855,7 @@ pub fn start_background_mtime_sync(
                 // Acquire write lock only for the instantaneous in-memory graph mutation (<1ms)
                 let mut vault_guard = vault_arc.write();
                 if use_exact {
-                    apply_incremental_updates_exact(
-                        &mut vault_guard,
-                        &mut prepared,
-                        &disk_stamps,
-                    );
+                    apply_incremental_updates_exact(&mut vault_guard, &mut prepared, &disk_stamps);
                 } else {
                     basalt_vault::apply_incremental_updates(
                         &mut vault_guard,
@@ -858,9 +864,11 @@ pub fn start_background_mtime_sync(
                         &cached_mtimes,
                     );
                 }
-                let (added, removed) =
-                    reconcile_assets(&mut vault_guard, Path::new(&vault_path), &disk_files);
-                assets_changed = !added.is_empty() || !removed.is_empty();
+                if !assets_synced {
+                    let (added, removed) =
+                        reconcile_assets(&mut vault_guard, Path::new(&vault_path), &disk_files);
+                    assets_changed = !added.is_empty() || !removed.is_empty();
+                }
                 prepared_for_sync = prepared;
             }
 
@@ -1001,15 +1009,30 @@ mod tests {
     }
 
     #[test]
+    fn relative_walk_path_strips_the_root_without_touching_the_filesystem() {
+        let root = Path::new("/definitely/missing/vault");
+        let entry = root.join("notes/a.md");
+        assert_eq!(
+            relative_walk_path(root, root, &entry)
+                .expect("relative path")
+                .as_str(),
+            "notes/a.md"
+        );
+    }
+
+    #[test]
     fn matching_stamp_takes_early_return_plan() {
         let cached = stamp(1_700_000_000_000_000_000, 42);
-        assert!(!stamp_is_stale(Some(&cached), &cached, 1_700_000_000, 1_700_000_000));
+        assert!(!stamp_is_stale(
+            Some(&cached),
+            &cached,
+            1_700_000_000,
+            1_700_000_000
+        ));
         assert_eq!(
             mtime_sync_plan(
-                /* use_exact */ true,
-                /* stale_paths_empty */ true,
-                /* has_deletions */ false,
-                /* needs_tantivy_reindex */ false,
+                /* use_exact */ true, /* stale_paths_empty */ true,
+                /* has_deletions */ false, /* needs_tantivy_reindex */ false,
                 /* assets_synced */ true,
             ),
             MtimeSyncPlan::EarlyReturn
@@ -1021,14 +1044,22 @@ mod tests {
         // No cached stamp row for the path: seconds compare decides, and a
         // matching mtime is not stale — but the vault has no stamps table
         // yet (use_exact=false), so the pass must seed+sync, not return early.
-        assert!(!stamp_is_stale(None, &stamp(1, 1), 1_700_000_000, 1_700_000_000));
-        assert!(stamp_is_stale(None, &stamp(1, 1), 1_700_000_001, 1_700_000_000));
+        assert!(!stamp_is_stale(
+            None,
+            &stamp(1, 1),
+            1_700_000_000,
+            1_700_000_000
+        ));
+        assert!(stamp_is_stale(
+            None,
+            &stamp(1, 1),
+            1_700_000_001,
+            1_700_000_000
+        ));
         assert_eq!(
             mtime_sync_plan(
-                /* use_exact */ false,
-                /* stale_paths_empty */ true,
-                /* has_deletions */ false,
-                /* needs_tantivy_reindex */ false,
+                /* use_exact */ false, /* stale_paths_empty */ true,
+                /* has_deletions */ false, /* needs_tantivy_reindex */ false,
                 /* assets_synced */ true,
             ),
             MtimeSyncPlan::SeedAndSync

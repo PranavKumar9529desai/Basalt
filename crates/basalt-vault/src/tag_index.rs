@@ -37,8 +37,16 @@ impl TagIndex {
         for key in keys {
             let node = self.node_mut(key.as_str());
             node.direct += 1;
-            if !node.notes.contains(&note) {
-                node.notes.push(note);
+            // Note ids are assigned monotonically, so the ascending tail is
+            // the hot path; out-of-order/duplicate ids fall back to binary
+            // search instead of a linear scan (O(N^2) on a common tag).
+            match node.notes.last().copied() {
+                Some(last) if note > last => node.notes.push(note),
+                Some(last) if note == last => {}
+                _ => match node.notes.binary_search(&note) {
+                    Ok(_) => {}
+                    Err(pos) => node.notes.insert(pos, note),
+                },
             }
         }
         let mut seen: BTreeSet<&str> = BTreeSet::new();
@@ -72,7 +80,9 @@ impl TagIndex {
         node.recursive = node.recursive.saturating_sub(1);
         if leaf {
             node.direct = node.direct.saturating_sub(1);
-            node.notes.retain(|id| *id != note);
+            if let Ok(pos) = node.notes.binary_search(&note) {
+                node.notes.remove(pos);
+            }
         }
         let empty = node.recursive == 0;
         if empty {
@@ -198,6 +208,18 @@ mod tests {
             vec![("mainframe", 3), ("mainframe/test", 1)]
         );
         assert!(index.prefix("nope", 10).is_empty());
+    }
+
+    #[test]
+    fn notes_stay_sorted_for_out_of_order_ids_and_dedupe() {
+        let mut index = TagIndex::default();
+        index.add_note(&[key("shared")], NodeId(3));
+        index.add_note(&[key("shared")], NodeId(1));
+        index.add_note(&[key("shared")], NodeId(3));
+        index.add_note(&[key("shared")], NodeId(2));
+        assert_eq!(index.notes("shared"), &[NodeId(1), NodeId(2), NodeId(3)]);
+        index.remove_note(&[key("shared")], NodeId(2));
+        assert_eq!(index.notes("shared"), &[NodeId(1), NodeId(3)]);
     }
 
     #[test]

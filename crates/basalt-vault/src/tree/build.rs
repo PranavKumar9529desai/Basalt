@@ -1,4 +1,5 @@
-use std::collections::BTreeMap;
+use std::borrow::Cow;
+use std::collections::HashMap;
 use std::path::Path;
 
 use basalt_types::{DocumentKind, FileSortOrder, VaultPath};
@@ -6,33 +7,70 @@ use ignore::WalkBuilder;
 
 use crate::leaf::classify_document;
 use crate::Vault;
-use crate::VaultCandidateScope;
 
 use super::types::{FlatTreeNode, NodeKind};
 
-/// A node in the temporary tree we build before flattening.
-/// `BTreeMap` for children gives us alphabetical ordering for free.
+/// A node in the temporary tree we build before flattening. Children are
+/// stored unordered and sorted at emit time by the active `FileSortOrder`.
 struct DirEntry {
-    name: String,
     is_file: bool,
     /// Leaf kind for file nodes (ADR-044); `None` for folders.
     leaf_kind: Option<DocumentKind>,
     mtime: Option<u64>,
     ctime: Option<u64>,
-    children: BTreeMap<String, DirEntry>,
+    children: HashMap<String, DirEntry>,
 }
 
 impl DirEntry {
-    fn new_folder(name: impl Into<String>, mtime: Option<u64>, ctime: Option<u64>) -> Self {
+    fn new_folder() -> Self {
         Self {
-            name: name.into(),
             is_file: false,
             leaf_kind: None,
-            mtime,
-            ctime,
-            children: BTreeMap::new(),
+            mtime: None,
+            ctime: None,
+            children: HashMap::new(),
         }
     }
+}
+
+/// Fast validation for the canonical vault-relative paths produced by the
+/// vault. Returns `true` only when `VaultPath::new(raw)` would return the same
+/// string unchanged, so warm-tree lookups avoid allocating a `String` per
+/// note. Anything unusual falls back to the full validator.
+fn is_canonical_vault_path(raw: &str) -> bool {
+    let bytes = raw.as_bytes();
+    if bytes.is_empty() || bytes[0] == b'/' || (bytes.len() >= 2 && bytes[1] == b':') {
+        return false;
+    }
+    if raw.contains('\\') || bytes.iter().any(|&b| b >= 0x80) {
+        return false;
+    }
+    for segment in raw.split('/') {
+        if segment.is_empty() || segment == "." || segment == ".." || segment.len() > 255 {
+            return false;
+        }
+        if segment.bytes().any(|b| {
+            b < 0x20 || b == 0x7f || matches!(b, b'<' | b'>' | b':' | b'"' | b'|' | b'?' | b'*')
+        }) {
+            return false;
+        }
+    }
+    true
+}
+
+fn resolve_warm_path<'a>(raw: &'a str, vault_root: &Path) -> Option<Cow<'a, str>> {
+    if is_canonical_vault_path(raw) {
+        return Some(Cow::Borrowed(raw));
+    }
+    if let Ok(vp) = VaultPath::new(raw) {
+        let path = vp.into_inner();
+        return (!path.is_empty()).then_some(Cow::Owned(path));
+    }
+    VaultPath::from_fs_path(vault_root, Path::new(raw))
+        .ok()
+        .map(|vp| vp.into_inner())
+        .filter(|path| !path.is_empty())
+        .map(Cow::Owned)
 }
 
 pub fn path_timestamps(path: &Path) -> (Option<u64>, Option<u64>) {
@@ -100,56 +138,54 @@ fn build_flat_tree_impl(
     scan_empty_dirs: bool,
     sort_order: FileSortOrder,
 ) -> Vec<FlatTreeNode> {
-    let root_name = vault_root
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("")
-        .to_string();
-
-    let mut root = DirEntry::new_folder(root_name, None, None);
-    // The candidate seam is the source of truth for "real files" (graph
-    // notes + indexed assets), not the arena, which may hold unresolved
-    // link targets or historical interned paths.
-    let candidates = vault.candidates(VaultCandidateScope::Tree, &[]);
-
-    for candidate in &candidates {
-        let abs_path = candidate.path;
-        let vault_path = if let Ok(vp) = VaultPath::from_fs_path(vault_root, Path::new(abs_path)) {
-            vp
-        } else if let Ok(vp) = VaultPath::new(abs_path) {
-            vp
-        } else {
-            // Absolute path outside vault_root or escaping root: ignore.
-            continue;
+    let mut root = DirEntry::new_folder();
+    // The tree surface is every indexed note plus every indexed asset that is
+    // not already a note. Walk those two owners directly: the general
+    // candidate seam computes format capabilities and sorts a duplicate Vec,
+    // which is pure overhead for the Tree scope.
+    let mut insert_candidate =
+        |abs_path: &str,
+         leaf_kind: Option<DocumentKind>,
+         known_timestamps: Option<(Option<u64>, Option<u64>)>| {
+            // Warm candidates are already vault-relative; validate directly so
+            // the warm tree performs zero `canonicalize()` filesystem syscalls.
+            // Only non-relative/legacy paths fall back to filesystem resolution.
+            let Some(rel_path) = resolve_warm_path(abs_path, vault_root) else {
+                // Absolute path outside vault_root or escaping root: ignore.
+                return;
+            };
+            let rel_str = rel_path.as_ref();
+            let (mtime, ctime) = if let Some((m, c)) = known_timestamps
+                .or_else(|| vault.get_timestamps(rel_str))
+                .or_else(|| vault.get_timestamps(abs_path))
+            {
+                (m, c)
+            } else if scan_empty_dirs {
+                path_timestamps(
+                    &VaultPath::new(rel_str)
+                        .expect("resolved warm path is a VaultPath")
+                        .to_fs_path(vault_root),
+                )
+            } else {
+                (None, None)
+            };
+            insert_relative(&mut root, rel_str, true, leaf_kind, mtime, ctime);
         };
-        let rel_str = vault_path.as_str();
-
-        if rel_str.is_empty() {
+    for (id, path, meta) in vault.notes() {
+        insert_candidate(path, meta.leaf_kind, vault.timestamps_for_id(id));
+    }
+    for asset in vault.asset_index.iter() {
+        if vault.metadata(asset.path.as_str()).is_some() {
             continue;
         }
-
-        let (mtime, ctime) = if let Some((m, c)) = vault
-            .get_timestamps(rel_str)
-            .or_else(|| vault.get_timestamps(abs_path))
-        {
-            (m, c)
-        } else if scan_empty_dirs {
-            path_timestamps(&vault_path.to_fs_path(vault_root))
-        } else {
-            (None, None)
-        };
-        let parts: Vec<&str> = rel_str.split('/').filter(|s| !s.is_empty()).collect();
-        insert_path(&mut root, &parts, candidate.leaf_kind, mtime, ctime);
+        insert_candidate(asset.path.as_str(), None, None);
     }
     // Include on-disk directories too, so empty folders are visible.
     if scan_empty_dirs && vault_root.is_dir() {
         insert_disk_dirs(&mut root, vault_root);
     } else {
         for dir in vault.empty_dirs() {
-            let parts: Vec<&str> = dir.split('/').filter(|s| !s.is_empty()).collect();
-            if !parts.is_empty() {
-                insert_entry(&mut root, &parts, false, None, None, None);
-            }
+            insert_relative(&mut root, dir, false, None, None, None);
         }
     }
 
@@ -175,13 +211,7 @@ const MAX_SCAN_DEPTH: usize = 64;
 ///
 /// Cost is a single `getdents64`-backed walk; no file contents are read.
 pub fn fast_scan_flat_tree(vault_root: &Path) -> Vec<FlatTreeNode> {
-    let root_name = vault_root
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("")
-        .to_string();
-
-    let mut root = DirEntry::new_folder(root_name, None, None);
+    let mut root = DirEntry::new_folder();
     let walker = WalkBuilder::new(vault_root)
         .follow_links(false)
         .max_depth(Some(MAX_SCAN_DEPTH))
@@ -211,15 +241,14 @@ pub fn fast_scan_flat_tree(vault_root: &Path) -> Vec<FlatTreeNode> {
         let Some(ft) = entry.file_type() else {
             continue;
         };
-        let parts: Vec<&str> = rel_str.split('/').filter(|s| !s.is_empty()).collect();
         if ft.is_file() {
             // Fast scan reads no content: `.md` leaves stay unclassified until
             // indexed metadata supplies their content kind (ADR-044 §2.3);
             // deterministic non-`.md` extensions classify here.
             let leaf_kind = classify_document(path, None);
-            insert_entry(&mut root, &parts, true, leaf_kind, None, None);
+            insert_relative(&mut root, &rel_str, true, leaf_kind, None, None);
         } else if ft.is_dir() {
-            insert_entry(&mut root, &parts, false, None, None, None);
+            insert_relative(&mut root, &rel_str, false, None, None, None);
         }
     }
     let mut out = Vec::new();
@@ -241,35 +270,47 @@ pub fn hydrate_leaf_kinds(
     }
 }
 
-/// Recursively insert `parts` (the segments of a relative path) under `node`.
+/// Recursively insert a vault-relative path under `node`.
 /// `leaf_kind` lands on the file node this path terminates at (ADR-044);
-/// intermediate folders always stay `None`.
-fn insert_entry(
+/// intermediate folders always stay `None`. Splits directly on `/` so warm
+/// tree construction does not allocate a temporary `Vec<&str>` per path.
+fn insert_relative(
     node: &mut DirEntry,
-    parts: &[&str],
+    rel_path: &str,
     is_file: bool,
     leaf_kind: Option<DocumentKind>,
     mtime: Option<u64>,
     ctime: Option<u64>,
 ) {
-    if parts.is_empty() {
+    let rest = rel_path.trim_start_matches('/');
+    if rest.is_empty() {
         return;
     }
+    let (name, tail) = match rest.find('/') {
+        Some(index) => (&rest[..index], &rest[index + 1..]),
+        None => (rest, ""),
+    };
+    let tail = tail.trim_start_matches('/');
+    if name.is_empty() {
+        insert_relative(node, tail, is_file, leaf_kind, mtime, ctime);
+        return;
+    }
+    let is_last = tail.is_empty();
 
-    let name = parts[0];
-    let is_last = parts.len() == 1;
-
-    let entry = node
-        .children
-        .entry(name.to_string())
-        .or_insert_with(|| DirEntry {
-            name: name.to_string(),
+    if !node.children.contains_key(name) {
+        let entry = DirEntry {
             is_file: if is_last { is_file } else { false },
             leaf_kind: if is_last { leaf_kind } else { None },
             mtime: if is_last { mtime } else { None },
             ctime: if is_last { ctime } else { None },
-            children: BTreeMap::new(),
-        });
+            children: HashMap::new(),
+        };
+        node.children.insert(name.to_string(), entry);
+    }
+    let entry = node
+        .children
+        .get_mut(name)
+        .expect("entry inserted or already present");
 
     if is_last {
         if is_file {
@@ -285,18 +326,8 @@ fn insert_entry(
             entry.ctime = ctime;
         }
     } else {
-        insert_entry(entry, &parts[1..], is_file, leaf_kind, mtime, ctime);
+        insert_relative(entry, tail, is_file, leaf_kind, mtime, ctime);
     }
-}
-
-fn insert_path(
-    node: &mut DirEntry,
-    parts: &[&str],
-    leaf_kind: Option<DocumentKind>,
-    mtime: Option<u64>,
-    ctime: Option<u64>,
-) {
-    insert_entry(node, parts, true, leaf_kind, mtime, ctime);
 }
 
 /// Walk on-disk subdirectories of `disk_path` and merge any that are missing
@@ -320,17 +351,22 @@ fn insert_disk_dirs(node: &mut DirEntry, disk_path: &Path) {
         if name.starts_with('.') || name == "node_modules" {
             continue;
         }
+        if !node.children.contains_key(&name) {
+            node.children.insert(
+                name.clone(),
+                DirEntry {
+                    is_file: false,
+                    leaf_kind: None,
+                    mtime: None,
+                    ctime: None,
+                    children: HashMap::new(),
+                },
+            );
+        }
         let child = node
             .children
-            .entry(name.clone())
-            .or_insert_with(|| DirEntry {
-                name: name.clone(),
-                is_file: false,
-                leaf_kind: None,
-                mtime: None,
-                ctime: None,
-                children: BTreeMap::new(),
-            });
+            .get_mut(&name)
+            .expect("disk directory inserted or present");
         insert_disk_dirs(child, &entry.path());
     }
 }
@@ -436,12 +472,12 @@ pub fn sort_flat_tree(nodes: Vec<FlatTreeNode>, sort_order: FileSortOrder) -> Ve
         };
         let (mut folders, mut files): (Vec<_>, Vec<_>) =
             children.drain(..).partition(|n| n.kind == NodeKind::Folder);
-        folders.sort_by(|a, b| {
+        folders.sort_unstable_by(|a, b| {
             compare_entries(
                 &a.name, a.mtime, a.ctime, &b.name, b.mtime, b.ctime, sort_order,
             )
         });
-        files.sort_by(|a, b| {
+        files.sort_unstable_by(|a, b| {
             compare_entries(
                 &a.name, a.mtime, a.ctime, &b.name, b.mtime, b.ctime, sort_order,
             )
@@ -458,6 +494,8 @@ pub fn sort_flat_tree(nodes: Vec<FlatTreeNode>, sort_order: FileSortOrder) -> Ve
     out
 }
 
+type TreeChildRef<'a> = (&'a String, &'a DirEntry);
+
 fn flatten_children(
     node: &DirEntry,
     parent_rel: &str,
@@ -465,27 +503,27 @@ fn flatten_children(
     sort_order: FileSortOrder,
     out: &mut Vec<FlatTreeNode>,
 ) {
-    let (mut folders, mut files): (Vec<&DirEntry>, Vec<&DirEntry>) =
-        node.children.values().partition(|c| !c.is_file);
+    let (mut folders, mut files): (Vec<TreeChildRef<'_>>, Vec<TreeChildRef<'_>>) =
+        node.children.iter().partition(|(_, child)| !child.is_file);
 
-    folders.sort_by(|a, b| {
+    folders.sort_unstable_by(|(name_a, a), (name_b, b)| {
         compare_entries(
-            &a.name, a.mtime, a.ctime, &b.name, b.mtime, b.ctime, sort_order,
+            name_a, a.mtime, a.ctime, name_b, b.mtime, b.ctime, sort_order,
         )
     });
-    files.sort_by(|a, b| {
+    files.sort_unstable_by(|(name_a, a), (name_b, b)| {
         compare_entries(
-            &a.name, a.mtime, a.ctime, &b.name, b.mtime, b.ctime, sort_order,
+            name_a, a.mtime, a.ctime, name_b, b.mtime, b.ctime, sort_order,
         )
     });
-    for folder in folders {
+    for (name, folder) in folders {
         let rel_path = if parent_rel.is_empty() {
-            folder.name.clone()
+            name.clone()
         } else {
-            format!("{}/{}", parent_rel, folder.name)
+            format!("{}/{}", parent_rel, name)
         };
         out.push(FlatTreeNode {
-            name: folder.name.clone(),
+            name: name.clone(),
             path: rel_path.clone(),
             kind: NodeKind::Folder,
             depth,
@@ -497,14 +535,14 @@ fn flatten_children(
         flatten_children(folder, &rel_path, depth + 1, sort_order, out);
     }
 
-    for file in files {
+    for (name, file) in files {
         let rel_path = if parent_rel.is_empty() {
-            file.name.clone()
+            name.clone()
         } else {
-            format!("{}/{}", parent_rel, file.name)
+            format!("{}/{}", parent_rel, name)
         };
         out.push(FlatTreeNode {
-            name: file.name.clone(),
+            name: name.clone(),
             path: rel_path,
             kind: NodeKind::File,
             depth,
@@ -821,6 +859,14 @@ mod tests {
         let node = tree.iter().find(|n| n.name == "cached.md").unwrap();
         assert_eq!(node.mtime, Some(999888777));
         assert_eq!(node.ctime, Some(111222333));
+    }
+
+    #[test]
+    fn warm_tree_resolves_relative_paths_without_touching_disk() {
+        let mut vault = Vault::new();
+        vault.add_note("notes/a.md", "# A");
+        let tree = build_flat_tree_warm(&vault, Path::new("/definitely/not/a/real/vault"));
+        assert!(tree.iter().any(|node| node.path == "notes/a.md"));
     }
 
     #[test]

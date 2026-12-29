@@ -92,6 +92,26 @@ fn warm_switch_from_cache(
 /// scan + background indexing (Mode 2). Saves the path to config and starts the
 /// watcher in both modes.
 pub async fn set_vault(path: String, state: &AppState) -> AppResult<BootResult> {
+    // Production commands hold the process-wide `'static` state, so the whole
+    // vault switch (canonicalize, redb opens, warm tree, search open) runs on
+    // a blocking worker and never starves Tokio's async workers. Test-local
+    // states use block_in_place on multi-thread runtimes (or run inline on a
+    // current-thread runtime, where blocking the only worker is inherent).
+    if std::ptr::eq(state, crate::get_state()) {
+        let state = crate::get_state();
+        return tokio::task::spawn_blocking(move || set_vault_blocking(path, state))
+            .await
+            .map_err(|e| AppError::Other(format!("vault switch task failed: {e}")))?;
+    }
+    match tokio::runtime::Handle::try_current() {
+        Ok(handle) if handle.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread => {
+            tokio::task::block_in_place(|| set_vault_blocking(path, state))
+        }
+        _ => set_vault_blocking(path, state),
+    }
+}
+
+pub(crate) fn set_vault_blocking(path: String, state: &AppState) -> AppResult<BootResult> {
     let clean_path = basalt_types::path_utils::sanitize_path_for_fs(&path);
     let root =
         basalt_types::path_utils::canonicalize(&clean_path).map_err(AppError::InvalidVaultPath)?;
@@ -107,14 +127,14 @@ pub async fn set_vault(path: String, state: &AppState) -> AppResult<BootResult> 
     let generation = token.id();
     state.claim_booting(generation);
 
-    let res = perform_set_vault(root, state, &token, generation).await;
+    let res = perform_set_vault(root, state, &token, generation);
     if res.is_err() {
         state.fail_boot_stage(generation);
     }
     res
 }
 
-async fn perform_set_vault(
+fn perform_set_vault(
     root: std::path::PathBuf,
     state: &AppState,
     token: &basalt_types::GenerationToken,
@@ -125,7 +145,8 @@ async fn perform_set_vault(
     // Open and validate VaultDb once BEFORE swapping state.session or
     // cancelling the active session's watcher so a Busy target DB fails
     // cleanly without side effects, and a warm switch never re-opens redb.
-    let cached_db = match basalt_vault::VaultDb::open_if_ready(&crate::cache::db_path(&vault_path)) {
+    let cached_db = match basalt_vault::VaultDb::open_if_ready(&crate::cache::db_path(&vault_path))
+    {
         basalt_vault::VaultDbOpenIfReady::Busy => {
             return Err(AppError::Other(
                 "vault database is in use by another session".to_string(),
@@ -143,23 +164,27 @@ async fn perform_set_vault(
     if let Err(error) = new_session.install_workspace_db() {
         eprintln!("[workspace] database unavailable: {error}");
     }
-    // Vault-tier settings (ADR-030 §6 Tier 2, ADR-083 §2.1): read raw values
-    // into a local map BEFORE the session CAS so a superseded/failed switch
-    // never mutates process-wide `state.config` or `config.json`. Scope
-    // migration runs strictly after `install_session_for_token` wins (and is
-    // skipped in memory when no key is out of tier). Expired-version pruning
-    // runs in the background post-boot lane.
-    let vault_settings = if let Some(db) = new_session.current_workspace_db() {
-        match db.load_vault_settings_raw() {
-            Ok(map) => map,
+    // One consolidated read transaction loads vault settings, theme bundle,
+    // live workspace snapshot and recovery snapshot. Vault-tier settings are
+    // read into a local map BEFORE the session CAS so a superseded/failed
+    // switch never mutates process-wide `state.config` or `config.json`.
+    // Scope migration runs strictly after `install_session_for_token` wins.
+    let boot_state = match new_session.current_workspace_db() {
+        Some(db) => match db.load_boot_state(root.as_path()) {
+            Ok(state) => state,
             Err(error) => {
-                eprintln!("[vault_settings] load failed: {error}");
-                Default::default()
+                eprintln!("[workspace] boot state load failed: {error}");
+                crate::core::workspace::BootState::default()
             }
-        }
-    } else {
-        Default::default()
+        },
+        None => crate::core::workspace::BootState::default(),
     };
+    let crate::core::workspace::BootState {
+        vault_settings,
+        theme_bundle: boot_theme_bundle,
+        workspace,
+        workspace_recovery,
+    } = boot_state;
     let needs_migration = {
         let cfg = state.config.read();
         crate::core::workspace::WorkspaceDb::needs_scope_migration(&cfg.settings, &vault_settings)
@@ -193,10 +218,7 @@ async fn perform_set_vault(
     // One-time read of the Obsidian attachment plugin's config. Runs before
     // either boot branch snapshots settings into `BootResult`, and is a no-op
     // once native templates exist.
-    crate::commands::assets::obsidian_import::import_attachment_management(
-        state,
-        root.as_path(),
-    );
+    crate::commands::assets::obsidian_import::import_attachment_management(state, root.as_path());
 
     // (Re-)start the watcher off the command thread so the recursive inotify
     // walk does not block the core process's command thread.
@@ -207,9 +229,7 @@ async fn perform_set_vault(
             .name("watcher".into())
             .spawn(move || {
                 let state = crate::get_state();
-                if let Err(e) =
-                    start_watcher_for_session(&watcher_session, state, &vault_path)
-                {
+                if let Err(e) = start_watcher_for_session(&watcher_session, state, &vault_path) {
                     eprintln!("[watcher] deferred start failed: {e}");
                 }
                 start_search_flusher(state);
@@ -226,13 +246,7 @@ async fn perform_set_vault(
         None
     };
 
-    let theme_bundle = state
-        .current_workspace_db()
-        .and_then(|db| {
-            db.get_or_reconcile_theme_bundle(&std::path::PathBuf::from(&vault_path))
-                .ok()
-        })
-        .map(|b| b.compiled_css);
+    let theme_bundle = boot_theme_bundle.map(|bundle| bundle.compiled_css);
 
     match warm {
         // ── Mode 1: warm cache → redb tree, no disk walk ──
@@ -240,7 +254,6 @@ async fn perform_set_vault(
         // tree bytes, prewarmed suggestions and installed search.
         Some(Some((note_count, known_mtimes, tree))) => {
             let settings = state.config.read().settings.clone();
-            let (workspace, workspace_recovery) = super::load_boot_workspace(state);
 
             let boot_result = BootResult {
                 vault_path: Some(vault_path.clone()),
@@ -333,7 +346,6 @@ async fn perform_set_vault(
             *new_session.search.write() = None;
 
             let settings = state.config.read().settings.clone();
-            let (workspace, workspace_recovery) = super::load_boot_workspace(state);
 
             let boot_result = BootResult {
                 vault_path: Some(vault_path.clone()),

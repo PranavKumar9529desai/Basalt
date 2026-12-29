@@ -195,125 +195,18 @@ impl WorkspaceDb {
         vault_path: &Path,
     ) -> Result<ThemeBundle, WorkspaceDbError> {
         if let Some(bundle) = self.get_theme_bundle()? {
-            let mut mtimes_match = true;
-            let snippets_dirs = Self::snippets_dirs(vault_path);
-            for snippet_id in &bundle.enabled_snippets {
-                let disk_mtime = snippets_dirs
-                    .iter()
-                    .find_map(|dir| {
-                        let p = dir.join(snippet_id);
-                        p.metadata()
-                            .ok()
-                            .and_then(|m| m.modified().ok())
-                            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                            .map(|d| d.as_secs())
-                    })
-                    .unwrap_or(0);
-                if bundle.mtimes.get(snippet_id).copied().unwrap_or(0) != disk_mtime {
-                    mtimes_match = false;
-                    break;
-                }
-            }
-            if mtimes_match {
+            if theme_mtimes_match(&bundle, vault_path) {
                 return Ok(bundle);
             }
         }
         self.reconcile_theme_bundle(vault_path)
     }
 
-    /// Reconcile enabled snippets and custom theme from disk, bundling into redb.
-    pub fn reconcile_theme_bundle(
+    pub(super) fn persist_theme_bundle(
         &self,
-        vault_path: &Path,
-    ) -> Result<ThemeBundle, WorkspaceDbError> {
-        let enabled = self.get_enabled_snippets()?;
-        let snippets_dirs = Self::snippets_dirs(vault_path);
-
-        let mut css_parts = Vec::new();
-        let mut mtimes = HashMap::new();
-
-        // 1. Check for custom theme if configured
-        let mut custom_theme_name = None;
-        let read_txn = self
-            .db
-            .begin_read()
-            .map_err(|e| WorkspaceDbError::Storage(e.to_string()))?;
-        let settings_table = read_txn
-            .open_table(VAULT_SETTINGS_TABLE)
-            .map_err(|e| WorkspaceDbError::Storage(e.to_string()))?;
-        if let Some(theme_val) = settings_table
-            .get("custom_theme")
-            .map_err(|e| WorkspaceDbError::Storage(e.to_string()))?
-        {
-            if let Ok(name) = serde_json::from_slice::<String>(theme_val.value()) {
-                if is_safe_filename(&name) {
-                    for dir in Self::themes_dirs(vault_path) {
-                        let theme_file = dir.join(&name).join("theme.css");
-                        if theme_file.is_file() {
-                            if let Ok(theme_css) = fs::read_to_string(&theme_file) {
-                                let mtime = theme_file
-                                    .metadata()
-                                    .ok()
-                                    .and_then(|m| m.modified().ok())
-                                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                                    .map(|d| d.as_secs())
-                                    .unwrap_or(0);
-                                mtimes.insert(format!("theme:{}", name), mtime);
-                                let sanitized = sanitize_snippet_css(&theme_css);
-                                css_parts.push(format!(
-                                    "/* Custom Theme: {} */\n@layer basalt-theme {{\n{}\n}}",
-                                    name, sanitized
-                                ));
-                                custom_theme_name = Some(name);
-                                break;
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // 2. Load all enabled snippets in deterministic order
-        let mut sorted_enabled: Vec<String> = enabled.into_iter().collect();
-        sorted_enabled.sort();
-
-        for snippet_id in &sorted_enabled {
-            if !is_safe_filename(snippet_id) {
-                continue;
-            }
-            for dir in &snippets_dirs {
-                let file_path = dir.join(snippet_id);
-                if file_path.is_file() {
-                    if let Ok(snippet_css) = fs::read_to_string(&file_path) {
-                        let mtime = file_path
-                            .metadata()
-                            .ok()
-                            .and_then(|m| m.modified().ok())
-                            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                            .map(|d| d.as_secs())
-                            .unwrap_or(0);
-                        mtimes.insert(snippet_id.clone(), mtime);
-                        let sanitized = sanitize_snippet_css(&snippet_css);
-                        css_parts.push(format!(
-                            "/* Snippet: {} */\n@layer basalt-snippets {{\n{}\n}}",
-                            snippet_id, sanitized
-                        ));
-                        break;
-                    }
-                }
-            }
-        }
-
-        let compiled_css = css_parts.join("\n\n");
-        let bundle = ThemeBundle {
-            compiled_css,
-            enabled_snippets: sorted_enabled,
-            custom_theme: custom_theme_name,
-            mtimes,
-        };
-
-        // Cache in redb
-        let bytes = serde_json::to_vec(&bundle)?;
+        bundle: &ThemeBundle,
+    ) -> Result<(), WorkspaceDbError> {
+        let bytes = serde_json::to_vec(bundle)?;
         let write_txn = self
             .db
             .begin_write()
@@ -329,8 +222,132 @@ impl WorkspaceDb {
         write_txn
             .commit()
             .map_err(|e| WorkspaceDbError::Storage(e.to_string()))?;
+        Ok(())
+    }
 
+    /// Reconcile enabled snippets and custom theme from disk, bundling into redb.
+    pub fn reconcile_theme_bundle(
+        &self,
+        vault_path: &Path,
+    ) -> Result<ThemeBundle, WorkspaceDbError> {
+        let enabled = self.get_enabled_snippets()?;
+        let custom_theme_name = {
+            let read_txn = self
+                .db
+                .begin_read()
+                .map_err(|e| WorkspaceDbError::Storage(e.to_string()))?;
+            let settings_table = read_txn
+                .open_table(VAULT_SETTINGS_TABLE)
+                .map_err(|e| WorkspaceDbError::Storage(e.to_string()))?;
+            settings_table
+                .get("custom_theme")
+                .map_err(|e| WorkspaceDbError::Storage(e.to_string()))?
+                .and_then(|theme_val| serde_json::from_slice::<String>(theme_val.value()).ok())
+                .filter(|name| is_safe_filename(name))
+        };
+        let bundle = compute_theme_bundle(vault_path, enabled, custom_theme_name);
+        self.persist_theme_bundle(&bundle)?;
         Ok(bundle)
+    }
+}
+
+/// True when every enabled snippet/theme mtime recorded in the bundle still
+/// matches disk, so the cached bundle can be served without recompiling CSS.
+pub(super) fn theme_mtimes_match(bundle: &ThemeBundle, vault_path: &Path) -> bool {
+    let snippets_dirs = WorkspaceDb::snippets_dirs(vault_path);
+    for snippet_id in &bundle.enabled_snippets {
+        let disk_mtime = snippets_dirs
+            .iter()
+            .find_map(|dir| {
+                let p = dir.join(snippet_id);
+                p.metadata()
+                    .ok()
+                    .and_then(|m| m.modified().ok())
+                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map(|d| d.as_secs())
+            })
+            .unwrap_or(0);
+        if bundle.mtimes.get(snippet_id).copied().unwrap_or(0) != disk_mtime {
+            return false;
+        }
+    }
+    true
+}
+
+/// Compile the active theme bundle from disk using already-read vault settings.
+pub(super) fn compute_theme_bundle(
+    vault_path: &Path,
+    enabled: HashSet<String>,
+    custom_theme_name: Option<String>,
+) -> ThemeBundle {
+    let snippets_dirs = WorkspaceDb::snippets_dirs(vault_path);
+    let mut css_parts = Vec::new();
+    let mut mtimes = HashMap::new();
+
+    // 1. Check for custom theme if configured
+    let mut resolved_custom_theme = None;
+    if let Some(name) = custom_theme_name.filter(|name| is_safe_filename(name)) {
+        for dir in WorkspaceDb::themes_dirs(vault_path) {
+            let theme_file = dir.join(&name).join("theme.css");
+            if theme_file.is_file() {
+                if let Ok(theme_css) = fs::read_to_string(&theme_file) {
+                    let mtime = theme_file
+                        .metadata()
+                        .ok()
+                        .and_then(|m| m.modified().ok())
+                        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                        .map(|d| d.as_secs())
+                        .unwrap_or(0);
+                    mtimes.insert(format!("theme:{}", name), mtime);
+                    let sanitized = sanitize_snippet_css(&theme_css);
+                    css_parts.push(format!(
+                        "/* Custom Theme: {} */\n@layer basalt-theme {{\n{}\n}}",
+                        name, sanitized
+                    ));
+                    resolved_custom_theme = Some(name);
+                    break;
+                }
+            }
+        }
+    }
+
+    // 2. Load all enabled snippets in deterministic order
+    let mut sorted_enabled: Vec<String> = enabled.into_iter().collect();
+    sorted_enabled.sort();
+
+    for snippet_id in &sorted_enabled {
+        if !is_safe_filename(snippet_id) {
+            continue;
+        }
+        for dir in &snippets_dirs {
+            let file_path = dir.join(snippet_id);
+            if file_path.is_file() {
+                if let Ok(snippet_css) = fs::read_to_string(&file_path) {
+                    let mtime = file_path
+                        .metadata()
+                        .ok()
+                        .and_then(|m| m.modified().ok())
+                        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                        .map(|d| d.as_secs())
+                        .unwrap_or(0);
+                    mtimes.insert(snippet_id.clone(), mtime);
+                    let sanitized = sanitize_snippet_css(&snippet_css);
+                    css_parts.push(format!(
+                        "/* Snippet: {} */\n@layer basalt-snippets {{\n{}\n}}",
+                        snippet_id, sanitized
+                    ));
+                    break;
+                }
+            }
+        }
+    }
+
+    let compiled_css = css_parts.join("\n\n");
+    ThemeBundle {
+        compiled_css,
+        enabled_snippets: sorted_enabled,
+        custom_theme: resolved_custom_theme,
+        mtimes,
     }
 }
 

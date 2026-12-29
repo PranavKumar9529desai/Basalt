@@ -96,6 +96,12 @@ pub struct Vault {
     /// tree builds stay zero-I/O while preserving empty folders.
     #[serde(skip)]
     empty_dirs: HashSet<String>,
+    /// True when the graph's tag nodes were already pruned at the end of the
+    /// current note batch. Bulk hydration calls `end_note_batch()` (prune) and
+    /// then `prune_orphan_tags()`; this makes the second pass a true no-op
+    /// instead of a duplicate graph walk + metadata revision bump.
+    #[serde(skip)]
+    tags_clean: bool,
 }
 
 impl Vault {
@@ -114,6 +120,7 @@ impl Vault {
             tag_index: crate::tag_index::TagIndex::default(),
             pending_replacements: HashMap::new(),
             empty_dirs: HashSet::new(),
+            tags_clean: false,
         }
     }
 
@@ -215,6 +222,7 @@ impl Vault {
     pub fn end_note_batch(&mut self) {
         self.graph.set_defer_tag_prune(false);
         self.graph.prune_orphan_tags();
+        self.tags_clean = true;
         // No unconditional link-revision bump: `add_note_metadata` and
         // `remove_note` already bump it per note whose tags/links actually
         // changed, so an empty or prose-only batch must not invalidate
@@ -254,6 +262,7 @@ impl Vault {
         });
     }
     pub fn add_note_metadata(&mut self, path: &str, meta: FileMetadata) {
+        self.tags_clean = false;
         debug_assert!(meta.frontmatter.as_ref().is_none_or(|blob| validate_blob(
             blob.as_slice(),
             self.frontmatter_pool.len() as u32
@@ -357,6 +366,7 @@ impl Vault {
         if !self.metadata.contains_key(&id) {
             return;
         }
+        self.tags_clean = false;
         self.asset_index.remove_note_references(path);
         let tags = self
             .metadata
@@ -385,6 +395,12 @@ impl Vault {
         self.arena
             .get_id(path)
             .and_then(|id| self.timestamps.get(&id).copied())
+    }
+
+    /// Timestamp lookup for callers that already hold the note's interned id
+    /// (e.g. warm-tree building over `notes()`), avoiding a second arena hash.
+    pub(crate) fn timestamps_for_id(&self, id: NodeId) -> Option<(Option<u64>, Option<u64>)> {
+        self.timestamps.get(&id).copied()
     }
 
     pub fn set_timestamps(&mut self, path: &str, mtime: Option<u64>, ctime: Option<u64>) {
@@ -480,7 +496,11 @@ impl Vault {
     }
 
     pub fn prune_orphan_tags(&mut self) {
+        if self.tags_clean {
+            return;
+        }
         self.graph.prune_orphan_tags();
+        self.tags_clean = true;
         self.link_revision = self.link_revision.wrapping_add(1);
         self.change_sink.emit(VaultChange {
             path: String::new(),
@@ -980,6 +1000,32 @@ mod tests {
             vault.asset_index.get("photo.png").unwrap().embeds_by,
             vec!["a.md"],
             "live references are untouched by ghost removals"
+        );
+    }
+
+    #[test]
+    fn prune_after_end_note_batch_is_a_no_op() {
+        use std::sync::{Arc, Mutex};
+
+        let mut vault = Vault::new();
+        let changes = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&changes);
+        vault.set_change_sink(Arc::new(move |change| {
+            sink.lock().unwrap().push(change);
+        }));
+        vault.begin_note_batch();
+        vault.add_note("a.md", "---\ntags: [work]\n---\nbody");
+        vault.end_note_batch();
+        let revision_before = vault.graph_revision();
+        let emits_before = changes.lock().unwrap().len();
+
+        vault.prune_orphan_tags();
+
+        assert_eq!(vault.graph_revision(), revision_before);
+        assert_eq!(
+            changes.lock().unwrap().len(),
+            emits_before,
+            "hydration's trailing prune must not duplicate prune/bump/emit"
         );
     }
 

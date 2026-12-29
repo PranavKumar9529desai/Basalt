@@ -223,26 +223,37 @@ pub(crate) fn index_upsert_batch_on(
     search: &Arc<RwLock<Option<SearchState>>>,
     notes: &[IndexedNote<'_>],
 ) {
-    let mut guard = search.write();
-    let Some(search) = guard.as_mut() else {
-        return;
-    };
-    for note in notes {
-        let _ = search.update(
-            note.path,
-            basalt_search::SearchUpdate::Raw {
-                content: note.content,
-                tags: note.tags,
-            },
-        );
+    {
+        let mut guard = search.write();
+        if let Some(search) = guard.as_mut() {
+            let _ = search.update_batch(notes.iter().map(|note| {
+                (
+                    note.path,
+                    basalt_search::SearchUpdate::Raw {
+                        content: note.content,
+                        tags: note.tags,
+                    },
+                )
+            }));
+        }
     }
-    let _ = search.flush_if_due();
+    // Flush is interior-synchronized (`&self`); never hold the write lock
+    // across the commit, so concurrent readers/search queries keep moving.
+    let guard = search.read();
+    if let Some(search) = guard.as_ref() {
+        let _ = search.flush_if_due();
+    }
 }
 
 pub(crate) fn index_remove_on(search: &Arc<RwLock<Option<SearchState>>>, path: &str) {
-    let mut guard = search.write();
-    if let Some(search) = guard.as_mut() {
-        let _ = search.remove_document(path);
+    {
+        let mut guard = search.write();
+        if let Some(search) = guard.as_mut() {
+            let _ = search.remove_document(path);
+        }
+    }
+    let guard = search.read();
+    if let Some(search) = guard.as_ref() {
         let _ = search.flush_if_due();
     }
 }
