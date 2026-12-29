@@ -3,4 +3,4 @@
 mod parse;
 mod scoped;
 
-pub(crate) use scoped::{ParsedQuery, QueryExpr};
+pub(crate) use scoped::{ParsedQuery, QueryExpr, ScopeKind, ScopedClause};

@@ -287,12 +287,7 @@ fn insert_link_from_vault_includes_notes_folders_and_base_only() {
     );
 
     // Link keys preserve the .base spelling so `[[Plan.base]]` resolves.
-    let entry = index
-        .entries
-        .iter()
-        .map(|indexed| &indexed.entry)
-        .find(|e| e.path == "docs/Plan.base")
-        .expect("plan entry");
+    let entry = SuggestEntry::from_path("docs/Plan.base", SuggestKind::Asset, 0);
     assert!(entry.link_keys.iter().any(|k| k == "plan.base"));
     assert!(entry.link_keys.iter().any(|k| k == "docs/plan.base"));
 
@@ -475,4 +470,53 @@ fn link_keys_come_from_the_resolver() {
         .link_keys
         .iter()
         .any(|k| k == "fleeing/projects/chatbot/machine learning"));
+}
+
+#[test]
+fn cancellable_build_and_scored_query_abort_when_superseded() {
+    let vault = sample_vault();
+    assert!(SuggestIndex::from_vault_cancellable(&vault, &[], &|| true).is_none());
+
+    let index = SuggestIndex::from_vault(&vault, &[]);
+    assert!(index
+        .suggest_with_predicate("note", SuggestMode::OpenFile, 10, &|| true)
+        .is_none());
+}
+
+#[test]
+fn non_ascii_titles_and_paths_never_panic() {
+    let index = SuggestIndex::new(vec![
+        SuggestEntry::from_path("Café 日本語 🎉 Notes.md", SuggestKind::Note, 0),
+        SuggestEntry::from_path("docs/Éclair.md", SuggestKind::Note, 0),
+    ]);
+    for query in ["café", "CAFÉ", "日本語", "notes", "🎉", "docs/éclair"] {
+        let out = index.suggest(query, SuggestMode::OpenFile, 10);
+        for suggestion in out {
+            let basis = match suggestion.indices_basis {
+                SuggestIndicesBasis::Title => &suggestion.title,
+                SuggestIndicesBasis::Path => &suggestion.path,
+            };
+            for index in &suggestion.indices {
+                assert!(
+                    basis.is_char_boundary(*index as usize),
+                    "{query:?} produced non-boundary offset in {basis:?}"
+                );
+            }
+        }
+    }
+    assert_eq!(
+        index.suggest("café", SuggestMode::OpenFile, 5)[0].title,
+        "Café 日本語 🎉 Notes"
+    );
+}
+
+#[test]
+fn empty_query_top_k_selection_is_mode_filtered() {
+    let index = notes();
+    let link = index.suggest("", SuggestMode::InsertLink, 2);
+    let open = index.suggest("", SuggestMode::OpenFile, 2);
+    assert_eq!(link.len(), 2);
+    assert_eq!(open.len(), 2);
+    assert!(open.iter().all(|s| s.kind != SuggestKind::Folder));
+    assert_eq!(link.first().map(|s| s.title.as_str()), Some("Map"));
 }

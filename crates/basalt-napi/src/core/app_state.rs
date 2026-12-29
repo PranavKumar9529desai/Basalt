@@ -6,7 +6,7 @@ use parking_lot::{Condvar, Mutex, RwLock};
 use serde::Serialize;
 
 use crate::commands::boot::BootResult;
-use crate::core::session::VaultSession;
+use crate::core::session::{CancelSeq, VaultSession};
 use crate::error::AppError;
 
 /// Pre-fill the folder-suggestion cache from a tree already in hand (the boot /
@@ -196,6 +196,12 @@ pub struct AppState {
     /// plugin-extension revision), so typing never scans under the vault lock.
     pub link_suggest:
         RwLock<Option<(SuggestCacheKey, std::sync::Arc<basalt_search::SuggestIndex>)>>,
+    /// Single-flight build lock: concurrent suggest misses coalesce into one
+    /// `SuggestIndex` rebuild.
+    pub link_suggest_build: Mutex<()>,
+    /// Cancellation tickets for suggest queries/builds; a newer request
+    /// supersedes an in-flight one.
+    pub suggest_cancel: CancelSeq,
     /// Synced plugin leaf extensions + revision folded into the suggest
     /// cache key. Written by the `set_plugin_leaf_extensions` endpoint.
     pub plugin_extensions: RwLock<PluginExtensionState>,
@@ -234,6 +240,12 @@ impl AppState {
     pub fn plugin_leaf_extensions(&self) -> (Vec<String>, u64) {
         let state = self.plugin_extensions.read();
         (state.extensions().to_vec(), state.revision())
+    }
+
+    /// Plugin-extension revision only (cache key without cloning extensions).
+    #[must_use]
+    pub fn plugin_leaf_revision(&self) -> u64 {
+        self.plugin_extensions.read().revision()
     }
 
     /// Replace the synced plugin leaf extensions (the sync endpoint calls
@@ -566,6 +578,8 @@ impl Default for AppState {
             plugins_active: Arc::new(AtomicBool::new(false)),
             plugin_prompts: Arc::new(crate::core::plugins::PromptBridge::default()),
             link_suggest: RwLock::new(None),
+            link_suggest_build: Mutex::new(()),
+            suggest_cancel: CancelSeq::default(),
             plugin_extensions: RwLock::new(PluginExtensionState::default()),
             cached_tree: Arc::new(Mutex::new(None)),
             boot_stage: Arc::new(RwLock::new(BootStage::Empty)),

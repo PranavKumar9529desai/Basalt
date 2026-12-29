@@ -164,12 +164,12 @@ impl ScopedClause {
             ScopeKind::Block => markdown_blocks(body).any(|block| {
                 self.terms
                     .iter()
-                    .all(|term| term_matches(&block, term, flags))
+                    .all(|term| term_matches(block, term, flags))
             }),
             ScopeKind::Section => markdown_sections(body).any(|section| {
                 self.terms
                     .iter()
-                    .all(|term| term_matches(&section, term, flags))
+                    .all(|term| term_matches(section, term, flags))
             }),
             ScopeKind::Task(state) => task_matches(body, state, &self.terms, flags),
         }
@@ -215,52 +215,143 @@ fn term_matches(text: &str, term: &ScopedTerm, flags: MatchFlags) -> bool {
     has_query
 }
 
-fn markdown_blocks(body: &str) -> impl Iterator<Item = String> + '_ {
-    let mut blocks = Vec::new();
-    let mut current = Vec::new();
-    let mut fence = None;
-    for line in body.lines() {
-        let trimmed = line.trim_start();
-        if let Some(marker) = fence {
-            current.push(line);
-            if fence_closes(trimmed, marker) {
-                fence = None;
-                blocks.push(current.join("\n"));
-                current.clear();
-            }
-        } else if let Some(marker) = fence_marker(trimmed) {
-            if !current.is_empty() {
-                blocks.push(current.join("\n"));
-                current.clear();
-            }
-            current.push(line);
-            fence = Some(marker);
-        } else if line.trim().is_empty() {
-            if !current.is_empty() {
-                blocks.push(current.join("\n"));
-                current.clear();
-            }
-        } else if is_heading(line) {
-            if !current.is_empty() {
-                blocks.push(current.join("\n"));
-                current.clear();
-            }
-            blocks.push(line.to_string());
-        } else {
-            current.push(line);
-        }
-    }
-    if !current.is_empty() {
-        blocks.push(current.join("\n"));
-    }
-    blocks.into_iter()
+/// Line iterator yielding `(line_without_eol, start_offset, end_offset)`
+/// where offsets are byte positions in the original body. Zero-copy: each
+/// item borrows the original body except for the stripped trailing `\r`.
+struct BodyLines<'a> {
+    rest: &'a str,
+    offset: usize,
 }
 
-fn markdown_sections(body: &str) -> impl Iterator<Item = String> + '_ {
-    let lines: Vec<_> = body.lines().collect();
-    let mut headings = Vec::new();
+impl<'a> BodyLines<'a> {
+    fn new(body: &'a str) -> Self {
+        Self {
+            rest: body,
+            offset: 0,
+        }
+    }
+}
+
+impl<'a> Iterator for BodyLines<'a> {
+    type Item = (&'a str, usize, usize);
+
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.rest.is_empty() {
+            return None;
+        }
+        let (raw, next_rest) = match self.rest.find('\n') {
+            Some(index) => (&self.rest[..index], &self.rest[index + 1..]),
+            None => (self.rest, ""),
+        };
+        let line = raw.strip_suffix('\r').unwrap_or(raw);
+        let start = self.offset;
+        let end = start + line.len();
+        self.offset += self.rest.len() - next_rest.len();
+        self.rest = next_rest;
+        Some((line, start, end))
+    }
+}
+
+/// Zero-copy markdown block iterator: yields contiguous `&str` slices of the
+/// body (no per-line/per-block `String` allocation). A block is a paragraph,
+/// a fenced code block (opening through closing fence), or a single heading.
+struct MarkdownBlocks<'a> {
+    body: &'a str,
+    lines: BodyLines<'a>,
+    current: Option<(usize, usize)>,
+    pending: Option<(usize, usize)>,
+    fence: Option<u8>,
+    done: bool,
+}
+
+impl<'a> Iterator for MarkdownBlocks<'a> {
+    type Item = &'a str;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        if let Some((start, end)) = self.pending.take() {
+            return Some(&self.body[start..end]);
+        }
+        if self.done {
+            return None;
+        }
+        loop {
+            let Some((line, start, end)) = self.lines.next() else {
+                self.done = true;
+                return self.current.take().map(|(s, e)| &self.body[s..e]);
+            };
+            let trimmed = line.trim_start();
+            if let Some(marker) = self.fence {
+                let block_start = self.current.map_or(start, |(s, _)| s);
+                self.current = Some((block_start, end));
+                if fence_closes(trimmed, marker) {
+                    self.fence = None;
+                    return self.current.take().map(|(s, e)| &self.body[s..e]);
+                }
+            } else if let Some(marker) = fence_marker(trimmed) {
+                if let Some(previous) = self.current.replace((start, end)) {
+                    self.fence = Some(marker);
+                    return Some(&self.body[previous.0..previous.1]);
+                }
+                self.fence = Some(marker);
+            } else if line.trim().is_empty() {
+                if let Some(block) = self.current.take() {
+                    return Some(&self.body[block.0..block.1]);
+                }
+            } else if is_heading(line) {
+                if let Some(block) = self.current.take() {
+                    self.pending = Some((start, end));
+                    return Some(&self.body[block.0..block.1]);
+                }
+                return Some(&self.body[start..end]);
+            } else if let Some((block_start, _)) = self.current {
+                self.current = Some((block_start, end));
+            } else {
+                self.current = Some((start, end));
+            }
+        }
+    }
+}
+
+fn markdown_blocks(body: &str) -> MarkdownBlocks<'_> {
+    MarkdownBlocks {
+        body,
+        lines: BodyLines::new(body),
+        current: None,
+        pending: None,
+        fence: None,
+        done: false,
+    }
+}
+
+/// Zero-copy markdown section iterator: one `&str` slice per heading scope,
+/// from the heading line through the last line before the next heading of the
+/// same or higher level. No per-section or per-line `String` allocation.
+struct MarkdownSections<'a> {
+    body: &'a str,
+    sections: Vec<(usize, usize)>,
+    next: usize,
+}
+
+impl<'a> Iterator for MarkdownSections<'a> {
+    type Item = &'a str;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let (start, end) = *self.sections.get(self.next)?;
+        self.next += 1;
+        Some(&self.body[start..end])
+    }
+}
+
+fn trim_trailing_eol(slice: &str) -> &str {
+    slice
+        .strip_suffix('\n')
+        .map_or(slice, |rest| rest.strip_suffix('\r').unwrap_or(rest))
+}
+
+fn markdown_sections(body: &str) -> MarkdownSections<'_> {
+    let mut headings: Vec<(usize, usize)> = Vec::new();
     let mut fence = None;
-    for (index, line) in lines.iter().enumerate() {
+    for (line, start, _end) in BodyLines::new(body) {
         let trimmed = line.trim_start();
         if let Some(marker) = fence {
             if fence_closes(trimmed, marker) {
@@ -269,22 +360,23 @@ fn markdown_sections(body: &str) -> impl Iterator<Item = String> + '_ {
         } else if let Some(marker) = fence_marker(trimmed) {
             fence = Some(marker);
         } else if let Some(level) = heading_level(line) {
-            headings.push((index, level));
+            headings.push((start, level));
         }
     }
-
-    headings
-        .iter()
-        .enumerate()
-        .map(|(index, &(start, level))| {
-            let end = headings[index + 1..]
-                .iter()
-                .find(|(_, next_level)| *next_level <= level)
-                .map_or(lines.len(), |(next, _)| *next);
-            lines[start..end].join("\n")
-        })
-        .collect::<Vec<_>>()
-        .into_iter()
+    let mut sections = Vec::with_capacity(headings.len());
+    for (index, &(start, level)) in headings.iter().enumerate() {
+        let raw_end = headings[index + 1..]
+            .iter()
+            .find(|&&(_, next_level)| next_level <= level)
+            .map_or(body.len(), |&(next_start, _)| next_start);
+        let end = trim_trailing_eol(&body[start..raw_end]).len() + start;
+        sections.push((start, end));
+    }
+    MarkdownSections {
+        body,
+        sections,
+        next: 0,
+    }
 }
 
 fn fence_marker(line: &str) -> Option<u8> {

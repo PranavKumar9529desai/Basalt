@@ -1,47 +1,27 @@
-use basalt_types::FileResult;
-
-/// A cached note candidate held in RAM for the Quick Switcher.
-#[derive(Debug, Clone)]
-pub struct Candidate {
+/// A borrowed candidate view over the suggest index arena.
+///
+/// The unified `SuggestIndex` owns all strings in one flat byte arena; scoring
+/// borrows these four slices per entry instead of allocating per-note
+/// `String`/`Candidate` clones on every keystroke.
+#[derive(Debug, Clone, Copy)]
+pub struct Candidate<'a> {
     /// Canonical vault-relative path (e.g. "Fleeing/Code/Rust.md").
-    pub path: String,
+    pub path: &'a str,
     /// Note title / stem (e.g. "Rust").
-    pub title: String,
+    pub title: &'a str,
     /// Pre-lowercased title for zero-allocation case-insensitive matching.
-    pub title_lower: String,
+    pub title_lower: &'a str,
     /// Pre-lowercased path for path-aware search (e.g. "fleeing/code/rust.md").
-    pub path_lower: String,
+    pub path_lower: &'a str,
 }
 
-impl Candidate {
-    pub fn new(path: String, title: String) -> Self {
-        let title_lower = title.to_lowercase();
-        let path_lower = path.to_lowercase();
+impl<'a> Candidate<'a> {
+    pub fn new(path: &'a str, title: &'a str, title_lower: &'a str, path_lower: &'a str) -> Self {
         Self {
             path,
             title,
             title_lower,
             path_lower,
-        }
-    }
-}
-
-/// A candidate that has been scored with its match indices.
-#[derive(Debug, Clone)]
-pub struct ScoredMatch {
-    pub path: String,
-    pub title: String,
-    pub score: u32,
-    pub indices: Vec<u32>,
-}
-
-impl ScoredMatch {
-    pub fn into_file_result(self) -> FileResult {
-        FileResult {
-            path: self.path,
-            title: self.title,
-            score: self.score,
-            indices: self.indices,
         }
     }
 }

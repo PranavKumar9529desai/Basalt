@@ -125,13 +125,54 @@ impl Vault {
         out
     }
 
+    /// Visit every suggest candidate in one pass over the vault: the union
+    /// of `OpenFile` and `InsertLink` scopes with effective capabilities
+    /// (plugin extensions widen only `OpenFile`) and backlink popularity.
+    /// Returning `false` from `visit` stops iteration (cancellation).
+    pub fn for_each_suggest_candidate(
+        &self,
+        plugin_extensions: &[&str],
+        mut visit: impl FnMut(&str, VaultCapabilities, Option<DocumentKind>, u32) -> bool,
+    ) {
+        for (id, path, meta) in self.notes() {
+            let capabilities = capabilities_for_name(path);
+            let open_match =
+                capabilities.in_switcher || plugin_extension_matches(path, plugin_extensions);
+            if !(open_match || capabilities.in_link_suggest) {
+                continue;
+            }
+            let mut effective = capabilities;
+            effective.in_switcher = open_match;
+            if !visit(path, effective, meta.leaf_kind, self.note_backlinks(id)) {
+                return;
+            }
+        }
+        for asset in self.asset_index.iter() {
+            let path = asset.path.as_str();
+            if self.metadata(path).is_some() {
+                continue;
+            }
+            let capabilities = capabilities_for_name(path);
+            let open_match =
+                capabilities.in_switcher || plugin_extension_matches(path, plugin_extensions);
+            if !(open_match || capabilities.in_link_suggest) {
+                continue;
+            }
+            let mut effective = capabilities;
+            effective.in_switcher = open_match;
+            if !visit(path, effective, None, 0) {
+                return;
+            }
+        }
+    }
+
     /// Note + asset revisions as one value, for caches that must notice
-    /// non-note changes (`.base`, PDF, plugin files).
+    /// non-structure changes (`.base`, PDF, plugin files) without reacting
+    /// to mtime-only timestamp bumps on content autosaves.
     pub fn content_revision(&self) -> VaultContentRevision {
-        let revision = self.graph_revision();
         VaultContentRevision {
-            note_revision: revision.note_revision,
-            asset_revision: revision.asset_revision,
+            note_revision: self.structure_revision(),
+            asset_revision: self.asset_index.revision(),
         }
     }
 }

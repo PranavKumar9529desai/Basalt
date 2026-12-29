@@ -22,16 +22,31 @@ pub struct SchemaFields {
     pub has_task: Field,
 }
 
-/// Build multi-tiered clauses for a single full-text query word:
-/// - Tier 1: Exact whole-term matches on title and body (elevated boost)
-/// - Tier 2: Search-as-you-type prefix match (with typo tolerance for 4+ char words)
-/// - Tier 3: Stemmed variant fallback
+/// Build multi-tiered clauses for a single full-text query word.
+/// Returns `(query, used_fuzzy)` where `used_fuzzy` is true when the word
+/// carried an edit-distance-1 prefix clause (the tiered fallback query).
+fn fuzzy_distance(word: &str, stemmed_root: Option<&str>, allow_fuzzy: bool) -> u8 {
+    if !allow_fuzzy {
+        return 0;
+    }
+    // Edit distance is derived from the stemmed root, never the unstemmed
+    // surface form: `running` stems to 3-char `run`, which must not explode
+    // into a distance-1 prefix expansion.
+    let root = stemmed_root.unwrap_or(word);
+    if root.chars().count() >= 4 {
+        1
+    } else {
+        0
+    }
+}
+
 pub fn build_word_clauses(
     fields: SchemaFields,
     word: &str,
     opts: &SearchOptions,
     stemmed_root: Option<&str>,
-) -> Box<dyn Query> {
+    allow_fuzzy: bool,
+) -> (Box<dyn Query>, bool) {
     let title_term = Term::from_field_text(fields.title, word);
     let body_term = Term::from_field_text(fields.body, word);
     let tag_text_term = Term::from_field_text(fields.tag_text, word);
@@ -68,75 +83,92 @@ pub fn build_word_clauses(
                 IndexRecordOption::WithFreqsAndPositions,
             )),
         ));
-    } else {
-        // TIER 1: Exact term boost (ensures exact word matches always beat partial prefixes!)
-        field_clauses.push((
-            Occur::Should,
-            Box::new(BoostQuery::new(
-                Box::new(TermQuery::new(
-                    title_term.clone(),
-                    IndexRecordOption::WithFreqsAndPositions,
-                )),
-                EXACT_TITLE_BOOST,
-            )),
-        ));
-        field_clauses.push((
-            Occur::Should,
-            Box::new(BoostQuery::new(
-                Box::new(TermQuery::new(
-                    body_term.clone(),
-                    IndexRecordOption::WithFreqsAndPositions,
-                )),
-                EXACT_BODY_BOOST,
-            )),
-        ));
+        return (
+            Box::new(tantivy::query::BooleanQuery::new(field_clauses)),
+            false,
+        );
+    }
 
-        // TIER 2: Search-as-you-type prefix match
-        // Typo tolerance: 4+ char words get edit distance 1 (e.g. "borow" -> "borrow")
-        let dist = if word.chars().count() >= 4 { 1 } else { 0 };
+    // TIER 1: Exact term boost (ensures exact word matches always beat partial prefixes!)
+    field_clauses.push((
+        Occur::Should,
+        Box::new(BoostQuery::new(
+            Box::new(TermQuery::new(
+                title_term.clone(),
+                IndexRecordOption::WithFreqsAndPositions,
+            )),
+            EXACT_TITLE_BOOST,
+        )),
+    ));
+    field_clauses.push((
+        Occur::Should,
+        Box::new(BoostQuery::new(
+            Box::new(TermQuery::new(
+                body_term.clone(),
+                IndexRecordOption::WithFreqsAndPositions,
+            )),
+            EXACT_BODY_BOOST,
+        )),
+    ));
+
+    // TIER 2: Search-as-you-type prefix match. Primary query uses distance 0;
+    // the fallback query carries distance 1 only for 4+ character stems.
+    let dist = fuzzy_distance(word, stemmed_root, allow_fuzzy);
+    let used_fuzzy = dist > 0;
+
+    field_clauses.push((
+        Occur::Should,
+        Box::new(BoostQuery::new(
+            Box::new(FuzzyTermQuery::new_prefix(title_term, dist, true)),
+            PREFIX_TITLE_BOOST,
+        )),
+    ));
+    field_clauses.push((
+        Occur::Should,
+        Box::new(BoostQuery::new(
+            Box::new(FuzzyTermQuery::new_prefix(body_term, dist, true)),
+            PREFIX_BODY_BOOST,
+        )),
+    ));
+    field_clauses.push((
+        Occur::Should,
+        Box::new(FuzzyTermQuery::new_prefix(tag_text_term, dist, true)),
+    ));
+
+    // TIER 3: Stemmed root matching if word stems to a shorter or different root
+    if let Some(stemmed) = stemmed_root {
+        let stemmed_title_term = Term::from_field_text(fields.title, stemmed);
+        let stemmed_body_term = Term::from_field_text(fields.body, stemmed);
+        let stem_dist = fuzzy_distance(word, Some(stemmed), allow_fuzzy);
 
         field_clauses.push((
             Occur::Should,
             Box::new(BoostQuery::new(
-                Box::new(FuzzyTermQuery::new_prefix(title_term, dist, true)),
+                Box::new(FuzzyTermQuery::new_prefix(
+                    stemmed_title_term,
+                    stem_dist,
+                    true,
+                )),
                 PREFIX_TITLE_BOOST,
             )),
         ));
         field_clauses.push((
             Occur::Should,
             Box::new(BoostQuery::new(
-                Box::new(FuzzyTermQuery::new_prefix(body_term, dist, true)),
+                Box::new(FuzzyTermQuery::new_prefix(
+                    stemmed_body_term,
+                    stem_dist,
+                    true,
+                )),
                 PREFIX_BODY_BOOST,
             )),
         ));
-        field_clauses.push((
-            Occur::Should,
-            Box::new(FuzzyTermQuery::new_prefix(tag_text_term, dist, true)),
-        ));
-
-        // TIER 3: Stemmed root matching if word stems to a shorter or different root
-        if let Some(stemmed) = stemmed_root {
-            let stemmed_title_term = Term::from_field_text(fields.title, stemmed);
-            let stemmed_body_term = Term::from_field_text(fields.body, stemmed);
-
-            field_clauses.push((
-                Occur::Should,
-                Box::new(BoostQuery::new(
-                    Box::new(FuzzyTermQuery::new_prefix(stemmed_title_term, dist, true)),
-                    PREFIX_TITLE_BOOST,
-                )),
-            ));
-            field_clauses.push((
-                Occur::Should,
-                Box::new(BoostQuery::new(
-                    Box::new(FuzzyTermQuery::new_prefix(stemmed_body_term, dist, true)),
-                    PREFIX_BODY_BOOST,
-                )),
-            ));
-        }
     }
 
-    Box::new(tantivy::query::BooleanQuery::new(field_clauses))
+    (
+        Box::new(tantivy::query::BooleanQuery::new(field_clauses)),
+        used_fuzzy,
+    )
 }
 
 /// Build multi-word contiguous phrase boost clauses (`PhraseQuery`).
@@ -152,19 +184,18 @@ pub fn build_phrase_clauses(
         return Vec::new();
     }
 
-    let title_terms: Vec<Term> = words
+    // Stem each word once and reuse the result for both title and body terms.
+    let stemmed: Vec<String> = words
         .iter()
-        .map(|w| {
-            let s = stem_fn(w).unwrap_or_else(|| w.to_string());
-            Term::from_field_text(fields.title, &s)
-        })
+        .map(|word| stem_fn(word).unwrap_or_else(|| (*word).to_string()))
         .collect();
-    let body_terms: Vec<Term> = words
+    let title_terms: Vec<Term> = stemmed
         .iter()
-        .map(|w| {
-            let s = stem_fn(w).unwrap_or_else(|| w.to_string());
-            Term::from_field_text(fields.body, &s)
-        })
+        .map(|word| Term::from_field_text(fields.title, word))
+        .collect();
+    let body_terms: Vec<Term> = stemmed
+        .iter()
+        .map(|word| Term::from_field_text(fields.body, word))
         .collect();
 
     let mut title_phrase = PhraseQuery::new(title_terms);

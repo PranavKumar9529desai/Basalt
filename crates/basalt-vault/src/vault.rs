@@ -65,8 +65,15 @@ pub struct Vault {
     /// Asset index — already a self-contained module with its own surface
     /// (`AssetIndex::{upsert, remove, get, all}`), so the field stays public.
     pub asset_index: AssetIndex,
+    /// Structural revision of the candidate set (paths, leaf kinds, folders):
+    /// the inputs the suggest cache keys on. Timestamp-only updates must not
+    /// advance this — content autosaves would wipe a 25k `SuggestIndex`.
     #[serde(skip)]
     structure_revision: u64,
+    /// Combined revision of every input of the tree payload (structure and
+    /// timestamps), distinct from the suggest cache's structure revision.
+    #[serde(skip)]
+    tree_revision: u64,
     #[serde(skip)]
     link_revision: u64,
     #[serde(skip)]
@@ -115,6 +122,7 @@ impl Vault {
             note_revisions: HashMap::new(),
             timestamps: HashMap::new(),
             structure_revision: 0,
+            tree_revision: 0,
             link_revision: 0,
             change_sink: ChangeSink::default(),
             tag_index: crate::tag_index::TagIndex::default(),
@@ -139,7 +147,7 @@ impl Vault {
             .collect();
         if next != self.empty_dirs {
             self.empty_dirs = next;
-            self.structure_revision = self.structure_revision.wrapping_add(1);
+            self.bump_structure_revision();
             true
         } else {
             false
@@ -149,7 +157,7 @@ impl Vault {
     pub fn add_empty_dir(&mut self, rel: &str) {
         let trimmed = rel.trim_matches('/');
         if !trimmed.is_empty() && self.empty_dirs.insert(trimmed.to_string()) {
-            self.structure_revision = self.structure_revision.wrapping_add(1);
+            self.bump_structure_revision();
         }
     }
 
@@ -163,7 +171,7 @@ impl Vault {
         self.empty_dirs
             .retain(|d| d != trimmed && !d.starts_with(&slash));
         if self.empty_dirs.len() != before {
-            self.structure_revision = self.structure_revision.wrapping_add(1);
+            self.bump_structure_revision();
         }
     }
 
@@ -192,7 +200,7 @@ impl Vault {
             .collect();
         self.empty_dirs = updated;
         if changed {
-            self.structure_revision = self.structure_revision.wrapping_add(1);
+            self.bump_structure_revision();
         }
     }
 
@@ -287,7 +295,7 @@ impl Vault {
         self.tag_index.remove_note(&previous_tags, id);
         self.tag_index.add_note(&tags, id);
         if structure_changed {
-            self.structure_revision = self.structure_revision.wrapping_add(1);
+            self.bump_structure_revision();
         }
         if tags_changed || links_changed || !existed {
             self.link_revision = self.link_revision.wrapping_add(1);
@@ -378,7 +386,7 @@ impl Vault {
         self.note_revisions.remove(&id);
         self.graph.remove_note(path, &mut self.arena);
         self.tag_index.remove_note(&tags, id);
-        self.structure_revision = self.structure_revision.wrapping_add(1);
+        self.bump_structure_revision();
         self.link_revision = self.link_revision.wrapping_add(1);
         self.change_sink.emit(VaultChange {
             path: path.to_string(),
@@ -408,7 +416,9 @@ impl Vault {
         let changed = self.timestamps.insert(id, (mtime, ctime)) != Some((mtime, ctime));
         if changed {
             self.bump_note_revision(id);
-            self.structure_revision = self.structure_revision.wrapping_add(1);
+            // Timestamp-only change: the tree payload refresh needs to see it,
+            // but the candidate set (and thus the suggest cache) is unchanged.
+            self.tree_revision = self.tree_revision.wrapping_add(1);
             self.change_sink.emit(VaultChange {
                 path: path.to_string(),
                 old_path: None,
@@ -436,6 +446,7 @@ impl Vault {
             self.timestamps.insert(id, (Some(mtime), ctime)) != Some((Some(mtime), ctime));
         if changed {
             self.bump_note_revision(id);
+            self.tree_revision = self.tree_revision.wrapping_add(1);
         }
     }
 
@@ -446,6 +457,7 @@ impl Vault {
             self.timestamps.insert(id, (mtime, Some(ctime))) != Some((mtime, Some(ctime)));
         if changed {
             self.bump_note_revision(id);
+            self.tree_revision = self.tree_revision.wrapping_add(1);
         }
     }
     /// Incoming-link count for an indexed note. The suggestion ranker uses this
@@ -454,6 +466,19 @@ impl Vault {
         self.graph
             .get_back_links(id)
             .map_or(0, |links| links.len() as u32)
+    }
+
+    fn bump_structure_revision(&mut self) {
+        self.structure_revision = self.structure_revision.wrapping_add(1);
+        self.tree_revision = self.tree_revision.wrapping_add(1);
+    }
+
+    /// Structural (candidate-set) revision: advances on path/kind/folder
+    /// changes, never on timestamp-only updates. Used by cache keys that only
+    /// depend on what can be suggested (e.g. `SuggestCacheKey`).
+    #[must_use]
+    pub fn structure_revision(&self) -> u64 {
+        self.structure_revision
     }
 
     fn bump_note_revision(&mut self, id: NodeId) {
@@ -472,7 +497,7 @@ impl Vault {
 
     pub fn graph_revision(&self) -> VaultGraphRevision {
         VaultGraphRevision {
-            note_revision: self.structure_revision,
+            note_revision: self.tree_revision,
             link_revision: self.link_revision,
             asset_revision: self.asset_index.revision(),
         }
@@ -1066,5 +1091,35 @@ mod tests {
                 .is_empty(),
             "re-registering the note without the embed drops the reverse ref"
         );
+    }
+    #[test]
+    fn timestamp_only_updates_keep_candidate_structure_revision_stable() {
+        let mut vault = Vault::new();
+        vault.add_note("a.md", "first body");
+        let content_before = vault.content_revision();
+        let structure_before = vault.structure_revision();
+        let graph_before = vault.graph_revision();
+
+        vault.set_timestamps("a.md", Some(10), Some(20));
+        assert_eq!(
+            vault.content_revision(),
+            content_before,
+            "timestamp-only updates must not advance the suggest cache revision"
+        );
+        assert_eq!(vault.structure_revision(), structure_before);
+        assert_ne!(
+            vault.graph_revision().note_revision,
+            graph_before.note_revision,
+            "tree payload revision still tracks timestamp changes"
+        );
+
+        // Content-only autosave: same leaf kind/tags with refreshed timestamps.
+        vault.add_note("a.md", "second body");
+        vault.set_timestamps("a.md", Some(11), Some(21));
+        assert_eq!(vault.content_revision(), content_before);
+
+        // Structural change (new path) still advances the suggest key.
+        vault.add_note("b.md", "new note");
+        assert_ne!(vault.content_revision().note_revision, structure_before);
     }
 }

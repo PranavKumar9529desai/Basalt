@@ -1262,6 +1262,10 @@ mod seam_tests {
             vault,
             basalt_types::GenerationSource::new(0).token(),
         ));
+        session
+            .vault
+            .write()
+            .add_note("held.md", "# Held\n\nheldterm needle\n");
         *session.search.write() = Some(search);
         *crate::get_state().session.write() = Some(session);
 

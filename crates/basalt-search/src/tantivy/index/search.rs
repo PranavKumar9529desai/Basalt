@@ -1,20 +1,18 @@
 use super::super::query::ParsedQuery;
 use super::super::snippets::{
     extract_file_matches, extract_regex_matches, retain_whole_word_highlights, TermMatcher,
+    DEFAULT_CONTEXT_LINES,
 };
 use super::{BodyBatchLoader, Result, TantivyIndex};
-use basalt_types::{FileMatch, LineMatch};
-use std::collections::HashMap;
+use basalt_types::{FileMatch, LineMatch, SearchOptions};
+use std::collections::{HashMap, HashSet};
 use tantivy::collector::{Count, TopDocs};
 use tantivy::query::{BooleanQuery, BoostQuery, Occur, RegexQuery};
 use tantivy::schema::Value;
-use tantivy::TantivyDocument;
+use tantivy::{DocAddress, TantivyDocument};
 
 /// Max line-level matches extracted per file in a snippet.
 const MAX_MATCHES_PER_FILE: usize = 30;
-
-/// Context lines captured before/after each match in a snippet.
-const CONTEXT_LINES: usize = 4;
 
 impl TantivyIndex {
     /// Extract the stemmed root using the index's "en_stem" tokenizer.
@@ -51,40 +49,87 @@ impl TantivyIndex {
         &self,
         query_str: &str,
         limit: usize,
-        opts: basalt_types::SearchOptions,
+        opts: SearchOptions,
     ) -> Result<(Vec<FileMatch>, u64)> {
-        self.search_with_options_loader(query_str, limit, opts, None)
+        self.search_with_options_loader_and_context(
+            query_str,
+            limit,
+            opts,
+            None,
+            DEFAULT_CONTEXT_LINES,
+            &|| false,
+        )
     }
 
     /// Builder + query path with an external body resolver for documents whose
-    /// body was not stored in Tantivy (raw Markdown notes).
+    /// body was not stored in Tantivy (raw Markdown notes). Default context lines.
     pub fn search_with_options_loader(
         &self,
         query_str: &str,
         limit: usize,
-        opts: basalt_types::SearchOptions,
+        opts: SearchOptions,
         body_loader: Option<BodyBatchLoader<'_>>,
     ) -> Result<(Vec<FileMatch>, u64)> {
+        self.search_with_options_loader_and_context(
+            query_str,
+            limit,
+            opts,
+            body_loader,
+            DEFAULT_CONTEXT_LINES,
+            &|| false,
+        )
+    }
+
+    /// Same as [`Self::search_with_options`], with explicit snippet context lines.
+    pub fn search_with_options_and_context(
+        &self,
+        query_str: &str,
+        limit: usize,
+        opts: SearchOptions,
+        context_lines: usize,
+    ) -> Result<(Vec<FileMatch>, u64)> {
+        self.search_with_options_loader_and_context(
+            query_str,
+            limit,
+            opts,
+            None,
+            context_lines,
+            &|| false,
+        )
+    }
+
+    /// Full query path with body resolver, snippet context lines, and cooperative
+    /// cancellation checked every 16 documents during extraction.
+    pub fn search_with_options_loader_and_context(
+        &self,
+        query_str: &str,
+        limit: usize,
+        opts: SearchOptions,
+        body_loader: Option<BodyBatchLoader<'_>>,
+        context_lines: usize,
+        is_superseded: &dyn Fn() -> bool,
+    ) -> Result<(Vec<FileMatch>, u64)> {
+        if limit == 0 {
+            return Ok((vec![], 0));
+        }
         let searcher = self.reader.searcher();
 
         // Regex mode: one pattern across all text fields, no word splitting.
         // The case and whole-word toggles are enforced snippet-side inside
         // search_regex — the index tokens stay lowercased either way.
         if opts.regex {
-            return self.search_regex(
+            return self.search_regex_with_context(
                 query_str,
                 limit,
                 &searcher,
                 opts.case_sensitive,
                 opts.whole_word,
                 body_loader,
+                context_lines,
+                is_superseded,
             );
         }
 
-        // The parsed expression keeps lowered and raw forms: the lowered form
-        // drives the index queries (the tokenizer lowercases at index time);
-        // the raw form drives case-sensitive snippet matching so the `Aa`
-        // toggle filters on what the user actually typed.
         let parsed = ParsedQuery::parse(query_str);
         if !parsed.valid || parsed.is_empty() {
             return Ok((vec![], 0));
@@ -100,52 +145,42 @@ impl TantivyIndex {
             has_task: self.has_task_field,
         };
 
-        let Some(query) =
+        let Some(tiered) =
             crate::tantivy::scoring::build_search_query(fields, &parsed, &opts, |w| {
                 self.stem_word(w)
             })
         else {
             return Ok((vec![], 0));
         };
-        // Only line/block/section/task clauses need the stored body re-read.
-        // Tag patterns and leaf-kind filters are index-exact, so they keep
-        // `limit` retrieval and the Count collector's total.
-        // ponytail: exact counts read every broad candidate; add unit-level
-        // postings if 25k-vault measurements warrant it.
+
+        // Body scopes need the stored body re-read; text toggles post-filter
+        // snippets. Both must process every matching candidate for accurate
+        // counts/limits; plain queries use TopDocs(limit) + Count.
         let needs_body_scan = parsed.has_body_scopes();
-        let retrieval_limit = if needs_body_scan {
+        let filter_text_toggles = parsed.has_positive_terms();
+        let toggle_filter = filter_text_toggles && (opts.case_sensitive || opts.whole_word);
+        let exhaustive = needs_body_scan || toggle_filter;
+        let retrieval_limit = if exhaustive {
             searcher.num_docs() as usize
         } else {
             limit
         };
-        let (top_docs, total_docs) =
-            searcher.search(&query, &(TopDocs::with_limit(retrieval_limit), Count))?;
 
-        // Tag operands never reach the term list, so snippet matching uses the
-        // words the user typed; `raw_terms` keeps their casing for the `Aa`
-        // toggle while `terms` stays lowered for the default matcher.
         let mut terms: Vec<&str> = Vec::new();
         let mut raw_terms: Vec<&str> = Vec::new();
         for (lowered, raw) in &parsed.terms {
             terms.push(lowered.as_str());
             raw_terms.push(raw.as_str());
         }
-        // Build the matcher once for the whole query, then reuse it across
-        // every result doc (avoids rebuilding the AhoCorasick automaton per
-        // document — ADR-023 §2.5). With `Aa` on, the matcher marks exact
-        // case only; the index itself stays lowercased.
         let matcher = if opts.case_sensitive {
             TermMatcher::new_case(&raw_terms, true)
         } else {
             TermMatcher::new_case(&terms, false)
         };
 
-        // Whole-word mode bounds highlights to whole words: the index matches
-        // stemmed tokens ("packs" stems to "pack"), so an unbounded snippet
-        // would highlight "pack" inside "Packs".
         let matches_fn = |body: &str| {
             let mut matches = match &matcher {
-                Some(m) => extract_file_matches(body, m, MAX_MATCHES_PER_FILE, CONTEXT_LINES),
+                Some(m) => extract_file_matches(body, m, MAX_MATCHES_PER_FILE, context_lines),
                 None => vec![],
             };
             if opts.whole_word {
@@ -153,56 +188,97 @@ impl TantivyIndex {
             }
             matches
         };
-
         let body_filter = |body: &str| parsed.matches(body, opts.case_sensitive, opts.whole_word);
-        let results = self.build_file_matches(
+        let body_filter_ref = if needs_body_scan {
+            Some(&body_filter as &dyn Fn(&str) -> bool)
+        } else {
+            None
+        };
+
+        let (primary_docs, primary_total) = searcher.search(
+            &*tiered.primary,
+            &(TopDocs::with_limit(retrieval_limit), Count),
+        )?;
+        if is_superseded() {
+            return Ok((vec![], 0));
+        }
+        let primary_addrs: HashSet<DocAddress> =
+            primary_docs.iter().map(|(_, address)| *address).collect();
+        let primary_results = self.build_file_matches(
             &searcher,
-            top_docs,
-            matches_fn,
+            primary_docs,
+            &matches_fn,
             opts.case_sensitive,
             opts.whole_word,
-            parsed.has_positive_terms(),
-            if needs_body_scan {
-                Some(&body_filter as &dyn Fn(&str) -> bool)
-            } else {
-                None
-            },
+            filter_text_toggles,
+            body_filter_ref,
             body_loader,
+            is_superseded,
         )?;
+        let Some(mut results) = primary_results else {
+            return Ok((vec![], 0));
+        };
+        let mut total_docs = primary_total as u64;
 
-        if needs_body_scan {
+        if results.len() < limit {
+            if let Some(fuzzy_query) = tiered.fuzzy.as_ref() {
+                let (fuzzy_docs, fuzzy_total) = searcher.search(
+                    &**fuzzy_query,
+                    &(TopDocs::with_limit(retrieval_limit), Count),
+                )?;
+                if is_superseded() {
+                    return Ok((vec![], 0));
+                }
+                let extra_docs: Vec<_> = fuzzy_docs
+                    .into_iter()
+                    .filter(|(_, address)| !primary_addrs.contains(address))
+                    .collect();
+                let extra = self.build_file_matches(
+                    &searcher,
+                    extra_docs,
+                    &matches_fn,
+                    opts.case_sensitive,
+                    opts.whole_word,
+                    filter_text_toggles,
+                    body_filter_ref,
+                    body_loader,
+                    is_superseded,
+                )?;
+                let Some(extra) = extra else {
+                    return Ok((vec![], 0));
+                };
+                results.extend(extra);
+                total_docs = (fuzzy_total as u64).max(total_docs);
+            }
+        }
+
+        if exhaustive {
             let total = results.len() as u64;
-            Ok((results.into_iter().take(limit).collect(), total))
+            results.truncate(limit);
+            Ok((results, total))
         } else {
-            Ok((results, total_docs as u64))
+            results.truncate(limit);
+            Ok((results, total_docs))
         }
     }
 
     /// Shared result tail for every search mode: walk the top docs, pull the
     /// stored `path`/`title`/`body`/`leaf_kind` fields, and build the
-    /// `matches` via `matches_fn` over the stored body. Both the term and
-    /// regex paths funnel through here so the shape never drifts.
-    ///
-    /// Toggle enforcement lives here too: the `Aa`/whole-word rules are only
-    /// checkable against stored text (index tokens are lowercased and
-    /// stemmed), so a file survives with a surviving body highlight — or a
-    /// title hit under the same rules, which keeps its empty `matches`
-    /// exactly like the untoggled default (snippets only scan the body).
+    /// `matches` via `matches_fn` over the stored body. Returns `None` when
+    /// superseded during extraction.
     #[allow(clippy::too_many_arguments)]
-    fn build_file_matches<F>(
+    fn build_file_matches(
         &self,
         searcher: &tantivy::Searcher,
         top_docs: Vec<(tantivy::Score, tantivy::DocAddress)>,
-        matches_fn: F,
+        matches_fn: &dyn Fn(&str) -> Vec<LineMatch>,
         case_sensitive: bool,
         whole_word: bool,
         filter_text_toggles: bool,
         body_filter: Option<&dyn Fn(&str) -> bool>,
         body_loader: Option<BodyBatchLoader<'_>>,
-    ) -> Result<Vec<FileMatch>>
-    where
-        F: Fn(&str) -> Vec<LineMatch>,
-    {
+        is_superseded: &dyn Fn() -> bool,
+    ) -> Result<Option<Vec<FileMatch>>> {
         struct Candidate {
             score: tantivy::Score,
             path: String,
@@ -213,7 +289,10 @@ impl TantivyIndex {
 
         let mut candidates = Vec::with_capacity(top_docs.len());
         let mut missing_paths: Vec<String> = Vec::new();
-        for (score, doc_address) in top_docs {
+        for (doc_index, (score, doc_address)) in top_docs.into_iter().enumerate() {
+            if doc_index.is_multiple_of(16) && is_superseded() {
+                return Ok(None);
+            }
             let doc: TantivyDocument = searcher.doc(doc_address)?;
             let path = doc
                 .get_first(self.path_field)
@@ -225,9 +304,6 @@ impl TantivyIndex {
                 .and_then(|v| v.as_str())
                 .unwrap_or("")
                 .to_string();
-            // Read the kind stored at index time. Re-classifying here would
-            // use the extracted body, not the file, and miss the frontmatter
-            // that marks a `.excalidraw.md` note as a drawing.
             let leaf_kind = doc
                 .get_first(self.leaf_kind_field)
                 .and_then(|v| v.as_str())
@@ -248,8 +324,9 @@ impl TantivyIndex {
             });
         }
 
-        // Resolve every un-stored Markdown body in one batch (the host loads
-        // cache misses in parallel via Rayon).
+        if is_superseded() {
+            return Ok(None);
+        }
         let mut loaded: HashMap<String, Option<String>> = if missing_paths.is_empty() {
             HashMap::new()
         } else if let Some(loader) = body_loader {
@@ -257,9 +334,15 @@ impl TantivyIndex {
         } else {
             HashMap::new()
         };
+        if is_superseded() {
+            return Ok(None);
+        }
 
         let mut results = Vec::with_capacity(candidates.len());
-        for hit in candidates {
+        for (hit_index, hit) in candidates.into_iter().enumerate() {
+            if hit_index.is_multiple_of(16) && is_superseded() {
+                return Ok(None);
+            }
             let body_owned = hit
                 .stored_body
                 .or_else(|| loaded.remove(&hit.path).flatten())
@@ -272,8 +355,6 @@ impl TantivyIndex {
             let title = hit.title;
             let mut matches = matches_fn(body);
 
-            // Check if the body already contains a match corresponding to the note title.
-            // If present, promote it to index 0 with its genuine line number and highlights.
             let body_title_idx = matches.iter().position(|m| {
                 let clean = m.text.trim_start_matches('#').trim();
                 clean.eq_ignore_ascii_case(title.trim())
@@ -289,8 +370,6 @@ impl TantivyIndex {
                     matches.insert(0, m);
                 }
             } else {
-                // When the title is not in the body (e.g. drawings, canvases, or title-only notes),
-                // prepend a title match entry if the title matches query terms.
                 let title_matches = matches_fn(&title);
                 if let Some(mut title_match) = title_matches.into_iter().next() {
                     title_match.line_number = 0;
@@ -313,21 +392,10 @@ impl TantivyIndex {
             results.retain(|fm| !fm.matches.is_empty() || !matches_fn(&fm.title).is_empty());
         }
 
-        Ok(results)
+        Ok(Some(results))
     }
 
-    /// Regex mode: the whole query is one pattern matched against title (3×
-    /// boost), body, and tags via tantivy `RegexQuery` per field, OR'd. No
-    /// word splitting — `bor+ow` matches the token "borrow" and nothing else.
-    ///
-    /// Index terms are lowercased by the `en_stem` tokenizer, so the index
-    /// query is always case-insensitive (`(?i)`); case sensitivity is
-    /// enforced on the snippet side. With the `Aa` toggle on, the snippet
-    /// regex matches exact case only, and files with no exact-case hit
-    /// (body or title) drop out. Whole-word mode additionally bounds regex
-    /// highlights to whole words, the same bound the term path applies.
-    /// Invalid patterns (e.g. `[`) return no results rather than an error:
-    /// the user keeps typing until the pattern compiles.
+    #[allow(clippy::too_many_arguments)]
     pub fn search_regex(
         &self,
         pattern: &str,
@@ -337,9 +405,33 @@ impl TantivyIndex {
         whole_word: bool,
         body_loader: Option<BodyBatchLoader<'_>>,
     ) -> Result<(Vec<FileMatch>, u64)> {
-        // Handle glob-style wildcards: users frequently type `*txt` or `*pr*`
-        // expecting wildcard matching, where raw regex would fail on a
-        // dangling repeat operator. Normalize raw `*` to `.*`.
+        self.search_regex_with_context(
+            pattern,
+            limit,
+            searcher,
+            case_sensitive,
+            whole_word,
+            body_loader,
+            DEFAULT_CONTEXT_LINES,
+            &|| false,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn search_regex_with_context(
+        &self,
+        pattern: &str,
+        limit: usize,
+        searcher: &tantivy::Searcher,
+        case_sensitive: bool,
+        whole_word: bool,
+        body_loader: Option<BodyBatchLoader<'_>>,
+        context_lines: usize,
+        is_superseded: &dyn Fn() -> bool,
+    ) -> Result<(Vec<FileMatch>, u64)> {
+        if limit == 0 {
+            return Ok((vec![], 0));
+        }
         let mut effective_pattern = pattern.to_string();
         if effective_pattern.starts_with('*') {
             effective_pattern = format!(".{effective_pattern}");
@@ -352,9 +444,6 @@ impl TantivyIndex {
                 effective_pattern.insert(last_idx, '.');
             }
         }
-        // Guard against all-wildcard scans (e.g. `.*`, `*`, `.+`, `^$`) that
-        // match every term in the index FST and freeze the worker thread.
-        // Require at least one literal character.
         let has_searchable = effective_pattern
             .chars()
             .any(|c| c.is_alphanumeric() || c == '_' || c == '-');
@@ -362,9 +451,6 @@ impl TantivyIndex {
             return Ok((vec![], 0));
         }
 
-        // Snippet-side regex doubles as the validity gate. tantivy's fst
-        // automaton rejects a few constructs the `regex` crate accepts; both
-        // error paths return empty results.
         let snippet_re = match regex::RegexBuilder::new(&effective_pattern)
             .case_insensitive(!case_sensitive)
             .build()
@@ -389,34 +475,47 @@ impl TantivyIndex {
             (Occur::Should, Box::new(tag_q)),
         ]);
 
+        let toggle_filter = case_sensitive || whole_word;
+        let retrieval_limit = if toggle_filter {
+            searcher.num_docs() as usize
+        } else {
+            limit
+        };
         let (top_docs, total_docs) =
-            searcher.search(&query, &(TopDocs::with_limit(limit), Count))?;
-        let total_docs = total_docs as u64;
+            searcher.search(&query, &(TopDocs::with_limit(retrieval_limit), Count))?;
+        if is_superseded() {
+            return Ok((vec![], 0));
+        }
 
         let matches_fn = |body: &str| {
             let mut matches =
-                extract_regex_matches(body, &snippet_re, MAX_MATCHES_PER_FILE, CONTEXT_LINES);
+                extract_regex_matches(body, &snippet_re, MAX_MATCHES_PER_FILE, context_lines);
             if whole_word {
                 retain_whole_word_highlights(&mut matches);
             }
             matches
         };
 
-        // Toggle enforcement mirrors the term path: a file survives `Aa` /
-        // whole-word mode only with a surviving body highlight, or a title
-        // hit under the same rules (checked through the same snippet regex).
         let results = self.build_file_matches(
             searcher,
             top_docs,
-            matches_fn,
+            &matches_fn,
             case_sensitive,
             whole_word,
             true,
             None,
             body_loader,
+            is_superseded,
         )?;
-
-        Ok((results, total_docs))
+        let Some(results) = results else {
+            return Ok((vec![], 0));
+        };
+        if toggle_filter {
+            let total = results.len() as u64;
+            Ok((results.into_iter().take(limit).collect(), total))
+        } else {
+            Ok((results, total_docs as u64))
+        }
     }
 }
 

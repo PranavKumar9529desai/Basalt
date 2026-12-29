@@ -875,4 +875,131 @@ Token gamma_hit is in storage.
             .unwrap();
         assert_eq!(results.len(), 1, "toggles must not filter a tag-only hit");
     }
+    #[test]
+    fn stemmed_fuzzy_distance_uses_stem_length_not_surface_length() {
+        let dir = tempdir().unwrap();
+        let idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+        idx.update_document(
+            "run.md",
+            "run",
+            "running releases the build",
+            "",
+            Some(basalt_types::DocumentKind::Markdown),
+        )
+        .unwrap();
+        idx.update_document(
+            "fun.md",
+            "fun",
+            "fun things happen",
+            "",
+            Some(basalt_types::DocumentKind::Markdown),
+        )
+        .unwrap();
+        idx.commit().unwrap();
+        let (results, _) = idx
+            .search_with_options("running", 10, Default::default())
+            .unwrap();
+        let paths: Vec<&str> = results.iter().map(|r| r.path.as_str()).collect();
+        assert_eq!(
+            paths,
+            vec!["run.md"],
+            "stem `run` is <4 chars: no dist-1 expansion"
+        );
+    }
+
+    #[test]
+    fn primary_results_skip_fuzzy_fallback_when_limit_is_met() {
+        let dir = tempdir().unwrap();
+        let idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+        idx.update_document(
+            "pack.md",
+            "pack",
+            "pack exact",
+            "",
+            Some(basalt_types::DocumentKind::Markdown),
+        )
+        .unwrap();
+        idx.update_document(
+            "park.md",
+            "park",
+            "park typo neighbour",
+            "",
+            Some(basalt_types::DocumentKind::Markdown),
+        )
+        .unwrap();
+        idx.commit().unwrap();
+        let (results, total) = idx
+            .search_with_options("pack", 1, Default::default())
+            .unwrap();
+        assert_eq!(results.len(), 1);
+        assert_eq!(
+            total, 1,
+            "fuzzy expansion is skipped once primary hits fill the limit"
+        );
+        assert_eq!(results[0].path, "pack.md");
+    }
+
+    #[test]
+    fn context_lines_are_configurable_and_default_to_zero() {
+        let dir = tempdir().unwrap();
+        let idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+        idx.update_document(
+            "note.md",
+            "note",
+            "one
+two
+needle
+three
+four",
+            "",
+            Some(basalt_types::DocumentKind::Markdown),
+        )
+        .unwrap();
+        idx.commit().unwrap();
+        let (compact, _) = idx
+            .search_with_options("needle", 5, Default::default())
+            .unwrap();
+        assert!(compact[0].matches[0].context_before.is_empty());
+        assert!(compact[0].matches[0].context_after.is_empty());
+        let (expanded, _) = idx
+            .search_with_options_and_context("needle", 5, Default::default(), 4)
+            .unwrap();
+        assert_eq!(expanded[0].matches[0].context_before.len(), 2);
+        assert_eq!(expanded[0].matches[0].context_after.len(), 2);
+    }
+
+    #[test]
+    fn scoped_query_aborts_mid_extraction_when_superseded() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let dir = tempdir().unwrap();
+        let idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+        for i in 0..80 {
+            idx.update_document(
+                &format!("n{i}.md"),
+                "n",
+                "line alpha beta",
+                "",
+                Some(basalt_types::DocumentKind::Markdown),
+            )
+            .unwrap();
+        }
+        idx.commit().unwrap();
+        let calls = AtomicUsize::new(0);
+        let superseded = || {
+            calls.fetch_add(1, Ordering::Relaxed);
+            calls.load(Ordering::Relaxed) >= 3
+        };
+        let (results, total) = idx
+            .search_with_options_loader_and_context(
+                "line:(alpha beta)",
+                10,
+                Default::default(),
+                None,
+                0,
+                &superseded,
+            )
+            .unwrap();
+        assert!(results.is_empty());
+        assert_eq!(total, 0);
+    }
 }

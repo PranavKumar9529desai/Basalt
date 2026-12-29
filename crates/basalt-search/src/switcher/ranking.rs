@@ -12,8 +12,12 @@ pub fn is_word_boundary(s: &str, byte_idx: usize) -> bool {
     if byte_idx == 0 {
         return true;
     }
-    let prev_bytes = &s[..byte_idx];
-    let curr_bytes = &s[byte_idx..];
+    let Some(prev_bytes) = s.get(..byte_idx) else {
+        return false;
+    };
+    let Some(curr_bytes) = s.get(byte_idx..) else {
+        return false;
+    };
     let prev_char = match prev_bytes.chars().next_back() {
         Some(c) => c,
         None => return true,
@@ -46,12 +50,75 @@ pub fn is_word_boundary(s: &str, byte_idx: usize) -> bool {
     false
 }
 
-/// Evaluates high-tier non-fuzzy matches: Exact, Prefix, Substring, and Acronym.
-/// Returns (score, byte_indices) if a structural match is found.
-pub fn score_structural_match(
-    candidate: &Candidate,
+/// Find a case-insensitive substring and return its **original string** byte
+/// range (always char-boundary safe, even when lowercasing changes byte
+/// lengths or expands a character).
+fn find_ci_range(
+    target: &str,
+    target_lower: &str,
     query: &str,
     query_lower: &str,
+) -> Option<(usize, usize)> {
+    if target.is_ascii() && query.is_ascii() {
+        let start = target_lower.find(query_lower)?;
+        let end = start + query.len();
+        return (end <= target.len()).then_some((start, end));
+    }
+    // Non-ASCII char-wise lower comparison; never slices the original string
+    // with a lowercased byte offset (which can land mid-UTF-8 or mid-char).
+    if query_lower.is_empty() {
+        return Some((0, 0));
+    }
+    for (start, _) in target.char_indices() {
+        let mut expected = query_lower.chars();
+        let mut next_expected = expected.next();
+        let mut end = None;
+        let mut failed = false;
+        for (offset, ch) in target[start..].char_indices() {
+            for lower_ch in ch.to_lowercase() {
+                match next_expected {
+                    Some(want) if want == lower_ch => {
+                        next_expected = expected.next();
+                    }
+                    _ => {
+                        failed = true;
+                        break;
+                    }
+                }
+                if next_expected.is_none() {
+                    end = Some(start + offset + ch.len_utf8());
+                    break;
+                }
+            }
+            if failed || end.is_some() {
+                break;
+            }
+        }
+        if !failed {
+            if let Some(end) = end {
+                return Some((start, end));
+            }
+        }
+    }
+    // Contextual lowercase rules can differ from char-wise expansion; map by
+    // char position so offsets remain valid char boundaries.
+    let lower_start = target_lower.find(query_lower)?;
+    let char_start = target_lower[..lower_start].chars().count();
+    let char_end = char_start + query_lower.chars().count();
+    let start = byte_offset_for_char_count(target, char_start);
+    let end = byte_offset_for_char_count(target, char_end);
+    Some((start, end))
+}
+
+/// Evaluates high-tier non-fuzzy matches: Exact, Prefix, Substring, and Acronym.
+/// `query_chars` is the lowercased query precomputed once per query (no
+/// per-note `Vec<char>` allocation for acronym matching).
+/// Returns (score, byte_indices) if a structural match is found.
+pub fn score_structural_match(
+    candidate: &Candidate<'_>,
+    query: &str,
+    query_lower: &str,
+    query_chars: &[char],
 ) -> Option<(u32, Vec<u32>)> {
     if query_lower.is_empty() {
         return None;
@@ -59,14 +126,14 @@ pub fn score_structural_match(
 
     let is_path_query = query_lower.contains('/') || query_lower.contains('\\');
     let target = if is_path_query {
-        &candidate.path
+        candidate.path
     } else {
-        &candidate.title
+        candidate.title
     };
     let target_lower = if is_path_query {
-        &candidate.path_lower
+        candidate.path_lower
     } else {
-        &candidate.title_lower
+        candidate.title_lower
     };
 
     // 1. Tier 1: Exact match
@@ -87,14 +154,22 @@ pub fn score_structural_match(
         if target.starts_with(query) {
             score += 500;
         }
-        // Match query byte length in target
-        let match_end = byte_offset_for_char_count(target, query.chars().count());
+        let match_end = if target.is_ascii() && query.is_ascii() {
+            query.len().min(target.len())
+        } else {
+            find_ci_range(target, target_lower, query, query_lower)
+                .filter(|(start, _)| *start == 0)
+                .map_or_else(
+                    || byte_offset_for_char_count(target, query_lower.chars().count()),
+                    |(_, end)| end,
+                )
+        };
         let byte_indices = byte_range_indices(target, 0, match_end);
         return Some((score, byte_indices));
     }
 
     // 3. Tier 3 & 4: Contiguous Substring match
-    if let Some(start_byte) = target_lower.find(query_lower) {
+    if let Some((start_byte, match_end)) = find_ci_range(target, target_lower, query, query_lower) {
         let is_boundary = is_word_boundary(target, start_byte);
         let base_score = if is_boundary {
             WORD_BOUNDARY_SUBSTRING_SCORE
@@ -108,17 +183,16 @@ pub fn score_structural_match(
         let len_bonus = (100 - len_diff) * (if is_boundary { 10 } else { 5 });
 
         let mut score = base_score + start_pos_bonus + len_bonus;
-        if &target[start_byte..start_byte + query.len()] == query {
+        if target.get(start_byte..match_end) == Some(query) {
             score += 200; // Case match bonus
         }
 
-        let match_end = start_byte + query.len();
         let byte_indices = byte_range_indices(target, start_byte, match_end);
         return Some((score, byte_indices));
     }
 
     // 4. Tier 5: Acronym / Word-Initial match (e.g. "dn" for "Daily Notes")
-    if let Some(acronym_indices) = match_acronym(target, query_lower) {
+    if let Some(acronym_indices) = match_acronym(target, query_chars) {
         let len_diff = target.len().min(100) as u32;
         let score = ACRONYM_MATCH_SCORE + (100 - len_diff) * 10;
         return Some((score, acronym_indices));
@@ -127,9 +201,9 @@ pub fn score_structural_match(
     None
 }
 
-/// Matches query characters against the initials of words in `target`.
-fn match_acronym(target: &str, query_lower: &str) -> Option<Vec<u32>> {
-    let query_chars: Vec<char> = query_lower.chars().collect();
+/// Matches precomputed lowercase query chars against the initials of words in
+/// `target`. Zero per-note query allocation.
+fn match_acronym(target: &str, query_chars: &[char]) -> Option<Vec<u32>> {
     if query_chars.len() < 2 {
         return None;
     }
@@ -206,18 +280,22 @@ fn byte_range_indices(s: &str, start_byte: usize, end_byte: usize) -> Vec<u32> {
 mod tests {
     use super::*;
 
+    fn chars(query_lower: &str) -> Vec<char> {
+        query_lower.chars().collect()
+    }
+
     #[test]
     fn test_exact_match_highest() {
-        let c = Candidate::new("Rust.md".to_string(), "Rust".to_string());
-        let (score, indices) = score_structural_match(&c, "rust", "rust").unwrap();
+        let c = Candidate::new("Rust.md", "Rust", "rust", "rust.md");
+        let (score, indices) = score_structural_match(&c, "rust", "rust", &chars("rust")).unwrap();
         assert!(score >= EXACT_MATCH_SCORE);
         assert_eq!(indices, vec![0, 1, 2, 3]);
     }
 
     #[test]
     fn test_prefix_match() {
-        let c = Candidate::new("Rustlings.md".to_string(), "Rustlings".to_string());
-        let (score, indices) = score_structural_match(&c, "rust", "rust").unwrap();
+        let c = Candidate::new("Rustlings.md", "Rustlings", "rustlings", "rustlings.md");
+        let (score, indices) = score_structural_match(&c, "rust", "rust", &chars("rust")).unwrap();
         assert!(score >= PREFIX_MATCH_SCORE);
         assert!(score < EXACT_MATCH_SCORE);
         assert_eq!(indices, vec![0, 1, 2, 3]);
@@ -226,33 +304,72 @@ mod tests {
     #[test]
     fn test_contiguous_substring_beats_scattered() {
         let trust = Candidate::new(
-            "Temp/Trust me Bro Benchmarks.com.md".to_string(),
-            "Trust me Bro Benchmarks.com".to_string(),
+            "Temp/Trust me Bro Benchmarks.com.md",
+            "Trust me Bro Benchmarks.com",
+            "trust me bro benchmarks.com",
+            "temp/trust me bro benchmarks.com.md",
         );
-        let (score_trust, indices) = score_structural_match(&trust, "rust", "rust").unwrap();
+        let (score_trust, indices) =
+            score_structural_match(&trust, "rust", "rust", &chars("rust")).unwrap();
         assert!(score_trust >= CONTIGUOUS_SUBSTRING_SCORE);
         assert_eq!(indices, vec![1, 2, 3, 4]);
 
-        // Scattered match in long title: should have no structural match
         let scattered = Candidate::new(
-            "gradient Text color using Tailwind.md".to_string(),
-            "gradient Text color using Tailwind".to_string(),
+            "gradient Text color using Tailwind.md",
+            "gradient Text color using Tailwind",
+            "gradient text color using tailwind",
+            "gradient text color using tailwind.md",
         );
-        let structural = score_structural_match(&scattered, "rust", "rust");
+        let structural = score_structural_match(&scattered, "rust", "rust", &chars("rust"));
         assert!(structural.is_none());
 
-        // Even with raw nucleo score ~150, penalty drops scattered score to 0
         let indices_scattered = vec![18, 24, 25, 30]; // r, u, s, T
-        let penalized = penalize_fuzzy_score(150, &indices_scattered, &scattered.title, 4);
+        let penalized = penalize_fuzzy_score(150, &indices_scattered, scattered.title, 4);
         assert!(penalized < score_trust);
         assert_eq!(penalized, 0);
     }
 
     #[test]
     fn test_acronym_match() {
-        let c = Candidate::new("Daily Notes.md".to_string(), "Daily Notes".to_string());
-        let (score, indices) = score_structural_match(&c, "dn", "dn").unwrap();
+        let c = Candidate::new(
+            "Daily Notes.md",
+            "Daily Notes",
+            "daily notes",
+            "daily notes.md",
+        );
+        let (score, indices) = score_structural_match(&c, "dn", "dn", &chars("dn")).unwrap();
         assert!(score >= ACRONYM_MATCH_SCORE);
         assert_eq!(indices, vec![0, 6]); // 'D' at 0, 'N' at 6
+    }
+
+    #[test]
+    fn non_ascii_queries_never_panic_and_slice_valid_indices() {
+        let title = "Café 日本語 🎉 Notes";
+        let lower = title.to_lowercase();
+        let path = format!("{title}.md");
+        let path_lower = path.to_lowercase();
+        let c = Candidate::new(&path, title, &lower, &path_lower);
+        for (query, query_lower) in [
+            ("café", "café"),
+            ("日本語", "日本語"),
+            ("notes", "notes"),
+            ("é", "é"),
+            ("CAFÉ", "café"),
+        ] {
+            let indices = super::super::ranking::score_structural_match(
+                &c,
+                query,
+                query_lower,
+                &chars(query_lower),
+            )
+            .map(|(_, indices)| indices)
+            .unwrap_or_default();
+            for index in indices {
+                assert!(
+                    title.is_char_boundary(index as usize),
+                    "{query:?} produced non-boundary index {index}"
+                );
+            }
+        }
     }
 }

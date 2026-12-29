@@ -7,10 +7,9 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use basalt_vault::Vault;
 
 use crate::error::SearchError;
-use crate::switcher::QuickSwitcherIndex;
 use crate::tantivy::TantivyIndex;
 use basalt_types::{
-    is_canvas_path, is_md_path, mtime_secs, stem_of, DocumentKind, FileResult, SearchContentResult,
+    is_canvas_path, is_md_path, mtime_secs, stem_of, DocumentKind, SearchContentResult,
 };
 
 type Result<T, E = SearchError> = std::result::Result<T, E>;
@@ -56,7 +55,8 @@ pub enum SearchUpdate<'a> {
 }
 
 /// Top-level search engine for Basalt.
-/// Owns both the tantivy full-text index and the nucleo in-memory file scorer.
+/// Owns the tantivy full-text index. File-name suggestion lives in the
+/// unified `SuggestIndex` (built from the vault), not here.
 /// Stored in `AppState` behind an `Arc<RwLock<Option<SearchState>>>`.
 ///
 /// Commit policy: updates only touch the in-memory index and mark it
@@ -66,7 +66,6 @@ pub enum SearchUpdate<'a> {
 /// of this module's interface, not a caller obligation.
 pub struct SearchState {
     tantivy: TantivyIndex,
-    nucleo: QuickSwitcherIndex,
     /// Vault root used to load Markdown snippet bodies that are no longer
     /// stored in Tantivy's document store.
     vault_root: PathBuf,
@@ -255,18 +254,15 @@ fn open_relative_index(
 }
 
 impl SearchState {
-    /// Fast initialization: opens the persisted tantivy index (or creates an empty one)
-    /// and initializes the nucleo fuzzy file scorer with canonical vault-relative paths.
+    /// Fast initialization: opens the persisted tantivy index (or creates an empty one).
     /// A legacy index with absolute IDs is rebuilt from disk under `vault_root`.
     ///
     /// Normal startup completes in <10ms even for 25k notes, enabling immediate file-search
     /// (`⌘O`) and UI interaction without waiting for content indexing to finish.
     pub fn open_fast(index_dir: &Path, vault_root: &Path, paths: Vec<String>) -> Result<Self> {
         let tantivy = open_relative_index(index_dir, vault_root, &paths)?;
-        let nucleo = QuickSwitcherIndex::new(paths);
         Ok(Self {
             tantivy,
-            nucleo,
             vault_root: vault_root.to_path_buf(),
             pending: AtomicBool::new(false),
             last_change: Mutex::new(None),
@@ -384,12 +380,6 @@ impl SearchState {
         let store_body = should_store_body(path, kind);
         self.tantivy
             .update_document_prepared(path, title, body, tags, kind, has_task, store_body)?;
-        // During bulk indexing the Nucleo index is seeded with the complete
-        // path set by `open_fast`; calling add_item per doc would allocate two
-        // Strings per note only to hit the existing-path early return.
-        if !self.tantivy.is_bulk_ingest() {
-            self.nucleo.add_item(path.to_string(), title.to_string());
-        }
         Ok(())
     }
 
@@ -480,6 +470,7 @@ impl SearchState {
     /// from tantivy's `Count` collector (instant, independent of vault size).
     ///
     /// Query-time flags (whole-word, case, regex) go through `opts`.
+    /// Snippet context lines default to 0 (compact payloads).
     pub fn search_content_with_options(
         &self,
         query: &str,
@@ -487,6 +478,33 @@ impl SearchState {
         opts: basalt_types::SearchOptions,
     ) -> SearchContentResult {
         self.search_content_with_options_and_predicate(query, limit, opts, || false)
+    }
+
+    /// BM25 full-text search with caller-requested snippet context lines.
+    pub fn search_content_with_context_lines(
+        &self,
+        query: &str,
+        limit: usize,
+        opts: basalt_types::SearchOptions,
+        context_lines: usize,
+    ) -> SearchContentResult {
+        let loader = |paths: &[String]| -> HashMap<String, Option<String>> {
+            paths
+                .iter()
+                .map(|path| {
+                    let body = std::fs::read_to_string(self.vault_root.join(path)).ok();
+                    (path.clone(), body)
+                })
+                .collect()
+        };
+        self.search_content_with_options_and_predicate_and_loader_context(
+            query,
+            limit,
+            opts,
+            context_lines,
+            || false,
+            &loader,
+        )
     }
 
     /// BM25 full-text search with arbitrary cooperative preemption predicate.
@@ -524,12 +542,34 @@ impl SearchState {
     /// Same as [`Self::search_content_with_options_and_predicate`], with a
     /// caller-provided batch body loader for un-stored Markdown hits (the
     /// command layer feeds this from `VaultSession::body_cache` + parallel
-    /// disk fallback).
+    /// disk fallback). Compact context lines (0).
     pub fn search_content_with_options_and_predicate_and_loader(
         &self,
         query: &str,
         limit: usize,
         opts: basalt_types::SearchOptions,
+        is_superseded: impl Fn() -> bool,
+        body_loader: BodyLoader<'_>,
+    ) -> SearchContentResult {
+        self.search_content_with_options_and_predicate_and_loader_context(
+            query,
+            limit,
+            opts,
+            crate::tantivy::snippets::DEFAULT_CONTEXT_LINES,
+            is_superseded,
+            body_loader,
+        )
+    }
+
+    /// Full search path with caller-configurable snippet context lines and
+    /// cooperative cancellation threaded into match/snippet extraction.
+    #[allow(clippy::too_many_arguments)]
+    pub fn search_content_with_options_and_predicate_and_loader_context(
+        &self,
+        query: &str,
+        limit: usize,
+        opts: basalt_types::SearchOptions,
+        context_lines: usize,
         is_superseded: impl Fn() -> bool,
         body_loader: BodyLoader<'_>,
     ) -> SearchContentResult {
@@ -546,20 +586,24 @@ impl SearchState {
                 files: vec![],
             };
         }
-        let (files, total_docs) =
-            match self
-                .tantivy
-                .search_with_options_loader(query, limit, opts, Some(body_loader))
-            {
-                Ok(r) => r,
-                Err(e) => {
-                    eprintln!("[search] tantivy error: {e}");
-                    return SearchContentResult {
-                        total_hits: 0,
-                        files: vec![],
-                    };
-                }
-            };
+        let predicate = || is_superseded();
+        let (files, total_docs) = match self.tantivy.search_with_options_loader_and_context(
+            query,
+            limit,
+            opts,
+            Some(body_loader),
+            context_lines,
+            &predicate,
+        ) {
+            Ok(r) => r,
+            Err(e) => {
+                eprintln!("[search] tantivy error: {e}");
+                return SearchContentResult {
+                    total_hits: 0,
+                    files: vec![],
+                };
+            }
+        };
 
         if is_superseded() {
             return SearchContentResult {
@@ -572,23 +616,6 @@ impl SearchState {
             total_hits: total_docs as u32,
             files,
         }
-    }
-
-    /// Fuzzy file-name search via Nucleo; `FileResult.path` stays canonical
-    /// and vault-relative. Takes `&self` via thread-local matchers (ADR-069).
-    pub fn search_files(&self, query: &str, limit: usize) -> Vec<FileResult> {
-        self.nucleo.search(query, limit)
-    }
-
-    /// Fuzzy file-name search via Nucleo with arbitrary cooperative preemption predicate.
-    pub fn search_files_with_predicate(
-        &self,
-        query: &str,
-        limit: usize,
-        is_superseded: impl Fn() -> bool,
-    ) -> Vec<FileResult> {
-        self.nucleo
-            .search_with_preemption(query, limit, is_superseded)
     }
 
     /// Index or re-index a canonical vault-relative note path after it is created or saved.
@@ -676,22 +703,15 @@ impl SearchState {
             .expect("search last-change lock poisoned") = Some(Instant::now());
     }
 
-    /// Add paths discovered after `open_fast` seeded the quick switcher (e.g.
-    /// files created while the app was closed, reconciled by warm mtime sync).
-    /// Bulk ingestion skips per-document switcher inserts, so the handful of
-    /// new paths are registered once after the bulk commit instead.
-    pub fn add_switcher_paths(&mut self, paths: &[String]) {
-        for path in paths {
-            let title = stem_of(path).unwrap_or(path.as_str()).to_string();
-            self.nucleo.add_item(path.clone(), title);
-        }
-    }
+    /// Retained entry point for the read-only indexing reconciler. File-name
+    /// suggestions are derived from `Vault` (the unified suggest index), so
+    /// there is no secondary switcher cache to seed here.
+    pub fn add_switcher_paths(&mut self, _paths: &[String]) {}
 
-    /// Remove a note from both indexes by its canonical vault-relative path.
+    /// Remove a note from the index by its canonical vault-relative path.
     /// Marks the index pending — flushed by the normal commit policy.
     pub fn remove_document(&mut self, path: &str) -> Result<()> {
         self.tantivy.remove_document(path)?;
-        self.nucleo.remove_item(path);
         self.mark_pending();
         Ok(())
     }
@@ -984,27 +1004,6 @@ mod tests {
     }
 
     #[test]
-    fn test_search_files_fuzzy() {
-        let dir = tempdir().unwrap();
-        let vault = Vault::new();
-        let mut state =
-            SearchState::open_or_create(dir.path(), dir.path(), &vault, &HashMap::new()).unwrap();
-        state
-            .update(
-                "borrow-checker.md",
-                SearchUpdate::Raw {
-                    content: "Body text",
-                    tags: "",
-                },
-            )
-            .unwrap();
-        state.commit().unwrap();
-        let results = state.search_files("borrow", 5);
-        assert!(!results.is_empty());
-        assert!(results[0].path.contains("borrow"));
-    }
-
-    #[test]
     fn test_flush_before_search_invariant() {
         let dir = tempdir().unwrap();
         let vault = Vault::new();
@@ -1035,11 +1034,6 @@ mod tests {
         );
         assert!(!content_results.files.is_empty());
         assert_eq!(content_results.files[0].path, note_id);
-
-        // search_files must also see the updated document immediately
-        let file_results = state.search_files("uncommitted", 5);
-        assert!(!file_results.is_empty());
-        assert_eq!(file_results[0].path, note_id);
     }
 
     /// Regression guard: update(SearchUpdate::Prepared) must persist the passed
@@ -1108,13 +1102,9 @@ mod tests {
         let shared_state = Arc::new(state);
         let mut handles = Vec::new();
 
-        for i in 0..10 {
+        for _ in 0..10 {
             let st = Arc::clone(&shared_state);
             handles.push(std::thread::spawn(move || {
-                let q = if i % 2 == 0 { "alpha" } else { "beta" };
-                let file_res = st.search_files(q, 5);
-                assert!(!file_res.is_empty());
-
                 let content_res = st.search_content_with_options(
                     "search",
                     5,

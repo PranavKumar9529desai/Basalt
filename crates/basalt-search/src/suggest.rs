@@ -1,37 +1,22 @@
 //! One suggester for every "find a note by name" surface.
 //!
-//! The codebase used to answer this question twice: the Quick Switcher scored
-//! paths with Nucleo, while `[[` autocomplete scanned note names with a plain
-//! prefix check. That split is why `mainframe` found `IBM Mainframe` in the
-//! switcher but returned nothing inside `[[` — and it is the duplication the
-//! Canonical Reuse Invariant forbids.
-//!
-//! Division of responsibility (deliberate, see the architecture note below):
-//!
 //! * **The vault candidate seam is the authority for candidates.**
-//!   [`SuggestIndex::from_vault`] builds from `Vault::candidates` (ADR-0129):
-//!   which paths each surface may offer, their leaf kinds, and how many
-//!   notes link to them come from the vault. Nucleo has none of that, so it
-//!   must not decide *what* can be suggested.
+//!   [`SuggestIndex::from_vault`] builds from `Vault::for_each_suggest_candidate`
+//!   (ADR-0129): which paths each surface may offer, their leaf kinds, and
+//!   how many notes link to them come from the vault in one pass.
 //! * **This module is the authority for matching and ranking.** It reuses the
 //!   switcher's `score_structural_match` tiers (exact → prefix → substring →
 //!   acronym) and falls back to Nucleo's subsequence score, so abbreviations
 //!   like `ibmanf` still find `IBM MainFrame`.
 //!
-//! What Nucleo does *not* do is repair misspellings: it is a subsequence
-//! matcher, so `mainfarme` (transposed) matches nothing. Typo repair would need
-//! an edit-distance pass and is deliberately out of scope here.
-//!
-//! `mode` is the seam that keeps both intents honest: `InsertLink` ranks by
-//! backlink popularity (what people actually link to), reports ambiguity and
-//! includes folders as link targets; `OpenFile` drops folders — the open
-//! surfaces can only open documents — and ranks by match quality alone (what
-//! you meant to open).
+//! All candidate strings live in one flat byte arena with byte-offset slices;
+//! building a 25k index does not allocate per-note `String`s, duplicate
+//! `title_lower` copies, or a pre-allocated `link_keys` vector per entry.
 
 use std::cell::RefCell;
+use std::cmp::Reverse;
 
-use basalt_types::asset_format::capabilities_for_name;
-use basalt_types::link_key::link_keys;
+use basalt_types::link_key::{link_keys, link_keys_into, LinkKey};
 use basalt_types::{basename_without_md, path_without_md, DocumentKind, VaultCapabilities};
 use nucleo_matcher::pattern::{CaseMatching, Normalization, Pattern};
 use nucleo_matcher::{Config, Matcher, Utf32Str};
@@ -83,7 +68,7 @@ pub enum SuggestIndicesBasis {
     Path,
 }
 
-/// One candidate, as supplied by the vault graph.
+/// One candidate, as supplied by the vault graph / callers.
 #[derive(Debug, Clone)]
 pub struct SuggestEntry {
     pub path: String,
@@ -97,9 +82,7 @@ pub struct SuggestEntry {
     /// Content-classified leaf kind from vault metadata (renamed Kanban /
     /// Calendar / Drawing marker-notes), `None` for assets and folders.
     pub leaf_kind: Option<DocumentKind>,
-    /// Which suggest modes may offer this entry. For files this is the vault
-    /// format table's row (a plugin extension widens `in_switcher` when the
-    /// entry is built from the vault); folders are link targets only.
+    /// Which suggest modes may offer this entry.
     pub capabilities: VaultCapabilities,
 }
 
@@ -132,7 +115,7 @@ impl SuggestEntry {
                 ..VaultCapabilities::NONE
             }
         } else {
-            capabilities_for_name(&normalized)
+            basalt_types::asset_format::capabilities_for_name(&normalized)
         };
         Self {
             link_keys: link_keys(&normalized, is_folder)
@@ -187,127 +170,357 @@ pub struct Suggestion {
     pub indices_basis: SuggestIndicesBasis,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Slice {
+    start: u32,
+    end: u32,
+}
+
+impl Slice {
+    fn new(start: usize, end: usize) -> Self {
+        Self {
+            start: start as u32,
+            end: end as u32,
+        }
+    }
+
+    fn get(self, arena: &str) -> &str {
+        &arena[self.start as usize..self.end as usize]
+    }
+}
+
 struct IndexedEntry {
-    entry: SuggestEntry,
-    candidate: Candidate,
-    title_lower: String,
+    path: Slice,
+    name: Slice,
+    title: Slice,
+    title_lower: Slice,
+    path_lower: Slice,
+    /// Lowercased link keys joined by NUL in the arena.
+    link_keys: Slice,
+    kind: SuggestKind,
+    backlinks: u32,
+    leaf_kind: Option<DocumentKind>,
+    capabilities: VaultCapabilities,
+    /// Precomputed ambiguity (same title_lower + kind appears more than once).
+    ambiguous: bool,
+}
+
+impl IndexedEntry {
+    fn allowed(&self, mode: SuggestMode) -> bool {
+        match mode {
+            SuggestMode::OpenFile => {
+                self.kind != SuggestKind::Folder && self.capabilities.in_switcher
+            }
+            SuggestMode::InsertLink => self.capabilities.in_link_suggest,
+        }
+    }
 }
 
 /// In-memory suggester. Built from a vault snapshot, scored per query.
 ///
-/// Ambiguity is precomputed at construction: scanning every entry per keystroke
-/// would allocate a 25k-key map on each one.
+/// Strings are stored in one flat byte arena; entries hold byte-offset slices.
+/// Ambiguity and empty-query top-K orderings are precomputed at construction.
 pub struct SuggestIndex {
+    arena: String,
     entries: Vec<IndexedEntry>,
-    /// `(title_lower, kind)` → entry count, so a folder named like a note does
-    /// not make that note's link text ambiguous.
-    title_counts: std::collections::HashMap<(String, u8), usize>,
+    top_open: Vec<u32>,
+    top_link: Vec<u32>,
+}
+
+struct ArenaBuilder {
+    arena: String,
+    entries: Vec<IndexedEntry>,
+    folder_ranges: Vec<Slice>,
+    key_scratch: Vec<LinkKey>,
+}
+
+impl ArenaBuilder {
+    fn new(capacity_hint: usize) -> Self {
+        Self {
+            arena: String::with_capacity(capacity_hint),
+            entries: Vec::new(),
+            folder_ranges: Vec::new(),
+            key_scratch: Vec::new(),
+        }
+    }
+
+    fn push(&mut self, text: &str) -> Slice {
+        let start = self.arena.len();
+        self.arena.push_str(text);
+        Slice::new(start, self.arena.len())
+    }
+
+    fn record_link_keys(&mut self, path: &str, is_folder: bool) -> Slice {
+        link_keys_into(path, is_folder, &mut self.key_scratch);
+        let start = self.arena.len();
+        for key in &self.key_scratch {
+            self.arena.push_str(&key.key);
+            self.arena.push('\0');
+        }
+        Slice::new(start, self.arena.len())
+    }
+
+    /// Append one vault candidate: copies each unique string once into the
+    /// arena and records slices; `name`/`title` reuse the path bytes.
+    fn add_candidate(
+        &mut self,
+        path: &str,
+        kind: SuggestKind,
+        backlinks: u32,
+        leaf_kind: Option<DocumentKind>,
+        capabilities: VaultCapabilities,
+    ) {
+        let name_start = path.rfind('/').map_or(0, |index| index + 1);
+        let name = &path[name_start..];
+        let title = match kind {
+            SuggestKind::Note => basename_without_md(name),
+            SuggestKind::Folder | SuggestKind::Asset => name,
+        };
+        let path_lower = path.to_lowercase();
+        let title_lower = title.to_lowercase();
+        let link_keys = self.record_link_keys(path, kind == SuggestKind::Folder);
+        let path_slice = self.push(path);
+        let name_slice = Slice::new(
+            path_slice.start as usize + name_start,
+            path_slice.start as usize + name_start + name.len(),
+        );
+        let title_slice = Slice::new(
+            name_slice.start as usize,
+            name_slice.start as usize + title.len(),
+        );
+        let path_lower_slice = self.push(&path_lower);
+        let title_lower_slice = self.push(&title_lower);
+        self.entries.push(IndexedEntry {
+            path: path_slice,
+            name: name_slice,
+            title: title_slice,
+            title_lower: title_lower_slice,
+            path_lower: path_lower_slice,
+            link_keys,
+            kind,
+            backlinks,
+            leaf_kind,
+            capabilities,
+            ambiguous: false,
+        });
+
+        let path_bytes = path_slice;
+        let mut end = path.len();
+        while let Some(index) = path[..end].rfind('/') {
+            if index > 0 {
+                self.folder_ranges.push(Slice::new(
+                    path_bytes.start as usize,
+                    path_bytes.start as usize + index,
+                ));
+            }
+            end = index;
+        }
+    }
+
+    fn add_folder(&mut self, path: &str) {
+        let name_start = path.rfind('/').map_or(0, |index| index + 1);
+        let name = &path[name_start..];
+        let path_lower = path.to_lowercase();
+        let title_lower = name.to_lowercase();
+        let link_keys = self.record_link_keys(path, true);
+        let path_slice = self.push(path);
+        let name_slice = Slice::new(
+            path_slice.start as usize + name_start,
+            path_slice.start as usize + name_start + name.len(),
+        );
+        let title_lower_slice = self.push(&title_lower);
+        let path_lower_slice = self.push(&path_lower);
+        self.entries.push(IndexedEntry {
+            path: path_slice,
+            name: name_slice,
+            title: name_slice,
+            title_lower: title_lower_slice,
+            path_lower: path_lower_slice,
+            link_keys,
+            kind: SuggestKind::Folder,
+            backlinks: 0,
+            leaf_kind: None,
+            capabilities: VaultCapabilities {
+                in_link_suggest: true,
+                ..VaultCapabilities::NONE
+            },
+            ambiguous: false,
+        });
+    }
+
+    fn finish(mut self, is_superseded: &dyn Fn() -> bool) -> Option<SuggestIndex> {
+        let arena = &self.arena;
+        let folders = &mut self.folder_ranges;
+        folders.sort_unstable_by(|a, b| a.get(arena).cmp(b.get(arena)));
+        folders.dedup_by(|a, b| a.get(arena) == b.get(arena));
+        let folders = std::mem::take(folders);
+        for (index, folder) in folders.into_iter().enumerate() {
+            if index.is_multiple_of(64) && is_superseded() {
+                return None;
+            }
+            let path = folder.get(&self.arena).to_string();
+            self.add_folder(&path);
+        }
+        if is_superseded() {
+            return None;
+        }
+        Some(SuggestIndex::finalize(self.arena, self.entries))
+    }
 }
 
 impl SuggestIndex {
-    /// Build the suggester from the vault candidate seam (ADR-0129): the
-    /// union of `OpenFile` and `InsertLink` candidates, plus every ancestor
-    /// folder of those paths as a link-only entry. Graph notes become
-    /// `Note`, every other candidate an `Asset`, each carrying its vault
-    /// metadata leaf kind and effective capabilities — a plugin extension
-    /// widens `in_switcher` for the files it claims.
+    /// Build the suggester from the vault candidate seam (ADR-0129) in a
+    /// single pass over the vault.
     #[must_use]
     pub fn from_vault(vault: &basalt_vault::Vault, plugin_extensions: &[&str]) -> Self {
-        use basalt_vault::VaultCandidateScope;
+        Self::from_vault_cancellable(vault, plugin_extensions, &|| false)
+            .expect("uncancelled suggest build")
+    }
 
-        let backlinks: std::collections::HashMap<&str, u32> = vault
-            .notes()
-            .map(|(id, path, _meta)| (path, vault.note_backlinks(id)))
-            .collect();
-
-        let mut merged: std::collections::BTreeMap<
-            String,
-            (VaultCapabilities, Option<DocumentKind>),
-        > = std::collections::BTreeMap::new();
-        for scope in [
-            VaultCandidateScope::OpenFile,
-            VaultCandidateScope::InsertLink,
-        ] {
-            for candidate in vault.candidates(scope, plugin_extensions) {
-                let entry = merged
-                    .entry(candidate.path.to_string())
-                    .or_insert((candidate.capabilities, candidate.leaf_kind));
-                // OpenFile membership is exactly `in_switcher || plugin ext`;
-                // fold the plugin widening into the effective capability.
-                entry.0.in_switcher |=
-                    candidate.capabilities.in_switcher || scope == VaultCandidateScope::OpenFile;
-                entry.0.in_link_suggest |= candidate.capabilities.in_link_suggest;
-                entry.1 = candidate.leaf_kind;
-            }
-        }
-
-        let mut folders = std::collections::BTreeSet::new();
-        let mut entries: Vec<SuggestEntry> = Vec::with_capacity(merged.len() + 8);
-        for (path, (capabilities, leaf_kind)) in &merged {
-            let kind = if capabilities.in_graph {
-                SuggestKind::Note
-            } else {
-                SuggestKind::Asset
-            };
-            let mut entry = SuggestEntry::from_path_with_leaf_kind(
-                path,
-                kind,
-                backlinks.get(path.as_str()).copied().unwrap_or(0),
-                *leaf_kind,
-            );
-            entry.capabilities = *capabilities;
-            entries.push(entry);
-
-            let mut current = path.as_str();
-            while let Some(index) = current.rfind('/') {
-                current = &current[..index];
-                folders.insert(current.to_string());
-            }
-        }
-        entries.extend(
-            folders
-                .into_iter()
-                .map(|folder| SuggestEntry::from_path(&folder, SuggestKind::Folder, 0)),
+    /// Cancellable single-pass build: returns `None` when superseded.
+    pub fn from_vault_cancellable(
+        vault: &basalt_vault::Vault,
+        plugin_extensions: &[&str],
+        is_superseded: &dyn Fn() -> bool,
+    ) -> Option<Self> {
+        let capacity_hint = vault.note_count().saturating_mul(96);
+        let mut builder = ArenaBuilder::new(capacity_hint);
+        let mut seen = 0usize;
+        let mut aborted = false;
+        vault.for_each_suggest_candidate(
+            plugin_extensions,
+            |path, capabilities, leaf_kind, backlinks| {
+                if seen.is_multiple_of(64) && is_superseded() {
+                    aborted = true;
+                    return false;
+                }
+                seen += 1;
+                let kind = if capabilities.in_graph {
+                    SuggestKind::Note
+                } else {
+                    SuggestKind::Asset
+                };
+                builder.add_candidate(path, kind, backlinks, leaf_kind, capabilities);
+                true
+            },
         );
-
-        Self::new(entries)
+        if aborted {
+            return None;
+        }
+        builder.finish(is_superseded)
     }
 
     #[must_use]
     pub fn new(entries: Vec<SuggestEntry>) -> Self {
-        let entries = entries
-            .into_iter()
-            .map(|entry| {
-                let title = match entry.kind {
-                    // Folders and assets match on their full name, so a
-                    // `.base` stays findable (and distinguishable) by its
-                    // extension.
-                    SuggestKind::Folder | SuggestKind::Asset => entry.name.clone(),
-                    // Notes display/search by their Obsidian label: strip only
-                    // the trailing `.md`, keeping compound suffixes such as
-                    // `.excalidraw` (`Untitled.excalidraw`, not `Untitled`).
-                    SuggestKind::Note => basename_without_md(&entry.name).to_string(),
-                };
-                let candidate = Candidate::new(entry.path.clone(), title.clone());
-                IndexedEntry {
-                    title_lower: title.to_lowercase(),
-                    entry,
-                    candidate,
-                }
-            })
-            .collect::<Vec<_>>();
+        let arena_capacity: usize = entries
+            .iter()
+            .map(|entry| entry.path.len() + entry.name.len() + 64)
+            .sum();
+        let mut arena = String::with_capacity(arena_capacity);
+        let mut built = Vec::with_capacity(entries.len());
+        for entry in entries {
+            let title = match entry.kind {
+                SuggestKind::Note => basename_without_md(&entry.name),
+                SuggestKind::Folder | SuggestKind::Asset => entry.name.as_str(),
+            };
+            let title_offset = title.as_ptr() as usize - entry.name.as_ptr() as usize;
+            let title_len = title.len();
+            let path_lower = entry.path.to_lowercase();
+            let title_lower = title.to_lowercase();
 
-        let mut title_counts: std::collections::HashMap<(String, u8), usize> =
-            std::collections::HashMap::with_capacity(entries.len());
-        for indexed in &entries {
-            *title_counts
-                .entry((indexed.title_lower.clone(), indexed.entry.kind as u8))
-                .or_insert(0) += 1;
+            let path_slice = push_slice(&mut arena, &entry.path);
+            let name_slice = push_slice(&mut arena, &entry.name);
+            let title_slice = Slice::new(
+                name_slice.start as usize + title_offset,
+                name_slice.start as usize + title_offset + title_len,
+            );
+            let path_lower_slice = push_slice(&mut arena, &path_lower);
+            let title_lower_slice = push_slice(&mut arena, &title_lower);
+            let link_start = arena.len();
+            for key in &entry.link_keys {
+                arena.push_str(key);
+                arena.push('\0');
+            }
+            let link_keys_slice = Slice::new(link_start, arena.len());
+            built.push(IndexedEntry {
+                path: path_slice,
+                name: name_slice,
+                title: title_slice,
+                title_lower: title_lower_slice,
+                path_lower: path_lower_slice,
+                link_keys: link_keys_slice,
+                kind: entry.kind,
+                backlinks: entry.backlinks,
+                leaf_kind: entry.leaf_kind,
+                capabilities: entry.capabilities,
+                ambiguous: false,
+            });
+        }
+        Self::finalize(arena, built)
+    }
+
+    fn finalize(arena: String, mut entries: Vec<IndexedEntry>) -> Self {
+        // Ambiguity: same lower title + kind appearing more than once.
+        let mut order: Vec<u32> = (0..entries.len() as u32).collect();
+        let arena_ref = &arena;
+        order.sort_unstable_by(|&a, &b| {
+            let ea = &entries[a as usize];
+            let eb = &entries[b as usize];
+            ea.title_lower
+                .get(arena_ref)
+                .cmp(eb.title_lower.get(arena_ref))
+                .then_with(|| (ea.kind as u8).cmp(&(eb.kind as u8)))
+        });
+        let mut start = 0usize;
+        while start < order.len() {
+            let first = &entries[order[start] as usize];
+            let mut end = start + 1;
+            while end < order.len() {
+                let candidate = &entries[order[end] as usize];
+                if candidate.kind == first.kind
+                    && candidate.title_lower.get(arena_ref) == first.title_lower.get(arena_ref)
+                {
+                    end += 1;
+                } else {
+                    break;
+                }
+            }
+            if end - start > 1 {
+                for &index in &order[start..end] {
+                    entries[index as usize].ambiguous = true;
+                }
+            }
+            start = end;
         }
 
+        let mut top_open: Vec<u32> = (0..entries.len() as u32).collect();
+        top_open.sort_unstable_by(|&a, &b| {
+            let ea = &entries[a as usize];
+            let eb = &entries[b as usize];
+            ea.title_lower
+                .get(arena_ref)
+                .cmp(eb.title_lower.get(arena_ref))
+                .then_with(|| ea.path.get(arena_ref).cmp(eb.path.get(arena_ref)))
+        });
+        let mut top_link = top_open.clone();
+        top_link.sort_unstable_by(|&a, &b| {
+            let ea = &entries[a as usize];
+            let eb = &entries[b as usize];
+            eb.backlinks
+                .cmp(&ea.backlinks)
+                .then_with(|| {
+                    ea.title_lower
+                        .get(arena_ref)
+                        .cmp(eb.title_lower.get(arena_ref))
+                })
+                .then_with(|| ea.path.get(arena_ref).cmp(eb.path.get(arena_ref)))
+        });
+
         Self {
+            arena,
             entries,
-            title_counts,
+            top_open,
+            top_link,
         }
     }
 
@@ -319,172 +532,266 @@ impl SuggestIndex {
     /// Rank candidates for `query`. Returns at most `limit` suggestions.
     #[must_use]
     pub fn suggest(&self, query: &str, mode: SuggestMode, limit: usize) -> Vec<Suggestion> {
+        self.suggest_with_predicate(query, mode, limit, &|| false)
+            .unwrap_or_default()
+    }
+
+    /// Cooperative-cancellation variant of [`Self::suggest`]: checks
+    /// `is_superseded` periodically and returns `None` when aborted.
+    pub fn suggest_with_predicate(
+        &self,
+        query: &str,
+        mode: SuggestMode,
+        limit: usize,
+        is_superseded: &dyn Fn() -> bool,
+    ) -> Option<Vec<Suggestion>> {
+        if is_superseded() {
+            return None;
+        }
         if self.entries.is_empty() || limit == 0 {
-            return Vec::new();
+            return Some(Vec::new());
         }
         let trimmed = query.trim();
-        let query_lower = trimmed.to_lowercase();
-        // Mirrors `score_structural_match`: a separator in the query switches
-        // the match target (and therefore the indices) from title to path.
-        let path_query = trimmed.contains('/') || trimmed.contains('\\');
-
-        let mut scored: Vec<(bool, u32, Vec<u32>, &IndexedEntry)> = Vec::new();
-        let mut fuzzy: Vec<(u32, Vec<u32>, usize)> = Vec::new();
-        let mut char_buf = Vec::new();
-        let pattern = Pattern::parse(trimmed, CaseMatching::Smart, Normalization::Smart);
-
-        MATCHER.with(|matcher_cell| {
-            let mut matcher = matcher_cell.borrow_mut();
-            for (idx, indexed) in self.entries.iter().enumerate() {
-                // Mode eligibility is the format table's call, folded into
-                // each entry at build time: the quick switcher opens only
-                // `in_switcher` files (never folders — routing a folder path
-                // through `classify_entry` reads the directory as a file and
-                // fails with EISDIR), and `[[…]]` completion offers only
-                // `in_link_suggest` entries (notes, folders, `.base`).
-                let allowed = match mode {
-                    SuggestMode::OpenFile => {
-                        indexed.entry.kind != SuggestKind::Folder
-                            && indexed.entry.capabilities.in_switcher
-                    }
-                    SuggestMode::InsertLink => indexed.entry.capabilities.in_link_suggest,
-                };
-                if !allowed {
-                    continue;
-                }
-                if trimmed.is_empty() {
-                    scored.push((false, 0, Vec::new(), indexed));
-                    continue;
-                }
-
-                // An exact link-key hit outranks everything: it is the only
-                // spelling guaranteed to resolve to this path.
-                let key_exact = mode == SuggestMode::InsertLink
-                    && indexed
-                        .entry
-                        .link_keys
-                        .iter()
-                        .any(|key| key == &query_lower);
-
-                if let Some((score, indices)) =
-                    score_structural_match(&indexed.candidate, trimmed, &query_lower)
-                {
-                    scored.push((key_exact, score, indices, indexed));
-                    continue;
-                }
-
-                let haystack = if indexed.candidate.title.is_ascii() {
-                    Utf32Str::Ascii(indexed.candidate.title.as_bytes())
-                } else {
-                    Utf32Str::new(indexed.candidate.title.as_str(), &mut char_buf)
-                };
-                // `Pattern::indices` gives the real match positions, which the
-                // dispersion penalty needs — synthesising a span from the score
-                // (an earlier version did) crushed every fuzzy result to 0.
-                let mut match_indices = Vec::new();
-                if let Some(raw_score) = pattern.indices(haystack, &mut matcher, &mut match_indices)
-                {
-                    match_indices.sort_unstable();
-                    match_indices.dedup();
-                    let byte_indices: Vec<u32> = if indexed.candidate.title.is_ascii() {
-                        match_indices.clone()
-                    } else {
-                        match_indices
-                            .iter()
-                            .filter_map(|&char_idx| {
-                                indexed
-                                    .candidate
-                                    .title
-                                    .char_indices()
-                                    .nth(char_idx as usize)
-                                    .map(|(byte, _)| byte as u32)
-                            })
-                            .collect()
-                    };
-                    fuzzy.push((
-                        penalize_fuzzy_score(
-                            raw_score,
-                            &byte_indices,
-                            &indexed.candidate.title,
-                            trimmed.chars().count(),
-                        ),
-                        byte_indices,
-                        idx,
-                    ));
-                }
-            }
-        });
-
-        fuzzy.sort_unstable_by(|a, b| b.0.cmp(&a.0).then_with(|| a.2.cmp(&b.2)));
-        for (score, indices, idx) in fuzzy.into_iter().take(limit) {
-            scored.push((false, score, indices, &self.entries[idx]));
+        if trimmed.is_empty() {
+            return Some(self.suggest_empty(mode, limit));
         }
 
-        // Ranking: exact key → match score → popularity (links only) → title.
+        let query_lower = trimmed.to_lowercase();
+        let query_chars: Vec<char> = query_lower.chars().collect();
+        let query_char_len = trimmed.chars().count();
+        let path_query = trimmed.contains('/') || trimmed.contains('\\');
+        let pattern = Pattern::parse(trimmed, CaseMatching::Smart, Normalization::Smart);
+        let arena = &self.arena;
+        let entries = &self.entries;
+
+        struct Scored {
+            key_exact: bool,
+            score: u32,
+            indices: Vec<u32>,
+            idx: u32,
+        }
+
+        let mut scored: Vec<Scored> = Vec::new();
+        let mut fuzzy: Vec<(u32, u32)> = Vec::new();
+        let mut char_buf = Vec::new();
+        let mut match_indices: Vec<u32> = Vec::new();
+
+        let aborted = MATCHER.with(|matcher_cell| {
+            let mut matcher = matcher_cell.borrow_mut();
+
+            // Pass 1: structural matches + cheap fuzzy score (no indices yet).
+            for (idx, entry) in entries.iter().enumerate() {
+                if idx & 0xFF == 0 && is_superseded() {
+                    return true;
+                }
+                if !entry.allowed(mode) {
+                    continue;
+                }
+                let path = entry.path.get(arena);
+                let title = entry.title.get(arena);
+                let title_lower = entry.title_lower.get(arena);
+                let path_lower = entry.path_lower.get(arena);
+                let candidate = Candidate::new(path, title, title_lower, path_lower);
+                if let Some((score, indices)) =
+                    score_structural_match(&candidate, trimmed, &query_lower, &query_chars)
+                {
+                    let key_exact = mode == SuggestMode::InsertLink
+                        && has_link_key(entry.link_keys, arena, &query_lower);
+                    scored.push(Scored {
+                        key_exact,
+                        score,
+                        indices,
+                        idx: idx as u32,
+                    });
+                    continue;
+                }
+                let haystack = if title.is_ascii() {
+                    Utf32Str::Ascii(title.as_bytes())
+                } else {
+                    Utf32Str::new(title, &mut char_buf)
+                };
+                if let Some(raw_score) = pattern.score(haystack, &mut matcher) {
+                    fuzzy.push((raw_score, idx as u32));
+                }
+            }
+
+            if is_superseded() {
+                return true;
+            }
+
+            // Only pay for `pattern.indices` on the fuzzy candidates needed
+            // to fill the remaining slots.
+            if scored.len() < limit && !fuzzy.is_empty() {
+                let remaining = limit - scored.len();
+                if fuzzy.len() > remaining {
+                    fuzzy.select_nth_unstable_by_key(remaining, |&(score, idx)| {
+                        (Reverse(score), idx)
+                    });
+                    fuzzy.truncate(remaining);
+                }
+                fuzzy.sort_unstable_by_key(|&(score, idx)| (Reverse(score), idx));
+
+                for (raw_score, idx) in fuzzy {
+                    if is_superseded() {
+                        return true;
+                    }
+                    let entry = &entries[idx as usize];
+                    let title = entry.title.get(arena);
+                    match_indices.clear();
+                    let haystack = if title.is_ascii() {
+                        Utf32Str::Ascii(title.as_bytes())
+                    } else {
+                        Utf32Str::new(title, &mut char_buf)
+                    };
+                    let byte_indices = if pattern
+                        .indices(haystack, &mut matcher, &mut match_indices)
+                        .is_some()
+                    {
+                        match_indices.sort_unstable();
+                        match_indices.dedup();
+                        if title.is_ascii() {
+                            match_indices.clone()
+                        } else {
+                            let char_to_byte: Vec<u32> =
+                                title.char_indices().map(|(byte, _)| byte as u32).collect();
+                            match_indices
+                                .iter()
+                                .filter_map(|&char_idx| {
+                                    char_to_byte.get(char_idx as usize).copied()
+                                })
+                                .collect()
+                        }
+                    } else {
+                        Vec::new()
+                    };
+                    let final_score =
+                        penalize_fuzzy_score(raw_score, &byte_indices, title, query_char_len);
+                    if final_score > 0 {
+                        scored.push(Scored {
+                            key_exact: false,
+                            score: final_score,
+                            indices: byte_indices,
+                            idx,
+                        });
+                    }
+                }
+            }
+            false
+        });
+        if aborted {
+            return None;
+        }
+
         scored.sort_unstable_by(|a, b| {
-            b.0.cmp(&a.0)
-                .then_with(|| b.1.cmp(&a.1))
+            let ea = &entries[a.idx as usize];
+            let eb = &entries[b.idx as usize];
+            b.key_exact
+                .cmp(&a.key_exact)
+                .then_with(|| b.score.cmp(&a.score))
                 .then_with(|| match mode {
-                    SuggestMode::InsertLink => b.3.entry.backlinks.cmp(&a.3.entry.backlinks),
+                    SuggestMode::InsertLink => eb.backlinks.cmp(&ea.backlinks),
                     SuggestMode::OpenFile => std::cmp::Ordering::Equal,
                 })
-                .then_with(|| a.3.title_lower.cmp(&b.3.title_lower))
-                .then_with(|| a.3.entry.path.cmp(&b.3.entry.path))
+                .then_with(|| ea.title_lower.get(arena).cmp(eb.title_lower.get(arena)))
+                .then_with(|| ea.path.get(arena).cmp(eb.path.get(arena)))
         });
         scored.truncate(limit);
 
-        scored
-            .into_iter()
-            .map(|(_, score, indices, indexed)| {
-                let folder = basalt_types::path_utils::VaultPath::new(&indexed.entry.path)
-                    .map_or_else(
-                        |_| parent_of(&indexed.entry.path),
-                        |path| path.parent().to_string(),
-                    );
-                let ambiguous = mode == SuggestMode::InsertLink
-                    && self
-                        .title_counts
-                        .get(&(indexed.title_lower.clone(), indexed.entry.kind as u8))
-                        .is_some_and(|count| *count > 1);
-                let link_target = canonical_link_target(&indexed.entry, ambiguous);
-                Suggestion {
-                    path: indexed.entry.path.clone(),
-                    name: indexed.entry.name.clone(),
-                    title: indexed.candidate.title.clone(),
-                    link_target,
-                    folder,
-                    backlinks: indexed.entry.backlinks,
-                    ambiguous,
-                    kind: indexed.entry.kind,
-                    leaf_kind: indexed.entry.leaf_kind,
-                    score,
-                    indices,
-                    indices_basis: if path_query {
-                        SuggestIndicesBasis::Path
-                    } else {
-                        SuggestIndicesBasis::Title
-                    },
-                }
-            })
-            .collect()
+        Some(
+            scored
+                .into_iter()
+                .map(|hit| {
+                    self.to_suggestion(hit.idx as usize, hit.score, hit.indices, mode, path_query)
+                })
+                .collect(),
+        )
+    }
+
+    fn suggest_empty(&self, mode: SuggestMode, limit: usize) -> Vec<Suggestion> {
+        let order = match mode {
+            SuggestMode::OpenFile => &self.top_open,
+            SuggestMode::InsertLink => &self.top_link,
+        };
+        let mut out = Vec::with_capacity(limit.min(order.len()));
+        for &idx in order {
+            if !self.entries[idx as usize].allowed(mode) {
+                continue;
+            }
+            out.push(self.to_suggestion(idx as usize, 0, Vec::new(), mode, false));
+            if out.len() >= limit {
+                break;
+            }
+        }
+        out
+    }
+
+    fn to_suggestion(
+        &self,
+        idx: usize,
+        score: u32,
+        indices: Vec<u32>,
+        mode: SuggestMode,
+        path_query: bool,
+    ) -> Suggestion {
+        let entry = &self.entries[idx];
+        let arena = &self.arena;
+        let path = entry.path.get(arena);
+        let name = entry.name.get(arena);
+        let title = entry.title.get(arena);
+        let ambiguous = mode == SuggestMode::InsertLink && entry.ambiguous;
+        let folder = basalt_types::path_utils::VaultPath::new(path).map_or_else(
+            |_| parent_of(path),
+            |validated| validated.parent().to_string(),
+        );
+        Suggestion {
+            path: path.to_string(),
+            name: name.to_string(),
+            title: title.to_string(),
+            link_target: canonical_link_target(path, name, entry.kind, ambiguous),
+            folder,
+            backlinks: entry.backlinks,
+            ambiguous,
+            kind: entry.kind,
+            leaf_kind: entry.leaf_kind,
+            score,
+            indices,
+            indices_basis: if path_query {
+                SuggestIndicesBasis::Path
+            } else {
+                SuggestIndicesBasis::Title
+            },
+        }
     }
 }
 
-fn canonical_link_target(entry: &SuggestEntry, ambiguous: bool) -> String {
-    match entry.kind {
-        SuggestKind::Folder => format!("{}/", entry.path.trim_end_matches('/')),
+fn push_slice(arena: &mut String, text: &str) -> Slice {
+    let start = arena.len();
+    arena.push_str(text);
+    Slice::new(start, arena.len())
+}
+
+fn has_link_key(slice: Slice, arena: &str, query_lower: &str) -> bool {
+    slice
+        .get(arena)
+        .split('\0')
+        .any(|key| !key.is_empty() && key == query_lower)
+}
+
+fn canonical_link_target(path: &str, name: &str, kind: SuggestKind, ambiguous: bool) -> String {
+    match kind {
+        SuggestKind::Folder => format!("{}/", path.trim_end_matches('/')),
         SuggestKind::Asset => {
             if ambiguous {
-                entry.path.clone()
+                path.to_string()
             } else {
-                entry.name.clone()
+                name.to_string()
             }
         }
         SuggestKind::Note => {
             if ambiguous {
-                path_without_md(&entry.path).to_string()
+                path_without_md(path).to_string()
             } else {
-                basename_without_md(&entry.name).to_string()
+                basename_without_md(name).to_string()
             }
         }
     }
