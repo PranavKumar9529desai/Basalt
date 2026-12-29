@@ -67,43 +67,60 @@ fn stat_writes(writes: &[PreparedWrite]) -> Vec<FileStat> {
         .collect()
 }
 
-/// (a) one vault write lock for every note/asset update and (b) one `VaultDb`
-/// transaction for every note row + its file stamp.
+/// (a) one brief vault write lock for pure in-memory note/asset updates and
+/// (b) one `VaultDb` transaction for every note row + its file stamp performed
+/// after releasing `vault.write()` so readers are never stalled on redb I/O.
 fn apply_vault_and_db(
     st: &WriteState,
     writes: &[PreparedWrite],
     stats: &[FileStat],
     vault_root: &Path,
 ) -> VaultPass {
+    // Pre-build asset info before acquiring the vault write lock so filesystem
+    // inspection stays completely outside the lock.
+    let asset_infos: Vec<Option<basalt_types::AssetInfo>> = writes
+        .iter()
+        .map(|write| {
+            if write.index == IndexPolicy::AssetOnly {
+                basalt_vault::build_asset_info(&write.abs, vault_root)
+            } else {
+                None
+            }
+        })
+        .collect();
+
     let mut note_rows: Vec<(usize, basalt_types::FileMetadata)> = Vec::new();
-    let mut vault = st.vault.write();
-    let revision_from = vault.graph_revision();
-    for (index, write) in writes.iter().enumerate() {
-        match write.index {
-            IndexPolicy::Note => {
-                vault.add_note(&write.relative_path, &write.content);
-                if write.touch_timestamps {
-                    let (mtime, ctime) = stats[index].timestamps;
-                    vault.set_timestamps(&write.relative_path, mtime, ctime);
+    let (revision_from, revision_through) = {
+        let mut vault = st.vault.write();
+        let revision_from = vault.graph_revision();
+        for (index, write) in writes.iter().enumerate() {
+            match write.index {
+                IndexPolicy::Note => {
+                    vault.add_note(&write.relative_path, &write.content);
+                    if write.touch_timestamps {
+                        let (mtime, ctime) = stats[index].timestamps;
+                        vault.set_timestamps(&write.relative_path, mtime, ctime);
+                    }
                 }
-            }
-            IndexPolicy::AssetOnly => {
-                if let Some(info) = basalt_vault::build_asset_info(&write.abs, vault_root) {
-                    vault.upsert_asset(info);
+                IndexPolicy::AssetOnly => {
+                    if let Some(info) = asset_infos[index].clone() {
+                        vault.upsert_asset(info);
+                    }
                 }
             }
         }
-    }
-    for (index, write) in writes.iter().enumerate() {
-        if write.index == IndexPolicy::Note {
-            if let Some(meta) = vault.metadata(&write.relative_path) {
-                note_rows.push((index, meta.clone()));
+        for (index, write) in writes.iter().enumerate() {
+            if write.index == IndexPolicy::Note {
+                if let Some(meta) = vault.metadata(&write.relative_path) {
+                    note_rows.push((index, meta.clone()));
+                }
             }
         }
-    }
-    let revision_through = vault.graph_revision();
+        (revision_from, vault.graph_revision())
+    };
     if !note_rows.is_empty() {
         if let Some(db) = resolve_or_open_vault_db(&st.vault_db, &st.vault_path) {
+            let vault = st.vault.read();
             upsert_note_rows(&db, writes, stats, &note_rows, vault.frontmatter_pool());
         }
     }

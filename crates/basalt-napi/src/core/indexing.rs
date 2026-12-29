@@ -158,22 +158,36 @@ pub(crate) fn feed_tantivy<F>(
             // next batch's parse on the pool.
             || {
                 on_batch(&mut prepared_batch);
-                let mut search_guard = search_slot.write();
-                if let Some(search) = &mut *search_guard {
-                    for note in &prepared_batch {
-                        let _ = search.update(
-                            &note.path,
-                            basalt_search::SearchUpdate::Prepared {
-                                body: &note.content,
-                                kind: note.leaf_kind,
-                                tags: &note.tags,
-                            },
-                        );
+                let should_commit = {
+                    let mut search_guard = search_slot.write();
+                    if let Some(search) = &mut *search_guard {
+                        let _ = search.update_batch(prepared_batch.iter().map(|note| {
+                            (
+                                note.path.as_str(),
+                                basalt_search::SearchUpdate::Prepared {
+                                    body: &note.content,
+                                    kind: note.leaf_kind,
+                                    tags: &note.tags,
+                                },
+                            )
+                        }));
+                        docs_since_commit += prepared_batch.len();
+                        if docs_since_commit >= COMMIT_INTERVAL_DOCS {
+                            docs_since_commit = 0;
+                            true
+                        } else {
+                            false
+                        }
+                    } else {
+                        false
                     }
-                    docs_since_commit += prepared_batch.len();
-                    if docs_since_commit >= COMMIT_INTERVAL_DOCS {
+                };
+                if should_commit {
+                    // Inner commit_lock/writer mutex serialize commits; holding
+                    // only a read lock lets Nucleo/content readers proceed.
+                    let search_guard = search_slot.read();
+                    if let Some(search) = search_guard.as_ref() {
                         let _ = search.commit();
-                        docs_since_commit = 0;
                     }
                 }
             },
@@ -194,8 +208,8 @@ pub(crate) fn feed_tantivy<F>(
         }
     }
 
-    let mut search_guard = search_slot.write();
-    if let Some(search) = &mut *search_guard {
+    let search_guard = search_slot.read();
+    if let Some(search) = search_guard.as_ref() {
         let _ = search.commit();
     }
     if unreadable_total > 0 {
@@ -353,25 +367,33 @@ pub fn start_fused_indexing(
             // stale — it is queried, not guessed at.
             // Must run AFTER ensure_search_installed rebuilds the SearchState.
             {
-                let mut search_guard = search_arc.write();
-                if let Some(search) = &mut *search_guard {
-                    let on_disk: std::collections::HashSet<&str> =
-                        paths.iter().map(String::as_str).collect();
-                    let ghosts: Vec<String> = search
-                        .indexed_paths()
-                        .into_iter()
-                        .filter(|path| !on_disk.contains(path.as_str()))
-                        .collect();
-                    for path in &ghosts {
-                        let _ = search.remove_document(path);
+                let indexed = search_arc
+                    .read()
+                    .as_ref()
+                    .map(|search| search.indexed_paths())
+                    .unwrap_or_default();
+                let on_disk: std::collections::HashSet<&str> =
+                    paths.iter().map(String::as_str).collect();
+                let ghosts: Vec<String> = indexed
+                    .into_iter()
+                    .filter(|path| !on_disk.contains(path.as_str()))
+                    .collect();
+                if !ghosts.is_empty() {
+                    {
+                        let mut search_guard = search_arc.write();
+                        if let Some(search) = &mut *search_guard {
+                            for path in &ghosts {
+                                let _ = search.remove_document(path);
+                            }
+                        }
                     }
-                    if !ghosts.is_empty() {
+                    if let Some(search) = search_arc.read().as_ref() {
                         let _ = search.commit();
-                        eprintln!(
-                            "[search] purged {} ghost doc(s) deleted while closed",
-                            ghosts.len()
-                        );
                     }
+                    eprintln!(
+                        "[search] purged {} ghost doc(s) deleted while closed",
+                        ghosts.len()
+                    );
                 }
             }
             if token.is_stale() || is_cancelled.load(Ordering::Relaxed) || session_token.is_stale()
@@ -411,8 +433,14 @@ pub fn start_fused_indexing(
                 return;
             }
 
-            // Prune orphan tags and persist VaultDb
-            let vault_clone = {
+            // Prune orphan tags and stale assets under a brief write lock
+            // without deep-cloning the entire Vault.
+            {
+                let on_disk: std::collections::HashSet<&str> = paths
+                    .iter()
+                    .chain(asset_paths.iter())
+                    .map(String::as_str)
+                    .collect();
                 let mut vault_guard = vault_arc.write();
                 vault_guard.end_note_batch();
                 // Full cold index: every note and asset is in the vault, so one
@@ -420,28 +448,28 @@ pub fn start_fused_indexing(
                 vault_guard.rebuild_asset_relationships();
                 // A rebuild must also SHRINK assets: drop indexed assets whose
                 // files are gone or this reindex re-persists them via the tree.
-                let on_disk: std::collections::HashSet<String> =
-                    paths.iter().chain(asset_paths.iter()).cloned().collect();
                 let stale_assets: Vec<String> = vault_guard
                     .asset_index
                     .iter()
-                    .filter(|a| !on_disk.contains(&a.path))
+                    .filter(|a| !on_disk.contains(a.path.as_str()))
                     .map(|a| a.path.clone())
                     .collect();
                 for path in stale_assets {
                     vault_guard.remove_asset(&path);
                 }
-                vault_guard.clone()
-            };
+            }
 
-            // Persist to ACID VaultDb (ADR-052). The slot write guard is held
-            // across the open so a concurrent lane cannot open twice.
+            // Persist to ACID VaultDb (ADR-052) under a read lock so concurrent
+            // readers are never blocked and peak RSS does not spike from a full
+            // Vault clone. The slot write guard is held across the open so a
+            // concurrent lane cannot open twice.
             let db_opt = crate::core::cache::open_vault_db_if_missing(
                 &vault_db_arc,
                 Path::new(&vault_path),
             );
             if let Some(db) = db_opt {
-                if let Err(e) = db.persist_vault(&vault_clone, Path::new(&vault_path)) {
+                let vault_guard = vault_arc.read();
+                if let Err(e) = db.persist_vault(&vault_guard, Path::new(&vault_path)) {
                     eprintln!("[vault-db] fused-index persist failed: {e}");
                 }
             }
@@ -668,37 +696,45 @@ pub fn start_background_mtime_sync(
 
             let use_exact = !cached_stamps.is_empty();
 
-            let mut disk_mtimes: HashMap<String, u64> = HashMap::new();
-            let mut disk_stamps: HashMap<String, FileStamp> = HashMap::new();
+            let collected =
+                std::mem::take(&mut *shared.lock().unwrap_or_else(|e| e.into_inner()));
+            let count = collected.len();
+            // Skip allocating `disk_mtimes` on the exact-stamp path: `disk_stamps`
+            // already holds the complete disk key set.
+            let mut disk_mtimes: HashMap<String, u64> = if use_exact {
+                HashMap::new()
+            } else {
+                HashMap::with_capacity(count)
+            };
+            let mut disk_stamps: HashMap<String, FileStamp> = HashMap::with_capacity(count);
             let mut disk_files: std::collections::HashSet<String> =
-                std::collections::HashSet::new();
+                std::collections::HashSet::with_capacity(count);
             let mut stale_paths: Vec<String> = Vec::new();
-            {
-                let collected = shared.lock().unwrap_or_else(|e| e.into_inner());
-                for (path_str, current_mtime, stamp) in collected.iter() {
-                    let cached_mtime = cached_mtimes.get(path_str).copied().unwrap_or(0);
-                    let is_note = is_searchable_path(Path::new(path_str));
-                    // Exact-stamp compare when a cached stamp exists
-                    // (ADR-0140/16); otherwise seconds inequality — an
-                    // edit moving mtime backwards is still a change.
-                    let stale = stamp_is_stale(
-                        cached_stamps.get(path_str),
-                        stamp,
-                        *current_mtime,
-                        cached_mtime,
-                    );
-                    if stale || (cached_mtime == 0 && !is_note) {
-                        stale_paths.push(path_str.clone());
-                    }
-                    disk_mtimes.insert(path_str.clone(), *current_mtime);
-                    disk_stamps.insert(path_str.clone(), *stamp);
-                    disk_files.insert(path_str.clone());
+            for (path_str, current_mtime, stamp) in collected {
+                let cached_mtime = cached_mtimes.get(&path_str).copied().unwrap_or(0);
+                let is_note = is_searchable_path(Path::new(&path_str));
+                // Exact-stamp compare when a cached stamp exists
+                // (ADR-0140/16); otherwise seconds inequality — an
+                // edit moving mtime backwards is still a change.
+                let stale = stamp_is_stale(
+                    cached_stamps.get(&path_str),
+                    &stamp,
+                    current_mtime,
+                    cached_mtime,
+                );
+                if stale || (cached_mtime == 0 && !is_note) {
+                    stale_paths.push(path_str.clone());
                 }
+                if !use_exact {
+                    disk_mtimes.insert(path_str.clone(), current_mtime);
+                }
+                disk_stamps.insert(path_str.clone(), stamp);
+                disk_files.insert(path_str);
             }
 
             stale_paths.sort_unstable();
 
-            let has_deletions = cached_mtimes.keys().any(|k| !disk_mtimes.contains_key(k));
+            let has_deletions = cached_mtimes.keys().any(|k| !disk_stamps.contains_key(k));
 
             // Recovery install: the warm boot path's open_fast is a best-effort
             // fast path and the cold loader path has none, so a None slot here
@@ -833,7 +869,7 @@ pub fn start_background_mtime_sync(
                 let mut search_guard = search_arc.write();
                 if let Some(search) = &mut *search_guard {
                     for cached_path in cached_mtimes.keys() {
-                        if !disk_mtimes.contains_key(cached_path) {
+                        if !disk_stamps.contains_key(cached_path) {
                             let _ = search.remove_document(cached_path);
                         }
                     }
@@ -842,10 +878,11 @@ pub fn start_background_mtime_sync(
 
             // Determine paths to index in Tantivy:
             // If Tantivy needs reindex, index all disk note paths.
-            // Otherwise, only index stale paths that changed.
+            // Otherwise, drop `note_files` immediately and index only stale paths.
             let tantivy_paths: Vec<String> = if needs_tantivy_reindex {
                 note_files
             } else {
+                drop(note_files);
                 stale_paths
                     .iter()
                     .filter(|p| is_searchable_path(Path::new(p)))

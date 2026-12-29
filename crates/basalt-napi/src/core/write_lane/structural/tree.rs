@@ -21,10 +21,7 @@ use super::super::{
     canonical_vault_root, canonical_write_path, capture_recovery_versions_on, missing_parent_dirs,
     relative_from_canonical,
 };
-use super::{
-    create_missing_dirs, migrate_workspace_rename, record_empty_source_parent, remove_created_dirs,
-    RenameRequest,
-};
+use super::{create_missing_dirs, is_dir_empty, migrate_workspace_rename, remove_created_dirs, RenameRequest};
 
 /// One committed directory-tree rename outcome.
 #[derive(Debug)]
@@ -139,14 +136,23 @@ fn resolve_lock_handles(
     vault_root: &Path,
     paths: &[PathBuf],
 ) -> Vec<Arc<Mutex<()>>> {
-    let mut keys: Vec<PathBuf> = paths
+    let mut keys: Vec<(PathBuf, bool)> = paths
         .iter()
-        .map(|path| canonical_write_path(path, vault_root).unwrap_or_else(|_| path.clone()))
+        .map(|path| match canonical_write_path(path, vault_root) {
+            Ok(canonical) => (canonical, true),
+            Err(_) => (path.clone(), false),
+        })
         .collect();
-    keys.sort();
-    keys.dedup();
-    keys.iter()
-        .map(|key| session.note_write_lock(key))
+    keys.sort_by(|a, b| a.0.cmp(&b.0));
+    keys.dedup_by(|a, b| a.0 == b.0);
+    keys.into_iter()
+        .map(|(key, is_canonical)| {
+            if is_canonical {
+                session.note_write_lock_canonical(key)
+            } else {
+                session.note_write_lock(&key)
+            }
+        })
         .collect()
 }
 
@@ -332,14 +338,14 @@ impl WriteState {
             )));
         }
 
-        let doc_pairs: Vec<(String, String)> = old_docs
-            .iter()
-            .filter_map(|old| map_descendant(old, from_rel, to_rel).map(|new| (old.clone(), new)))
-            .collect();
-        let mut moved_notes: Vec<(String, String, String)> = Vec::new();
-        let mut new_note_records: Vec<(String, Option<String>)> = Vec::new();
-        let mut moved_asset_pairs: Vec<(String, String)> = Vec::new();
-        let mut search_updates: Vec<(String, String, String)> = Vec::new();
+        struct PreparedDoc {
+            old: String,
+            new: String,
+            mtime: Option<u64>,
+            ctime: Option<u64>,
+            stamp: Option<basalt_vault::indexer::FileStamp>,
+            content: Option<String>,
+        }
         struct DbUpsertRow {
             path: String,
             mtime: Option<u64>,
@@ -348,32 +354,94 @@ impl WriteState {
             meta: basalt_types::FileMetadata,
         }
 
+        // Perform all disk reads, timestamp/stamp stats, and empty-dir checks
+        // BEFORE acquiring `self.vault.write()`.
+        let doc_pairs: Vec<(String, String)> = old_docs
+            .iter()
+            .filter_map(|old| map_descendant(old, from_rel, to_rel).map(|new| (old.clone(), new)))
+            .collect();
+        let prepared_docs: Vec<PreparedDoc> = doc_pairs
+            .iter()
+            .map(|(old, new)| {
+                let new_abs = rel_to_abs(new, vault_root);
+                let (mtime, ctime) = basalt_vault::tree::path_timestamps(&new_abs);
+                let stamp = basalt_vault::indexer::file_stamp(&new_abs);
+                let content = std::fs::read_to_string(&new_abs).ok();
+                PreparedDoc {
+                    old: old.clone(),
+                    new: new.clone(),
+                    mtime,
+                    ctime,
+                    stamp,
+                    content,
+                }
+            })
+            .collect();
+        let asset_stamps: HashMap<String, Option<basalt_vault::indexer::FileStamp>> = old_assets
+            .iter()
+            .filter_map(|old_asset| {
+                let new_asset = map_descendant(old_asset, from_rel, to_rel)?;
+                let stamp = basalt_vault::indexer::file_stamp(&rel_to_abs(&new_asset, vault_root));
+                Some((new_asset, stamp))
+            })
+            .collect();
+        let empty_source_parent = Path::new(from_rel)
+            .parent()
+            .and_then(|p| p.to_str())
+            .filter(|parent_rel| is_dir_empty(vault_root, parent_rel));
+
+        let mut moved_notes: Vec<(String, String, String)> = Vec::new();
+        let mut new_note_records: Vec<(String, Option<String>)> = Vec::new();
+        let mut moved_asset_pairs: Vec<(String, String)> = Vec::new();
+        let mut search_updates: Vec<(String, String, String)> = Vec::new();
+        let mut upsert_owned: Vec<DbUpsertRow> = Vec::new();
+
         let (revision_from, revision_through) = {
             let mut vault = self.vault.write();
             let revision_from = vault.graph_revision();
-            let old_metas: HashMap<String, basalt_types::FileMetadata> = doc_pairs
+            let old_metas: HashMap<String, basalt_types::FileMetadata> = prepared_docs
                 .iter()
-                .filter_map(|(old, _)| vault.metadata(old).cloned().map(|meta| (old.clone(), meta)))
+                .filter_map(|doc| {
+                    vault
+                        .metadata(&doc.old)
+                        .cloned()
+                        .map(|meta| (doc.old.clone(), meta))
+                })
                 .collect();
-            for (old, _) in &doc_pairs {
-                vault.remove_note(old);
+            for doc in &prepared_docs {
+                vault.remove_note(&doc.old);
             }
-            for (old, new) in &doc_pairs {
-                let new_abs = rel_to_abs(new, vault_root);
-                let (mtime, ctime) = basalt_vault::tree::path_timestamps(&new_abs);
-                vault.replace_path(old, new);
-                if let Ok(content) = std::fs::read_to_string(&new_abs) {
-                    vault.add_note(new, &content);
-                    vault.set_timestamps(new, mtime, ctime);
-                    moved_notes.push((old.clone(), new.clone(), content.clone()));
-                    new_note_records.push((new.clone(), Some(content)));
-                } else if let Some(meta) = old_metas.get(old).cloned() {
-                    vault.add_note_metadata(new, meta);
-                    vault.set_timestamps(new, mtime, ctime);
-                    new_note_records.push((new.clone(), None));
-                } else {
-                    new_note_records.push((new.clone(), None));
+            for doc in prepared_docs {
+                vault.replace_path(&doc.old, &doc.new);
+                let content = match doc.content {
+                    Some(content) => {
+                        vault.add_note(&doc.new, &content);
+                        vault.set_timestamps(&doc.new, doc.mtime, doc.ctime);
+                        moved_notes.push((doc.old.clone(), doc.new.clone(), content.clone()));
+                        Some(content)
+                    }
+                    None => {
+                        if let Some(meta) = old_metas.get(&doc.old).cloned() {
+                            vault.add_note_metadata(&doc.new, meta);
+                            vault.set_timestamps(&doc.new, doc.mtime, doc.ctime);
+                        }
+                        None
+                    }
+                };
+                if let Some(meta) = vault.metadata(&doc.new).cloned() {
+                    if let Some(content) = content.as_ref() {
+                        let tags = meta.tags.join(" ");
+                        search_updates.push((doc.new.clone(), content.clone(), tags));
+                    }
+                    upsert_owned.push(DbUpsertRow {
+                        path: doc.new.clone(),
+                        mtime: doc.mtime,
+                        ctime: doc.ctime,
+                        stamp: doc.stamp,
+                        meta,
+                    });
                 }
+                new_note_records.push((doc.new, content));
             }
 
             let prefix = format!("{from_rel}/");
@@ -399,77 +467,62 @@ impl WriteState {
                 }
             }
             vault.rekey_empty_dir_prefix(from_rel, to_rel);
-            if let Some(parent_rel) = Path::new(from_rel).parent().and_then(|p| p.to_str()) {
-                record_empty_source_parent(&mut vault, vault_root, parent_rel);
+            if let Some(parent_rel) = empty_source_parent {
+                vault.add_empty_dir(parent_rel.trim_matches('/'));
             }
-            let revision_through = vault.graph_revision();
+            (revision_from, vault.graph_revision())
+        };
 
-            for (new, content) in &new_note_records {
-                if let Some(content) = content {
-                    let tags = vault
-                        .metadata(new)
-                        .map(|meta| meta.tags.join(" "))
-                        .unwrap_or_default();
-                    search_updates.push((new.clone(), content.clone(), tags));
-                }
-            }
-
-            let upsert_owned: Vec<DbUpsertRow> = new_note_records
+        // Commit VaultDb updates after releasing `self.vault.write()`.
+        let deletions: Vec<String> = doc_pairs
+            .iter()
+            .map(|(old, _)| old.clone())
+            .chain(moved_asset_pairs.iter().map(|(old, _)| old.clone()))
+            .collect();
+        if let Some(db) = resolve_or_open_vault_db(&self.vault_db, &self.vault_path) {
+            let upserts: Vec<_> = upsert_owned
                 .iter()
-                .filter_map(|(new, _)| {
-                    let meta = vault.metadata(new)?.clone();
-                    let new_abs = rel_to_abs(new, vault_root);
-                    let (mtime, ctime) = basalt_vault::tree::path_timestamps(&new_abs);
-                    let stamp = basalt_vault::indexer::file_stamp(&new_abs);
-                    Some(DbUpsertRow {
-                        path: new.clone(),
-                        mtime,
-                        ctime,
-                        stamp,
-                        meta,
-                    })
+                .map(|row| {
+                    (
+                        row.path.as_str(),
+                        row.mtime.unwrap_or(0),
+                        row.ctime,
+                        row.stamp,
+                        &row.meta,
+                    )
                 })
                 .collect();
-            let deletions: Vec<String> = doc_pairs
-                .iter()
-                .map(|(old, _)| old.clone())
-                .chain(moved_asset_pairs.iter().map(|(old, _)| old.clone()))
-                .collect();
-            if let Some(db) = resolve_or_open_vault_db(&self.vault_db, &self.vault_path) {
-                let upserts: Vec<_> = upsert_owned
-                    .iter()
-                    .map(|row| {
-                        (
-                            row.path.as_str(),
-                            row.mtime.unwrap_or(0),
-                            row.ctime,
-                            row.stamp,
-                            &row.meta,
-                        )
-                    })
-                    .collect();
-                let deletion_refs: Vec<&str> = deletions.iter().map(String::as_str).collect();
-                if !upserts.is_empty() || !deletion_refs.is_empty() {
-                    if let Err(error) = db.apply_batch_changes_with_ctimes_and_stamps(
-                        &upserts,
-                        &deletion_refs,
-                        Some(vault.frontmatter_pool()),
-                    ) {
-                        eprintln!(
-                            "[vault-db] folder rename write failed for {from_rel} -> {to_rel}: {error}"
-                        );
-                    }
+            let deletion_refs: Vec<&str> = deletions.iter().map(String::as_str).collect();
+            if !upserts.is_empty() {
+                let vault = self.vault.read();
+                if let Err(error) = db.apply_batch_changes_with_ctimes_and_stamps(
+                    &upserts,
+                    &deletion_refs,
+                    Some(vault.frontmatter_pool()),
+                ) {
+                    eprintln!(
+                        "[vault-db] folder rename write failed for {from_rel} -> {to_rel}: {error}"
+                    );
                 }
-                for (_, new_asset) in &moved_asset_pairs {
-                    let new_abs = rel_to_abs(new_asset, vault_root);
-                    let stamp = basalt_vault::indexer::file_stamp(&new_abs);
-                    if let Err(error) = db.set_stamp(new_asset, stamp) {
-                        eprintln!("[vault-db] folder rename asset stamp failed: {error}");
-                    }
+            } else if !deletion_refs.is_empty() {
+                if let Err(error) =
+                    db.apply_batch_changes_with_ctimes_and_stamps(&[], &deletion_refs, None)
+                {
+                    eprintln!(
+                        "[vault-db] folder rename write failed for {from_rel} -> {to_rel}: {error}"
+                    );
                 }
             }
-            (revision_from, revision_through)
-        };
+            for (_, new_asset) in &moved_asset_pairs {
+                let stamp = asset_stamps
+                    .get(new_asset)
+                    .copied()
+                    .unwrap_or_else(|| basalt_vault::indexer::file_stamp(&rel_to_abs(new_asset, vault_root)));
+                if let Err(error) = db.set_stamp(new_asset, stamp) {
+                    eprintln!("[vault-db] folder rename asset stamp failed: {error}");
+                }
+            }
+        }
 
         migrate_workspace_rename(self, from_rel, to_rel, true);
         if let Some(reason) = req.recovery_reason {
@@ -485,11 +538,13 @@ impl WriteState {
                 for (old, _) in &doc_pairs {
                     let _ = search.remove_document(old);
                 }
-                for (new, content, tags) in &search_updates {
-                    let _ = search.update(new, SearchUpdate::Raw { content, tags });
-                }
-                let _ = search.flush_if_due();
+                let _ = search.update_batch(search_updates.iter().map(|(new, content, tags)| {
+                    (new.as_str(), SearchUpdate::Raw { content, tags })
+                }));
             }
+        }
+        if let Some(search) = self.search.read().as_ref() {
+            let _ = search.flush_if_due();
         }
 
         self.body_cache.invalidate(from_rel);

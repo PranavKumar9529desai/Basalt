@@ -29,11 +29,18 @@ pub const BODY_CACHE_MAX_BYTES: u64 = 16 * 1024 * 1024;
 /// Maximum note size admitted into memory cache (512 KB). Larger files bypass cache to prevent eviction thrashing.
 pub const BODY_CACHE_MAX_NOTE_BYTES: usize = 512 * 1024;
 
-fn fnv1a_units<'a>(units: impl IntoIterator<Item = &'a u16>) -> u32 {
-    let mut hash: u32 = 0x811c_9dc5;
-    for &unit in units {
-        hash ^= u32::from(unit);
-        hash = hash.wrapping_mul(0x0100_0193);
+const FNV_OFFSET: u32 = 0x811c_9dc5;
+const FNV_PRIME: u32 = 0x0100_0193;
+
+#[inline]
+fn fnv1a_step(hash: u32, unit: u16) -> u32 {
+    (hash ^ u32::from(unit)).wrapping_mul(FNV_PRIME)
+}
+
+#[inline]
+fn fnv1a_bytes_update(mut hash: u32, bytes: &[u8]) -> u32 {
+    for &b in bytes {
+        hash = (hash ^ u32::from(b)).wrapping_mul(FNV_PRIME);
     }
     hash
 }
@@ -42,20 +49,53 @@ fn fnv1a_units<'a>(units: impl IntoIterator<Item = &'a u16>) -> u32 {
 /// over UTF-16 code units plus the bounded head/mid/tail sample (whole text
 /// for <=128 code units). Unit offsets can split surrogate pairs exactly as
 /// JS `String.prototype.slice` does.
+///
+/// Uses an ASCII fast path and a zero-heap streaming UTF-16 pass with stack
+/// `[u16; 64]` head/tail ring buffers.
 pub(crate) fn saved_text_fingerprint(text: &str) -> String {
-    let units: Vec<u16> = text.encode_utf16().collect();
-    let length = units.len();
-    let full = fnv1a_units(units.iter());
+    if text.is_ascii() {
+        let bytes = text.as_bytes();
+        let length = bytes.len();
+        let full = fnv1a_bytes_update(FNV_OFFSET, bytes);
+        let sample = if length <= 128 {
+            full
+        } else {
+            let mid = length / 2 - 32;
+            let h = fnv1a_bytes_update(FNV_OFFSET, &bytes[..64]);
+            let h = fnv1a_bytes_update(h, &bytes[mid..mid + 64]);
+            fnv1a_bytes_update(h, &bytes[length - 64..])
+        };
+        return format!("{length}:{full:x}:{sample:x}");
+    }
+
+    let mut full = FNV_OFFSET;
+    let mut head = [0u16; 64];
+    let mut tail = [0u16; 64];
+    let mut length = 0usize;
+    for unit in text.encode_utf16() {
+        full = fnv1a_step(full, unit);
+        if length < 64 {
+            head[length] = unit;
+        }
+        tail[length & 63] = unit;
+        length += 1;
+    }
     let sample = if length <= 128 {
         full
     } else {
         let mid = length / 2 - 32;
-        fnv1a_units(
-            units[..64]
-                .iter()
-                .chain(units[mid..mid + 64].iter())
-                .chain(units[length - 64..].iter()),
-        )
+        let mut h = FNV_OFFSET;
+        for &unit in &head {
+            h = fnv1a_step(h, unit);
+        }
+        for unit in text.encode_utf16().skip(mid).take(64) {
+            h = fnv1a_step(h, unit);
+        }
+        let tail_start = length & 63;
+        for i in 0..64 {
+            h = fnv1a_step(h, tail[(tail_start + i) & 63]);
+        }
+        h
     };
     format!("{length}:{full:x}:{sample:x}")
 }
@@ -252,6 +292,12 @@ impl VaultSession {
 
     pub(crate) fn note_write_lock(&self, path: &Path) -> Arc<Mutex<()>> {
         let key = canonical_lock_path(path);
+        self.note_write_lock_canonical(key)
+    }
+
+    /// Same as [`Self::note_write_lock`] when the caller has already
+    /// canonicalized `key`, avoiding a redundant filesystem canonicalize pass.
+    pub(crate) fn note_write_lock_canonical(&self, key: PathBuf) -> Arc<Mutex<()>> {
         let mut locks = self.note_write_locks.lock();
         if let Some(lock) = locks.get(&key).and_then(Weak::upgrade) {
             return lock;
@@ -507,8 +553,11 @@ mod tests {
 
         let plain = session.note_write_lock(&file);
         let alternate = session.note_write_lock(&dotted);
+        let canonical = basalt_types::path_utils::canonicalize(&file).unwrap();
+        let pre_canonical = session.note_write_lock_canonical(canonical);
 
         assert!(Arc::ptr_eq(&plain, &alternate));
+        assert!(Arc::ptr_eq(&plain, &pre_canonical));
     }
 
     #[test]
@@ -566,6 +615,103 @@ mod tests {
                 "fingerprint parity for {name}"
             );
         }
+    }
+
+    fn saved_text_fingerprint_reference(text: &str) -> String {
+        fn fnv1a_units<'a>(units: impl IntoIterator<Item = &'a u16>) -> u32 {
+            let mut hash: u32 = FNV_OFFSET;
+            for &unit in units {
+                hash = fnv1a_step(hash, unit);
+            }
+            hash
+        }
+        let units: Vec<u16> = text.encode_utf16().collect();
+        let length = units.len();
+        let full = fnv1a_units(units.iter());
+        let sample = if length <= 128 {
+            full
+        } else {
+            let mid = length / 2 - 32;
+            fnv1a_units(
+                units[..64]
+                    .iter()
+                    .chain(units[mid..mid + 64].iter())
+                    .chain(units[length - 64..].iter()),
+            )
+        };
+        format!("{length}:{full:x}:{sample:x}")
+    }
+
+    #[test]
+    fn saved_text_fingerprint_streaming_matches_reference_across_boundaries() {
+        // ASCII lengths spanning <=64, 64, 128, and >128 boundaries.
+        for len in [0usize, 1, 63, 64, 65, 127, 128, 129, 130, 192, 256, 1024] {
+            let s: String = (0..len).map(|i| (b'a' + (i % 26) as u8) as char).collect();
+            assert_eq!(
+                saved_text_fingerprint(&s),
+                saved_text_fingerprint_reference(&s),
+                "ascii len {len}"
+            );
+        }
+
+        // Multibyte UTF-8 (2-byte, 3-byte, 4-byte) around 128/129 UTF-16 code units.
+        for prefix in 0..5 {
+            for count in [62usize, 63, 64, 65, 90, 120] {
+                let s = format!("{}{}", "a".repeat(prefix), "🚀".repeat(count));
+                assert_eq!(
+                    saved_text_fingerprint(&s),
+                    saved_text_fingerprint_reference(&s),
+                    "surrogate prefix={prefix} count={count}"
+                );
+            }
+        }
+
+        // Surrogate pairs straddling exact 64-unit head, mid, and tail boundaries.
+        // Length = 63 + 2 + 120 = 185:
+        // - head ends at 64, splitting pair at (63, 64)
+        // - mid = 185/2 - 32 = 60, range 60..124
+        // - tail starts at 121
+        let head_split = format!("{}🚀{}", "x".repeat(63), "y".repeat(120));
+        assert_eq!(
+            saved_text_fingerprint(&head_split),
+            saved_text_fingerprint_reference(&head_split),
+            "head split"
+        );
+
+        // Place surrogate pairs so one straddles mid (index mid-1, mid) and
+        // one straddles mid+64 (index mid+63, mid+64), plus tail start (len-65, len-64).
+        // Total length = 200 => mid = 68, mid+64 = 132, tail_start = 136.
+        let mut crafted = String::new();
+        crafted.push_str(&"a".repeat(63));
+        crafted.push('🚀'); // 63, 64 (splits head boundary 64)
+        crafted.push_str(&"b".repeat(2)); // 65, 66
+        crafted.push('🔥'); // 67, 68 (splits mid start 68)
+        crafted.push_str(&"c".repeat(62)); // 69..131
+        crafted.push('✨'); // 131 (BMP)
+        crafted.push_str(&"d".repeat(3)); // 132, 133, 134
+        crafted.push('🌟'); // 135, 136 (splits tail start 136)
+        crafted.push_str(&"e".repeat(63)); // 137..200
+        assert_eq!(crafted.encode_utf16().count(), 200);
+        assert_eq!(
+            saved_text_fingerprint(&crafted),
+            saved_text_fingerprint_reference(&crafted),
+            "all boundaries split"
+        );
+
+        // Mixed 2-byte, 3-byte, and 4-byte UTF-8 with mid+64 split.
+        // Total length = 201 => mid = 68, mid+64 = 132, tail_start = 137.
+        let mid_end_split = format!(
+            "{}é日{}🚀{}",
+            "m".repeat(129),
+            "", // 129 + 1 + 1 = 131
+            "z".repeat(68) // 131 + 2 + 68 = 201; pair at (131, 132) splits mid+64
+        );
+        assert_eq!(mid_end_split.encode_utf16().count(), 201);
+        assert_eq!(
+            saved_text_fingerprint(&mid_end_split),
+            saved_text_fingerprint_reference(&mid_end_split),
+            "mid end split"
+        );
     }
 
     #[test]

@@ -39,20 +39,48 @@ impl ChangePublisher {
     }
 
     fn with_emitter(token: GenerationToken, revision: Arc<AtomicU64>, emit: BatchEmitter) -> Self {
+        let (publisher, _handle) =
+            Self::with_emitter_and_probe(token, revision, emit, Arc::new(AtomicUsize::new(0)));
+        publisher
+    }
+
+    fn with_emitter_and_probe(
+        token: GenerationToken,
+        revision: Arc<AtomicU64>,
+        emit: BatchEmitter,
+        loop_iterations: Arc<AtomicUsize>,
+    ) -> (Self, std::thread::JoinHandle<()>) {
         let (tx, rx) = mpsc::channel::<Message>();
         let app_suspensions = Arc::new(AtomicUsize::new(0));
         let generation = token.id();
         let token_for_worker = token.clone();
         let revision_for_worker = Arc::clone(&revision);
-        std::thread::Builder::new()
+        let handle = std::thread::Builder::new()
             .name("vault-change-publisher".to_string())
             .spawn(move || {
                 let mut app: Vec<VaultChange> = Vec::new();
                 let mut external: Vec<VaultChange> = Vec::new();
                 let mut first_at: Option<Instant> = None;
                 loop {
-                    if first_at.is_some_and(|at| at.elapsed() >= Duration::from_millis(COALESCE_MS))
-                    {
+                    loop_iterations.fetch_add(1, Ordering::Relaxed);
+                    let Some(at) = first_at else {
+                        // True idle blocking: no pending changes, so do not arm
+                        // the 16 ms coalescing timer until the first change arrives.
+                        match rx.recv() {
+                            Ok(Message::App(change)) => {
+                                first_at = Some(Instant::now());
+                                app.push(change);
+                            }
+                            Ok(Message::External(changes)) => {
+                                first_at = Some(Instant::now());
+                                external.extend(changes);
+                            }
+                            Err(mpsc::RecvError) => break,
+                        }
+                        continue;
+                    };
+                    let wait = Duration::from_millis(COALESCE_MS).saturating_sub(at.elapsed());
+                    if wait.is_zero() {
                         flush(
                             generation,
                             VaultChangeOrigin::App,
@@ -72,18 +100,9 @@ impl ChangePublisher {
                         first_at = None;
                         continue;
                     }
-                    let wait = first_at
-                        .map(|at| Duration::from_millis(COALESCE_MS).saturating_sub(at.elapsed()))
-                        .unwrap_or(Duration::from_millis(COALESCE_MS));
                     match rx.recv_timeout(wait) {
-                        Ok(Message::App(change)) => {
-                            first_at.get_or_insert_with(Instant::now);
-                            app.push(change);
-                        }
-                        Ok(Message::External(changes)) => {
-                            first_at.get_or_insert_with(Instant::now);
-                            external.extend(changes);
-                        }
+                        Ok(Message::App(change)) => app.push(change),
+                        Ok(Message::External(changes)) => external.extend(changes),
                         Err(mpsc::RecvTimeoutError::Timeout) => {
                             flush(
                                 generation,
@@ -126,10 +145,13 @@ impl ChangePublisher {
                 }
             })
             .expect("vault change publisher thread");
-        Self {
-            tx,
-            app_suspensions,
-        }
+        (
+            Self {
+                tx,
+                app_suspensions,
+            },
+            handle,
+        )
     }
 
     pub fn record_app(&self, change: VaultChange) {
@@ -314,5 +336,79 @@ mod tests {
         assert!(batch.truncated);
         assert_eq!(batch.changes.len(), MAX_CHANGES);
         assert_eq!(batch.revision, 1);
+    }
+
+    #[test]
+    fn idle_publisher_blocks_with_zero_wakeups_and_flushes_on_drop() {
+        let source = GenerationSource::new(1);
+        let (tx, rx) = mpsc::channel();
+        let loop_iterations = Arc::new(AtomicUsize::new(0));
+        let (publisher, handle) = ChangePublisher::with_emitter_and_probe(
+            source.token(),
+            Arc::new(AtomicU64::new(0)),
+            Arc::new(move |batch| {
+                let _ = tx.send(batch);
+            }),
+            Arc::clone(&loop_iterations),
+        );
+
+        // Give the worker thread a moment to enter `rx.recv()`.
+        std::thread::sleep(Duration::from_millis(20));
+        let after_start = loop_iterations.load(Ordering::Relaxed);
+        assert_eq!(after_start, 1, "worker should enter idle recv once");
+
+        // Stay idle well past several 16ms coalescing windows.
+        std::thread::sleep(Duration::from_millis(100));
+        assert_eq!(
+            loop_iterations.load(Ordering::Relaxed),
+            1,
+            "idle publisher must not wake up while no changes are pending"
+        );
+        assert!(rx.try_recv().is_err(), "no batches emitted while idle");
+
+        // Send a burst: wakes, coalesces into one batch, then returns to idle.
+        publisher.record_app(change("first.md"));
+        publisher.record_app(change("second.md"));
+        let batch = rx.recv_timeout(Duration::from_millis(500)).unwrap();
+        assert_eq!(batch.changes.len(), 2);
+        assert_eq!(batch.changes[0].path, "first.md");
+        assert_eq!(batch.changes[1].path, "second.md");
+        assert_eq!(batch.revision, 1);
+
+        std::thread::sleep(Duration::from_millis(20));
+        let after_flush = loop_iterations.load(Ordering::Relaxed);
+        std::thread::sleep(Duration::from_millis(100));
+        assert_eq!(
+            loop_iterations.load(Ordering::Relaxed),
+            after_flush,
+            "publisher must return to idle blocking after flushing"
+        );
+
+        // Drop with a buffered change: flushes pending batch and exits cleanly.
+        publisher.record_app(change("on-drop.md"));
+        drop(publisher);
+        handle.join().expect("worker exits cleanly on drop");
+        let final_batch = rx.recv_timeout(Duration::from_millis(100)).unwrap();
+        assert_eq!(final_batch.changes.len(), 1);
+        assert_eq!(final_batch.changes[0].path, "on-drop.md");
+        assert_eq!(final_batch.revision, 2);
+    }
+
+    #[test]
+    fn idle_publisher_shuts_down_cleanly_on_drop() {
+        let source = GenerationSource::new(1);
+        let (tx, rx) = mpsc::channel();
+        let (publisher, handle) = ChangePublisher::with_emitter_and_probe(
+            source.token(),
+            Arc::new(AtomicU64::new(0)),
+            Arc::new(move |batch| {
+                let _ = tx.send(batch);
+            }),
+            Arc::new(AtomicUsize::new(0)),
+        );
+        std::thread::sleep(Duration::from_millis(20));
+        drop(publisher);
+        handle.join().expect("idle worker exits cleanly on drop");
+        assert!(rx.try_recv().is_err());
     }
 }

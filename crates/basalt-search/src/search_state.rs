@@ -298,7 +298,7 @@ impl SearchState {
     }
 
     /// Upsert an already-prepared (body, kind) pair verbatim — no projection.
-    fn upsert_prepared(
+    fn upsert_prepared_unmarked(
         &mut self,
         path: &str,
         title: &str,
@@ -309,8 +309,20 @@ impl SearchState {
         self.tantivy
             .update_document(path, title, body, tags, kind)?;
         self.nucleo.add_item(path.to_string(), title.to_string());
-        self.mark_pending();
         Ok(())
+    }
+
+    fn apply_update_unmarked(&mut self, path: &str, update: SearchUpdate<'_>) -> Result<()> {
+        let title = stem_of(path).unwrap_or(path).to_string();
+        match update {
+            SearchUpdate::Prepared { body, kind, tags } => {
+                self.upsert_prepared_unmarked(path, &title, body, tags, kind)
+            }
+            SearchUpdate::Raw { content, tags } => {
+                let (body, kind) = prepare_document_search_body(Path::new(path), content);
+                self.upsert_prepared_unmarked(path, &title, &body, tags, kind)
+            }
+        }
     }
 
     /// The one typed search-update entry point (ADR-0140 §14): pass
@@ -320,15 +332,36 @@ impl SearchState {
     /// to body+kind here, exactly once). Does NOT commit; the query path
     /// flushes pending updates itself, and callers may batch via `commit()`.
     pub fn update(&mut self, path: &str, update: SearchUpdate<'_>) -> Result<()> {
-        let title = stem_of(path).unwrap_or(path).to_string();
-        match update {
-            SearchUpdate::Prepared { body, kind, tags } => {
-                self.upsert_prepared(path, &title, body, tags, kind)
+        self.apply_update_unmarked(path, update)?;
+        self.mark_pending();
+        Ok(())
+    }
+
+    /// Batch variant of [`Self::update`]: applies every update and records
+    /// `pending` / `last_change` once per batch instead of locking and calling
+    /// `Instant::now()` per document.
+    pub fn update_batch<'a>(
+        &mut self,
+        updates: impl IntoIterator<Item = (&'a str, SearchUpdate<'a>)>,
+    ) -> Result<()> {
+        let mut updated_any = false;
+        let mut first_err: Option<SearchError> = None;
+        for (path, update) in updates {
+            match self.apply_update_unmarked(path, update) {
+                Ok(()) => updated_any = true,
+                Err(error) => {
+                    if first_err.is_none() {
+                        first_err = Some(error);
+                    }
+                }
             }
-            SearchUpdate::Raw { content, tags } => {
-                let (body, kind) = prepare_document_search_body(Path::new(path), content);
-                self.upsert_prepared(path, &title, &body, tags, kind)
-            }
+        }
+        if updated_any {
+            self.mark_pending();
+        }
+        match first_err {
+            Some(error) => Err(error),
+            None => Ok(()),
         }
     }
 
@@ -1156,5 +1189,46 @@ mod tests {
             Some(DocumentKind::Markdown),
             "a marker-less note keeps the markdown kind even with a drawing suffix"
         );
+    }
+
+    #[test]
+    fn update_batch_marks_pending_once_and_ignores_empty_batches() {
+        let dir = tempdir().unwrap();
+        let mut state = SearchState::open_fast(dir.path(), dir.path(), vec![]).unwrap();
+
+        state.update_batch(std::iter::empty()).unwrap();
+        assert!(!state.pending.load(Ordering::Acquire));
+        assert!(state.last_change.lock().unwrap().is_none());
+
+        let updates = [
+            (
+                "one.md",
+                SearchUpdate::Prepared {
+                    body: "batch alpha token",
+                    kind: Some(DocumentKind::Markdown),
+                    tags: "batch",
+                },
+            ),
+            (
+                "two.md",
+                SearchUpdate::Raw {
+                    content: "batch beta token",
+                    tags: "batch",
+                },
+            ),
+        ];
+        state.update_batch(updates).unwrap();
+        assert!(state.pending.load(Ordering::Acquire));
+        assert!(state.last_change.lock().unwrap().is_some());
+
+        // Search flushes pending updates under `&self` and finds both docs.
+        let alpha =
+            state.search_content_with_options("alpha", 5, basalt_types::SearchOptions::default());
+        assert_eq!(alpha.files.len(), 1);
+        assert_eq!(alpha.files[0].path, "one.md");
+        let beta =
+            state.search_content_with_options("beta", 5, basalt_types::SearchOptions::default());
+        assert_eq!(beta.files.len(), 1);
+        assert_eq!(beta.files[0].path, "two.md");
     }
 }

@@ -187,23 +187,17 @@ fn migrate_workspace_rename(st: &WriteState, from_rel: &str, to_rel: &str, is_fo
     }
 }
 
-/// Keep a folder visible in the tree when moving its last child out leaves it
-/// empty on disk.
-pub(super) fn record_empty_source_parent(
-    vault: &mut basalt_vault::Vault,
-    vault_root: &Path,
-    parent_rel: &str,
-) {
+/// Check whether `parent_rel` still exists and is empty on disk (performed
+/// before taking `vault.write()` so directory I/O stays lock-free).
+pub(super) fn is_dir_empty(vault_root: &Path, parent_rel: &str) -> bool {
     let trimmed = parent_rel.trim_matches('/');
     if trimmed.is_empty() {
-        return;
+        return false;
     }
     let Ok(mut entries) = std::fs::read_dir(vault_root.join(trimmed)) else {
-        return;
+        return false;
     };
-    if entries.next().is_none() {
-        vault.add_empty_dir(trimmed);
-    }
+    entries.next().is_none()
 }
 
 fn prune_workspace_delete(st: &WriteState, relative_path: &str) {
@@ -225,20 +219,20 @@ fn apply_delete_vault_and_db(
     basalt_vault::VaultGraphRevision,
     basalt_vault::VaultGraphRevision,
 ) {
-    let mut vault = st.vault.write();
-    let revision_from = vault.graph_revision();
-    vault.remove_note(relative_path);
-    vault.remove_asset(relative_path);
-    if let Some(parent) = Path::new(relative_path)
+    let existing_parent = Path::new(relative_path)
         .parent()
         .and_then(|p| p.to_str())
-        .filter(|p| !p.is_empty())
-    {
-        if st.vault_path.join(parent).is_dir() {
+        .filter(|p| !p.is_empty() && st.vault_path.join(p).is_dir());
+    let (revision_from, revision_through) = {
+        let mut vault = st.vault.write();
+        let revision_from = vault.graph_revision();
+        vault.remove_note(relative_path);
+        vault.remove_asset(relative_path);
+        if let Some(parent) = existing_parent {
             vault.add_empty_dir(parent);
         }
-    }
-    let revision_through = vault.graph_revision();
+        (revision_from, vault.graph_revision())
+    };
     if let Some(db) = resolve_or_open_vault_db(&st.vault_db, &st.vault_path) {
         if let Err(error) = db.delete_notes(&[relative_path]) {
             eprintln!("[vault-db] note delete failed for {relative_path}: {error}");
@@ -248,15 +242,19 @@ fn apply_delete_vault_and_db(
 }
 
 fn update_search_rename(st: &WriteState, from_rel: &str, to_rel: &str, note: Option<(&str, &str)>) {
-    let mut guard = st.search.write();
-    let Some(search) = guard.as_mut() else {
-        return;
-    };
-    let _ = search.remove_document(from_rel);
-    if let Some((content, tags)) = note {
-        let _ = search.update(to_rel, SearchUpdate::Raw { content, tags });
+    {
+        let mut guard = st.search.write();
+        let Some(search) = guard.as_mut() else {
+            return;
+        };
+        let _ = search.remove_document(from_rel);
+        if let Some((content, tags)) = note {
+            let _ = search.update(to_rel, SearchUpdate::Raw { content, tags });
+        }
     }
-    let _ = search.flush_if_due();
+    if let Some(search) = st.search.read().as_ref() {
+        let _ = search.flush_if_due();
+    }
 }
 
 impl WriteState {
@@ -467,7 +465,16 @@ impl WriteState {
 
         let (mtime, ctime) = basalt_vault::tree::path_timestamps(&to_abs);
         let stamp = basalt_vault::indexer::file_stamp(&to_abs);
-        let (revision_from, revision_through, tags) = {
+        let empty_source_parent = Path::new(&from_rel)
+            .parent()
+            .and_then(|p| p.to_str())
+            .filter(|parent_rel| is_dir_empty(&vault_root, parent_rel));
+        let fallback_asset_info = if note_content.is_none() {
+            basalt_vault::build_asset_info(&to_abs, &vault_root)
+        } else {
+            None
+        };
+        let (revision_from, revision_through, tags, moved_meta) = {
             let mut vault = self.vault.write();
             let revision_from = vault.graph_revision();
             if let Some(content) = &note_content {
@@ -487,56 +494,55 @@ impl WriteState {
                         .unwrap_or(&to_rel)
                         .to_string();
                     vault.upsert_asset(info);
-                } else if let Some(info) = basalt_vault::build_asset_info(&to_abs, &vault_root) {
+                } else if let Some(info) = fallback_asset_info {
                     vault.upsert_asset(info);
                 }
             }
-            if let Some(parent_rel) = Path::new(&from_rel).parent().and_then(|p| p.to_str()) {
-                record_empty_source_parent(&mut vault, &vault_root, parent_rel);
+            if let Some(parent_rel) = empty_source_parent {
+                vault.add_empty_dir(parent_rel.trim_matches('/'));
             }
-            let tags = note_content
+            let moved_meta = note_content
                 .as_ref()
-                .and_then(|_| vault.metadata(&to_rel).map(|meta| meta.tags.join(" ")));
+                .and_then(|_| vault.metadata(&to_rel).cloned());
+            let tags = moved_meta.as_ref().map(|meta| meta.tags.join(" "));
             let revision_through = vault.graph_revision();
-            if let Some(db) = resolve_or_open_vault_db(&self.vault_db, &self.vault_path) {
-                if note_content.is_some() {
-                    match vault.metadata(&to_rel) {
-                        Some(meta) => {
-                            let upserts =
-                                [(to_rel.as_str(), mtime.unwrap_or(0), ctime, stamp, meta)];
-                            if let Err(error) = db.apply_batch_changes_with_ctimes_and_stamps(
-                                &upserts,
-                                &[from_rel.as_str()],
-                                Some(vault.frontmatter_pool()),
-                            ) {
-                                eprintln!(
-                                    "[vault-db] rename write failed for {from_rel} -> {to_rel}: {error}"
-                                );
-                            }
-                        }
-                        None => {
-                            if let Err(error) = db.delete_notes(&[from_rel.as_str()]) {
-                                eprintln!(
-                                    "[vault-db] rename delete failed for {from_rel}: {error}"
-                                );
-                            }
+            (revision_from, revision_through, tags, moved_meta)
+        };
+        if let Some(db) = resolve_or_open_vault_db(&self.vault_db, &self.vault_path) {
+            if note_content.is_some() {
+                match moved_meta {
+                    Some(meta) => {
+                        let vault = self.vault.read();
+                        let upserts = [(to_rel.as_str(), mtime.unwrap_or(0), ctime, stamp, &meta)];
+                        if let Err(error) = db.apply_batch_changes_with_ctimes_and_stamps(
+                            &upserts,
+                            &[from_rel.as_str()],
+                            Some(vault.frontmatter_pool()),
+                        ) {
+                            eprintln!(
+                                "[vault-db] rename write failed for {from_rel} -> {to_rel}: {error}"
+                            );
                         }
                     }
-                } else {
-                    if let Err(error) = db.apply_batch_changes_with_ctimes_and_stamps(
-                        &[],
-                        &[from_rel.as_str()],
-                        None,
-                    ) {
-                        eprintln!("[vault-db] asset rename delete failed for {from_rel}: {error}");
-                    }
-                    if let Err(error) = db.set_stamp(&to_rel, stamp) {
-                        eprintln!("[vault-db] asset rename stamp failed for {to_rel}: {error}");
+                    None => {
+                        if let Err(error) = db.delete_notes(&[from_rel.as_str()]) {
+                            eprintln!(
+                                "[vault-db] rename delete failed for {from_rel}: {error}"
+                            );
+                        }
                     }
                 }
+            } else {
+                if let Err(error) =
+                    db.apply_batch_changes_with_ctimes_and_stamps(&[], &[from_rel.as_str()], None)
+                {
+                    eprintln!("[vault-db] asset rename delete failed for {from_rel}: {error}");
+                }
+                if let Err(error) = db.set_stamp(&to_rel, stamp) {
+                    eprintln!("[vault-db] asset rename stamp failed for {to_rel}: {error}");
+                }
             }
-            (revision_from, revision_through, tags)
-        };
+        }
 
         migrate_workspace_rename(self, &from_rel, &to_rel, false);
         if let (Some(reason), Some(content)) = (req.recovery_reason, note_content.as_deref()) {

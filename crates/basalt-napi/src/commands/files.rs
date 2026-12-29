@@ -293,13 +293,37 @@ pub fn open_note(state: &AppState, args: crate::commands::args::PathArgs) -> App
 }
 
 /// Read a note together with its deterministic content MD5 revision (`rev`).
+/// Reuses `CachedNote.rev` on cache hits (and the revision computed during
+/// cache admission on misses) without cloning or re-hashing MD5.
 pub fn open_note_with_rev(
     state: &AppState,
     args: crate::commands::args::PathArgs,
 ) -> AppResult<OpenNoteResult> {
-    let content = open_note(state, args)?;
-    let rev = compute_md5(content.as_bytes());
-    Ok(OpenNoteResult { content, rev })
+    let path = args.path;
+    if path.starts_with("view://") {
+        return Ok(OpenNoteResult {
+            content: String::new(),
+            rev: compute_md5(b""),
+        });
+    }
+    let session = state.session()?;
+    session.unlinked_search.next();
+    let rel_key = open_note_rel_key(&path, state)?;
+    if let Some(cached) = session.get_cached_note_entry(&rel_key) {
+        return Ok(OpenNoteResult {
+            content: cached.content.to_string(),
+            rev: cached.rev,
+        });
+    }
+
+    let abs = resolve_md_path(&path, state)?;
+    let content = std::fs::read_to_string(&abs)
+        .map_err(|e| AppError::Io(format!("failed to read file: {e}")))?;
+    let note = session.cache_note(rel_key, &content);
+    Ok(OpenNoteResult {
+        content,
+        rev: note.rev,
+    })
 }
 
 /// Cold bundle read: compute `rev` + saved-text fingerprint once while the
@@ -766,6 +790,29 @@ mod tests {
         .expect("virtual open_note_with_rev");
         assert_eq!(virtual_tab.content, "");
         assert_eq!(virtual_tab.rev, compute_md5(b""));
+    }
+
+    #[test]
+    fn open_note_with_rev_reuses_cached_rev_without_rehashing() {
+        let (_root, state) = crate::commands::common::tests::temp_vault();
+        let session = state.session().unwrap();
+        session.body_cache.insert(
+            "cached.md".to_string(),
+            crate::core::session::CachedNote {
+                content: Arc::from("cached body"),
+                rev: "precomputed-rev".to_string(),
+                fingerprint: "precomputed-fp".to_string(),
+            },
+        );
+        let opened = open_note_with_rev(
+            &state,
+            crate::commands::args::PathArgs {
+                path: "cached.md".to_string(),
+            },
+        )
+        .expect("cached open_note_with_rev");
+        assert_eq!(opened.content, "cached body");
+        assert_eq!(opened.rev, "precomputed-rev");
     }
 
     #[test]

@@ -284,7 +284,7 @@ impl WriteState {
         let session = self.session.upgrade().ok_or(AppError::NoVault)?;
         let locks: Vec<Arc<Mutex<()>>> = targets
             .iter()
-            .map(|target| session.note_write_lock(&target.abs))
+            .map(|target| session.note_write_lock_canonical(target.abs.clone()))
             .collect();
         let _guards: Vec<parking_lot::MutexGuard<'_, ()>> =
             locks.iter().map(|lock| lock.lock()).collect();

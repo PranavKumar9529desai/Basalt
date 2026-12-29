@@ -387,28 +387,34 @@ impl VaultDb {
         stamps: &HashMap<String, crate::indexer::FileStamp>,
         baseline: Option<&HashMap<String, u64>>,
     ) -> Result<(), VaultDbError> {
-        let write_txn = self.db.begin_write()?;
+        let mut write_txn = self.db.begin_write()?;
+        write_txn.set_durability(redb::Durability::Eventual);
         {
             let mut table = write_txn.open_table(FILE_STAMPS_TABLE)?;
             match write_txn.open_table(FILE_STAMP_SEQ_TABLE) {
                 Ok(mut seq_table) => {
-                    let current: Vec<String> = table
-                        .iter()?
-                        .map(|item| item.map(|(k, _)| k.value().to_string()))
-                        .collect::<Result<Vec<_>, _>>()?;
-                    let mut current_seq: HashMap<String, u64> = HashMap::new();
-                    for item in seq_table.iter()? {
-                        let (k, v) = item?;
-                        let path = k.value();
-                        if !path.is_empty() {
-                            current_seq.insert(path.to_string(), v.value());
+                    // Collect only unprotected paths absent from `stamps` instead
+                    // of cloning the entire stamps and sequence tables.
+                    let to_remove: Vec<String> = {
+                        let mut out = Vec::new();
+                        for item in table.iter()? {
+                            let (k, _) = item?;
+                            let path = k.value();
+                            if stamps.contains_key(path) {
+                                continue;
+                            }
+                            let protected = match baseline {
+                                Some(baseline) => {
+                                    seq_table.get(path)?.map(|v| v.value())
+                                        != baseline.get(path).copied()
+                                }
+                                None => false,
+                            };
+                            if !protected {
+                                out.push(path.to_string());
+                            }
                         }
-                    }
-                    let is_protected = |path: &str| match baseline {
-                        Some(baseline) => {
-                            current_seq.get(path).copied() != baseline.get(path).copied()
-                        }
-                        None => false,
+                        out
                     };
                     let counter = seq_table
                         .get("")?
@@ -416,14 +422,19 @@ impl VaultDb {
                         .unwrap_or(0)
                         .saturating_add(1);
                     seq_table.insert("", counter)?;
-                    for path in current {
-                        if !is_protected(&path) && !stamps.contains_key(&path) {
-                            table.remove(path.as_str())?;
-                            seq_table.remove(path.as_str())?;
-                        }
+                    for path in to_remove {
+                        table.remove(path.as_str())?;
+                        seq_table.remove(path.as_str())?;
                     }
                     for (path, stamp) in stamps {
-                        if !is_protected(path) {
+                        let protected = match baseline {
+                            Some(baseline) => {
+                                seq_table.get(path.as_str())?.map(|v| v.value())
+                                    != baseline.get(path.as_str()).copied()
+                            }
+                            None => false,
+                        };
+                        if !protected {
                             table.insert(path.as_str(), (stamp.mtime_ns, stamp.size))?;
                             seq_table.insert(path.as_str(), counter)?;
                         }
@@ -431,14 +442,19 @@ impl VaultDb {
                 }
                 Err(e) => {
                     eprintln!("[vault-db] stamp seq table open failed, plain replace: {e}");
-                    let existing: Vec<String> = table
-                        .iter()?
-                        .map(|item| item.map(|(k, _)| k.value().to_string()))
-                        .collect::<Result<Vec<_>, _>>()?;
-                    for path in existing {
-                        if !stamps.contains_key(&path) {
-                            table.remove(path.as_str())?;
+                    let to_remove: Vec<String> = {
+                        let mut out = Vec::new();
+                        for item in table.iter()? {
+                            let (k, _) = item?;
+                            let path = k.value();
+                            if !stamps.contains_key(path) {
+                                out.push(path.to_string());
+                            }
                         }
+                        out
+                    };
+                    for path in to_remove {
+                        table.remove(path.as_str())?;
                     }
                     for (path, stamp) in stamps {
                         table.insert(path.as_str(), (stamp.mtime_ns, stamp.size))?;
@@ -463,7 +479,8 @@ impl VaultDb {
         let Some(stamp) = stamp else {
             return Ok(());
         };
-        let write_txn = self.db.begin_write()?;
+        let mut write_txn = self.db.begin_write()?;
+        write_txn.set_durability(redb::Durability::Eventual);
         {
             let mut table = write_txn.open_table(FILE_STAMPS_TABLE)?;
             table.insert(path, (stamp.mtime_ns, stamp.size))?;
@@ -589,9 +606,9 @@ impl VaultDb {
         vault: &crate::Vault,
         vault_root: &Path,
     ) -> Result<(), VaultDbError> {
-        let existing = self.get_all_mtimes()?;
-        let mut active_set = std::collections::HashSet::new();
-        let mut batch = Vec::new();
+        let note_count = vault.note_count();
+        let mut active_set = std::collections::HashSet::with_capacity(note_count);
+        let mut batch = Vec::with_capacity(note_count);
 
         for (_id, path, meta) in vault.notes() {
             active_set.insert(path);
@@ -607,19 +624,30 @@ impl VaultDb {
             };
             batch.push((path, mtime, ctime, meta));
         }
-        let mut stale_paths = Vec::new();
-        for existing_path in existing.keys() {
-            if !active_set.contains(existing_path.as_str()) {
-                stale_paths.push(existing_path.as_str());
+
+        // Scan stale keys directly from MTIMES_TABLE without allocating a
+        // full HashMap<String, u64> of existing entries.
+        let stale_paths: Vec<String> = {
+            let read_txn = self.db.begin_read()?;
+            let table = read_txn.open_table(MTIMES_TABLE)?;
+            let mut stale = Vec::new();
+            for item in table.iter()? {
+                let (k, _) = item?;
+                let key = k.value();
+                if !active_set.contains(key) {
+                    stale.push(key.to_string());
+                }
             }
-        }
+            stale
+        };
+        let stale_refs: Vec<&str> = stale_paths.iter().map(String::as_str).collect();
 
         // Insert in key order: redb's write buffer is 0.8 MiB of the 8 MiB
         // cache and evicts least-recently-used pages, so an arbitrary order
         // makes the bulk persist re-read and rewrite the same b-tree leaves.
         batch.sort_unstable_by_key(|entry| entry.0);
 
-        self.apply_batch_changes_with_ctimes(&batch, &stale_paths, Some(&vault.frontmatter_pool))?;
+        self.apply_batch_changes_with_ctimes(&batch, &stale_refs, Some(&vault.frontmatter_pool))?;
         Ok(())
     }
 
@@ -787,6 +815,7 @@ impl VaultDb {
                 None => None,
             };
 
+            let mut meta_buf: Vec<u8> = Vec::with_capacity(256);
             for &(path, mtime, ctime, stamp, meta) in upserts {
                 // Same boot-seeding guard as deletions: a path whose stamp
                 // sequence moved since the walk's baseline was rewritten
@@ -809,8 +838,9 @@ impl VaultDb {
                 if let Some(c) = ctime {
                     ctimes_table.insert(path, c)?;
                 }
-                let meta_bytes = bincode::serialize(meta)?;
-                meta_table.insert(path, meta_bytes.as_slice())?;
+                meta_buf.clear();
+                bincode::serialize_into(&mut meta_buf, meta)?;
+                meta_table.insert(path, meta_buf.as_slice())?;
                 if let Some(stamp) = stamp {
                     if let Some(table) = &mut stamps_table {
                         if let Err(e) = table.insert(path, (stamp.mtime_ns, stamp.size)) {
@@ -1035,6 +1065,17 @@ mod tests {
             !stamps.contains_key("b.md"),
             "post-walk delete is not resurrected"
         );
+
+        // Without a baseline, merge replaces/prunes every row directly.
+        let replaced: HashMap<String, crate::indexer::FileStamp> =
+            [("a.md".to_string(), a_old), ("d.md".to_string(), stamp(500, 5))]
+                .into_iter()
+                .collect();
+        db.replace_stamps_merging(&replaced, None).unwrap();
+        let after = db.get_all_stamps().unwrap();
+        assert_eq!(after.get("a.md"), Some(&a_old));
+        assert_eq!(after.get("d.md"), Some(&stamp(500, 5)));
+        assert!(!after.contains_key("c.md"));
     }
 
     #[test]
