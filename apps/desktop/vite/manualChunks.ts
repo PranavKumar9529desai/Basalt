@@ -19,6 +19,64 @@ interface ChunkRule {
   priority?: number;
 }
 
+// Desktop boot chunks are fetched from local disk over the `app://` IPC
+// handler, not a CDN: every fragment costs a protocol round-trip and a V8
+// script-cache lookup, and `modulePreload: false` discovers them as a chain.
+// Keep the eager entry closure and the Phase-A `hostVaultLoader` closure in a
+// few coarse chunks instead of dozens of micro-chunks. Heavy/optional islands
+// stay in their own lazy buckets below.
+const APP_SHARED_TEST = new RegExp(
+  [
+    String.raw`[\\/]packages[\\/]ui[\\/]src[\\/]index\.ts`,
+    String.raw`[\\/]packages[\\/]ui[\\/]src[\\/]lib[\\/](?:paths|utils|media|format|theme|theme-transition|theme-bundle|contrast-level|dom-hit|dom-signals|sashBorder|afterPaint|reducedMotion)\.ts`,
+    String.raw`[\\/]packages[\\/]ui[\\/]src[\\/]lib[\\/]asset-formats\.generated\.ts`,
+    String.raw`[\\/]packages[\\/]app-api[\\/]src[\\/](?:domain|events)\.ts`,
+    String.raw`[\\/]packages[\\/]editor[\\/]src[\\/]pure[\\/]`,
+    String.raw`[\\/]packages[\\/]editor[\\/]src[\\/](?:lib[\\/]task-line|input[\\/]task-signifier(?:s|-schema))\.ts`,
+    String.raw`[\\/]packages[\\/](?:utils|commands|keybindings|icons|theme)[\\/]`,
+    String.raw`[\\/]node_modules[\\/](?:clsx|tailwind-merge|class-variance-authority|dompurify)[\\/]`,
+    String.raw`vite\/wasm-helper`,
+    String.raw`[\\/]renderer[\\/]shared[\\/](?:session[\\/](?:hostRef|liveEndpoints|themeSync|vaultSwitchState|wasmService)|actions[\\/](?:appRuntimeRef|openSettings)|dev[\\/]noopDevBridge|file-dnd[\\/]|services[\\/](?:contributionHostInstance|ContributionHost|clipboardService)|app[\\/](?:hostPresentation|SettingsClient)|benchmarks[\\/]tti[\\/])`,
+    String.raw`[\\/]renderer[\\/]app-shell[\\/]tti\.ts$`,
+    String.raw`[\\/]renderer[\\/]features[\\/]settings[\\/](?:runtime\.ts|lib[\\/](?:contrast-level|theme-bundle|settingsCore|editorWheelZoom|appearance-effects|commands|liveThemePreviewCore|communityPluginContext|settings-data|registry)\.ts)`,
+    String.raw`[\\/]renderer[\\/]features[\\/]editor[\\/](?:runtime\.ts|store[\\/]commandPaletteStore\.ts|lib[\\/](?:editorRuntime|registry|generationFlight|noteIOCache|pasteAsPicker)\.ts)`,
+  ].join("|"),
+);
+
+// Static Phase-A dependencies of `hostVaultLoader` (workspace, vault tree,
+// feature runtimes, shared clients). They are already required before the
+// workspace mounts; folding them into one `vault-boot` chunk removes ~40
+// `app://` fetches without pulling Phase-B/optional UI into the closure.
+const VAULT_BOOT_TEST = new RegExp(
+  [
+    String.raw`[\\/]renderer[\\/]features[\\/]assets[\\/]lib[\\/]`,
+    String.raw`[\\/]renderer[\\/]features[\\/]bases[\\/](?:runtime\.ts|lib[\\/](?:basesFeatureState|basesHost|basesRuntime|columnDrag|commands|formatCell|patchCore|rowIdentity|sparseIndexSpace|tableCore)\.ts)`,
+    String.raw`[\\/]renderer[\\/]features[\\/]bookmarks[\\/](?:runtime\.ts|lib[\\/](?:bookmarkService|collapsedStore|commandDeclarations|persistence)\.ts)`,
+    String.raw`[\\/]renderer[\\/]features[\\/]calendar[\\/](?:runtime\.ts|lib[\\/](?:calendarRuntime|engine|event-match|month-grid|resolveWeekStart)\.ts)`,
+    String.raw`[\\/]renderer[\\/]features[\\/]canvas[\\/](?:runtime\.ts|engine[\\/](?:camera|geometry|sceneStore|snapping)\.ts|lib[\\/](?:canvasFeatureState|canvasRuntime|colors|commands|fileType|guidelines)\.ts)`,
+    String.raw`[\\/]renderer[\\/]features[\\/]drawing[\\/](?:runtime\.ts|lib[\\/](?:activeDrawing|darkCanvasColorMath|drawingFeatureState|drawingRuntime|scene)\.ts)`,
+    String.raw`[\\/]renderer[\\/]features[\\/]editor[\\/](?:lib[\\/](?:composerGrid|composerOverlay|pluginRuntime|selectionStats|controller[\\/]paneStatus)\.ts|store[\\/]editorStatus\.ts)`,
+    String.raw`[\\/]renderer[\\/]features[\\/]export[\\/](?:runtime\.ts|lib[\\/]contentFeatures\.ts|store\.ts|types\.ts)`,
+    String.raw`[\\/]renderer[\\/]features[\\/]graph[\\/](?:runtime\.ts|lib[\\/](?:benchState|cameraKeys|cameraMotion|excerpt|forces|geometry|graphRuntime|graphSessionService|graphSessionWire|interactions|labels|spatialGrid|themeColors|wheelInput|zoom)\.ts)`,
+    String.raw`[\\/]renderer[\\/]features[\\/]onboarding[\\/](?:runtime\.ts|store\.ts|lib[\\/]onboardingController\.ts)`,
+    String.raw`[\\/]renderer[\\/]features[\\/]plugins[\\/](?:index\.ts|runtime\.ts|store\.ts|(?:lib|components)[\\/])`,
+    String.raw`[\\/]renderer[\\/]features[\\/]search[\\/](?:runtime\.ts|lib[\\/](?:commands|freshness|previewLoader|resultRows|searchApi|searchController|searchResultChannel)\.ts)`,
+    String.raw`[\\/]renderer[\\/]features[\\/]tags[\\/](?:runtime\.ts|lib[\\/]tagRecordsController\.ts)`,
+    String.raw`[\\/]renderer[\\/]features[\\/]tasks[\\/](?:runtime\.ts|store\.ts|lib[\\/](?:commandMetadata|taskContext|taskRowService|tasksFeatureState)\.ts)`,
+    String.raw`[\\/]renderer[\\/]features[\\/]templates[\\/](?:runtime\.ts|store\.ts|lib[\\/](?:templateCommands|templateRuntime)\.ts)`,
+    String.raw`[\\/]renderer[\\/]features[\\/]vault[\\/](?:runtime\.ts|types\.ts|store[\\/]|lib[\\/](?:binaryTree|findNode|refreshTree|treeIndex|vaultTreeController|visibleNodes)\.ts)`,
+    String.raw`[\\/]renderer[\\/]features[\\/]workspace[\\/](?:index\.ts|(?:core|dnd|persistence)[\\/])`,
+    String.raw`[\\/]renderer[\\/]shared[\\/]actions[\\/](?:activeEditor|activeServices|closedLeaves|openEntry|quitFlush|repointPaths|workspaceActions|workspaceLeaves)\.ts`,
+    String.raw`[\\/]renderer[\\/]shared[\\/]app[\\/](?:createApp|eventIngress|GraphClient|PluginHostClient|recentQuota|recents|SearchClient|TagRecordsClient|VaultClient|vaultPresentation|ViewRegistry|workspaceEvents)\.ts`,
+    String.raw`[\\/]renderer[\\/]shared[\\/]commands[\\/](?:workspaceCommandRecents|workspaceCommandsPresentation|workspacePins)\.ts`,
+    String.raw`[\\/]renderer[\\/]shared[\\/]hooks[\\/](?:useActiveNote|usePeriodicNotes)\.ts`,
+    String.raw`[\\/]renderer[\\/]shared[\\/]session[\\/]shellCommands\.ts`,
+    String.raw`[\\/]packages[\\/]app-api[\\/]src[\\/](?:document[\\/](?:authority|documentPath|fingerprint|types)|viewStateRegistry)\.ts`,
+    String.raw`[\\/]packages[\\/]ui[\\/]src[\\/]lib[\\/](?:dialogClasses|dragGeometry)\.ts`,
+    String.raw`[\\/]node_modules[\\/](?:quickselect|rbush)[\\/]`,
+  ].join("|"),
+);
+
 const rules: readonly ChunkRule[] = [
   // Vite's virtual `vite/preload-helper` backs EVERY dynamic import
   // (`__vitePreload`). Pin it first so it keeps its own micro-chunk instead of
@@ -45,7 +103,14 @@ const rules: readonly ChunkRule[] = [
   // editor-controller cycle that TDZ-crashes packaged boot.
   {
     name: "app-shared",
-    test: /[\\/]packages[\\/]ui[\\/]src[\\/]index\.ts|[\\/]packages[\\/]ui[\\/]src[\\/]lib[\\/](paths|utils|media|format|theme|dom-hit|dom-signals|sashBorder|afterPaint|reducedMotion)\.ts|[\\/]packages[\\/]editor[\\/]src[\\/]pure[\\/]|[\\/]packages[\\/]editor[\\/]src[\\/](lib[\\/]task-line|input[\\/]task-signifier(?:s|-schema))\.ts|[\\/]packages[\\/](utils|commands|keybindings|icons|theme)[\\/]|[\\/]packages[\\/]ui[\\/]src[\\/]lib[\\/]asset-formats\.generated\.ts|[\\/]node_modules[\\/](clsx|tailwind-merge|class-variance-authority|dompurify)[\\/]|vite\/wasm-helper/,
+    test: APP_SHARED_TEST,
+  },
+  // Coarse Phase-A vault boot closure: keep this below `app-shared` so any
+  // module shared with the eager entry stays in `app-shared` (never folding
+  // the whole vault-boot chunk into the entry closure).
+  {
+    name: "vault-boot",
+    test: VAULT_BOOT_TEST,
   },
   // Explicit editor package/vendor group: the editor engine packages and
   // eagerly-used language tables stay in their own bucket.

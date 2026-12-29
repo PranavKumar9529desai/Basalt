@@ -110,6 +110,9 @@ export function setupAppProtocol(rendererRoot: string): void {
       return real;
     }));
 
+  const staticAssetCsp = prodCsp([]);
+  const assetRealPathCache = new Map<string, string>();
+
   protocol.handle('app', async (request) => {
     try {
       const url = new URL(request.url);
@@ -132,20 +135,27 @@ export function setupAppProtocol(rendererRoot: string): void {
       // an extension must be a real file: a typo'd asset should 404 loudly
       // rather than silently return HTML.
       const target = path.extname(relative) === '' ? 'index.html' : relative;
-      const filePath = await canonicalPath(path.resolve(rootReal, target));
-      // Canonical prefix check: resolves symlinks inside the build, so a link
-      // cannot pull a file from outside the renderer root into the app origin.
-      if (filePath !== rootReal && !filePath.startsWith(rootReal + path.sep)) {
-        return notFound(request.url, 'path escapes renderer root', 403);
+      const isHashedAsset = url.pathname.startsWith('/assets/');
+      let filePath = isHashedAsset ? assetRealPathCache.get(target) : undefined;
+      if (!filePath) {
+        const resolved = await canonicalPath(path.resolve(rootReal, target));
+        // Canonical prefix check: resolves symlinks inside the build, so a link
+        // cannot pull a file from outside the renderer root into the app origin.
+        if (resolved !== rootReal && !resolved.startsWith(rootReal + path.sep)) {
+          return notFound(request.url, 'path escapes renderer root', 403);
+        }
+        filePath = resolved;
+        if (isHashedAsset) assetRealPathCache.set(target, filePath);
       }
 
       const body = await fs.promises.readFile(filePath);
       const ext = path.extname(filePath).toLowerCase();
       const isHtml = ext === '.html';
-      const isHashedAsset = url.pathname.startsWith('/assets/');
       const headers: Record<string, string> = {
         'Content-Type': MIME_BY_EXT[ext] ?? 'application/octet-stream',
-        'Content-Security-Policy': prodCsp(isHtml ? inlineScriptHashes(body.toString('utf8')) : []),
+        'Content-Security-Policy': isHtml
+          ? prodCsp(inlineScriptHashes(body.toString('utf8')))
+          : staticAssetCsp,
         'Timing-Allow-Origin': '*',
         'Cache-Control': isHashedAsset && !isHtml
           ? 'public, max-age=31536000, immutable'

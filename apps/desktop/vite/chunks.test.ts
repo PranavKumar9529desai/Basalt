@@ -498,6 +498,44 @@ describe.skipIf(!rendererDistPresent && !ciRequiresRendererDist)(
       ).toEqual([]);
     });
 
+    // Desktop `app://` fetches are local IPC round-trips, not CDN waves:
+    // keep boot closures coarse (entry: index/app-shared/early-ipc plus runtime
+    // helpers; Phase-A vault boot: those plus hostVaultLoader/vault-boot).
+    it("keeps boot static closures coarse", () => {
+      const closure = (start: string): string[] => {
+        const seen = new Set([start]);
+        const queue = [start];
+        while (queue.length > 0) {
+          const current = queue.shift() ?? "";
+          for (const next of emittedGraph?.edges.get(current) ?? []) {
+            if (seen.has(next)) continue;
+            seen.add(next);
+            queue.push(next);
+          }
+        }
+        return [...seen].sort();
+      };
+      const entry = emittedGraph?.entry;
+      expect(entry, "HTML entry script").toBeDefined();
+      if (!entry) return;
+      const entryFiles = closure(entry);
+      expect(
+        entryFiles.length,
+        `entry closure (${entryFiles.length} files): ${entryFiles.join(", ")}`,
+      ).toBeLessThanOrEqual(5);
+
+      const loader = (emittedGraph?.files ?? []).find((name) =>
+        name.startsWith("hostVaultLoader-"),
+      );
+      expect(loader, "hostVaultLoader chunk").toBeDefined();
+      if (!loader) return;
+      const loaderFiles = closure(loader);
+      expect(
+        loaderFiles.length,
+        `hostVaultLoader closure (${loaderFiles.length} files): ${loaderFiles.join(", ")}`,
+      ).toBeLessThanOrEqual(7);
+    });
+
     // Chunk-cycle guard: app-shared evaluates early (the pure barrel band);
     // a static edge from it into editor-controller closes the packaged TDZ
     // cycle that crashed boot (#393/#484). The policy checker BFS-walks

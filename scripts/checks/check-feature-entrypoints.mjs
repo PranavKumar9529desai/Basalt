@@ -75,6 +75,7 @@ export const ALLOWED_CHUNK_GROUPS = new Set([
   "vite-preload",
   "early-ipc",
   "app-shared",
+  "vault-boot",
   "editor-controller",
   "react-vendor",
   "codemirror-vendor",
