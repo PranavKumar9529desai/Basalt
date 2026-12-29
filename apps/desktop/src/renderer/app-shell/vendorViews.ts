@@ -229,7 +229,7 @@ export function createVendorViewDescriptors(
     },
     {
       type: "drawing",
-      glyph: "pencil",
+      glyph: "excalidraw",
       name: "Drawing",
       placement: "both",
       extensions: [...LEAF_EXTENSIONS.drawing],

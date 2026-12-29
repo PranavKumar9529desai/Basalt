@@ -96,13 +96,13 @@ export function bindWorkspaceRibbon(
     },
     {
       id: "templates",
-      icon: "book-template",
+      icon: "files",
       label: "Insert template",
       onClick: () => void commands.execute("templates:insert"),
     },
     {
       id: "dailies",
-      icon: "calendar-check",
+      icon: "calendar",
       label: "Open today's daily note",
       onClick: () => void commands.execute("dailies:open-today"),
     },
@@ -113,8 +113,14 @@ export function bindWorkspaceRibbon(
       onClick: () => toggleRightDockView(workspace, "daily-calendar"),
     },
     {
+      id: "bases",
+      icon: "layout-list",
+      label: "Create new base",
+      onClick: () => void commands.execute("bases:create"),
+    },
+    {
       id: "drawing",
-      icon: "pencil",
+      icon: "excalidraw",
       label: "New drawing",
       onClick: () => void commands.execute("app:new-drawing"),
     },
@@ -126,7 +132,7 @@ export function bindWorkspaceRibbon(
     },
     {
       id: "new-calendar",
-      icon: "calendar-plus",
+      icon: "calendar-range",
       label: "New calendar",
       onClick: () => void commands.execute("calendar:new"),
     },

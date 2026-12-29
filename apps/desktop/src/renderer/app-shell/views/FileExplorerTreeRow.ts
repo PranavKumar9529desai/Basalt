@@ -139,7 +139,7 @@ export function createLeafIcon(kind: LeafIconKind): SVGSVGElement | null {
         className: "shrink-0 text-[var(--sat-text-muted)]",
       });
     case "drawing":
-      return createIconSvg("pencil", {
+      return createIconSvg("excalidraw", {
         size: 14,
         stroke: 2,
         className: "shrink-0 text-[var(--sat-accent-primary)]",
@@ -157,7 +157,7 @@ export function createLeafIcon(kind: LeafIconKind): SVGSVGElement | null {
         className: "shrink-0 text-[var(--sat-accent-primary)]",
       });
     case "calendar":
-      return createIconSvg("calendar", {
+      return createIconSvg("calendar-range", {
         size: 14,
         stroke: 2,
         className: "shrink-0 text-[var(--sat-accent-primary)]",

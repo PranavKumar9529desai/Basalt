@@ -352,7 +352,7 @@ export function createBuiltinViewDescriptors(
     },
     {
       type: "calendar",
-      glyph: "calendar-days",
+      glyph: "calendar-range",
       name: "Calendar",
       placement: "pane",
       extensions: [...LEAF_EXTENSIONS.calendar],
