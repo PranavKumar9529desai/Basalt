@@ -131,18 +131,18 @@ pub fn get_vault_tree(
     } else {
         // Never hold the vault read lock across the fallback disk walk: a
         // 25k-file walk under the read lock stalls every writer and watcher.
-        let mut tree = fast_scan_flat_tree(Path::new(&vault_path));
+        let mut tree = basalt_vault::fast_scan_flat_tree_sorted(
+            Path::new(&vault_path),
+            sort_order,
+        );
         let source_graph_revision = {
             let vault = session.vault.read();
             basalt_vault::hydrate_leaf_kinds(&mut tree, |path| {
-                vault.metadata(path).and_then(|m| m.leaf_kind)
+                vault.metadata(path).and_then(|m| m.leaf_kind())
             });
             vault.graph_revision()
         };
-        (
-            basalt_vault::sort_flat_tree(tree, sort_order),
-            source_graph_revision,
-        )
+        (tree, source_graph_revision)
     };
 
     let bytes: Arc<[u8]> = basalt_vault::encode_flat_tree_binary(&tree).into();

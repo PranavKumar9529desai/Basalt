@@ -48,10 +48,10 @@ fn rename_updates_inline_and_frontmatter() {
         .read()
         .metadata("a.md")
         .unwrap()
-        .tags
-        .clone();
-    assert!(tags.contains(&basalt_types::CompactString::from("new")));
-    assert!(tags.contains(&basalt_types::CompactString::from("other")));
+        .tags()
+        .to_string_vec();
+    assert!(tags.iter().any(|tag| tag == "new"));
+    assert!(tags.iter().any(|tag| tag == "other"));
 }
 
 #[test]
@@ -139,9 +139,9 @@ fn rename_with_vault_relative_path_keys() {
         .read()
         .metadata("notes/daily.md")
         .unwrap()
-        .tags
-        .clone();
-    assert!(tags.contains(&basalt_types::CompactString::from("new")));
+        .tags()
+        .to_string_vec();
+    assert!(tags.iter().any(|tag| tag == "new"));
 }
 
 #[test]

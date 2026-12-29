@@ -4,15 +4,16 @@
 //! metadata is the authority, so the index cannot drift from it. `direct`
 //! counts notes carrying exactly that key; `recursive` adds every child.
 
-use std::collections::{BTreeMap, BTreeSet};
-use std::ops::Bound;
+use std::collections::BTreeSet;
+
+use rustc_hash::FxHashMap;
 
 use basalt_graph::NodeId;
-use basalt_types::{CompactString, StringList, TagKey};
+use basalt_types::{CompactString, TagKey};
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct TagIndex {
-    nodes: BTreeMap<CompactString, TagNode>,
+    nodes: FxHashMap<CompactString, TagNode>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -23,36 +24,58 @@ struct TagNode {
 }
 
 impl TagIndex {
+    #[inline]
     fn node_mut(&mut self, key: &str) -> &mut TagNode {
-        if !self.nodes.contains_key(key) {
-            self.nodes
-                .insert(CompactString::from(key), TagNode::default());
+        self.nodes
+            .entry(CompactString::from(key))
+            .or_default()
+    }
+
+    #[inline]
+    fn push_note(node: &mut TagNode, note: NodeId) {
+        // Note ids are assigned monotonically, so the ascending tail is
+        // the hot path; out-of-order/duplicate ids fall back to binary
+        // search instead of a linear scan (O(N^2) on a common tag).
+        match node.notes.last().copied() {
+            Some(last) if note > last => node.notes.push(note),
+            Some(last) if note == last => {}
+            _ => match node.notes.binary_search(&note) {
+                Ok(_) => {}
+                Err(pos) => node.notes.insert(pos, note),
+            },
         }
-        self.nodes.get_mut(key).expect("just inserted")
     }
 
     /// Add one note's full tag set. A note carrying both `a` and `a/b` counts
     /// once for `a`'s subtree, so `recursive` is a note count, not a path count.
     pub fn add_note(&mut self, keys: &[TagKey], note: NodeId) {
+        let mut flat = true;
+        for key in keys {
+            let key_str = key.as_str();
+            if key_str.as_bytes().contains(&b'/') {
+                flat = false;
+                break;
+            }
+        }
+        if flat {
+            for key in keys {
+                let node = self.node_mut(key.as_str());
+                node.direct += 1;
+                node.recursive += 1;
+                Self::push_note(node, note);
+            }
+            return;
+        }
         for key in keys {
             let node = self.node_mut(key.as_str());
             node.direct += 1;
-            // Note ids are assigned monotonically, so the ascending tail is
-            // the hot path; out-of-order/duplicate ids fall back to binary
-            // search instead of a linear scan (O(N^2) on a common tag).
-            match node.notes.last().copied() {
-                Some(last) if note > last => node.notes.push(note),
-                Some(last) if note == last => {}
-                _ => match node.notes.binary_search(&note) {
-                    Ok(_) => {}
-                    Err(pos) => node.notes.insert(pos, note),
-                },
-            }
+            Self::push_note(node, note);
         }
-        let mut seen: BTreeSet<&str> = BTreeSet::new();
+        let mut seen: Vec<&str> = Vec::with_capacity(keys.len() * 2);
         for key in keys {
             for path in key.ancestors().chain(std::iter::once(key.as_str())) {
-                if seen.insert(path) {
+                if !seen.contains(&path) {
+                    seen.push(path);
                     self.node_mut(path).recursive += 1;
                 }
             }
@@ -61,12 +84,13 @@ impl TagIndex {
 
     /// Remove one note's full tag set, pruning branches nothing else holds.
     pub fn remove_note(&mut self, keys: &[TagKey], note: NodeId) {
-        let mut seen: BTreeSet<&str> = BTreeSet::new();
+        let mut seen: Vec<&str> = Vec::with_capacity(keys.len() * 2);
         for key in keys {
             for path in key.ancestors().chain(std::iter::once(key.as_str())) {
-                if !seen.insert(path) {
+                if seen.contains(&path) {
                     continue;
                 }
+                seen.push(path);
                 let leaf = keys.iter().any(|key| key.as_str() == path);
                 self.release(path, note, leaf);
             }
@@ -91,8 +115,10 @@ impl TagIndex {
     }
 
     pub fn counts(&self) -> impl Iterator<Item = (&str, u64, u64)> + '_ {
-        self.nodes
-            .iter()
+        let mut entries: Vec<(&CompactString, &TagNode)> = self.nodes.iter().collect();
+        entries.sort_unstable_by(|a, b| a.0.cmp(b.0));
+        entries
+            .into_iter()
             .map(|(key, node)| (key.as_str(), node.direct, node.recursive))
     }
 
@@ -109,12 +135,10 @@ impl TagIndex {
     pub fn subtree_notes(&self, key: &str) -> Vec<NodeId> {
         let mut out: BTreeSet<NodeId> = self.notes(key).iter().copied().collect();
         let prefix = format!("{key}/");
-        for (_, node) in self
-            .nodes
-            .range::<str, _>((Bound::Included(prefix.as_str()), Bound::Unbounded))
-            .take_while(|(path, _)| path.starts_with(&prefix))
-        {
-            out.extend(node.notes.iter().copied());
+        for (path, node) in &self.nodes {
+            if path.starts_with(&prefix) {
+                out.extend(node.notes.iter().copied());
+            }
         }
         out.into_iter().collect()
     }
@@ -123,8 +147,8 @@ impl TagIndex {
     pub fn prefix(&self, prefix: &str, limit: usize) -> Vec<(&str, u64)> {
         let mut hits: Vec<(&str, u64)> = self
             .nodes
-            .range::<str, _>((Bound::Included(prefix), Bound::Unbounded))
-            .take_while(|(key, _)| key.starts_with(prefix))
+            .iter()
+            .filter(|(key, _)| key.starts_with(prefix))
             .map(|(key, node)| (key.as_str(), node.recursive))
             .collect();
         hits.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(b.0)));
@@ -136,19 +160,33 @@ impl TagIndex {
 /// Parse the tag list a note carries into canonical keys, skipping tokens the
 /// identity layer rejects and collapsing spellings that canonicalize together
 /// (`#Ideas` + `#ideas`) so per-note counts stay exact.
-pub(crate) fn tag_keys(tags: &StringList) -> Vec<TagKey> {
-    let mut keys: Vec<TagKey> = tags
-        .iter()
-        .filter_map(|tag| TagKey::parse(tag.as_str()).ok())
-        .collect();
-    keys.sort_unstable();
-    keys.dedup();
+#[cfg(test)]
+pub(crate) fn tag_keys(tags: &basalt_types::StringList) -> Vec<TagKey> {
+    tag_keys_iter(tags.iter().map(|tag| tag.as_str()))
+}
+
+/// Parse an iterator of raw tag spellings into canonical keys.
+pub(crate) fn tag_keys_iter<'a>(tags: impl IntoIterator<Item = &'a str>) -> Vec<TagKey> {
+    let mut keys = Vec::new();
+    tag_keys_into(tags, &mut keys);
     keys
+}
+
+/// Parse canonical tag keys into a reusable scratch buffer.
+pub(crate) fn tag_keys_into<'a>(
+    tags: impl IntoIterator<Item = &'a str>,
+    out: &mut Vec<TagKey>,
+) {
+    out.clear();
+    out.extend(tags.into_iter().filter_map(|tag| TagKey::parse(tag).ok()));
+    out.sort_unstable();
+    out.dedup();
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use basalt_types::StringList;
 
     fn key(raw: &str) -> TagKey {
         TagKey::parse(raw).expect("valid tag")

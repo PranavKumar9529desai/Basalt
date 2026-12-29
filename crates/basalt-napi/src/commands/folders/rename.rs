@@ -128,7 +128,7 @@ fn rename_path_impl(path: &str, new_name: &str, state: &AppState) -> AppResult<R
             }
             let has_link = vault
                 .metadata(&p)
-                .map(|meta| meta.links.iter().any(|t| path_rename.matches(t)))
+                .map(|meta| meta.links().iter().any(|t| path_rename.matches(t)))
                 .unwrap_or(false);
             if has_link {
                 candidates.push(p);

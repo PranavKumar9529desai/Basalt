@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use basalt_types::link_key::{link_keys, LinkRank};
+use basalt_types::link_key::{link_keys_into, LinkKey, LinkRank};
 use basalt_types::DocumentKind;
 
 use super::types::{FlatTreeNode, NodeKind};
@@ -22,6 +22,7 @@ pub fn encode_flat_tree_binary(tree: &[FlatTreeNode]) -> Vec<u8> {
     buf.extend_from_slice(&TREE_VERSION.to_le_bytes());
     buf.extend_from_slice(&(tree.len() as u32).to_le_bytes());
 
+    let mut scratch: Vec<LinkKey> = Vec::with_capacity(8);
     for node in tree {
         let is_folder = node.kind == NodeKind::Folder;
         let leaf_tag = match node.leaf_kind {
@@ -36,15 +37,15 @@ pub fn encode_flat_tree_binary(tree: &[FlatTreeNode]) -> Vec<u8> {
         buf.push(flags);
         buf.extend_from_slice(&(node.depth as u16).to_le_bytes());
         buf.extend_from_slice(&node.child_count.to_le_bytes());
-        buf.extend_from_slice(&(node.mtime.unwrap_or(0) as u32).to_le_bytes());
-        buf.extend_from_slice(&(node.ctime.unwrap_or(0) as u32).to_le_bytes());
+        buf.extend_from_slice(&node.mtime.unwrap_or(0).to_le_bytes());
+        buf.extend_from_slice(&node.ctime.unwrap_or(0).to_le_bytes());
         let path_bytes = node.path.as_bytes();
         buf.extend_from_slice(&(path_bytes.len() as u16).to_le_bytes());
         buf.extend_from_slice(path_bytes);
 
-        let keys = link_keys(&node.path, is_folder);
-        buf.push(keys.len() as u8);
-        for key in &keys {
+        link_keys_into(&node.path, is_folder, &mut scratch);
+        buf.push(scratch.len() as u8);
+        for key in &scratch {
             buf.push(key.rank.as_wire());
             let key_bytes = key.key.as_bytes();
             buf.extend_from_slice(&(key_bytes.len() as u16).to_le_bytes());
@@ -91,8 +92,8 @@ pub fn decode_flat_tree_binary(buf: &[u8]) -> Option<Vec<FlatTreeNode>> {
             let c = u32::from_le_bytes(buf[offset..offset + 4].try_into().ok()?);
             offset += 4;
             (
-                if m > 0 { Some(m as u64) } else { None },
-                if c > 0 { Some(c as u64) } else { None },
+                if m > 0 { Some(m) } else { None },
+                if c > 0 { Some(c) } else { None },
             )
         } else {
             (None, None)

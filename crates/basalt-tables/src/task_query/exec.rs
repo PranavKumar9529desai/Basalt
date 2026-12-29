@@ -7,8 +7,8 @@ use super::{
 };
 use crate::query::QueryResult;
 use basalt_parser::query::SourceFilter;
-use basalt_types::{FileMetadata, TaskData, TypedValue};
-use basalt_vault::Vault;
+use basalt_types::{TaskData, TypedValue};
+use basalt_vault::{MetadataRef, Vault};
 
 pub fn collect_matching_tasks(vault: &Vault, plan: &TaskPlan) -> Vec<(String, TaskData)> {
     if plan.predicate.needs_deps() {
@@ -22,7 +22,7 @@ pub fn collect_matching_tasks(vault: &Vault, plan: &TaskPlan) -> Vec<(String, Ta
         if !source_matches(path, meta, plan.source.as_ref()) {
             continue;
         }
-        for task in &meta.tasks {
+        for task in meta.tasks() {
             if plan.predicate.matches(path, task, None) {
                 tasks.push((path.to_string(), task.clone()));
             }
@@ -37,22 +37,26 @@ fn collect_without_predicate(
     let mut tasks = Vec::new();
     for (_id, path, meta) in vault.notes() {
         if source_matches(path, meta, source) {
-            for task in &meta.tasks {
+            for task in meta.tasks() {
                 tasks.push((path.to_string(), task.clone()));
             }
         }
     }
     tasks
 }
-fn source_matches(path: &str, meta: &FileMetadata, source: Option<&SourceFilter>) -> bool {
+fn source_matches(path: &str, meta: MetadataRef<'_>, source: Option<&SourceFilter>) -> bool {
     match source {
         None => true,
-        Some(src) => crate::page_row::matches_source_raw(
-            path.rfind('/').map(|i| &path[..i]).unwrap_or(""),
-            &meta.tags,
-            &meta.links,
-            src,
-        ),
+        Some(src) => {
+            let tags = meta.tags();
+            let links = meta.links();
+            crate::page_row::matches_source_raw(
+                path.rfind('/').map(|i| &path[..i]).unwrap_or(""),
+                &tags,
+                &links,
+                src,
+            )
+        }
     }
 }
 

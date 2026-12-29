@@ -30,7 +30,7 @@ pub(crate) fn resolve_outgoing(vault: &Vault, source: Option<&SourceFilter>) -> 
         let mut allowed = std::collections::HashSet::new();
         if let Some(source_path) = path_by_key.get(&normalized).copied() {
             if let Some((_, _, meta)) = vault.notes().find(|(_, path, _)| *path == source_path) {
-                for link in &meta.links {
+                for link in meta.links().iter() {
                     let link_key = basalt_types::link_key::normalize_link_target(link);
                     if let Some(path) = path_by_key.get(&link_key) {
                         allowed.insert((*path).to_string());

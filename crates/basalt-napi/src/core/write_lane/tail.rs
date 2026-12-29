@@ -134,7 +134,7 @@ fn apply_vault_and_db(
         for (index, write) in writes.iter().enumerate() {
             if write.index == IndexPolicy::Note {
                 if let Some(meta) = vault.metadata(&write.relative_path) {
-                    note_rows.push((index, meta.clone()));
+                    note_rows.push((index, meta.to_file_metadata()));
                 }
             }
         }

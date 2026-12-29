@@ -96,12 +96,12 @@ pub(crate) fn task_to_row(task: &TaskData, path: &str, today: NaiveDate) -> Vec<
         TypedValue::Text {
             value: task.priority.name().to_string(),
         },
-        task.due
+        task.due()
             .map(|d| TypedValue::Date {
                 value: d.to_string(),
             })
             .unwrap_or(TypedValue::Null),
-        task.scheduled
+        task.scheduled()
             .map(|d| TypedValue::Date {
                 value: d.to_string(),
             })
@@ -127,17 +127,17 @@ pub(crate) fn task_to_row(task: &TaskData, path: &str, today: NaiveDate) -> Vec<
         // Anchor fields (Phase 2): every task carries a start/created date
         // and a recurrence rule as either the value or Null — the frontend
         // gates display on `hideStart`/`hideCreated`/`hideRecurrence`.
-        task.start
+        task.start()
             .map(|d| TypedValue::Date {
                 value: d.to_string(),
             })
             .unwrap_or(TypedValue::Null),
-        task.created
+        task.created()
             .map(|d| TypedValue::Date {
                 value: d.to_string(),
             })
             .unwrap_or(TypedValue::Null),
-        match task.recurrence.as_deref() {
+        match task.recurrence() {
             Some(rule) if !rule.is_empty() => TypedValue::Text {
                 value: rule.to_string(),
             },

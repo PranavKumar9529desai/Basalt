@@ -98,7 +98,7 @@ fn prepare_document_search_body(path: &Path, content: &str) -> (String, Option<D
 /// before indexing, so skipping the scan made them permanently untaggable.
 fn tags_for_index(vault: &Vault, path: &str, content: &str) -> String {
     if let Some(meta) = vault.metadata(path) {
-        return meta.tags.join(" ");
+        return meta.tags().join(" ");
     }
     // Fall back to authoritative extract only when the vault has no metadata
     // for this path yet (unindexed / cold note).
@@ -141,7 +141,7 @@ fn index_paths_from_disk(
             let tags = tags_for_index(vault, path, &content);
             let has_task = vault
                 .metadata(path)
-                .map(|meta| !meta.tasks.is_empty())
+                .map(|meta| !meta.tasks().is_empty())
                 .unwrap_or_else(|| !basalt_parser::extract_metadata(&content).tasks.is_empty());
             (tags, has_task)
         };

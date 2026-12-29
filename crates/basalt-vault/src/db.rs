@@ -1,34 +1,28 @@
 //! Persistent, incremental ACID storage for vault metadata and links using `redb`.
 //!
 //! Provides sub-millisecond incremental updates for single-note edits and avoids
-//! serializing monolithic 29MB cache files across 25k notes.
+//! serializing monolithic cache files across 25k notes.
 
-use basalt_types::{FileMetadata, FrontmatterPool, VaultPath};
+use crate::indexer::FileStamp;
+use crate::note_record::NoteRecord;
+use basalt_graph::NodeId;
+use basalt_types::{AssetInfo, FileMetadata, FrontmatterPool, VaultPath};
+use parking_lot::Mutex;
+use rayon::prelude::*;
 use redb::{Database, DatabaseError, ReadableTable, ReadableTableMetadata, TableDefinition};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::Arc;
 use thiserror::Error;
 
 /// On-disk schema version for the vault cache.
 ///
-/// Bump whenever the *serialised shape* of a stored type changes. bincode is
-/// positional and (in 1.3) tolerant of trailing bytes, so a stale cache read
-/// with a changed struct can decode into wrong values instead of erroring —
-/// the version gate is what forces a clean rebuild.
-///
-/// 4: `FileMetadata` dropped five span fields and re-ordered the list fields
-///    (ADR-052).
-/// 5: `FileMetadata` stores encoded frontmatter blobs; the shared string pool
-///    is persisted in `frontmatter_pool` (ADR-052).
-/// 6: frontmatter tags are stored without a leading `#`; embeds and aliases
-///    are sorted and deduped like links and tags.
-/// 7: dropped dead multimap tables (EDGES_FORWARD_TABLE, EDGES_BACK_TABLE,
-///    TAGS_DOCS_TABLE) in favor of in-memory graph reconstruction from
-///    `FileMetadata` (ADR-038).
-/// 8: `TaskData` gained `section`, `inline_fields`, `indent`, and
-///    `fully_completed` for DataView-compatible task queries.
-pub const DB_VERSION: u32 = 8;
+/// 4-8: see prior history (`FileMetadata` / task fields evolution).
+/// 9: compact `NoteRecord` rows in postcard-varint encoding with a fixed
+///    33-byte header (mtime, ctime, exact stamp) sharing the flat
+///    `frontmatter_pool` dictionary; assets and empty directories persist
+///    alongside.
+pub const DB_VERSION: u32 = 9;
 
 /// redb's builder defaults to a 1 GiB page cache (split 90/10 read/write), so
 /// for a 25k vault whose database is ~33 MB nothing bounds how much of it stays
@@ -51,18 +45,81 @@ pub struct LocalGraph {
 
 // Table Definitions
 const META_VERSION_TABLE: TableDefinition<&str, u32> = TableDefinition::new("meta_version");
-const MTIMES_TABLE: TableDefinition<&str, u64> = TableDefinition::new("mtimes");
-const CTIMES_TABLE: TableDefinition<&str, u64> = TableDefinition::new("ctimes");
 const FILE_STAMPS_TABLE: TableDefinition<&str, (u64, u64)> = TableDefinition::new("file_stamps");
 /// Per-path write sequence for stamp rows (plus the `""` counter key): every
 /// transaction that inserts/removes a stamp row bumps the counter and
 /// records it per path, so a boot-seeding merge can tell rows written after
-/// its walk began (`seq != baseline`) from untouched rows \u2014 in the same
-/// write transaction that decides, which redb's write serialization makes
-/// race-free without any in-memory registry.
+/// its walk began (`seq != baseline`) from untouched rows.
 const FILE_STAMP_SEQ_TABLE: TableDefinition<&str, u64> = TableDefinition::new("file_stamp_seq");
 const FRONTMATTER_POOL_TABLE: TableDefinition<u32, &str> = TableDefinition::new("frontmatter_pool");
 const NOTES_METADATA_TABLE: TableDefinition<&str, &[u8]> = TableDefinition::new("notes_metadata");
+const ASSETS_TABLE: TableDefinition<&str, &[u8]> = TableDefinition::new("assets");
+const EMPTY_DIRS_TABLE: TableDefinition<&str, u8> = TableDefinition::new("empty_dirs");
+
+/// Fixed row prefix stored before each compact `NoteRecord` payload:
+/// `mtime u64 | ctime u64 (u64::MAX = None) | stamp mtime_ns u64 | stamp size u64 | has_stamp u8`.
+/// Keeping timing data in the same row avoids two extra b-trees with duplicate
+/// path keys, which dominated redb file size.
+const NOTE_HEADER_LEN: usize = 33;
+const NO_CTIME: u64 = u64::MAX;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct NoteHeader {
+    mtime: u64,
+    ctime: Option<u64>,
+    stamp: Option<FileStamp>,
+}
+
+impl NoteHeader {
+    fn to_bytes(self) -> [u8; NOTE_HEADER_LEN] {
+        let mut out = [0u8; NOTE_HEADER_LEN];
+        out[0..8].copy_from_slice(&self.mtime.to_le_bytes());
+        out[8..16].copy_from_slice(&self.ctime.unwrap_or(NO_CTIME).to_le_bytes());
+        let (stamp_ns, stamp_size, has_stamp) = match self.stamp {
+            Some(stamp) => (stamp.mtime_ns, stamp.size, 1u8),
+            None => (0, 0, 0u8),
+        };
+        out[16..24].copy_from_slice(&stamp_ns.to_le_bytes());
+        out[24..32].copy_from_slice(&stamp_size.to_le_bytes());
+        out[32] = has_stamp;
+        out
+    }
+
+    fn from_bytes(bytes: &[u8]) -> Option<Self> {
+        if bytes.len() < NOTE_HEADER_LEN {
+            return None;
+        }
+        let mtime = u64::from_le_bytes(bytes[0..8].try_into().ok()?);
+        let ctime_raw = u64::from_le_bytes(bytes[8..16].try_into().ok()?);
+        let stamp_ns = u64::from_le_bytes(bytes[16..24].try_into().ok()?);
+        let stamp_size = u64::from_le_bytes(bytes[24..32].try_into().ok()?);
+        let has_stamp = bytes[32] != 0;
+        Some(Self {
+            mtime,
+            ctime: (ctime_raw != NO_CTIME).then_some(ctime_raw),
+            stamp: has_stamp.then_some(FileStamp {
+                mtime_ns: stamp_ns,
+                size: stamp_size,
+            }),
+        })
+    }
+
+    fn write_prefix(self, row: &mut [u8]) {
+        if row.len() >= NOTE_HEADER_LEN {
+            row[..NOTE_HEADER_LEN].copy_from_slice(&self.to_bytes());
+        }
+    }
+}
+
+type ParsedNote = (NoteRecord, bool, NoteHeader, u32, u32);
+
+fn encode_note_row(header: NoteHeader, record: &NoteRecord) -> Result<Vec<u8>, postcard::Error> {
+    let mut buf = Vec::with_capacity(NOTE_HEADER_LEN + 128);
+    buf.extend_from_slice(&header.to_bytes());
+    record.encode_row(&mut buf)?;
+    Ok(buf)
+}
+
 #[derive(Debug, Error)]
 pub enum VaultDbError {
     #[error("io error: {0}")]
@@ -78,7 +135,9 @@ pub enum VaultDbError {
     #[error("commit error: {0}")]
     Commit(Box<redb::CommitError>),
     #[error("serialization error: {0}")]
-    Serialization(#[from] bincode::Error),
+    Serialization(#[from] postcard::Error),
+    #[error("compaction error: {0}")]
+    Compaction(String),
     #[error("frontmatter pool IDs are not contiguous: expected {expected}, found {found}")]
     FrontmatterPoolGap { expected: u32, found: u32 },
     #[error("incompatible database version: found {found}, expected {expected}")]
@@ -88,23 +147,15 @@ pub enum VaultDbError {
 /// Result of probing a cache file without keeping it open.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VaultDbProbe {
-    /// Openable, valid cache.
     Ready,
-    /// Locked by another live handle. The file is healthy and in use — neither
-    /// missing nor corrupt, so callers must not recreate or cold-rebuild.
     Busy,
-    /// Missing, version-mismatched, or corrupt.
     Invalid,
 }
 
 /// Result of opening and validating an existing cache file in one step.
 pub enum VaultDbOpenIfReady {
-    /// Open, version-matched cache handle ready for immediate reads.
     Ready(VaultDb),
-    /// Locked by another live handle. The file is healthy and in use — neither
-    /// missing nor corrupt, so callers must not recreate or cold-rebuild.
     Busy,
-    /// Missing, version-mismatched, or corrupt.
     Invalid,
 }
 
@@ -119,7 +170,6 @@ impl std::fmt::Debug for VaultDbOpenIfReady {
 }
 
 impl VaultDbError {
-    /// True for redb's "another live handle owns this file" error.
     pub fn is_database_already_open(&self) -> bool {
         matches!(
             self,
@@ -129,11 +179,6 @@ impl VaultDbError {
     }
 }
 
-/// Whether an open failure justifies replacing the cache file.
-///
-/// A cache is disposable, so an incompatible *format* or unreadable pages can
-/// be recreated. A lock conflict means another live handle owns the file, and
-/// an I/O error says nothing about the file's contents — neither may unlink.
 fn is_recoverable_corruption(error: &VaultDbError) -> bool {
     match error {
         VaultDbError::VersionMismatch { .. }
@@ -147,6 +192,7 @@ fn is_recoverable_corruption(error: &VaultDbError) -> bool {
         VaultDbError::Io(_)
         | VaultDbError::Commit(_)
         | VaultDbError::Serialization(_)
+        | VaultDbError::Compaction(_)
         | VaultDbError::FrontmatterPoolGap { .. } => false,
     }
 }
@@ -176,30 +222,42 @@ pub type StampedUpsert<'a> = (
     &'a str,
     u64,
     Option<u64>,
-    Option<crate::indexer::FileStamp>,
+    Option<FileStamp>,
     &'a FileMetadata,
 );
 
 /// Thread-safe handle to the persistent vault database.
 #[derive(Clone)]
 pub struct VaultDb {
-    db: Arc<Database>,
+    db: Arc<Mutex<Database>>,
+}
+
+fn read_pool_from_txn(
+    read_txn: &redb::ReadTransaction,
+) -> Result<FrontmatterPool, VaultDbError> {
+    let pool_table = read_txn.open_table(FRONTMATTER_POOL_TABLE)?;
+    let mut pool = FrontmatterPool::with_capacity_hint(pool_table.len()? as usize, 0);
+    for item in pool_table.iter()? {
+        let (id, value) = item?;
+        let expected = pool.len() as u32;
+        if id.value() != expected {
+            return Err(VaultDbError::FrontmatterPoolGap {
+                expected,
+                found: id.value(),
+            });
+        }
+        pool.push_loaded(value.value());
+    }
+    Ok(pool)
 }
 
 impl VaultDb {
     /// Fast (<0.05ms) check that the vault's redb cache exists and is healthy.
-    /// A cache locked by another live handle is healthy and in use, not
-    /// invalid, so it counts as valid here; callers that need to act on the
-    /// difference should use [`Self::probe`].
     pub fn is_valid_database(path: &Path) -> bool {
         matches!(Self::probe(path), VaultDbProbe::Ready | VaultDbProbe::Busy)
     }
 
-    /// Open and validate an existing cache file in a single step, returning
-    /// the live handle when ready instead of opening, closing, and reopening.
-    ///
-    /// `DatabaseAlreadyOpen` means a live handle owns the file: the cache is
-    /// healthy and callers must not delete or cold-rebuild it.
+    /// Open and validate an existing cache file in a single step.
     #[must_use]
     pub fn open_if_ready(path: &Path) -> VaultDbOpenIfReady {
         if !path.exists() {
@@ -213,10 +271,6 @@ impl VaultDb {
     }
 
     /// Classify a cache file without keeping it open.
-    ///
-    /// `DatabaseAlreadyOpen` means a live handle owns the file: the cache is
-    /// healthy, and treating it as missing/corrupt (the old
-    /// `open_existing().is_ok()` check) downgraded boot to a cold rebuild.
     pub fn probe(path: &Path) -> VaultDbProbe {
         match Self::open_if_ready(path) {
             VaultDbOpenIfReady::Ready(_) => VaultDbProbe::Ready,
@@ -226,12 +280,6 @@ impl VaultDb {
     }
 
     /// Open or create a `VaultDb` at the specified file path.
-    ///
-    /// Only a version mismatch or confirmed corruption replaces the file. A
-    /// `DatabaseAlreadyOpen` error (a second concurrent open of the same cache)
-    /// and I/O failures leave the file alone — unlinking a healthy database
-    /// that the live handle is still using would destroy the cache (and fail
-    /// outright on Windows, where the file is locked).
     pub fn open_or_create(path: &Path) -> Result<Self, VaultDbError> {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
@@ -248,9 +296,6 @@ impl VaultDb {
                     "[vault-db] recreating corrupted or outdated database at {}: {error}",
                     path.display()
                 );
-                // A failed unlink must not be followed by `create_fresh`: the
-                // bad file is still there, and creating over it either fails
-                // misleadingly or leaves two owners of one path.
                 std::fs::remove_file(path)?;
                 Self::create_fresh(path)
             }
@@ -274,7 +319,9 @@ impl VaultDb {
             });
         }
 
-        Ok(Self { db: Arc::new(db) })
+        Ok(Self {
+            db: Arc::new(Mutex::new(db)),
+        })
     }
 
     fn create_fresh(path: &Path) -> Result<Self, VaultDbError> {
@@ -283,85 +330,134 @@ impl VaultDb {
         {
             let mut version_table = write_txn.open_table(META_VERSION_TABLE)?;
             version_table.insert("version", DB_VERSION)?;
-            let _ = write_txn.open_table(MTIMES_TABLE)?;
-            let _ = write_txn.open_table(CTIMES_TABLE)?;
             let _ = write_txn.open_table(NOTES_METADATA_TABLE)?;
             let _ = write_txn.open_table(FRONTMATTER_POOL_TABLE)?;
+            let _ = write_txn.open_table(FILE_STAMPS_TABLE)?;
+            let _ = write_txn.open_table(FILE_STAMP_SEQ_TABLE)?;
+            let _ = write_txn.open_table(ASSETS_TABLE)?;
+            let _ = write_txn.open_table(EMPTY_DIRS_TABLE)?;
         }
         write_txn.commit()?;
 
-        Ok(Self { db: Arc::new(db) })
+        Ok(Self {
+            db: Arc::new(Mutex::new(db)),
+        })
+    }
+
+    /// Compact the redb file, reclaiming free pages after large deletions.
+    pub fn compact(&self) -> Result<bool, VaultDbError> {
+        let mut db = self.db.lock();
+        db.compact()
+            .map_err(|error| VaultDbError::Compaction(error.to_string()))
     }
 
     /// Read last-modified timestamp (seconds since Unix epoch) for a note.
     pub fn get_mtime(&self, path: &str) -> Result<Option<u64>, VaultDbError> {
-        let read_txn = self.db.begin_read()?;
-        let table = read_txn.open_table(MTIMES_TABLE)?;
-        Ok(table.get(path)?.map(|v| v.value()))
+        let db = self.db.lock();
+        let read_txn = db.begin_read()?;
+        let table = read_txn.open_table(NOTES_METADATA_TABLE)?;
+        let Some(bytes) = table.get(path)? else {
+            return Ok(None);
+        };
+        Ok(NoteHeader::from_bytes(bytes.value()).map(|header| header.mtime))
     }
 
     /// Read all recorded mtimes across the entire vault.
-    /// Fast range scan over keys without deserializing note metadata.
     pub fn get_all_mtimes(&self) -> Result<HashMap<String, u64>, VaultDbError> {
-        let read_txn = self.db.begin_read()?;
-        let table = read_txn.open_table(MTIMES_TABLE)?;
+        let db = self.db.lock();
+        let read_txn = db.begin_read()?;
+        let table = read_txn.open_table(NOTES_METADATA_TABLE)?;
         let mut map = HashMap::new();
         for item in table.iter()? {
             let (k, v) = item?;
-            map.insert(k.value().to_string(), v.value());
+            if let Some(header) = NoteHeader::from_bytes(v.value()) {
+                map.insert(k.value().to_string(), header.mtime);
+            }
         }
         Ok(map)
     }
 
     /// Read all persisted exact file stamps `(mtime_ns, size)` per path.
-    pub fn get_all_stamps(
-        &self,
-    ) -> Result<HashMap<String, crate::indexer::FileStamp>, VaultDbError> {
-        let read_txn = self.db.begin_read()?;
-        let table = read_txn.open_table(FILE_STAMPS_TABLE)?;
+    pub fn get_all_stamps(&self) -> Result<HashMap<String, FileStamp>, VaultDbError> {
+        let db = self.db.lock();
+        let read_txn = db.begin_read()?;
         let mut map = HashMap::new();
-        for item in table.iter()? {
+        {
+            let notes = read_txn.open_table(NOTES_METADATA_TABLE)?;
+            for item in notes.iter()? {
+                let (k, v) = item?;
+                if let Some(header) = NoteHeader::from_bytes(v.value()) {
+                    if let Some(stamp) = header.stamp {
+                        map.insert(k.value().to_string(), stamp);
+                    }
+                }
+            }
+        }
+        let extra = read_txn.open_table(FILE_STAMPS_TABLE)?;
+        for item in extra.iter()? {
             let (k, v) = item?;
             let (mtime_ns, size) = v.value();
-            map.insert(
-                k.value().to_string(),
-                crate::indexer::FileStamp { mtime_ns, size },
-            );
+            map.insert(k.value().to_string(), FileStamp { mtime_ns, size });
         }
         Ok(map)
     }
 
     /// Replace the persisted exact stamps with `stamps` (one transaction).
-    pub fn replace_stamps(
-        &self,
-        stamps: &HashMap<String, crate::indexer::FileStamp>,
-    ) -> Result<(), VaultDbError> {
-        let write_txn = self.db.begin_write()?;
+    pub fn replace_stamps(&self, stamps: &HashMap<String, FileStamp>) -> Result<(), VaultDbError> {
+        let mut ordered: Vec<(&String, &FileStamp)> = stamps.iter().collect();
+        ordered.sort_unstable_by(|a, b| a.0.cmp(b.0));
+        let db = self.db.lock();
+        let write_txn = db.begin_write()?;
         {
-            let mut table = write_txn.open_table(FILE_STAMPS_TABLE)?;
-            let existing: Vec<String> = table
+            let mut notes_table = write_txn.open_table(NOTES_METADATA_TABLE)?;
+            let mut extra_table = write_txn.open_table(FILE_STAMPS_TABLE)?;
+            let existing_extra: Vec<String> = extra_table
                 .iter()?
                 .map(|item| item.map(|(k, _)| k.value().to_string()))
                 .collect::<Result<Vec<_>, _>>()?;
-            for path in existing {
+            for path in existing_extra {
                 if !stamps.contains_key(&path) {
-                    table.remove(path.as_str())?;
+                    extra_table.remove(path.as_str())?;
                 }
             }
-            for (path, stamp) in stamps {
-                table.insert(path.as_str(), (stamp.mtime_ns, stamp.size))?;
+            let mut existing_note_paths: Vec<String> =
+                Vec::with_capacity(notes_table.len()? as usize);
+            for item in notes_table.iter()? {
+                let (k, v) = item?;
+                let path = k.value().to_string();
+                let should_have = stamps.contains_key(path.as_str());
+                let current = NoteHeader::from_bytes(v.value());
+                if should_have || current.as_ref().is_some_and(|h| h.stamp.is_some()) {
+                    existing_note_paths.push(path);
+                }
+            }
+            for path in existing_note_paths {
+                let Some(guard) = notes_table.get(path.as_str())? else {
+                    continue;
+                };
+                let mut row = guard.value().to_vec();
+                drop(guard);
+                let Some(mut header) = NoteHeader::from_bytes(&row) else {
+                    continue;
+                };
+                header.stamp = stamps.get(path.as_str()).copied();
+                header.write_prefix(&mut row);
+                notes_table.insert(path.as_str(), row.as_slice())?;
+            }
+            for (path, stamp) in ordered {
+                if notes_table.get(path.as_str())?.is_none() {
+                    extra_table.insert(path.as_str(), (stamp.mtime_ns, stamp.size))?;
+                }
             }
         }
         write_txn.commit()?;
         Ok(())
     }
 
-    /// Snapshot of the stamp-write sequence map (path \u2192 counter value of
-    /// the transaction that last touched its stamp row), taken by a boot
-    /// walk *before* it walks so [`Self::replace_stamps_merging`] can tell
-    /// rows written after the walk began from untouched rows.
+    /// Snapshot of the stamp-write sequence map.
     pub fn stamp_seq_baseline(&self) -> Result<HashMap<String, u64>, VaultDbError> {
-        let read_txn = self.db.begin_read()?;
+        let db = self.db.lock();
+        let read_txn = db.begin_read()?;
         let table = read_txn.open_table(FILE_STAMP_SEQ_TABLE)?;
         let mut map = HashMap::new();
         for item in table.iter()? {
@@ -374,91 +470,128 @@ impl VaultDb {
         Ok(map)
     }
 
-    /// Boot-seeding stamp replacement that merges instead of clobbering:
-    /// rows (or deletions) whose sequence differs from `baseline` were
-    /// written after the walk began and are preserved exactly; every other
-    /// row is replaced/pruned from `stamps` as in [`Self::replace_stamps`].
-    /// The decision and the install happen in one write transaction, and
-    /// every stamp writer bumps the sequence in its own transaction, so a
-    /// concurrent commit either lands before this transaction (and is seen
-    /// and preserved) or after it (and overwrites \u2014 newest wins). No
-    /// in-memory registry is needed for the invariant.
+    /// Boot-seeding stamp replacement that merges instead of clobbering.
     pub fn replace_stamps_merging(
         &self,
-        stamps: &HashMap<String, crate::indexer::FileStamp>,
+        stamps: &HashMap<String, FileStamp>,
         baseline: Option<&HashMap<String, u64>>,
     ) -> Result<(), VaultDbError> {
-        let mut write_txn = self.db.begin_write()?;
+        let mut ordered: Vec<(&String, &FileStamp)> = stamps.iter().collect();
+        ordered.sort_unstable_by(|a, b| a.0.cmp(b.0));
+        let db = self.db.lock();
+        let mut write_txn = db.begin_write()?;
         write_txn.set_durability(redb::Durability::Eventual);
         {
-            let mut table = write_txn.open_table(FILE_STAMPS_TABLE)?;
+            let mut notes_table = write_txn.open_table(NOTES_METADATA_TABLE)?;
+            let mut extra_table = write_txn.open_table(FILE_STAMPS_TABLE)?;
             match write_txn.open_table(FILE_STAMP_SEQ_TABLE) {
                 Ok(mut seq_table) => {
-                    // Collect only unprotected paths absent from `stamps` instead
-                    // of cloning the entire stamps and sequence tables.
-                    let to_remove: Vec<String> = {
-                        let mut out = Vec::new();
-                        for item in table.iter()? {
-                            let (k, _) = item?;
-                            let path = k.value();
-                            if stamps.contains_key(path) {
-                                continue;
-                            }
-                            let protected = match baseline {
-                                Some(baseline) => {
-                                    seq_table.get(path)?.map(|v| v.value())
-                                        != baseline.get(path).copied()
-                                }
-                                None => false,
-                            };
-                            if !protected {
-                                out.push(path.to_string());
-                            }
-                        }
-                        out
-                    };
                     let counter = seq_table
                         .get("")?
                         .map(|v| v.value())
                         .unwrap_or(0)
                         .saturating_add(1);
                     seq_table.insert("", counter)?;
-                    for path in to_remove {
-                        table.remove(path.as_str())?;
-                        seq_table.remove(path.as_str())?;
-                    }
-                    for (path, stamp) in stamps {
-                        let protected = match baseline {
+                    let is_protected = |seq_table: &redb::Table<'_, &str, u64>, path: &str| -> Result<bool, VaultDbError> {
+                        Ok(match baseline {
                             Some(baseline) => {
-                                seq_table.get(path.as_str())?.map(|v| v.value())
-                                    != baseline.get(path.as_str()).copied()
+                                seq_table.get(path)?.map(|v| v.value())
+                                    != baseline.get(path).copied()
                             }
                             None => false,
-                        };
-                        if !protected {
-                            table.insert(path.as_str(), (stamp.mtime_ns, stamp.size))?;
-                            seq_table.insert(path.as_str(), counter)?;
+                        })
+                    };
+
+                    // Extra stamp rows (non-note paths).
+                    let existing_extra: Vec<String> = extra_table
+                        .iter()?
+                        .map(|item| item.map(|(k, _)| k.value().to_string()))
+                        .collect::<Result<Vec<_>, _>>()?;
+                    for path in existing_extra {
+                        if stamps.contains_key(&path) {
+                            continue;
                         }
+                        if !is_protected(&seq_table, &path)? {
+                            extra_table.remove(path.as_str())?;
+                            seq_table.remove(path.as_str())?;
+                        }
+                    }
+
+                    // Note rows: update or clear header stamps.
+                    let mut note_updates: Vec<(String, Vec<u8>)> = Vec::new();
+                    let mut note_paths: HashSet<String> = HashSet::with_capacity(notes_table.len()? as usize);
+                    for item in notes_table.iter()? {
+                        let (k, v) = item?;
+                        let path = k.value().to_string();
+                        note_paths.insert(path.clone());
+                        let Some(mut header) = NoteHeader::from_bytes(v.value()) else {
+                            continue;
+                        };
+                        if is_protected(&seq_table, &path)? {
+                            continue;
+                        }
+                        let desired = stamps.get(path.as_str()).copied();
+                        if header.stamp == desired {
+                            continue;
+                        }
+                        header.stamp = desired;
+                        let mut row = v.value().to_vec();
+                        header.write_prefix(&mut row);
+                        note_updates.push((path, row));
+                    }
+                    for (path, row) in note_updates {
+                        notes_table.insert(path.as_str(), row.as_slice())?;
+                        seq_table.insert(path.as_str(), counter)?;
+                    }
+
+                    // New non-note stamp rows for paths absent from notes.
+                    for (path, stamp) in &ordered {
+                        if note_paths.contains(path.as_str()) {
+                            continue;
+                        }
+                        if is_protected(&seq_table, path)? {
+                            continue;
+                        }
+                        extra_table.insert(path.as_str(), (stamp.mtime_ns, stamp.size))?;
+                        seq_table.insert(path.as_str(), counter)?;
                     }
                 }
                 Err(e) => {
                     eprintln!("[vault-db] stamp seq table open failed, plain replace: {e}");
-                    let to_remove: Vec<String> = {
-                        let mut out = Vec::new();
-                        for item in table.iter()? {
-                            let (k, _) = item?;
-                            let path = k.value();
-                            if !stamps.contains_key(path) {
-                                out.push(path.to_string());
-                            }
+                    let existing_extra: Vec<String> = extra_table
+                        .iter()?
+                        .map(|item| item.map(|(k, _)| k.value().to_string()))
+                        .collect::<Result<Vec<_>, _>>()?;
+                    for path in existing_extra {
+                        if !stamps.contains_key(&path) {
+                            extra_table.remove(path.as_str())?;
                         }
-                        out
-                    };
-                    for path in to_remove {
-                        table.remove(path.as_str())?;
                     }
-                    for (path, stamp) in stamps {
-                        table.insert(path.as_str(), (stamp.mtime_ns, stamp.size))?;
+                    let mut note_updates: Vec<(String, Vec<u8>)> = Vec::new();
+                    let mut note_paths: HashSet<String> = HashSet::new();
+                    for item in notes_table.iter()? {
+                        let (k, v) = item?;
+                        let path = k.value().to_string();
+                        note_paths.insert(path.clone());
+                        let Some(mut header) = NoteHeader::from_bytes(v.value()) else {
+                            continue;
+                        };
+                        let desired = stamps.get(path.as_str()).copied();
+                        if header.stamp == desired {
+                            continue;
+                        }
+                        header.stamp = desired;
+                        let mut row = v.value().to_vec();
+                        header.write_prefix(&mut row);
+                        note_updates.push((path, row));
+                    }
+                    for (path, row) in note_updates {
+                        notes_table.insert(path.as_str(), row.as_slice())?;
+                    }
+                    for (path, stamp) in &ordered {
+                        if !note_paths.contains(path.as_str()) {
+                            extra_table.insert(path.as_str(), (stamp.mtime_ns, stamp.size))?;
+                        }
                     }
                 }
             }
@@ -468,19 +601,13 @@ impl VaultDb {
     }
 
     /// Write one file's exact stamp row (asset-shaped writes that carry no
-    /// note metadata, e.g. `.base` saves through the write lane). One
-    /// transaction; `stamp: None` leaves any existing row untouched. The
-    /// row's sequence bumps in the same transaction, so a concurrent boot
-    /// merge protects it.
-    pub fn set_stamp(
-        &self,
-        path: &str,
-        stamp: Option<crate::indexer::FileStamp>,
-    ) -> Result<(), VaultDbError> {
+    /// note metadata, e.g. `.base` saves through the write lane).
+    pub fn set_stamp(&self, path: &str, stamp: Option<FileStamp>) -> Result<(), VaultDbError> {
         let Some(stamp) = stamp else {
             return Ok(());
         };
-        let mut write_txn = self.db.begin_write()?;
+        let db = self.db.lock();
+        let mut write_txn = db.begin_write()?;
         write_txn.set_durability(redb::Durability::Eventual);
         {
             let mut table = write_txn.open_table(FILE_STAMPS_TABLE)?;
@@ -504,93 +631,164 @@ impl VaultDb {
 
     /// Read creation timestamp (seconds since Unix epoch) for a note, if recorded.
     pub fn get_ctime(&self, path: &str) -> Result<Option<u64>, VaultDbError> {
-        let read_txn = self.db.begin_read()?;
-        let table = read_txn.open_table(CTIMES_TABLE)?;
-        Ok(table.get(path)?.map(|v| v.value()))
+        let db = self.db.lock();
+        let read_txn = db.begin_read()?;
+        let table = read_txn.open_table(NOTES_METADATA_TABLE)?;
+        let Some(bytes) = table.get(path)? else {
+            return Ok(None);
+        };
+        Ok(NoteHeader::from_bytes(bytes.value()).and_then(|header| header.ctime))
     }
 
     /// Read all recorded ctimes across the entire vault.
     pub fn get_all_ctimes(&self) -> Result<HashMap<String, u64>, VaultDbError> {
-        let read_txn = self.db.begin_read()?;
-        let table = read_txn.open_table(CTIMES_TABLE)?;
+        let db = self.db.lock();
+        let read_txn = db.begin_read()?;
+        let table = read_txn.open_table(NOTES_METADATA_TABLE)?;
         let mut map = HashMap::new();
         for item in table.iter()? {
             let (k, v) = item?;
-            map.insert(k.value().to_string(), v.value());
+            if let Some(ctime) = NoteHeader::from_bytes(v.value()).and_then(|h| h.ctime) {
+                map.insert(k.value().to_string(), ctime);
+            }
         }
         Ok(map)
     }
 
     /// Get total count of indexed notes in the database.
     pub fn note_count(&self) -> Result<usize, VaultDbError> {
-        let read_txn = self.db.begin_read()?;
-        let table = read_txn.open_table(MTIMES_TABLE)?;
+        let db = self.db.lock();
+        let read_txn = db.begin_read()?;
+        let table = read_txn.open_table(NOTES_METADATA_TABLE)?;
         Ok(table.len()? as usize)
     }
 
     /// Read metadata for a single note.
     pub fn get_note_metadata(&self, path: &str) -> Result<Option<FileMetadata>, VaultDbError> {
-        let read_txn = self.db.begin_read()?;
+        let db = self.db.lock();
+        let read_txn = db.begin_read()?;
         let table = read_txn.open_table(NOTES_METADATA_TABLE)?;
-        if let Some(val) = table.get(path)? {
-            let meta: FileMetadata = bincode::deserialize(val.value())?;
-            Ok(Some(meta))
-        } else {
-            Ok(None)
+        let Some(val) = table.get(path)? else {
+            return Ok(None);
+        };
+        let bytes = val.value();
+        if bytes.len() < NOTE_HEADER_LEN {
+            return Ok(None);
         }
+        let record = NoteRecord::decode_row(&bytes[NOTE_HEADER_LEN..])?;
+        drop(table);
+        let pool = read_pool_from_txn(&read_txn)?;
+        Ok(Some(record.to_metadata(&pool)))
     }
 
     /// Read all notes and populate an in-memory `Vault`.
-    /// Used during warm boot or index reconciliation.
     pub fn populate_vault(&self, vault: &mut crate::Vault) -> Result<(), VaultDbError> {
-        let read_txn = self.db.begin_read()?;
-        let mut values = Vec::new();
-        {
-            let pool_table = read_txn.open_table(FRONTMATTER_POOL_TABLE)?;
-            for item in pool_table.iter()? {
-                let (id, value) = item?;
-                let id = id.value();
-                if id != values.len() as u32 {
-                    return Err(VaultDbError::FrontmatterPoolGap {
-                        expected: values.len() as u32,
-                        found: id,
-                    });
+        const HYDRATE_CHUNK: usize = 2048;
+        let invalid_paths = {
+            let db = self.db.lock();
+            let read_txn = db.begin_read()?;
+            let pool = read_pool_from_txn(&read_txn)?;
+            vault.frontmatter_pool = pool;
+            let pool_len = vault.frontmatter_pool.len() as u32;
+
+            let mut invalid_paths = Vec::new();
+            let mut hydrate_scratch =
+                crate::vault::HydrateScratch::new(vault.frontmatter_pool.len());
+            let mut paths_buf = String::with_capacity(HYDRATE_CHUNK * 64);
+            let mut path_ends: Vec<u32> = Vec::with_capacity(HYDRATE_CHUNK);
+            let mut vals_buf: Vec<u8> = Vec::with_capacity(HYDRATE_CHUNK * 220);
+            let mut val_ends: Vec<u32> = Vec::with_capacity(HYDRATE_CHUNK);
+            vault.begin_note_batch();
+            {
+                let table = read_txn.open_table(NOTES_METADATA_TABLE)?;
+                vault.reserve_for_populate(table.len()? as usize);
+                let mut iter = table.iter()?;
+                loop {
+                    paths_buf.clear();
+                    path_ends.clear();
+                    vals_buf.clear();
+                    val_ends.clear();
+                    while path_ends.len() < HYDRATE_CHUNK {
+                        match iter.next() {
+                            Some(Ok((k, v))) => {
+                                let value = v.value();
+                                paths_buf.push_str(k.value());
+                                path_ends.push(paths_buf.len() as u32);
+                                vals_buf.extend_from_slice(value);
+                                val_ends.push(vals_buf.len() as u32);
+                            }
+                            Some(Err(err)) => return Err(err.into()),
+                            None => break,
+                        }
+                    }
+                    if path_ends.is_empty() {
+                        break;
+                    }
+                    let parsed: Result<Vec<ParsedNote>, VaultDbError> =
+                        (0..path_ends.len())
+                            .into_par_iter()
+                            .map(|i| {
+                                let pstart = if i == 0 { 0 } else { path_ends[i - 1] };
+                                let pend = path_ends[i];
+                                let vstart = if i == 0 { 0 } else { val_ends[i - 1] } as usize;
+                                let vend = val_ends[i] as usize;
+                                let bytes = &vals_buf[vstart..vend];
+                                let header =
+                                    NoteHeader::from_bytes(bytes).unwrap_or_default();
+                                let mut record = NoteRecord::decode_row(&bytes[NOTE_HEADER_LEN..])?;
+                                let mut invalid = false;
+                                if let Some(blob) = record.frontmatter() {
+                                    if basalt_types::validate_blob(blob.as_slice(), pool_len)
+                                        .is_err()
+                                    {
+                                        record.clear_invalid_frontmatter();
+                                        invalid = true;
+                                    }
+                                }
+                                Ok((record, invalid, header, pstart, pend))
+                            })
+                            .collect();
+                    for (record, invalid, header, pstart, pend) in parsed? {
+                        let path = &paths_buf[pstart as usize..pend as usize];
+                        if invalid {
+                            invalid_paths.push(path.to_owned());
+                        }
+                        vault.hydrate_note_record(
+                            path,
+                            record,
+                            Some(header.mtime),
+                            header.ctime,
+                            &mut hydrate_scratch,
+                        );
+                    }
                 }
-                values.push(value.value().to_owned());
             }
-        }
-        vault.frontmatter_pool = FrontmatterPool::from_values(values);
-        let table = read_txn.open_table(NOTES_METADATA_TABLE)?;
-        let mut invalid_paths = Vec::new();
-        vault.begin_note_batch();
-        for item in table.iter()? {
-            let (path_guard, meta_bytes) = item?;
-            let path = path_guard.value();
-            let mut meta: FileMetadata = bincode::deserialize(meta_bytes.value())?;
-            if meta.frontmatter.as_ref().is_some_and(|b| {
-                basalt_types::validate_blob(b.as_slice(), vault.frontmatter_pool.len() as u32)
-                    .is_err()
-            }) {
-                meta.frontmatter = None;
-                invalid_paths.push(path.to_owned());
-            }
-            vault.add_note_metadata(path, meta);
-        }
-        vault.end_note_batch();
-        drop(table);
-        {
-            let mtimes_table = read_txn.open_table(MTIMES_TABLE)?;
-            for item in mtimes_table.iter()? {
-                let (path_guard, mtime) = item?;
-                vault.set_mtime(path_guard.value(), mtime.value());
-            }
-            if let Ok(ctimes_table) = read_txn.open_table(CTIMES_TABLE) {
-                for item in ctimes_table.iter()? {
-                    let (path_guard, ctime) = item?;
-                    vault.set_ctime(path_guard.value(), ctime.value());
+            vault.end_note_batch();
+
+            {
+                let assets_table = read_txn.open_table(ASSETS_TABLE)?;
+                for item in assets_table.iter()? {
+                    let (_, bytes) = item?;
+                    let info: AssetInfo = postcard::from_bytes(bytes.value())?;
+                    vault.asset_index.upsert(info);
+                }
+                if !vault.asset_index.is_empty() {
+                    vault.asset_index.mark_relationships_complete();
                 }
             }
-        }
+
+            {
+                let dirs_table = read_txn.open_table(EMPTY_DIRS_TABLE)?;
+                let mut dirs = Vec::new();
+                for item in dirs_table.iter()? {
+                    let (key, _) = item?;
+                    dirs.push(key.value().to_owned());
+                }
+                vault.set_empty_dirs(dirs);
+            }
+
+            invalid_paths
+        };
         if !invalid_paths.is_empty() {
             let refs: Vec<&str> = invalid_paths.iter().map(String::as_str).collect();
             self.delete_notes(&refs)?;
@@ -599,61 +797,183 @@ impl VaultDb {
         Ok(())
     }
 
-    /// Persist an in-memory `Vault` to the database.
-    /// Upserts all active notes with their current disk mtimes and prunes notes
-    /// that no longer exist in the vault.
+    /// Persist an in-memory `Vault` to the database in one sorted write
+    /// transaction: note rows (record + header timing/stamp), pool growth,
+    /// assets, empty directories and non-note stamps.
     pub fn persist_vault(
         &self,
         vault: &crate::Vault,
         vault_root: &Path,
     ) -> Result<(), VaultDbError> {
-        let note_count = vault.note_count();
-        let mut active_set = std::collections::HashSet::with_capacity(note_count);
-        let mut batch = Vec::with_capacity(note_count);
+        let mut note_records: Vec<(&str, &NoteRecord)> = Vec::with_capacity(vault.note_count());
+        let mut active_notes: HashSet<&str> = HashSet::with_capacity(vault.note_count());
+        for (_id, path, record) in vault.note_records() {
+            note_records.push((path, record));
+            active_notes.insert(path);
+        }
+        note_records.sort_unstable_by_key(|entry| entry.0);
 
-        for (_id, path, meta) in vault.notes() {
-            active_set.insert(path);
-            let (mtime, ctime) = if let Some((m, c)) = vault.get_timestamps(path) {
-                (m.unwrap_or(0), c)
-            } else {
+        let mut assets: Vec<&AssetInfo> = vault.asset_index.iter().collect();
+        assets.sort_unstable_by(|a, b| a.path.as_str().cmp(b.path.as_str()));
+        let mut active_assets: HashSet<&str> = HashSet::with_capacity(assets.len());
+        for asset in &assets {
+            active_assets.insert(asset.path.as_str());
+        }
+        let mut dirs: Vec<&str> = vault.empty_dirs().collect();
+        dirs.sort_unstable();
+
+        let mut stamp_paths: Vec<&str> = Vec::with_capacity(note_records.len() + assets.len());
+        stamp_paths.extend(note_records.iter().map(|entry| entry.0));
+        stamp_paths.extend(assets.iter().map(|asset| asset.path.as_str()));
+        stamp_paths.sort_unstable();
+
+        let stamps: Vec<(&str, NoteHeader)> = stamp_paths
+            .par_iter()
+            .map(|&path| {
                 let fs_path = match VaultPath::new(path) {
                     Ok(vp) => vp.to_fs_path(vault_root),
                     Err(_) => vault_root.join(path),
                 };
-                let (m, c) = crate::tree::path_timestamps(&fs_path);
-                (m.unwrap_or(0), c)
-            };
-            batch.push((path, mtime, ctime, meta));
-        }
+                let stamp = crate::indexer::file_stamp(&fs_path);
+                let (mtime, ctime) = match vault.get_timestamps(path) {
+                    Some(pair) => pair,
+                    None => crate::tree::path_timestamps(&fs_path),
+                };
+                let stamp = stamp.unwrap_or(FileStamp {
+                    mtime_ns: mtime.unwrap_or(0).saturating_mul(1_000_000_000),
+                    size: 0,
+                });
+                (
+                    path,
+                    NoteHeader {
+                        mtime: mtime.unwrap_or(0),
+                        ctime,
+                        stamp: Some(stamp),
+                    },
+                )
+            })
+            .collect();
+        let header_for = |path: &str| -> NoteHeader {
+            stamps
+                .binary_search_by(|entry| entry.0.cmp(path))
+                .ok()
+                .map(|idx| stamps[idx].1)
+                .unwrap_or_default()
+        };
+        let asset_stamp_keys: HashSet<&str> = assets
+            .iter()
+            .map(|asset| asset.path.as_str())
+            .filter(|path| !active_notes.contains(path))
+            .collect();
 
-        // Scan stale keys directly from MTIMES_TABLE without allocating a
-        // full HashMap<String, u64> of existing entries.
-        let stale_paths: Vec<String> = {
-            let read_txn = self.db.begin_read()?;
-            let table = read_txn.open_table(MTIMES_TABLE)?;
-            let mut stale = Vec::new();
-            for item in table.iter()? {
-                let (k, _) = item?;
-                let key = k.value();
-                if !active_set.contains(key) {
-                    stale.push(key.to_string());
+        let db = self.db.lock();
+        let mut write_txn = db.begin_write()?;
+        write_txn.set_durability(redb::Durability::Eventual);
+        {
+            let mut pool_table = write_txn.open_table(FRONTMATTER_POOL_TABLE)?;
+            let db_pool_len = pool_table.len()? as u32;
+            for id in db_pool_len..vault.frontmatter_pool.len() as u32 {
+                pool_table.insert(
+                    id,
+                    vault.frontmatter_pool.get_str(id).expect("pool id valid"),
+                )?;
+            }
+            drop(pool_table);
+
+            let mut meta_table = write_txn.open_table(NOTES_METADATA_TABLE)?;
+            let stale_notes: Vec<String> = {
+                let mut stale = Vec::new();
+                for item in meta_table.iter()? {
+                    let (k, _) = item?;
+                    let key = k.value();
+                    if !active_notes.contains(key) {
+                        stale.push(key.to_owned());
+                    }
+                }
+                stale
+            };
+            for path in stale_notes {
+                meta_table.remove(path.as_str())?;
+            }
+            for (path, record) in &note_records {
+                let header = header_for(path);
+                let row = encode_note_row(header, record)?;
+                meta_table.insert(*path, row.as_slice())?;
+            }
+            drop(meta_table);
+
+            let mut stamps_table = write_txn.open_table(FILE_STAMPS_TABLE)?;
+            let stale_stamps: Vec<String> = {
+                let mut stale = Vec::new();
+                for item in stamps_table.iter()? {
+                    let (k, _) = item?;
+                    let key = k.value();
+                    if !asset_stamp_keys.contains(key) {
+                        stale.push(key.to_owned());
+                    }
+                }
+                stale
+            };
+            for path in stale_stamps {
+                stamps_table.remove(path.as_str())?;
+            }
+            for asset in &assets {
+                let path = asset.path.as_str();
+                if let Some(header) = header_for(path).stamp {
+                    stamps_table.insert(path, (header.mtime_ns, header.size))?;
                 }
             }
-            stale
-        };
-        let stale_refs: Vec<&str> = stale_paths.iter().map(String::as_str).collect();
+            drop(stamps_table);
 
-        // Insert in key order: redb's write buffer is 0.8 MiB of the 8 MiB
-        // cache and evicts least-recently-used pages, so an arbitrary order
-        // makes the bulk persist re-read and rewrite the same b-tree leaves.
-        batch.sort_unstable_by_key(|entry| entry.0);
+            let mut assets_table = write_txn.open_table(ASSETS_TABLE)?;
+            let stale_assets: Vec<String> = {
+                let mut stale = Vec::new();
+                for item in assets_table.iter()? {
+                    let (k, _) = item?;
+                    let key = k.value();
+                    if !active_assets.contains(key) {
+                        stale.push(key.to_owned());
+                    }
+                }
+                stale
+            };
+            for path in stale_assets {
+                assets_table.remove(path.as_str())?;
+            }
+            let mut asset_buf: Vec<u8> = Vec::with_capacity(256);
+            for asset in &assets {
+                asset_buf.clear();
+                asset_buf = postcard::to_extend(*asset, asset_buf)?;
+                assets_table.insert(asset.path.as_str(), asset_buf.as_slice())?;
+            }
+            drop(assets_table);
 
-        self.apply_batch_changes_with_ctimes(&batch, &stale_refs, Some(&vault.frontmatter_pool))?;
+            let mut dirs_table = write_txn.open_table(EMPTY_DIRS_TABLE)?;
+            let dir_set: HashSet<&str> = dirs.iter().copied().collect();
+            let stale_dirs: Vec<String> = {
+                let mut stale = Vec::new();
+                for item in dirs_table.iter()? {
+                    let (k, _) = item?;
+                    let key = k.value();
+                    if !dir_set.contains(key) {
+                        stale.push(key.to_owned());
+                    }
+                }
+                stale
+            };
+            for path in stale_dirs {
+                dirs_table.remove(path.as_str())?;
+            }
+            for dir in dirs {
+                dirs_table.insert(dir, 1u8)?;
+            }
+            drop(dirs_table);
+        }
+        write_txn.commit()?;
         Ok(())
     }
 
     /// Atomically insert or update a single note's metadata, mtime, edges, and tags.
-    /// Executes in <0.2ms and writes only the affected rows to disk.
     pub fn upsert_note(
         &self,
         path: &str,
@@ -664,16 +984,12 @@ impl VaultDb {
         self.apply_batch_changes(&[(path, mtime, meta)], &[], pool)
     }
 
-    /// [`Self::upsert_note`] plus the file's exact stamp, written to
-    /// `FILE_STAMPS_TABLE` in the same transaction. A stamp-write failure
-    /// is logged inside the transaction and never fails the note write;
-    /// `stamp: None` (file gone before the stamp read) leaves any existing
-    /// stamp row untouched.
+    /// [`Self::upsert_note`] plus the file's exact stamp.
     pub fn upsert_note_with_stamp(
         &self,
         path: &str,
         mtime: u64,
-        stamp: Option<crate::indexer::FileStamp>,
+        stamp: Option<FileStamp>,
         meta: &FileMetadata,
         pool: Option<&FrontmatterPool>,
     ) -> Result<(), VaultDbError> {
@@ -685,10 +1001,7 @@ impl VaultDb {
     }
 
     /// Atomically insert or update multiple notes in a single ACID transaction.
-    pub fn batch_upsert_notes(
-        &self,
-        notes: &[NoteUpsert<'_>],
-    ) -> Result<(), VaultDbError> {
+    pub fn batch_upsert_notes(&self, notes: &[NoteUpsert<'_>]) -> Result<(), VaultDbError> {
         self.apply_batch_changes(notes, &[], None)
     }
 
@@ -696,7 +1009,7 @@ impl VaultDb {
     pub fn delete_notes(&self, paths: &[&str]) -> Result<(), VaultDbError> {
         self.apply_batch_changes(&[], paths, None)
     }
-    /// Atomically insert, update, and delete notes with optional creation times (exactly 1 fsync).
+    /// Atomically insert, update, and delete notes with optional creation times.
     pub fn apply_batch_changes_with_ctimes(
         &self,
         upserts: &[NoteUpsertWithCtime<'_>],
@@ -710,14 +1023,7 @@ impl VaultDb {
         self.apply_batch_changes_with_ctimes_and_stamps(&expanded, deletions, pool)
     }
 
-    /// [`Self::apply_batch_changes_with_ctimes`] with an optional exact
-    /// `FileStamp` per upsert, written to `FILE_STAMPS_TABLE` in the SAME
-    /// transaction as the note rows. The stamp is cache bookkeeping riding
-    /// on a completed disk write: an open/insert/delete failure on the
-    /// stamps table is logged and skipped, never propagated, so it cannot
-    /// fail the save or batch it rides on. Deletions remove the stamp row
-    /// alongside the note rows; `replace_stamps` remains the boot-seeding
-    /// whole-table path.
+    /// [`Self::apply_batch_changes_with_ctimes`] with optional exact stamps.
     pub fn apply_batch_changes_with_ctimes_and_stamps(
         &self,
         upserts: &[StampedUpsert<'_>],
@@ -727,12 +1033,7 @@ impl VaultDb {
         self.apply_batch_changes_with_ctimes_and_stamps_guarded(upserts, deletions, pool, None)
     }
 
-    /// Guarded batch form: when `stamp_baseline` is given (a boot walk's
-    /// pre-walk sequence snapshot), deletions naming a path whose stamp
-    /// sequence has moved since the baseline are skipped entirely \u2014 the
-    /// row was rewritten after the walk began and the walk's stale view
-    /// must not prune it. Decided inside this transaction against the live
-    /// sequence table, so it is atomic with the writes it guards.
+    /// Guarded batch form keyed on the stamp sequence baseline.
     pub fn apply_batch_changes_with_ctimes_and_stamps_guarded(
         &self,
         upserts: &[StampedUpsert<'_>],
@@ -744,13 +1045,17 @@ impl VaultDb {
             return Ok(());
         }
 
-        let mut write_txn = self.db.begin_write()?;
+        let mut upsert_order: Vec<usize> = (0..upserts.len()).collect();
+        upsert_order.sort_unstable_by(|&a, &b| upserts[a].0.cmp(upserts[b].0));
+        let mut deletion_order: Vec<usize> = (0..deletions.len()).collect();
+        deletion_order.sort_unstable_by(|&a, &b| deletions[a].cmp(deletions[b]));
+
+        let db = self.db.lock();
+        let mut write_txn = db.begin_write()?;
         write_txn.set_durability(redb::Durability::Eventual);
         {
-            let mut mtimes_table = write_txn.open_table(MTIMES_TABLE)?;
-            let mut ctimes_table = write_txn.open_table(CTIMES_TABLE)?;
+            let mut pool_table = write_txn.open_table(FRONTMATTER_POOL_TABLE)?;
             if let Some(pool) = pool {
-                let mut pool_table = write_txn.open_table(FRONTMATTER_POOL_TABLE)?;
                 let db_len = pool_table.len()? as u32;
                 for id in db_len..pool.len() as u32 {
                     pool_table.insert(id, pool.get_str(id).expect("pool index is valid"))?;
@@ -758,9 +1063,6 @@ impl VaultDb {
             }
             let mut meta_table = write_txn.open_table(NOTES_METADATA_TABLE)?;
 
-            // Opened lazily: batches without stamps or deletions never touch
-            // the table, and a failure here degrades to "no stamp rows this
-            // transaction" instead of failing the note writes.
             let stamps_requested =
                 !deletions.is_empty() || upserts.iter().any(|upsert| upsert.3.is_some());
             let mut stamps_table = if stamps_requested {
@@ -775,9 +1077,6 @@ impl VaultDb {
                 None
             };
 
-            // Stamp-write sequence table: opened when this transaction
-            // touches stamp rows or must guard deletions against a boot
-            // baseline. Successful stamp inserts/deletes below bump it.
             let seq_requested = stamps_requested || stamp_baseline.is_some();
             let mut seq_table = if seq_requested {
                 match write_txn.open_table(FILE_STAMP_SEQ_TABLE) {
@@ -792,9 +1091,6 @@ impl VaultDb {
             };
             let stamp_counter: Option<u64> = match seq_table.as_mut() {
                 Some(table) => {
-                    // Copy the counter value out first: holding the access
-                    // guard across the insert would conflict with the
-                    // mutable borrow.
                     let current: Option<u64> = match table.get("") {
                         Ok(existing) => Some(existing.map(|v| v.value()).unwrap_or(0)),
                         Err(e) => {
@@ -816,13 +1112,11 @@ impl VaultDb {
                 None => None,
             };
 
-            let mut meta_buf: Vec<u8> = Vec::with_capacity(256);
-            for &(path, mtime, ctime, stamp, meta) in upserts {
-                // Same boot-seeding guard as deletions: a path whose stamp
-                // sequence moved since the walk's baseline was rewritten
-                // after the walk began, so the walk's stale view skips every
-                // table. Writing it would pair old metadata with a fresh
-                // stamp and hide the staleness from the next boot.
+            let db_pool_len = pool_table.len()? as u32;
+            let mut next_symbol_id = db_pool_len.max(pool.map_or(0, |p| p.len() as u32));
+            let mut extra_symbols: HashMap<String, u32> = HashMap::new();
+            for &idx in &upsert_order {
+                let &(path, mtime, ctime, stamp, meta) = &upserts[idx];
                 if let Some(baseline) = stamp_baseline {
                     let current_seq = match &seq_table {
                         Some(table) => match table.get(path) {
@@ -835,31 +1129,65 @@ impl VaultDb {
                         continue;
                     }
                 }
-                mtimes_table.insert(path, mtime)?;
-                if let Some(c) = ctime {
-                    ctimes_table.insert(path, c)?;
+                let old_header = meta_table
+                    .get(path)?
+                    .and_then(|guard| NoteHeader::from_bytes(guard.value()))
+                    .unwrap_or_default();
+                let mut symbol_cache: HashMap<&str, u32> = HashMap::new();
+                for s in meta
+                    .tags
+                    .iter()
+                    .chain(meta.links.iter())
+                    .chain(meta.embeds.iter())
+                    .map(|s| s.as_str())
+                {
+                    if symbol_cache.contains_key(s) {
+                        continue;
+                    }
+                    let id = if let Some(id) = pool.and_then(|p| p.get(s)) {
+                        id
+                    } else if let Some(&id) = extra_symbols.get(s) {
+                        id
+                    } else {
+                        let id = next_symbol_id;
+                        next_symbol_id = next_symbol_id.saturating_add(1);
+                        pool_table.insert(id, s)?;
+                        extra_symbols.insert(s.to_owned(), id);
+                        id
+                    };
+                    symbol_cache.insert(s, id);
                 }
-                meta_buf.clear();
-                bincode::serialize_into(&mut meta_buf, meta)?;
-                meta_table.insert(path, meta_buf.as_slice())?;
-                if let Some(stamp) = stamp {
-                    if let Some(table) = &mut stamps_table {
-                        if let Err(e) = table.insert(path, (stamp.mtime_ns, stamp.size)) {
-                            eprintln!("[vault-db] stamp write failed for {path}: {e}");
-                        } else if let (Some(seq), Some(counter)) = (&mut seq_table, stamp_counter) {
+                let record = NoteRecord::from_metadata_with_ids(
+                    NodeId::default(),
+                    meta.clone(),
+                    |s| *symbol_cache.get(s).expect("symbol interned above"),
+                );
+                let header = NoteHeader {
+                    mtime,
+                    ctime: ctime.or(old_header.ctime),
+                    stamp: stamp.or(old_header.stamp),
+                };
+                let row = encode_note_row(header, &record)?;
+                meta_table.insert(path, row.as_slice())?;
+                if stamp.is_some() {
+                    if let Some(seq) = &mut seq_table {
+                        if let Some(counter) = stamp_counter {
                             if let Err(e) = seq.insert(path, counter) {
                                 eprintln!("[vault-db] stamp seq write failed for {path}: {e}");
                             }
                         }
                     }
+                    let _ = stamps_table.as_mut().map(|table| {
+                        table.remove(path).map_err(|e| {
+                            eprintln!("[vault-db] note stamp cleanup failed for {path}: {e}");
+                            e
+                        })
+                    });
                 }
             }
 
-            for &path in deletions {
-                // Boot-seeding guard: a path whose stamp sequence moved
-                // since the walk's baseline was rewritten after the walk
-                // began \u2014 skip the deletion entirely (all tables), decided
-                // here inside the transaction against the live sequence.
+            for &idx in &deletion_order {
+                let path = deletions[idx];
                 if let Some(baseline) = stamp_baseline {
                     let current_seq = match &seq_table {
                         Some(table) => match table.get(path) {
@@ -872,17 +1200,12 @@ impl VaultDb {
                         continue;
                     }
                 }
-                mtimes_table.remove(path)?;
-                ctimes_table.remove(path)?;
                 meta_table.remove(path)?;
                 if let Some(table) = &mut stamps_table {
                     if let Err(e) = table.remove(path) {
                         eprintln!("[vault-db] stamp delete failed for {path}: {e}");
                     }
                 }
-                // Tombstone sequence: records "deleted in this transaction"
-                // so a boot merge never resurrects the row from its walk
-                // snapshot.
                 if let (Some(seq), Some(counter)) = (&mut seq_table, stamp_counter) {
                     if let Err(e) = seq.insert(path, counter) {
                         eprintln!("[vault-db] stamp seq write failed for {path}: {e}");
@@ -895,7 +1218,7 @@ impl VaultDb {
         Ok(())
     }
 
-    /// Atomically insert, update, and delete notes in a single ACID transaction (exactly 1 fsync).
+    /// Atomically insert, update, and delete notes in a single ACID transaction.
     pub fn apply_batch_changes(
         &self,
         upserts: &[NoteUpsert<'_>],
@@ -909,10 +1232,7 @@ impl VaultDb {
         self.apply_batch_changes_with_ctimes(&expanded, deletions, pool)
     }
 
-    /// Guarded form of [`Self::apply_batch_changes`]: deletions of paths
-    /// whose stamp sequence moved since `stamp_baseline` are skipped
-    /// inside the transaction (see
-    /// [`Self::apply_batch_changes_with_ctimes_and_stamps_guarded`]).
+    /// Guarded form of [`Self::apply_batch_changes`].
     pub fn apply_batch_changes_guarded(
         &self,
         upserts: &[NoteUpsert<'_>],
@@ -1294,8 +1614,7 @@ mod tests {
             .metadata("note.md")
             .expect("hydrated note metadata");
         let blob = meta
-            .frontmatter
-            .as_ref()
+            .frontmatter()
             .expect("hydrated frontmatter blob");
         let pairs = restored
             .frontmatter_pairs(blob)
@@ -1344,7 +1663,7 @@ mod tests {
 
         let mut restored = crate::Vault::new();
         db.populate_vault(&mut restored).unwrap();
-        assert!(restored.metadata("bad.md").unwrap().frontmatter.is_none());
+        assert!(restored.metadata("bad.md").unwrap().frontmatter().is_none());
         assert_eq!(db.get_mtime("bad.md").unwrap(), None);
     }
     #[test]
@@ -1445,7 +1764,7 @@ mod tests {
     fn non_contiguous_pool_ids_fail_closed_without_large_allocation() {
         let tmp = NamedTempFile::new().unwrap();
         let db = VaultDb::open_or_create(tmp.path()).unwrap();
-        let write_txn = db.db.begin_write().unwrap();
+        let write_txn = db.db.lock().begin_write().unwrap();
         {
             let mut table = write_txn.open_table(FRONTMATTER_POOL_TABLE).unwrap();
             table.insert(u32::MAX, "corrupt").unwrap();

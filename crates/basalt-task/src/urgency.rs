@@ -23,7 +23,7 @@ pub fn calculate_urgency(task: &TaskData, today: NaiveDate) -> i32 {
     score += (5 - task.priority.numeric() as i32) * 5;
 
     // Due date proximity.
-    if let Some(due) = task.due {
+    if let Some(due) = task.due() {
         let days_overdue = (today - due).num_days();
         if days_overdue > 0 {
             score += 20 + (days_overdue.min(30) as i32);
@@ -37,14 +37,14 @@ pub fn calculate_urgency(task: &TaskData, today: NaiveDate) -> i32 {
     }
 
     // Scheduled date proximity.
-    if let Some(scheduled) = task.scheduled {
+    if let Some(scheduled) = task.scheduled() {
         if scheduled <= today {
             score += 5;
         }
     }
 
     // Recurring tasks get a small boost.
-    if task.recurrence.is_some() {
+    if task.recurrence().is_some() {
         score += 2;
     }
 
@@ -63,25 +63,19 @@ mod tests {
         scheduled: Option<NaiveDate>,
         recurrence: Option<&str>,
     ) -> TaskData {
-        TaskData {
+        let mut task = TaskData {
             line: 1,
             description: "test".to_string(),
             status: TaskStatus::Todo,
             priority,
-            created: None,
-            scheduled,
-            start: None,
-            due,
-            done: None,
-            cancelled: None,
-            recurrence: recurrence.map(String::from),
-            recurrence_when_done: false,
-            tags: Default::default(),
-            id: None,
-            depends_on: vec![],
-            on_completion: None,
             ..TaskData::default()
+        };
+        task.set_scheduled(scheduled);
+        task.set_due(due);
+        if let Some(recurrence) = recurrence {
+            task.set_recurrence(recurrence, false);
         }
+        task
     }
 
     #[test]

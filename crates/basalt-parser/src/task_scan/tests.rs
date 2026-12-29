@@ -32,13 +32,13 @@ fn every_signifier_from_the_adr_line() {
     assert_eq!(t.status, TaskStatus::Done);
     assert_eq!(t.description, "Buy groceries");
     assert_eq!(t.priority, TaskPriority::Highest);
-    assert_eq!(t.recurrence.as_deref(), Some("every week on Monday"));
-    assert!(!t.recurrence_when_done);
-    assert_eq!(t.start, Some(date(2024, 1, 1)));
-    assert_eq!(t.due, Some(date(2024, 1, 7)));
-    assert_eq!(t.scheduled, Some(date(2024, 1, 5)));
-    assert_eq!(t.created, Some(date(2024, 1, 1)));
-    assert!(t.done.is_none() && t.cancelled.is_none());
+    assert_eq!(t.recurrence(), Some("every week on Monday"));
+    assert!(!t.recurrence_when_done());
+    assert_eq!(t.start(), Some(date(2024, 1, 1)));
+    assert_eq!(t.due(), Some(date(2024, 1, 7)));
+    assert_eq!(t.scheduled(), Some(date(2024, 1, 5)));
+    assert_eq!(t.created(), Some(date(2024, 1, 1)));
+    assert!(t.done().is_none() && t.cancelled().is_none());
 }
 
 #[test]
@@ -70,24 +70,24 @@ fn first_priority_emoji_wins() {
 #[test]
 fn done_and_cancelled_dates() {
     let t = task("- [x] a ✅ 2024-01-07", 0);
-    assert_eq!(t.done, Some(date(2024, 1, 7)));
+    assert_eq!(t.done(), Some(date(2024, 1, 7)));
     let t = task("- [-] a ❌ 2024-01-06", 0);
-    assert_eq!(t.cancelled, Some(date(2024, 1, 6)));
+    assert_eq!(t.cancelled(), Some(date(2024, 1, 6)));
 }
 
 #[test]
 fn recurrence_when_done_flag() {
     let t = task("- [ ] Water plants 🔁 every 3 days when done", 0);
-    assert_eq!(t.recurrence.as_deref(), Some("every 3 days"));
-    assert!(t.recurrence_when_done);
+    assert_eq!(t.recurrence(), Some("every 3 days"));
+    assert!(t.recurrence_when_done());
 }
 
 #[test]
 fn recurrence_stops_at_next_signifier() {
     let input = "- [ ] a 🔁 every week 🛫 2024-01-01";
     let t = task(input, 0);
-    assert_eq!(t.recurrence.as_deref(), Some("every week"));
-    assert_eq!(t.start, Some(date(2024, 1, 1)));
+    assert_eq!(t.recurrence(), Some("every week"));
+    assert_eq!(t.start(), Some(date(2024, 1, 1)));
 }
 
 #[test]
@@ -96,9 +96,9 @@ fn id_depends_on_and_on_completion() {
         "- [ ] Deploy 🆔 deploy-1 ⛔ build-3 ⛔ review-2 🏁 delete",
         0,
     );
-    assert_eq!(t.id.as_deref(), Some("deploy-1"));
-    assert_eq!(t.depends_on, vec!["build-3", "review-2"]);
-    assert_eq!(t.on_completion.as_deref(), Some("delete"));
+    assert_eq!(t.id(), Some("deploy-1"));
+    assert_eq!(t.depends_on(), ["build-3", "review-2"]);
+    assert_eq!(t.on_completion(), Some(basalt_types::TaskOnCompletion::Delete));
 }
 
 #[test]
@@ -221,7 +221,7 @@ fn empty_description_task_is_valid() {
 #[test]
 fn invalid_iso_date_is_not_consumed() {
     let t = task("- [ ] Task 📅 2024-13-99", 0);
-    assert!(t.due.is_none());
+    assert!(t.due().is_none());
     assert_eq!(t.description, "Task 2024-13-99");
 }
 
@@ -259,7 +259,7 @@ fn inner_wikilinks_stay_in_the_description_and_still_link() {
 fn emoji_signifiers_in_unicode_files() {
     let meta = extract_metadata("- [ ] Launch 🚀 📅 2024-01-07");
     let t = &meta.tasks[0];
-    assert_eq!(t.due, Some(date(2024, 1, 7)));
+    assert_eq!(t.due(), Some(date(2024, 1, 7)));
     assert_eq!(t.description, "Launch 🚀");
 }
 

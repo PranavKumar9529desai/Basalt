@@ -8,8 +8,8 @@
 
 use std::collections::{BTreeMap, HashSet};
 
-use basalt_types::{DecodedFrontmatterProperty, FileMetadata, TaskData, TypedValue};
-use basalt_vault::Vault;
+use basalt_types::{DecodedFrontmatterProperty, TaskData, TypedValue};
+use basalt_vault::{MetadataRef, Vault};
 
 use crate::page_row::{
     build_page_row, matches_source_with, merge_inline_fields, OutgoingMap, PageRow, PageRowError,
@@ -137,7 +137,7 @@ pub fn collect_task_rows_for_path(
 fn build_file_task_rows(
     vault: &Vault,
     path: &str,
-    meta: &FileMetadata,
+    meta: MetadataRef<'_>,
     source: Option<&SourceFilter>,
     projected_frontmatter: Option<&HashSet<String>>,
     projected_ids: Option<&HashSet<u32>>,
@@ -145,19 +145,15 @@ fn build_file_task_rows(
     needs_links: bool,
     outgoing: Option<&OutgoingMap>,
 ) -> Result<Vec<PageRow>, PageRowError> {
-    if meta.tasks.is_empty() {
+    let tasks = meta.tasks();
+    if tasks.is_empty() {
         return Ok(Vec::new());
     }
     let folder = path.rfind('/').map(|i| &path[..i]).unwrap_or("");
+    let tags = meta.tags();
+    let links = meta.links();
     if source.is_some_and(|source| {
-        !matches_source_with(
-            Some(path),
-            folder,
-            &meta.tags,
-            &meta.links,
-            source,
-            outgoing,
-        )
+        !matches_source_with(Some(path), folder, &tags, &links, source, outgoing)
     }) {
         return Ok(Vec::new());
     }
@@ -171,8 +167,7 @@ fn build_file_task_rows(
         needs_links,
         true,
     )?;
-    Ok(meta
-        .tasks
+    Ok(tasks
         .iter()
         .map(|task| task_row(vault, &page, meta, task, needs_tags, needs_links))
         .collect())
@@ -181,7 +176,7 @@ fn build_file_task_rows(
 fn task_row(
     vault: &Vault,
     page: &PageRow,
-    meta: &FileMetadata,
+    meta: MetadataRef<'_>,
     task: &TaskData,
     needs_tags: bool,
     needs_links: bool,
@@ -233,12 +228,12 @@ fn task_row(
     PageRow {
         path: page.path.clone(),
         tags: if needs_tags {
-            basalt_types::to_string_vec(&meta.tags)
+            meta.tags().to_string_vec()
         } else {
             page.tags.clone()
         },
         links: if needs_links {
-            basalt_types::to_string_vec(&meta.links)
+            meta.links().to_string_vec()
         } else {
             page.links.clone()
         },
@@ -343,21 +338,21 @@ fn task_fields(task: &TaskData, path: &str) -> Vec<(String, TypedValue)> {
         .iter()
         .map(|(key, _)| key.as_str())
         .collect();
-    push_date(&mut push, "created", task.created, &inline_keys);
-    push_date(&mut push, "due", task.due, &inline_keys);
-    push_date(&mut push, "completion", task.done, &inline_keys);
-    push_date(&mut push, "start", task.start, &inline_keys);
-    push_date(&mut push, "scheduled", task.scheduled, &inline_keys);
-    if let Some(recurrence) = &task.recurrence {
+    push_date(&mut push, "created", task.created(), &inline_keys);
+    push_date(&mut push, "due", task.due(), &inline_keys);
+    push_date(&mut push, "completion", task.done(), &inline_keys);
+    push_date(&mut push, "start", task.start(), &inline_keys);
+    push_date(&mut push, "scheduled", task.scheduled(), &inline_keys);
+    if let Some(recurrence) = task.recurrence() {
         push(
             "recurrence",
             TypedValue::Text {
-                value: recurrence.clone(),
+                value: recurrence.to_string(),
             },
         );
     }
-    if let Some(id) = &task.id {
-        push("id", TypedValue::Text { value: id.clone() });
+    if let Some(id) = task.id() {
+        push("id", TypedValue::Text { value: id.to_string() });
     }
     fields
 }
@@ -610,24 +605,24 @@ mod key_tests {
 
     #[test]
     fn every_emitted_task_field_is_declared_in_task_keys() {
-        let task = TaskData {
+        let mut task = TaskData {
             line: 3,
             description: "x".into(),
             status: TaskStatus::Done,
             priority: TaskPriority::High,
-            created: Some(chrono::NaiveDate::from_ymd_opt(2024, 1, 1).unwrap()),
-            due: Some(chrono::NaiveDate::from_ymd_opt(2024, 1, 2).unwrap()),
-            done: Some(chrono::NaiveDate::from_ymd_opt(2024, 1, 3).unwrap()),
-            start: Some(chrono::NaiveDate::from_ymd_opt(2024, 1, 4).unwrap()),
-            scheduled: Some(chrono::NaiveDate::from_ymd_opt(2024, 1, 5).unwrap()),
-            recurrence: Some("every week".into()),
-            id: Some("abc".into()),
             extra: Some(Box::new(basalt_types::TaskViewData {
                 fully_completed: true,
                 ..Default::default()
             })),
             ..TaskData::default()
         };
+        task.set_created(Some(chrono::NaiveDate::from_ymd_opt(2024, 1, 1).unwrap()));
+        task.set_due(Some(chrono::NaiveDate::from_ymd_opt(2024, 1, 2).unwrap()));
+        task.set_done(Some(chrono::NaiveDate::from_ymd_opt(2024, 1, 3).unwrap()));
+        task.set_start(Some(chrono::NaiveDate::from_ymd_opt(2024, 1, 4).unwrap()));
+        task.set_scheduled(Some(chrono::NaiveDate::from_ymd_opt(2024, 1, 5).unwrap()));
+        task.set_recurrence("every week", false);
+        task.set_id("abc");
         for (key, _) in task_fields(&task, "notes/a.md") {
             assert!(
                 TASK_KEYS.contains(&key.as_str()),

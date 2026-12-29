@@ -6,7 +6,6 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
 
-use basalt_vault::fast_scan_flat_tree;
 
 use super::BootResult;
 
@@ -134,8 +133,8 @@ pub(super) fn spawn_background_cache_load(
                     return;
                 }
                 let sort_order = state.effective_file_sort_order();
-                let tree = basalt_vault::sort_flat_tree(
-                    fast_scan_flat_tree(Path::new(&vault_path)),
+                let tree = basalt_vault::fast_scan_flat_tree_sorted(
+                    Path::new(&vault_path),
                     sort_order,
                 );
                 let empty_dirs: Vec<String> = tree

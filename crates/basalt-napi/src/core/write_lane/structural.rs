@@ -498,7 +498,7 @@ impl WriteState {
             }
             let moved_meta = note_content
                 .as_ref()
-                .and_then(|_| vault.metadata(&to_rel).cloned());
+                .and_then(|_| vault.file_metadata(&to_rel));
             let tags = moved_meta.as_ref().map(|meta| meta.tags.join(" "));
             let revision_through = vault.graph_revision();
             (revision_from, revision_through, tags, moved_meta)

@@ -277,9 +277,9 @@ pub fn build_graph_snapshot(
         note_dense.insert(p.as_str(), i as u32);
         let tags = vault
             .metadata(p)
-            .map(|m| basalt_types::to_string_vec(&m.tags))
+            .map(|m| m.tags().to_string_vec())
             .unwrap_or_default();
-        let leaf_kind = vault.metadata(p).and_then(|m| m.leaf_kind);
+        let leaf_kind = vault.metadata(p).and_then(|m| m.leaf_kind());
         let time = vault
             .get_timestamps(p)
             .and_then(|(mtime, ctime)| match (mtime, ctime) {
@@ -345,7 +345,7 @@ pub fn build_graph_snapshot(
         let mut ids: Vec<(&str, NodeId)> = vault
             .graph
             .iter_tag_nodes()
-            .filter_map(|id| vault.arena.get_string(id).map(|tag| (tag.as_str(), id)))
+            .filter_map(|id| vault.arena.get_string(id).map(|tag| (tag, id)))
             .filter(|(tag, _)| carried.contains(tag.trim_start_matches('#')))
             .collect();
         ids.sort_by(|a, b| a.0.cmp(b.0));
@@ -372,7 +372,7 @@ pub fn build_graph_snapshot(
     // order: unresolved ghost nodes are appended while this runs, and their
     // order must be stable across processes.
     let id_key =
-        |id: NodeId| -> &str { vault.arena.get_string(id).map(String::as_str).unwrap_or("") };
+        |id: NodeId| -> &str { vault.arena.get_string(id).unwrap_or("") };
     let mut forward_links: Vec<(NodeId, &[NodeId])> = vault.graph.iter_forward_links().collect();
     forward_links.sort_by(|a, b| id_key(a.0).cmp(id_key(b.0)));
     for (src_id, targets) in forward_links {

@@ -273,12 +273,14 @@ pub fn execute_query(vault: &Vault, dql: &str) -> Result<QueryResult, DqlError> 
     } else {
         for (_node_id, path, meta) in vault.notes() {
             let folder = path.rfind('/').map(|i| &path[..i]).unwrap_or("");
+            let tags = meta.tags();
+            let links = meta.links();
             if plan.from.as_ref().is_some_and(|source| {
                 !crate::page_row::matches_source_with(
                     Some(path),
                     folder,
-                    &meta.tags,
-                    &meta.links,
+                    &tags,
+                    &links,
                     source,
                     Some(&outgoing),
                 )

@@ -157,19 +157,9 @@ fn parse_task_line(
         description: String::new(),
         status: status_from_char(bytes[checkbox + 1]),
         priority: TaskPriority::None,
-        created: None,
-        scheduled: None,
-        start: None,
-        due: None,
-        done: None,
-        cancelled: None,
-        recurrence: None,
-        recurrence_when_done: false,
         tags: basalt_types::StringList::new(),
-        id: None,
-        depends_on: Vec::new(),
-        on_completion: None,
         extra: None,
+        ..Default::default()
     };
     scan_signifiers(input, bytes, content_start, line_end, &mut task);
     *task.extra_mut() = TaskViewData {

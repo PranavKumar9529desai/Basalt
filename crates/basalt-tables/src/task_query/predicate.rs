@@ -140,10 +140,10 @@ impl TaskPredicate {
                 },
                 Leaf::Date { field, op, target } => {
                     let value = match field {
-                        DateField::Due => task.due,
-                        DateField::Scheduled => task.scheduled,
-                        DateField::Start => task.start,
-                        DateField::Created => task.created,
+                        DateField::Due => task.due(),
+                        DateField::Scheduled => task.scheduled(),
+                        DateField::Start => task.start(),
+                        DateField::Created => task.created(),
                         DateField::Happens => task.happens(),
                     };
                     match (value, op) {
@@ -177,13 +177,12 @@ impl TaskPredicate {
                     .tags
                     .iter()
                     .any(|t| TagKey::parse(t.as_str()).is_ok_and(|key| pattern.matches(&key))),
-                Leaf::DependsOn { present } => task.depends_on.is_empty() != *present,
+                Leaf::DependsOn { present } => task.depends_on().is_empty() != *present,
                 Leaf::Recurrence { op, needle } => match op {
-                    RecurrenceOp::Exists => task.recurrence.is_some(),
-                    RecurrenceOp::IsEmpty => task.recurrence.is_none(),
+                    RecurrenceOp::Exists => task.recurrence().is_some(),
+                    RecurrenceOp::IsEmpty => task.recurrence().is_none(),
                     RecurrenceOp::Includes => task
-                        .recurrence
-                        .as_deref()
+                        .recurrence()
                         .is_some_and(|r| contains_ignore_case(r, needle)),
                 },
                 Leaf::Dependency { kind, expected } => {

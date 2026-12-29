@@ -106,26 +106,29 @@ fn fused_scanner_and_line_parser_agree() {
 
         // Dates — normalize to NaiveDate, first per kind.
         for (got, raw, kind) in [
-            (&fused.created, parsed.signifiers.created, "created"),
-            (&fused.scheduled, parsed.signifiers.scheduled, "scheduled"),
-            (&fused.start, parsed.signifiers.start, "start"),
-            (&fused.due, parsed.signifiers.due, "due"),
-            (&fused.done, parsed.signifiers.done, "done"),
-            (&fused.cancelled, parsed.signifiers.cancelled, "cancelled"),
+            (fused.created(), parsed.signifiers.created, "created"),
+            (fused.scheduled(), parsed.signifiers.scheduled, "scheduled"),
+            (fused.start(), parsed.signifiers.start, "start"),
+            (fused.due(), parsed.signifiers.due, "due"),
+            (fused.done(), parsed.signifiers.done, "done"),
+            (fused.cancelled(), parsed.signifiers.cancelled, "cancelled"),
         ] {
             let expected = raw.and_then(|s| chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d").ok());
-            assert_eq!(*got, expected, "{kind} diverged for {line:?}");
+            assert_eq!(got, expected, "{kind} diverged for {line:?}");
         }
 
         // id / on_completion — first-wins policy.
         assert_eq!(
-            fused.id.as_deref(),
+            fused.id(),
             parsed.signifiers.id,
             "id (first-wins) diverged for {line:?}"
         );
         assert_eq!(
-            fused.on_completion.as_deref(),
-            parsed.signifiers.on_completion,
+            fused.on_completion(),
+            parsed
+                .signifiers
+                .on_completion
+                .map(|raw| basalt_types::TaskOnCompletion::parse(raw).unwrap()),
             "on_completion (first-wins) diverged for {line:?}"
         );
         let deps: Vec<String> = parsed
@@ -134,7 +137,7 @@ fn fused_scanner_and_line_parser_agree() {
             .iter()
             .map(|s| s.to_string())
             .collect();
-        assert_eq!(fused.depends_on, deps, "depends_on diverged for {line:?}");
+        assert_eq!(fused.depends_on(), deps.as_slice(), "depends_on diverged for {line:?}");
 
         // Tags — same boundary rule (`tag.` → `tag`, nested `/` kept).
         let tags: Vec<String> = parsed
@@ -147,12 +150,12 @@ fn fused_scanner_and_line_parser_agree() {
 
         // Recurrence — rule text plus the "when done" flag.
         assert_eq!(
-            fused.recurrence.as_deref(),
+            fused.recurrence(),
             parsed.signifiers.recurrence.as_deref(),
             "recurrence diverged for {line:?}"
         );
         assert_eq!(
-            fused.recurrence_when_done, parsed.signifiers.recurrence_when_done,
+            fused.recurrence_when_done(), parsed.signifiers.recurrence_when_done,
             "recurrence_when_done diverged for {line:?}"
         );
     }
@@ -326,24 +329,30 @@ proptest! {
             parsed.signifiers.priority.unwrap_or(basalt_types::TaskPriority::None)
         );
         for (got, raw) in [
-            (&fused.created, parsed.signifiers.created),
-            (&fused.scheduled, parsed.signifiers.scheduled),
-            (&fused.start, parsed.signifiers.start),
-            (&fused.due, parsed.signifiers.due),
-            (&fused.done, parsed.signifiers.done),
-            (&fused.cancelled, parsed.signifiers.cancelled),
+            (fused.created(), parsed.signifiers.created),
+            (fused.scheduled(), parsed.signifiers.scheduled),
+            (fused.start(), parsed.signifiers.start),
+            (fused.due(), parsed.signifiers.due),
+            (fused.done(), parsed.signifiers.done),
+            (fused.cancelled(), parsed.signifiers.cancelled),
         ] {
             let expected = raw.and_then(|s| chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d").ok());
-            prop_assert_eq!(got, &expected);
+            prop_assert_eq!(got, expected);
         }
-        prop_assert_eq!(fused.id.as_deref(), parsed.signifiers.id);
-        prop_assert_eq!(fused.on_completion.as_deref(), parsed.signifiers.on_completion);
+        prop_assert_eq!(fused.id(), parsed.signifiers.id);
+        prop_assert_eq!(
+            fused.on_completion(),
+            parsed
+                .signifiers
+                .on_completion
+                .map(|raw| basalt_types::TaskOnCompletion::parse(raw).unwrap())
+        );
         let deps: Vec<String> = parsed.signifiers.depends_on.iter().map(|s| s.to_string()).collect();
-        prop_assert_eq!(&fused.depends_on, &deps);
+        prop_assert_eq!(fused.depends_on(), deps.as_slice());
         let tags: Vec<String> = parsed.signifiers.tags.iter().map(|s| s.to_string()).collect();
         prop_assert_eq!(&fused.tags, &tags);
-        prop_assert_eq!(fused.recurrence.as_deref(), parsed.signifiers.recurrence.as_deref());
-        prop_assert_eq!(fused.recurrence_when_done, parsed.signifiers.recurrence_when_done);
+        prop_assert_eq!(fused.recurrence(), parsed.signifiers.recurrence.as_deref());
+        prop_assert_eq!(fused.recurrence_when_done(), parsed.signifiers.recurrence_when_done);
     }
 
     #[test]

@@ -239,8 +239,8 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
                 .map(|note| match (&note.meta, vault.metadata(&note.path)) {
                     (Some(meta), Some(old)) => (
                         true,
-                        old.tags != meta.tags,
-                        old.links != meta.links || old.embeds != meta.embeds,
+                        old.tags() != meta.tags,
+                        old.links() != meta.links || old.embeds() != meta.embeds,
                     ),
                     (Some(_), None) => (false, true, true),
                     (None, _) => (false, false, false),
@@ -418,7 +418,7 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
                     .iter()
                     .enumerate()
                     .filter_map(|(index, note)| {
-                        let meta = vault.metadata(&note.path)?.clone();
+                        let meta = vault.file_metadata(&note.path)?;
                         let abs = ctx.write_state.vault_path.join(&note.path);
                         let (mtime, ctime) = if let Some((m, c)) = vault.get_timestamps(&note.path) {
                             (m.unwrap_or(0), c)
@@ -1013,7 +1013,7 @@ mod tests {
             assert_eq!(
                 vault
                     .metadata("diagram.excalidraw.md")
-                    .and_then(|meta| meta.leaf_kind),
+                    .and_then(|meta| meta.leaf_kind()),
                 Some(basalt_types::DocumentKind::Drawing),
                 "drawing kind survives the external edit"
             );
@@ -1033,7 +1033,7 @@ mod tests {
             assert_eq!(
                 vault
                     .metadata("board.kanban.md")
-                    .and_then(|meta| meta.leaf_kind),
+                    .and_then(|meta| meta.leaf_kind()),
                 Some(basalt_types::DocumentKind::Kanban),
                 "kanban kind survives the external edit"
             );

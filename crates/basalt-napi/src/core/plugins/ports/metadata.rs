@@ -47,7 +47,7 @@ impl MetadataPort for AppMetadataPort {
         let Some(meta) = vault.metadata(path) else {
             return Err(format!("note not found: {path}"));
         };
-        let pairs = match &meta.frontmatter {
+        let pairs = match meta.frontmatter() {
             Some(blob) => vault
                 .frontmatter_pairs(blob)
                 .map_err(|error| error.to_string())?,
@@ -72,6 +72,6 @@ impl MetadataPort for AppMetadataPort {
         let Some(meta) = vault.metadata(path) else {
             return Vec::new();
         };
-        basalt_types::to_string_vec(&meta.links)
+        meta.links().to_string_vec()
     }
 }

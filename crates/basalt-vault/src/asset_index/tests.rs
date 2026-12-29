@@ -249,7 +249,7 @@ fn upsert_with_an_identical_row_does_not_bump_revision() {
 fn upsert_after_a_replay_requires_a_new_replay() {
     let mut idx = AssetIndex::new();
     idx.upsert(sample_asset("a.png"));
-    idx.rebuild_relationships(&[]);
+    idx.rebuild_relationships::<FileMetadata>(&[]);
     assert!(idx.relationships_rebuilt());
 
     idx.upsert(sample_asset("b.png"));
@@ -258,7 +258,7 @@ fn upsert_after_a_replay_requires_a_new_replay() {
         "a new row has no reverse references; the guard must close again"
     );
 
-    idx.rebuild_relationships(&[]);
+    idx.rebuild_relationships::<FileMetadata>(&[]);
     assert!(idx.relationships_rebuilt());
 }
 
@@ -266,7 +266,7 @@ fn upsert_after_a_replay_requires_a_new_replay() {
 fn clear_references_resets_the_rebuilt_marker() {
     let mut idx = AssetIndex::new();
     idx.upsert(sample_asset("a.png"));
-    idx.rebuild_relationships(&[]);
+    idx.rebuild_relationships::<FileMetadata>(&[]);
     assert!(idx.relationships_rebuilt());
 
     idx.clear_references();

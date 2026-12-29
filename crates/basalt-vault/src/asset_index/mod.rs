@@ -12,7 +12,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use basalt_graph::NodeId;
-use basalt_types::{asset_format, stem_lower, AssetInfo, CompactString, FileMetadata};
+use basalt_types::{asset_format, stem_lower, AssetInfo, FileMetadata};
 
 /// One note's resolved and pending asset references (ADR-0140 §17/§53).
 ///
@@ -32,6 +32,38 @@ struct NoteAssetRefs {
 enum RefKind {
     Embeds,
     Links,
+}
+
+/// Read-only access to a note's embed and link target spellings, implemented
+/// for both the parser DTO (`FileMetadata`) and the vault's compact
+/// `MetadataRef`, so relationship replay never has to materialize strings.
+pub trait NoteReferenceSource {
+    fn for_each_embed(&self, f: &mut dyn FnMut(&str));
+    fn for_each_link(&self, f: &mut dyn FnMut(&str));
+}
+
+impl NoteReferenceSource for FileMetadata {
+    fn for_each_embed(&self, f: &mut dyn FnMut(&str)) {
+        for target in &self.embeds {
+            f(target.as_str());
+        }
+    }
+
+    fn for_each_link(&self, f: &mut dyn FnMut(&str)) {
+        for target in &self.links {
+            f(target.as_str());
+        }
+    }
+}
+
+impl<T: NoteReferenceSource + ?Sized> NoteReferenceSource for &T {
+    fn for_each_embed(&self, f: &mut dyn FnMut(&str)) {
+        (**self).for_each_embed(f);
+    }
+
+    fn for_each_link(&self, f: &mut dyn FnMut(&str)) {
+        (**self).for_each_link(f);
+    }
 }
 
 impl NoteAssetRefs {
@@ -723,15 +755,25 @@ impl AssetIndex {
     /// dropped leave their assets' lists, kept refs stay put, and targets
     /// resolving to no indexed asset become pending for a later upsert.
     /// Returns whether any asset list actually changed.
-    fn set_note_refs(&mut self, note_path: &str, targets: &[CompactString], kind: RefKind) -> bool {
+    fn set_note_refs(
+        &mut self,
+        note_path: &str,
+        targets: impl IntoIterator<Item = impl AsRef<str>>,
+        kind: RefKind,
+    ) -> bool {
         let mut raw: Vec<String> = targets
-            .iter()
-            .map(|target| target.trim())
-            .filter(|trimmed| !trimmed.is_empty())
-            .map(str::to_owned)
+            .into_iter()
+            .filter_map(|target| {
+                let target = target.as_ref().trim();
+                (!target.is_empty()).then(|| target.to_owned())
+            })
             .collect();
         raw.sort_unstable();
         raw.dedup();
+        self.set_note_refs_raw(note_path, raw, kind)
+    }
+
+    fn set_note_refs_raw(&mut self, note_path: &str, raw: Vec<String>, kind: RefKind) -> bool {
         let source_dir = Path::new(note_path).parent().and_then(|p| p.to_str());
         let mut new_resolved: Vec<String> = Vec::new();
         let mut new_pending: Vec<String> = Vec::new();
@@ -811,7 +853,11 @@ impl AssetIndex {
     /// Each `target` string is resolved against the asset index by basename
     /// and canonical path; unresolved asset-shaped targets stay pending until
     /// their asset is upserted.
-    pub fn register_embeds(&mut self, note_path: &str, targets: &[CompactString]) {
+    pub fn register_embeds(
+        &mut self,
+        note_path: &str,
+        targets: impl IntoIterator<Item = impl AsRef<str>>,
+    ) {
         if self.set_note_refs(note_path, targets, RefKind::Embeds) {
             self.revision = self.revision.wrapping_add(1);
         }
@@ -819,10 +865,30 @@ impl AssetIndex {
 
     /// Register a note's wikilink targets (non-embed), replacing its
     /// previous link set.
-    pub fn register_links(&mut self, note_path: &str, targets: &[CompactString]) {
+    pub fn register_links(
+        &mut self,
+        note_path: &str,
+        targets: impl IntoIterator<Item = impl AsRef<str>>,
+    ) {
         if self.set_note_refs(note_path, targets, RefKind::Links) {
             self.revision = self.revision.wrapping_add(1);
         }
+    }
+
+    fn set_note_refs_from<T: NoteReferenceSource>(
+        &mut self,
+        note_path: &str,
+        source: &T,
+        kind: RefKind,
+    ) -> bool {
+        let mut raw: Vec<String> = Vec::new();
+        match kind {
+            RefKind::Embeds => source.for_each_embed(&mut |target| raw.push(target.to_owned())),
+            RefKind::Links => source.for_each_link(&mut |target| raw.push(target.to_owned())),
+        }
+        raw.sort_unstable();
+        raw.dedup();
+        self.set_note_refs_raw(note_path, raw, kind)
     }
 
     /// Whether a full relationship replay has run against this index.
@@ -852,7 +918,10 @@ impl AssetIndex {
     /// identical. "No-op" means: no asset rows, or every asset's sorted
     /// `embeds_by`/`linked_by` equals the re-derived set. The bump invalidates
     /// the graph snapshot and tree caches, so unchanged replays must not bump.
-    pub fn rebuild_relationships(&mut self, notes: &[(&str, &FileMetadata)]) {
+    pub fn rebuild_relationships<T: NoteReferenceSource>(
+        &mut self,
+        notes: &[(&str, T)],
+    ) {
         self.refs_by_note.clear();
         self.pending_by_key.clear();
         self.note_interner.clear();
@@ -860,9 +929,9 @@ impl AssetIndex {
             // No rows to cover yet, and the marker must not arm (see above) —
             // but still record the notes' targets as pending so the assets'
             // later upserts flush them incrementally.
-            for &(note_path, meta) in notes {
-                self.set_note_refs(note_path, &meta.embeds, RefKind::Embeds);
-                self.set_note_refs(note_path, &meta.links, RefKind::Links);
+            for (note_path, meta) in notes {
+                self.set_note_refs_from(note_path, meta, RefKind::Embeds);
+                self.set_note_refs_from(note_path, meta, RefKind::Links);
             }
             return;
         }
@@ -888,9 +957,9 @@ impl AssetIndex {
             asset.embeds_by.clear();
             asset.linked_by.clear();
         }
-        for &(note_path, meta) in notes {
-            self.set_note_refs(note_path, &meta.embeds, RefKind::Embeds);
-            self.set_note_refs(note_path, &meta.links, RefKind::Links);
+        for (note_path, meta) in notes {
+            self.set_note_refs_from(note_path, meta, RefKind::Embeds);
+            self.set_note_refs_from(note_path, meta, RefKind::Links);
         }
         let mut changed = false;
         for asset in self.assets.values_mut() {

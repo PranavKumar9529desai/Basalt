@@ -6,8 +6,8 @@ edition = "2021"
 [dependencies]
 basalt-types = { path = "../basalt-types" }
 serde = { version = "1", features = ["derive"] }
-smallvec = { version = "1.16", features = ["serde"] }
 hashbrown = "0.15"
+rustc-hash = "2"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 rayon = "1.11"

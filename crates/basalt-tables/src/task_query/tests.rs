@@ -14,18 +14,6 @@ fn task(status: TaskStatus, priority: TaskPriority) -> TaskData {
         description: "test task".to_string(),
         status,
         priority,
-        created: None,
-        scheduled: None,
-        start: None,
-        due: None,
-        done: None,
-        cancelled: None,
-        recurrence: None,
-        recurrence_when_done: false,
-        tags: Default::default(),
-        id: None,
-        depends_on: vec![],
-        on_completion: None,
         ..TaskData::default()
     }
 }
@@ -103,7 +91,7 @@ fn priority_above_below_compare_numeric_rank() {
 #[test]
 fn happens_sort_keeps_undated_last_in_both_directions() {
     let mut dated = task(TaskStatus::Todo, TaskPriority::None);
-    dated.due = NaiveDate::from_ymd_opt(2024, 1, 7);
+    dated.set_due(NaiveDate::from_ymd_opt(2024, 1, 7));
     let undated = task(TaskStatus::Todo, TaskPriority::None);
 
     let mut tasks = vec![
@@ -206,10 +194,10 @@ fn top_k_matches_full_sort_then_truncate() {
         ),
     ];
     // Assign dates that create a spread of urgency scores.
-    tasks[0].1.due = Some(overdue);
-    tasks[1].1.due = Some(overdue);
-    tasks[2].1.due = Some(overdue);
-    tasks[4].1.due = Some(soon);
+    tasks[0].1.set_due(Some(overdue));
+    tasks[1].1.set_due(Some(overdue));
+    tasks[2].1.set_due(Some(overdue));
+    tasks[4].1.set_due(Some(soon));
 
     // Full sort + truncate(3) for reference.
     let mut expected = tasks.clone();

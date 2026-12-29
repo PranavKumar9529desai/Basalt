@@ -52,7 +52,7 @@ pub use settings::{
 };
 pub use tag::{TagError, TagKey, TagPattern, TagSegment};
 pub use task::{
-    is_task_marker_start, is_valid_task_marker, TaskData, TaskPriority, TaskStatus, TaskViewData,
+    is_task_marker_start, is_valid_task_marker, TaskData, TaskExtras, TaskOnCompletion, TaskPriority, TaskStatus, TaskViewData,
     DATE_CANCELLED, DATE_CREATED, DATE_DONE, DATE_DUE, DATE_SCHEDULED, DATE_START, DEPENDS_ON,
     ON_COMPLETION, PRIORITY_HIGH, PRIORITY_HIGHEST, PRIORITY_LOW, PRIORITY_LOWEST, PRIORITY_MEDIUM,
     RECURRENCE, SIGNIFIER_EMOJIS, TASK_ID,

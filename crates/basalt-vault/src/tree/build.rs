@@ -1,9 +1,10 @@
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::path::Path;
+use std::sync::{Arc, Mutex};
 
 use basalt_types::{DocumentKind, FileSortOrder, VaultPath};
-use ignore::WalkBuilder;
+use ignore::{ParallelVisitor, ParallelVisitorBuilder, WalkBuilder, WalkState};
 
 use crate::leaf::classify_document;
 use crate::Vault;
@@ -18,14 +19,14 @@ struct FileLeaf<'a> {
     name: Cow<'a, str>,
     /// Leaf kind for file nodes (ADR-044).
     leaf_kind: Option<DocumentKind>,
-    mtime: Option<u64>,
-    ctime: Option<u64>,
+    mtime: Option<u32>,
+    ctime: Option<u32>,
 }
 
 /// A folder node in the temporary tree we build before flattening.
 struct DirNode<'a> {
-    mtime: Option<u64>,
-    ctime: Option<u64>,
+    mtime: Option<u32>,
+    ctime: Option<u32>,
     dirs: HashMap<Cow<'a, str>, DirNode<'a>>,
     files: Vec<FileLeaf<'a>>,
 }
@@ -104,6 +105,11 @@ pub fn path_timestamps(path: &Path) -> (Option<u64>, Option<u64>) {
         .unwrap_or((None, None))
 }
 
+#[inline]
+fn secs_to_u32(value: Option<u64>) -> Option<u32> {
+    value.and_then(|secs| u32::try_from(secs).ok())
+}
+
 /// Walk every active document path from `Vault` metadata, build a sorted
 /// directory tree in memory, then emit a pre-order DFS flat array.
 ///
@@ -176,20 +182,21 @@ fn build_flat_tree_impl<'a>(
                 .or_else(|| vault.get_timestamps(rel_str))
                 .or_else(|| vault.get_timestamps(abs_path))
             {
-                (m, c)
+                (secs_to_u32(m), secs_to_u32(c))
             } else if scan_empty_dirs {
-                path_timestamps(
+                let (m, c) = path_timestamps(
                     &VaultPath::new(rel_str)
                         .expect("resolved warm path is a VaultPath")
                         .to_fs_path(vault_root),
-                )
+                );
+                (secs_to_u32(m), secs_to_u32(c))
             } else {
                 (None, None)
             };
             insert_file(&mut root, rel_path, leaf_kind, mtime, ctime);
         };
     for (id, path, meta) in vault.notes() {
-        insert_candidate(path, meta.leaf_kind, vault.timestamps_for_id(id));
+        insert_candidate(path, meta.leaf_kind(), vault.timestamps_for_id(id));
     }
     for asset in vault.asset_index.iter() {
         if vault.metadata(asset.path.as_str()).is_some() {
@@ -231,51 +238,133 @@ const MAX_SCAN_DEPTH: usize = 64;
 ///
 /// Cost is a single `getdents64`-backed walk; no file contents are read.
 pub fn fast_scan_flat_tree(vault_root: &Path) -> Vec<FlatTreeNode> {
-    let mut root = DirNode::new();
-    let walker = WalkBuilder::new(vault_root)
+    fast_scan_flat_tree_sorted(vault_root, FileSortOrder::NameAsc)
+}
+
+/// Parallel cold scan of the vault with the requested sort order applied
+/// during flattening (no extra global re-sort pass in boot callers).
+pub fn fast_scan_flat_tree_sorted(
+    vault_root: &Path,
+    sort_order: FileSortOrder,
+) -> Vec<FlatTreeNode> {
+    struct Entry {
+        rel_path: String,
+        is_dir: bool,
+        leaf_kind: Option<DocumentKind>,
+    }
+
+    struct Collector {
+        local: Vec<Entry>,
+        shared: Arc<Mutex<Vec<Entry>>>,
+        root: Arc<std::path::PathBuf>,
+    }
+
+    impl Drop for Collector {
+        fn drop(&mut self) {
+            if !self.local.is_empty() {
+                if let Ok(mut shared) = self.shared.lock() {
+                    shared.append(&mut self.local);
+                }
+            }
+        }
+    }
+
+    impl ParallelVisitor for Collector {
+        fn visit(&mut self, entry: Result<ignore::DirEntry, ignore::Error>) -> WalkState {
+            let Ok(entry) = entry else {
+                return WalkState::Continue;
+            };
+            if entry.depth() == 0 {
+                return WalkState::Continue;
+            }
+            let path = entry.path();
+            let Ok(rel) = path.strip_prefix(self.root.as_path()) else {
+                return WalkState::Continue;
+            };
+            let rel_str = rel.to_string_lossy().replace('\\', "/");
+            if rel_str.is_empty() {
+                return WalkState::Continue;
+            }
+            let Some(ft) = entry.file_type() else {
+                return WalkState::Continue;
+            };
+            if ft.is_file() {
+                // Fast scan reads no content: `.md` leaves stay unclassified
+                // until indexed metadata supplies their content kind.
+                let leaf_kind = classify_document(path, None);
+                self.local.push(Entry {
+                    rel_path: rel_str,
+                    is_dir: false,
+                    leaf_kind,
+                });
+            } else if ft.is_dir() {
+                self.local.push(Entry {
+                    rel_path: rel_str,
+                    is_dir: true,
+                    leaf_kind: None,
+                });
+            }
+            WalkState::Continue
+        }
+    }
+
+    struct CollectorBuilder {
+        shared: Arc<Mutex<Vec<Entry>>>,
+        root: Arc<std::path::PathBuf>,
+    }
+
+    impl<'s> ParallelVisitorBuilder<'s> for CollectorBuilder {
+        fn build(&mut self) -> Box<dyn ParallelVisitor + 's> {
+            Box::new(Collector {
+                local: Vec::new(),
+                shared: Arc::clone(&self.shared),
+                root: Arc::clone(&self.root),
+            })
+        }
+    }
+
+    let threads = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(2)
+        .clamp(1, 4);
+    let shared = Arc::new(Mutex::new(Vec::new()));
+    let root = Arc::new(vault_root.to_path_buf());
+    WalkBuilder::new(vault_root)
         .follow_links(false)
         .max_depth(Some(MAX_SCAN_DEPTH))
+        .threads(threads)
         .filter_entry(|entry| {
-            // Keep the ignore crate's own hidden/gitignore filters; add
-            // node_modules explicitly (not covered by .gitignore in non-git vaults).
             if entry.depth() == 0 {
                 return true;
             }
             !(entry.file_name().to_string_lossy() == "node_modules"
                 && entry.file_type().is_some_and(|t| t.is_dir()))
         })
-        .build();
+        .build_parallel()
+        .visit(&mut CollectorBuilder {
+            shared: Arc::clone(&shared),
+            root: Arc::clone(&root),
+        });
 
+    let entries = std::mem::take(&mut *shared.lock().unwrap_or_else(|e| e.into_inner()));
     let mut total_entries = 0usize;
-    for entry in walker.flatten() {
-        if entry.depth() == 0 {
-            continue; // the vault root itself
-        }
-        let path = entry.path();
-        let Ok(rel) = path.strip_prefix(vault_root) else {
-            continue;
-        };
-        let rel_str = rel.to_string_lossy().replace('\\', "/");
-        if rel_str.is_empty() {
-            continue;
-        }
-        let Some(ft) = entry.file_type() else {
-            continue;
-        };
-        if ft.is_file() {
-            // Fast scan reads no content: `.md` leaves stay unclassified until
-            // indexed metadata supplies their content kind (ADR-044 §2.3);
-            // deterministic non-`.md` extensions classify here.
-            let leaf_kind = classify_document(path, None);
-            insert_file(&mut root, Cow::Owned(rel_str), leaf_kind, None, None);
-            total_entries += 1;
-        } else if ft.is_dir() {
-            insert_dir(&mut root, Cow::Owned(rel_str));
-            total_entries += 1;
+    let mut root_node = DirNode::new();
+    for entry in entries {
+        total_entries += 1;
+        if entry.is_dir {
+            insert_dir(&mut root_node, Cow::Owned(entry.rel_path));
+        } else {
+            insert_file(
+                &mut root_node,
+                Cow::Owned(entry.rel_path),
+                entry.leaf_kind,
+                None,
+                None,
+            );
         }
     }
     let mut out = Vec::with_capacity(total_entries);
-    flatten_children(&mut root, "", 0, FileSortOrder::NameAsc, false, &mut out);
+    flatten_children(&mut root_node, "", 0, sort_order, false, &mut out);
     out
 }
 
@@ -325,8 +414,8 @@ fn insert_file<'a>(
     root: &mut DirNode<'a>,
     rel_path: Cow<'a, str>,
     leaf_kind: Option<DocumentKind>,
-    mtime: Option<u64>,
-    ctime: Option<u64>,
+    mtime: Option<u32>,
+    ctime: Option<u32>,
 ) {
     let trimmed_start = rel_path.len() - rel_path.trim_start_matches('/').len();
     let trimmed_end = rel_path.trim_end_matches('/').len();
@@ -477,11 +566,11 @@ pub fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
 
 fn compare_entries(
     name_a: &str,
-    mtime_a: Option<u64>,
-    ctime_a: Option<u64>,
+    mtime_a: Option<u32>,
+    ctime_a: Option<u32>,
     name_b: &str,
-    mtime_b: Option<u64>,
-    ctime_b: Option<u64>,
+    mtime_b: Option<u32>,
+    ctime_b: Option<u32>,
     sort_order: FileSortOrder,
 ) -> std::cmp::Ordering {
     // Explicit ASCII case-insensitive natural comparator (documented parity contract).
@@ -960,7 +1049,7 @@ mod tests {
             None
         );
         hydrate_leaf_kinds(&mut fast, |path| {
-            vault.metadata(path).and_then(|meta| meta.leaf_kind)
+            vault.metadata(path).and_then(|meta| meta.leaf_kind())
         });
         assert_eq!(
             fast, warm,

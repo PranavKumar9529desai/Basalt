@@ -56,7 +56,7 @@ pub(super) fn index_upsert(state: &AppState, path_str: &str, content: &str) {
     if let Ok(session) = state.session() {
         let tags = {
             let vault = session.vault.read();
-            vault.metadata(path_str).map(|meta| meta.tags.join(" "))
+            vault.metadata(path_str).map(|meta| meta.tags().join(" "))
         };
         match tags {
             Some(tags) => index_upsert_with_tags_on(&session.search, path_str, content, &tags),

@@ -226,7 +226,7 @@ fn finish_task_rows(
                 row.backlinks = sources.clone();
             }
         }
-        let leaf_kind = vault.metadata(&row.path).and_then(|meta| meta.leaf_kind);
+        let leaf_kind = vault.metadata(&row.path).and_then(|meta| meta.leaf_kind());
         collected.push(CollectedRow {
             row_id: task_row_id(&row),
             // Per-note revision (ADR-0140 §15): every task row of a note
@@ -286,7 +286,7 @@ fn collect_vault_rows(
         let fp = vault.note_revision(path).unwrap_or(0);
         match build_page_row_full(vault, path, Some(meta)) {
             Ok(mut row) => {
-                insert_task_aggregates(&mut row, &meta.tasks);
+                insert_task_aggregates(&mut row, meta.tasks());
                 if let Some(bl) = backlinks {
                     if let Some(sources) = bl.get(path) {
                         row.backlinks = sources.clone();
@@ -296,7 +296,7 @@ fn collect_vault_rows(
                     row_id: path.to_string(),
                     row,
                     revision: fp,
-                    leaf_kind: meta.leaf_kind,
+                    leaf_kind: meta.leaf_kind(),
                 });
             }
             Err(error) => errors.push(BaseRowError {
@@ -1228,7 +1228,7 @@ impl BaseQuerySession {
             let fp = vault.note_revision(path).unwrap_or(0);
             let mut row = build_page_row_full(vault, path, Some(meta))
                 .map_err(|e| BaseError::ViewNotFound(format!("row error for {path}: {e}")))?;
-            insert_task_aggregates(&mut row, &meta.tasks);
+            insert_task_aggregates(&mut row, meta.tasks());
             if self.stage1.needs_backlinks {
                 row.backlinks = vault.backlink_sources(path);
             }
@@ -1237,7 +1237,7 @@ impl BaseQuerySession {
                 &self.this,
                 row,
                 fp,
-                meta.leaf_kind,
+                meta.leaf_kind(),
                 path.to_string(),
             );
             self.record_props(&candidate.row);
@@ -1499,7 +1499,7 @@ impl BaseQuerySession {
             }
             match build_page_row_full(vault, path, Some(meta)) {
                 Ok(mut row) => {
-                    insert_task_aggregates(&mut row, &meta.tasks);
+                    insert_task_aggregates(&mut row, meta.tasks());
                     if let Some(bl) = &backlinks {
                         if let Some(sources) = bl.get(path) {
                             row.backlinks = sources.clone();
@@ -1512,7 +1512,7 @@ impl BaseQuerySession {
                         &self.this,
                         row,
                         rev,
-                        meta.leaf_kind,
+                        meta.leaf_kind(),
                         path.to_string(),
                     );
                     self.record_props(&cand.row);
@@ -1649,7 +1649,7 @@ impl BaseQuerySession {
                     dirty_paths.insert(path.to_string());
                 }
                 None => {
-                    if !meta.tasks.is_empty() {
+                    if !meta.tasks().is_empty() {
                         dirty_paths.insert(path.to_string());
                     }
                 }

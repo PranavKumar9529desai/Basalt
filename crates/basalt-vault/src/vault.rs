@@ -1,5 +1,6 @@
 use crate::asset_index::AssetIndex;
 use crate::leaf::classify_document;
+use crate::note_record::NoteRecord;
 use basalt_graph::NodeId;
 use basalt_graph::NoteGraph;
 use basalt_graph::StringArena;
@@ -8,10 +9,32 @@ use basalt_types::{
     decode_frontmatter_pairs, encode_typed_pairs, validate_blob, FileMetadata, FrontmatterBlob,
     FrontmatterPool, TagKey, TypedValue, VaultChange, VaultChangeKind,
 };
+use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::Arc;
+
+/// Reusable scratch buffers/caches for bulk warm hydration.
+pub(crate) struct HydrateScratch {
+    symbol_node_cache: Vec<Option<NodeId>>,
+    link_ids: Vec<NodeId>,
+    embed_ids: Vec<NodeId>,
+    tags: Vec<TagKey>,
+    tag_keys: FxHashMap<u32, TagKey>,
+}
+
+impl HydrateScratch {
+    pub(crate) fn new(pool_len: usize) -> Self {
+        Self {
+            symbol_node_cache: vec![None; pool_len],
+            link_ids: Vec::new(),
+            embed_ids: Vec::new(),
+            tags: Vec::new(),
+            tag_keys: FxHashMap::default(),
+        }
+    }
+}
 
 /// Injected post-commit notification sink. `Vault` stays host-free: the
 /// session installs a closure that enqueues the change for the host publisher.
@@ -54,6 +77,59 @@ impl From<(u64, u64)> for VaultGraphRevision {
     }
 }
 
+const STAMP_NONE: u32 = u32::MAX;
+
+/// Two optional seconds timestamps packed into 8 bytes. The all-`u32::MAX`
+/// row is the absent/empty sentinel (valid until year 2106).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+struct CompactStamps {
+    mtime: u32,
+    ctime: u32,
+}
+
+impl Default for CompactStamps {
+    fn default() -> Self {
+        Self {
+            mtime: STAMP_NONE,
+            ctime: STAMP_NONE,
+        }
+    }
+}
+
+impl CompactStamps {
+    #[inline]
+    fn encode(value: Option<u64>) -> u32 {
+        match value {
+            Some(secs) => secs.min((STAMP_NONE - 1) as u64) as u32,
+            None => STAMP_NONE,
+        }
+    }
+
+    #[inline]
+    fn decode(value: u32) -> Option<u64> {
+        (value != STAMP_NONE).then_some(value as u64)
+    }
+
+    #[inline]
+    fn from_pair(mtime: Option<u64>, ctime: Option<u64>) -> Self {
+        Self {
+            mtime: Self::encode(mtime),
+            ctime: Self::encode(ctime),
+        }
+    }
+
+    #[inline]
+    fn as_pair(self) -> (Option<u64>, Option<u64>) {
+        (Self::decode(self.mtime), Self::decode(self.ctime))
+    }
+
+    #[inline]
+    fn is_empty(self) -> bool {
+        self.mtime == STAMP_NONE && self.ctime == STAMP_NONE
+    }
+
+}
+
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub struct Vault {
     /// Note internment + link/tag graph. `pub(crate)`: consumers must go
@@ -78,21 +154,22 @@ pub struct Vault {
     link_revision: u64,
     #[serde(skip)]
     change_sink: ChangeSink,
+    /// Shared flat string pool: frontmatter encoded values plus note tag/link/
+    /// embed symbols. One byte buffer answers both lookups.
     #[serde(default)]
     pub(crate) frontmatter_pool: FrontmatterPool,
-    #[serde(default)]
-    metadata: HashMap<NodeId, FileMetadata>,
-    /// Per-note revision (ADR-0140 §15): bumped on every metadata (re)add
-    /// and on timestamp changes, keyed by note id. Bases delta-sync keys on
-    /// this instead of hashing tag/link counts, so a same-count tag or link
-    /// edit still refreshes exactly the edited note's row. Derived state:
-    /// skipped in serde like the global revisions (a restored vault starts
-    /// at 0 and bumps on its first edit).
+    /// Dense note table. Membership is defined by a valid `node_slots` entry;
+    /// swap-remove keeps both tables dense.
+    notes: Vec<NoteRecord>,
+    /// `NodeId` index -> dense slot + 1 (`0` means "not a note"). Kept separate
+    /// from `NoteRecord` so link/tag interned ids never look like notes.
+    node_slots: Vec<u32>,
+    /// Per-note revision (ADR-0140 §15), indexed by `NodeId`.
     #[serde(skip)]
-    note_revisions: HashMap<NodeId, u64>,
-    #[serde(default)]
-    timestamps: HashMap<NodeId, (Option<u64>, Option<u64>)>,
-    /// Derived from `metadata` on every add/remove; never serialized so it
+    note_revisions: Vec<u64>,
+    /// Per-node seconds timestamps indexed by `NodeId`.
+    timestamps: Vec<CompactStamps>,
+    /// Derived from `notes` on every add/remove; never serialized so it
     /// cannot disagree with the notes after a restore.
     #[serde(skip)]
     tag_index: crate::tag_index::TagIndex,
@@ -118,9 +195,10 @@ impl Vault {
             graph: NoteGraph::new(),
             asset_index: AssetIndex::new(),
             frontmatter_pool: FrontmatterPool::new(),
-            metadata: HashMap::new(),
-            note_revisions: HashMap::new(),
-            timestamps: HashMap::new(),
+            notes: Vec::new(),
+            node_slots: Vec::new(),
+            note_revisions: Vec::new(),
+            timestamps: Vec::new(),
             structure_revision: 0,
             tree_revision: 0,
             link_revision: 0,
@@ -130,6 +208,40 @@ impl Vault {
             empty_dirs: HashSet::new(),
             tags_clean: false,
         }
+    }
+
+    pub(crate) fn reserve_for_populate(&mut self, notes: usize) {
+        self.notes.reserve(notes);
+        self.arena.reserve(notes + 1024);
+        self.graph.reserve_bulk_nodes(notes + 1024);
+    }
+
+    /// Grow the `NodeId`-indexed side tables to cover every interned string.
+    #[inline]
+    fn ensure_node_tables(&mut self) {
+        let len = self.arena.len();
+        if self.node_slots.len() < len {
+            self.node_slots.resize(len, 0);
+        }
+        if self.timestamps.len() < len {
+            self.timestamps.resize(len, CompactStamps::default());
+        }
+        if self.note_revisions.len() < len {
+            self.note_revisions.resize(len, 0);
+        }
+    }
+
+    #[inline]
+    fn note_slot(&self, id: NodeId) -> Option<usize> {
+        let raw = *self.node_slots.get(id.index())?;
+        if raw == 0 { None } else { Some(raw as usize - 1) }
+    }
+
+    #[inline]
+    fn note_id_for_path(&self, path: &str) -> Option<NodeId> {
+        let id = self.arena.get_id(path)?;
+        self.note_slot(id)?;
+        Some(id)
     }
 
     pub fn empty_dirs(&self) -> impl Iterator<Item = &str> {
@@ -231,6 +343,12 @@ impl Vault {
         self.graph.set_defer_tag_prune(false);
         self.graph.prune_orphan_tags();
         self.tags_clean = true;
+        self.notes.shrink_to_fit();
+        self.node_slots.shrink_to_fit();
+        self.note_revisions.shrink_to_fit();
+        self.timestamps.shrink_to_fit();
+        self.frontmatter_pool.shrink_to_fit();
+        self.arena.shrink_to_fit();
         // No unconditional link-revision bump: `add_note_metadata` and
         // `remove_note` already bump it per note whose tags/links actually
         // changed, so an empty or prose-only batch must not invalidate
@@ -255,6 +373,7 @@ impl Vault {
         self.change_sink
             .emit(VaultChange::new(path, VaultChangeKind::Removed));
     }
+
     pub fn add_note_metadata(&mut self, path: &str, meta: FileMetadata) {
         self.tags_clean = false;
         debug_assert!(meta.frontmatter.as_ref().is_none_or(|blob| validate_blob(
@@ -262,23 +381,50 @@ impl Vault {
             self.frontmatter_pool.len() as u32
         )
         .is_ok()));
-        self.asset_index.register_embeds(path, &meta.embeds);
-        self.asset_index.register_links(path, &meta.links);
-        let id = self.arena.get_id(path);
-        let previous = id.and_then(|id| self.metadata.get(&id));
-        let existed = previous.is_some();
-        let tags_changed = previous.is_none_or(|old| old.tags != meta.tags);
-        let links_changed =
-            previous.is_none_or(|old| old.links != meta.links || old.embeds != meta.embeds);
-        let structure_changed = previous.is_none_or(|old| old.leaf_kind != meta.leaf_kind);
-        let previous_tags = previous
-            .map(|old| crate::tag_index::tag_keys(&old.tags))
-            .unwrap_or_default();
-        let tags = crate::tag_index::tag_keys(&meta.tags);
+        self.asset_index
+            .register_embeds(path, meta.embeds.iter().map(|s| s.as_str()));
+        self.asset_index
+            .register_links(path, meta.links.iter().map(|s| s.as_str()));
+        let previous_id = self.arena.get_id(path);
+        let existing_slot = previous_id.and_then(|id| self.note_slot(id));
+        let existed = existing_slot.is_some();
+        let (tags_changed, links_changed, structure_changed, previous_tags) =
+            if let Some(slot) = existing_slot {
+                let record = &self.notes[slot];
+                let tags_changed = !record.tags_match(&self.frontmatter_pool, &meta.tags);
+                let links_changed = !record.links_match(&self.frontmatter_pool, &meta.links)
+                    || !record.embeds_match(&self.frontmatter_pool, &meta.embeds);
+                let structure_changed = record.leaf_kind() != meta.leaf_kind;
+                let previous_tags = crate::tag_index::tag_keys_iter(
+                    record.tag_slices(&self.frontmatter_pool).iter(),
+                );
+                (
+                    tags_changed,
+                    links_changed,
+                    structure_changed,
+                    previous_tags,
+                )
+            } else {
+                (true, true, true, Vec::new())
+            };
+        let tags = crate::tag_index::tag_keys_iter(meta.tags.iter().map(|s| s.as_str()));
         let id = self.graph.add_note(path, &meta, &mut self.arena);
+        self.ensure_node_tables();
         self.bump_note_revision(id);
-        self.metadata.insert(id, meta);
-        self.tag_index.remove_note(&previous_tags, id);
+        let previous_tags_for_index = if existed {
+            previous_tags
+        } else {
+            Vec::new()
+        };
+        let record = NoteRecord::from_metadata(id, meta, &mut self.frontmatter_pool);
+        if let Some(slot) = existing_slot {
+            self.notes[slot] = record;
+        } else {
+            let slot = self.notes.len();
+            self.notes.push(record);
+            self.node_slots[id.index()] = slot as u32 + 1;
+        }
+        self.tag_index.remove_note(&previous_tags_for_index, id);
         self.tag_index.add_note(&tags, id);
         if structure_changed {
             self.bump_structure_revision();
@@ -302,6 +448,84 @@ impl Vault {
         );
     }
 
+    /// Insert a hydrated [`NoteRecord`] (warm boot). The vault's symbol pool
+    /// is assumed already loaded from the cache; no strings are re-interned
+    /// and no change events are emitted.
+    pub(crate) fn hydrate_note_record(
+        &mut self,
+        path: &str,
+        mut record: NoteRecord,
+        mtime: Option<u64>,
+        ctime: Option<u64>,
+        scratch: &mut HydrateScratch,
+    ) {
+        self.tags_clean = false;
+        let path_id = self.arena.get_or_insert(path);
+        record.set_node_id(path_id);
+        let pool = &self.frontmatter_pool;
+        if scratch.symbol_node_cache.len() < pool.len() {
+            scratch.symbol_node_cache.resize(pool.len(), None);
+        }
+        let mut intern_symbol = |sym: crate::note_record::SymId| -> NodeId {
+            let idx = sym.raw() as usize;
+            if let Some(id) = scratch.symbol_node_cache.get(idx).copied().flatten() {
+                return id;
+            }
+            let id = self
+                .arena
+                .get_or_insert(pool.get_str(sym.raw()).unwrap_or(""));
+            scratch.symbol_node_cache[idx] = Some(id);
+            id
+        };
+        scratch.link_ids.clear();
+        scratch
+            .link_ids
+            .extend(record.link_ids().iter().map(|&sym| intern_symbol(sym)));
+        scratch.embed_ids.clear();
+        scratch
+            .embed_ids
+            .extend(record.embed_ids().iter().map(|&sym| intern_symbol(sym)));
+        scratch.tags.clear();
+        for &sym in record.tag_ids() {
+            let raw = sym.raw();
+            if let Some(key) = scratch.tag_keys.get(&raw) {
+                scratch.tags.push(key.clone());
+                continue;
+            }
+            let Some(text) = pool.get_str(raw) else {
+                continue;
+            };
+            if let Ok(key) = TagKey::parse(text) {
+                scratch.tag_keys.insert(raw, key.clone());
+                scratch.tags.push(key);
+            }
+        }
+        if scratch.tags.len() > 1 {
+            scratch.tags.sort_unstable();
+            scratch.tags.dedup();
+        }
+        let links_changed = true;
+        self.graph.add_note_pre_interned(
+            path_id,
+            record.tag_slices(pool).iter(),
+            scratch.link_ids.iter().copied(),
+            scratch.embed_ids.iter().copied(),
+            &mut self.arena,
+        );
+        self.ensure_node_tables();
+        self.bump_note_revision(path_id);
+        let slot = self.notes.len();
+        self.notes.push(record);
+        self.node_slots[path_id.index()] = slot as u32 + 1;
+        self.tag_index.add_note(&scratch.tags, path_id);
+        self.timestamps[path_id.index()] = CompactStamps::from_pair(mtime, ctime);
+        self.structure_revision = self.structure_revision.wrapping_add(1);
+        self.tree_revision = self.tree_revision.wrapping_add(1);
+        if links_changed {
+            self.link_revision = self.link_revision.wrapping_add(1);
+        }
+    }
+
     /// Replay asset relationships from the persisted note metadata.
     ///
     /// Warm boot hydrates notes from redb while the asset index starts empty,
@@ -309,10 +533,16 @@ impl Vault {
     /// every asset is reported as an orphan. Call this after the assets exist
     /// (i.e. after `reconcile_assets` / `reconcile_assets_from_disk`).
     pub fn rebuild_asset_relationships(&mut self) {
-        let notes: Vec<(&str, &FileMetadata)> = self
-            .metadata
+        let notes: Vec<(&str, crate::MetadataRef<'_>)> = self
+            .notes
             .iter()
-            .filter_map(|(&id, meta)| self.arena.get_string(id).map(|path| (path.as_str(), meta)))
+            .map(|record| {
+                let path = self
+                    .arena
+                    .get_string(record.node_id())
+                    .expect("metadata note ID is interned");
+                (path, record.resolved(&self.frontmatter_pool))
+            })
             .collect();
         self.asset_index.rebuild_relationships(&notes);
         self.change_sink
@@ -341,7 +571,7 @@ impl Vault {
         decode_frontmatter_pairs(blob.as_slice(), &self.frontmatter_pool)
     }
     pub fn remove_note(&mut self, path: &str) {
-        // Membership derives from `metadata` keys (ADR-0140 §17): removing
+        // Membership derives from `node_slots` (ADR-0140 §17): removing
         // a note the vault does not hold (a watcher ghost, a duplicate
         // cleanup pass) is a true no-op — no asset scan, no revision bump,
         // no change emit. A path merely interned in the arena as a link
@@ -349,19 +579,26 @@ impl Vault {
         let Some(id) = self.arena.get_id(path) else {
             return;
         };
-        if !self.metadata.contains_key(&id) {
+        let Some(slot) = self.note_slot(id) else {
             return;
-        }
+        };
         self.tags_clean = false;
         self.asset_index.remove_note_references(path);
-        let tags = self
-            .metadata
-            .get(&id)
-            .map(|meta| crate::tag_index::tag_keys(&meta.tags))
-            .unwrap_or_default();
-        self.metadata.remove(&id);
-        self.timestamps.remove(&id);
-        self.note_revisions.remove(&id);
+        let tags =
+            crate::tag_index::tag_keys_iter(self.notes[slot].tag_slices(&self.frontmatter_pool).iter());
+        let removed = self.notes.swap_remove(slot);
+        let removed_id = removed.node_id();
+        self.node_slots[removed_id.index()] = 0;
+        if slot < self.notes.len() {
+            let moved_id = self.notes[slot].node_id();
+            self.node_slots[moved_id.index()] = slot as u32 + 1;
+        }
+        if let Some(stamp) = self.timestamps.get_mut(id.index()) {
+            *stamp = CompactStamps::default();
+        }
+        if let Some(revision) = self.note_revisions.get_mut(id.index()) {
+            *revision = 0;
+        }
         self.graph.remove_note(path, &mut self.arena);
         self.tag_index.remove_note(&tags, id);
         self.bump_structure_revision();
@@ -371,21 +608,25 @@ impl Vault {
     }
 
     pub fn get_timestamps(&self, path: &str) -> Option<(Option<u64>, Option<u64>)> {
-        self.arena
-            .get_id(path)
-            .and_then(|id| self.timestamps.get(&id).copied())
+        let id = self.arena.get_id(path)?;
+        let stamp = *self.timestamps.get(id.index())?;
+        (!stamp.is_empty()).then(|| stamp.as_pair())
     }
 
     /// Timestamp lookup for callers that already hold the note's interned id
     /// (e.g. warm-tree building over `notes()`), avoiding a second arena hash.
     pub(crate) fn timestamps_for_id(&self, id: NodeId) -> Option<(Option<u64>, Option<u64>)> {
-        self.timestamps.get(&id).copied()
+        let stamp = *self.timestamps.get(id.index())?;
+        (!stamp.is_empty()).then(|| stamp.as_pair())
     }
 
     pub fn set_timestamps(&mut self, path: &str, mtime: Option<u64>, ctime: Option<u64>) {
         let id = self.arena.get_or_insert(path);
-        let changed = self.timestamps.insert(id, (mtime, ctime)) != Some((mtime, ctime));
-        if changed {
+        self.ensure_node_tables();
+        let next = CompactStamps::from_pair(mtime, ctime);
+        let previous = self.timestamps[id.index()];
+        if previous != next {
+            self.timestamps[id.index()] = next;
             self.bump_note_revision(id);
             // Timestamp-only change: the tree payload refresh needs to see it,
             // but the candidate set (and thus the suggest cache) is unchanged.
@@ -405,10 +646,14 @@ impl Vault {
 
     pub fn set_mtime(&mut self, path: &str, mtime: u64) {
         let id = self.arena.get_or_insert(path);
-        let ctime = self.timestamps.get(&id).and_then(|(_, c)| *c);
-        let changed =
-            self.timestamps.insert(id, (Some(mtime), ctime)) != Some((Some(mtime), ctime));
-        if changed {
+        self.ensure_node_tables();
+        let old = self.timestamps[id.index()];
+        let next = CompactStamps {
+            mtime: CompactStamps::encode(Some(mtime)),
+            ctime: old.ctime,
+        };
+        if old != next {
+            self.timestamps[id.index()] = next;
             self.bump_note_revision(id);
             self.tree_revision = self.tree_revision.wrapping_add(1);
         }
@@ -416,14 +661,19 @@ impl Vault {
 
     pub fn set_ctime(&mut self, path: &str, ctime: u64) {
         let id = self.arena.get_or_insert(path);
-        let mtime = self.timestamps.get(&id).and_then(|(m, _)| *m);
-        let changed =
-            self.timestamps.insert(id, (mtime, Some(ctime))) != Some((mtime, Some(ctime)));
-        if changed {
+        self.ensure_node_tables();
+        let old = self.timestamps[id.index()];
+        let next = CompactStamps {
+            mtime: old.mtime,
+            ctime: CompactStamps::encode(Some(ctime)),
+        };
+        if old != next {
+            self.timestamps[id.index()] = next;
             self.bump_note_revision(id);
             self.tree_revision = self.tree_revision.wrapping_add(1);
         }
     }
+
     /// Incoming-link count for an indexed note. The suggestion ranker uses this
     /// as its popularity signal; the graph stays private to the vault.
     pub fn note_backlinks(&self, id: NodeId) -> u32 {
@@ -446,8 +696,11 @@ impl Vault {
     }
 
     fn bump_note_revision(&mut self, id: NodeId) {
-        let revision = self.note_revisions.entry(id).or_insert(0);
-        *revision = revision.wrapping_add(1);
+        let index = id.index();
+        if self.note_revisions.len() <= index {
+            self.note_revisions.resize(index + 1, 0);
+        }
+        self.note_revisions[index] = self.note_revisions[index].wrapping_add(1);
     }
 
     /// Current per-note revision for `path` (ADR-0140 §15), or `None` when
@@ -455,8 +708,8 @@ impl Vault {
     /// vault that has not been edited since the restore).
     #[must_use]
     pub fn note_revision(&self, path: &str) -> Option<u64> {
-        let id = self.arena.get_id(path)?;
-        self.note_revisions.get(&id).copied()
+        let id = self.note_id_for_path(path)?;
+        self.note_revisions.get(id.index()).copied()
     }
 
     pub fn graph_revision(&self) -> VaultGraphRevision {
@@ -466,22 +719,36 @@ impl Vault {
             asset_revision: self.asset_index.revision(),
         }
     }
+
     /// (id, path, metadata) for every indexed note — the Vault-owned metadata
-    /// map defines note membership, and each ID has its canonical path interned.
-    pub fn notes(&self) -> impl Iterator<Item = (NodeId, &str, &FileMetadata)> {
-        self.metadata.iter().map(|(&id, meta)| {
+    /// table defines note membership, and each ID has its canonical path interned.
+    pub fn notes(&self) -> impl Iterator<Item = (NodeId, &str, crate::MetadataRef<'_>)> {
+        self.notes.iter().map(|record| {
+            let id = record.node_id();
             let path = self
                 .arena
                 .get_string(id)
-                .expect("metadata note ID is interned")
-                .as_str();
-            (id, path, meta)
+                .expect("metadata note ID is interned");
+            (id, path, record.resolved(&self.frontmatter_pool))
+        })
+    }
+
+    /// Persist/hydration accessor over the compact records. `node_id` is not
+    /// re-serialized (it is rebuilt from the arena on restore).
+    pub(crate) fn note_records(&self) -> impl Iterator<Item = (NodeId, &str, &NoteRecord)> {
+        self.notes.iter().map(|record| {
+            let id = record.node_id();
+            let path = self
+                .arena
+                .get_string(id)
+                .expect("metadata note ID is interned");
+            (id, path, record)
         })
     }
 
     /// Path for an interned note id, if any.
     pub fn note_path(&self, id: NodeId) -> Option<&str> {
-        self.arena.get_string(id).map(String::as_str)
+        self.arena.get_string(id).filter(|_| self.note_slot(id).is_some())
     }
 
     pub fn prune_orphan_tags(&mut self) {
@@ -501,9 +768,9 @@ impl Vault {
     /// Tag nodes and dangling wikilink targets are interned in the arena but
     /// never land here, so this is the authoritative "which notes exist" list.
     pub fn note_paths(&self) -> Vec<String> {
-        self.metadata
-            .keys()
-            .filter_map(|id| self.arena.get_string(*id).cloned())
+        self.notes
+            .iter()
+            .filter_map(|record| self.arena.get_string(record.node_id()).map(str::to_owned))
             .collect()
     }
 
@@ -519,7 +786,7 @@ impl Vault {
     }
 
     pub fn note_count(&self) -> usize {
-        self.metadata.len()
+        self.notes.len()
     }
 
     pub fn all_tags(&self) -> Vec<String> {
@@ -560,7 +827,7 @@ impl Vault {
         self.tag_index
             .notes(key.as_str())
             .iter()
-            .filter_map(|id| self.arena.get_string(*id).cloned())
+            .filter_map(|id| self.arena.get_string(*id).map(str::to_owned))
             .collect()
     }
 
@@ -573,30 +840,48 @@ impl Vault {
         self.tag_index
             .subtree_notes(key.as_str())
             .iter()
-            .filter_map(|id| self.arena.get_string(*id).cloned())
+            .filter_map(|id| self.arena.get_string(*id).map(str::to_owned))
             .collect()
     }
 
-    pub fn metadata(&self, path: &str) -> Option<&FileMetadata> {
-        self.metadata.get(&self.arena.get_id(path)?)
+    pub fn metadata(&self, path: &str) -> Option<crate::MetadataRef<'_>> {
+        let id = self.note_id_for_path(path)?;
+        let slot = self.note_slot(id)?;
+        Some(self.notes[slot].resolved(&self.frontmatter_pool))
+    }
+
+    /// Owned [`FileMetadata`] snapshot for compatibility seams that need the
+    /// parser DTO (write lane, plugin ports, tests).
+    pub fn file_metadata(&self, path: &str) -> Option<FileMetadata> {
+        self.metadata(path).map(|meta| meta.to_file_metadata())
     }
 
     /// Notes carrying no tag at all. A note whose only tags are rejected by
     /// the identity layer counts as untagged, because no surface can show it.
     pub fn untagged_notes(&self) -> Vec<String> {
-        self.metadata
+        self.notes
             .iter()
-            .filter(|(_, meta)| crate::tag_index::tag_keys(&meta.tags).is_empty())
-            .filter_map(|(id, _)| self.arena.get_string(*id).cloned())
+            .filter(|record| {
+                crate::tag_index::tag_keys_iter(
+                    record.tag_slices(&self.frontmatter_pool).iter(),
+                )
+                .is_empty()
+            })
+            .filter_map(|record| self.arena.get_string(record.node_id()).map(str::to_owned))
             .collect()
     }
 
     /// Notes carrying no tag at all, counted without materializing their
     /// paths — the hygiene footer needs the number, not the transfer.
     pub fn untagged_count(&self) -> u64 {
-        self.metadata
+        self.notes
             .iter()
-            .filter(|(_, meta)| crate::tag_index::tag_keys(&meta.tags).is_empty())
+            .filter(|record| {
+                crate::tag_index::tag_keys_iter(
+                    record.tag_slices(&self.frontmatter_pool).iter(),
+                )
+                .is_empty()
+            })
             .count() as u64
     }
 

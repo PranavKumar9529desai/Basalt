@@ -90,7 +90,7 @@ impl<'a> LinkClaims<'a> {
                     });
                 }
             }
-            for alias in &meta.aliases {
+            for alias in meta.aliases() {
                 let key = normalize_link_target(alias);
                 if keep(&key) {
                     by_alias.entry(key).or_default().push(path);
@@ -287,7 +287,7 @@ impl Vault {
             wanted_keys.extend(link_keys(path, false).into_iter().map(|entry| entry.key));
             if let Some(meta) = self.metadata(path) {
                 wanted_keys.extend(
-                    meta.aliases
+                    meta.aliases()
                         .iter()
                         .map(|alias| normalize_link_target(alias)),
                 );
@@ -346,7 +346,7 @@ impl Vault {
     pub fn backlink_sources_and_aliases(&self, path: &str) -> (Vec<String>, Vec<CompactString>) {
         let aliases = self
             .metadata(path)
-            .map_or_else(Vec::new, |m| m.aliases.to_vec());
+            .map_or_else(Vec::new, |m| m.aliases().to_vec());
         (self.backlink_sources(path), aliases)
     }
 
@@ -403,7 +403,7 @@ impl Vault {
         let mut unresolved = std::collections::HashMap::new();
         for (_, src_path, meta) in self.notes() {
             let mut file_unresolved = std::collections::HashMap::new();
-            for link in &meta.links {
+            for link in meta.links().iter() {
                 if claims.resolve_in_vault(link, src_path).is_none() {
                     *file_unresolved.entry(link.to_string()).or_insert(0) += 1;
                 }
@@ -425,7 +425,7 @@ impl Vault {
         }
         self.notes().any(|(_, path, meta)| {
             link_keys(path, false).iter().any(|entry| entry.key == key)
-                || alias_matches(&meta.aliases, &key)
+                || alias_matches(meta.aliases(), &key)
         })
     }
 
@@ -440,7 +440,7 @@ impl Vault {
 
         let mut terms = vec![stem.to_string()];
         if let Some(meta) = self.metadata(path) {
-            terms.extend(meta.aliases.iter().map(|s| s.to_string()));
+            terms.extend(meta.aliases().iter().map(|s| s.to_string()));
         }
         terms.retain(|term| term.trim().chars().count() >= MIN_UNLINKED_TERM_LEN);
         terms.sort_unstable();
@@ -522,10 +522,10 @@ impl Vault {
     pub fn prepare_outgoing_links(&self, path: &str) -> Option<OutgoingLinksPlan> {
         let meta = self.metadata(path)?;
         let raw_edges: Vec<String> = meta
-            .links
+            .links()
             .iter()
-            .chain(meta.embeds.iter())
-            .map(|s| s.to_string())
+            .chain(meta.embeds().iter())
+            .map(str::to_owned)
             .collect();
         let edge_keys: HashSet<String> =
             raw_edges.iter().map(|t| normalize_link_target(t)).collect();
@@ -711,7 +711,7 @@ impl Vault {
             if let Some(stem) = stem_of(note_path) {
                 add(stem);
             }
-            for alias in &note_meta.aliases {
+            for alias in note_meta.aliases() {
                 add(alias);
             }
         }
@@ -1944,7 +1944,7 @@ mod tests {
     fn same_note_anchor_links_are_kept_and_resolve_to_the_source() {
         let vault = indexed(&[("notes/a.md", "See [[#Intro]] and [[#^blk]]")]);
         let meta = vault.metadata("notes/a.md").expect("indexed");
-        assert_eq!(meta.links.as_slice(), ["#Intro", "#^blk"]);
+        assert_eq!(meta.links().iter().collect::<Vec<_>>(), ["#Intro", "#^blk"]);
         let rows = vault.outgoing_links_with_reader("notes/a.md", &mut |_| {
             Some("See [[#Intro]] and [[#^blk]]".to_string())
         });

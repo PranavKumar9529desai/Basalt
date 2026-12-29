@@ -42,11 +42,11 @@ pub struct FlatTreeNode {
     #[ts(optional, type = "number")]
     #[serde(default)]
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub mtime: Option<u64>,
+    pub mtime: Option<u32>,
 
     /// Seconds since UNIX epoch of creation time, if available.
     #[ts(optional, type = "number")]
     #[serde(default)]
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub ctime: Option<u64>,
+    pub ctime: Option<u32>,
 }

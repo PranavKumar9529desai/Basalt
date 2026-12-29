@@ -252,7 +252,7 @@ mod tests {
             let vault = port.ports.vault.read();
             assert!(vault.metadata("notes/a.md").is_none());
             let meta = vault.metadata("notes/b.md").expect("renamed note indexed");
-            assert!(meta.tags.iter().any(|tag| tag == "plugin"));
+            assert!(meta.tags().iter().any(|tag| tag == "plugin"));
         }
         assert_eq!(
             plugin_search_paths(&port, "uniquepluginlanetoken"),

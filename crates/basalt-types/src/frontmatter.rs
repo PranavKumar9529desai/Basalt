@@ -90,7 +90,8 @@ pub struct FrontmatterModel {
     /// reparses to the frontmatter region (ADR-015 rule 3).
     pub block_span: Option<Span>,
 }
-use std::collections::HashMap;
+use hashbrown::{DefaultHashBuilder, HashTable};
+use std::hash::BuildHasher;
 use thin_vec::ThinVec;
 
 /// Version of the compact per-note frontmatter encoding.
@@ -104,18 +105,24 @@ pub const TAG_CHECKBOX: u8 = 5;
 pub const TAG_LINK: u8 = 6;
 pub const TAG_LIST: u8 = 7;
 
-/// Append-only string dictionary shared by a vault's encoded frontmatter.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct FrontmatterPool {
-    values: Vec<String>,
-    #[serde(skip)]
-    ids: HashMap<Box<str>, u32>,
+#[inline]
+fn pool_str_at<'a>(bytes: &'a str, offsets: &[u32], id: u32) -> Option<&'a str> {
+    let i = id as usize;
+    let start = *offsets.get(i)? as usize;
+    let end = *offsets.get(i + 1)? as usize;
+    bytes.get(start..end)
 }
 
-impl<'de> Deserialize<'de> for FrontmatterPool {
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        Vec::<String>::deserialize(deserializer).map(Self::from_values)
-    }
+/// Append-only flat string dictionary shared by a vault's encoded frontmatter.
+/// Strings live back-to-back in one `bytes` buffer; `offsets` holds the
+/// cumulative byte ends (len = count + 1) and `ids` maps each unique string to
+/// its first id. Serializes as a plain sequence of strings.
+#[derive(Debug, Clone)]
+pub struct FrontmatterPool {
+    bytes: String,
+    offsets: Vec<u32>,
+    ids: HashTable<u32>,
+    hasher: DefaultHashBuilder,
 }
 
 impl Default for FrontmatterPool {
@@ -124,51 +131,215 @@ impl Default for FrontmatterPool {
     }
 }
 
-impl FrontmatterPool {
-    pub fn new() -> Self {
-        Self {
-            values: Vec::new(),
-            ids: HashMap::new(),
-        }
-    }
-
-    pub fn from_values(values: Vec<String>) -> Self {
-        let mut ids = HashMap::with_capacity(values.len());
-        for (i, value) in values.iter().enumerate() {
-            ids.entry(value.as_str().into()).or_insert(i as u32);
-        }
-        Self { values, ids }
-    }
-
-    pub fn get_or_insert(&mut self, s: &str) -> u32 {
-        if let Some(id) = self.ids.get(s) {
-            return *id;
-        }
-        let id = self.values.len() as u32;
-        self.values.push(s.to_owned());
-        self.ids.insert(s.into(), id);
-        id
-    }
-
-    pub fn get(&self, s: &str) -> Option<u32> {
-        self.ids.get(s).copied()
-    }
-    pub fn get_str(&self, id: u32) -> Option<&str> {
-        self.values.get(id as usize).map(String::as_str)
-    }
-    pub fn len(&self) -> usize {
-        self.values.len()
-    }
-    pub fn is_empty(&self) -> bool {
-        self.values.is_empty()
-    }
-    pub fn values(&self) -> &[String] {
-        &self.values
+impl PartialEq for FrontmatterPool {
+    fn eq(&self, other: &Self) -> bool {
+        self.len() == other.len()
+            && self.values().eq(other.values())
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+impl Eq for FrontmatterPool {}
+
+impl Serialize for FrontmatterPool {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeSeq;
+        let mut seq = serializer.serialize_seq(Some(self.len()))?;
+        for value in self.values() {
+            seq.serialize_element(value)?;
+        }
+        seq.end()
+    }
+}
+
+impl<'de> Deserialize<'de> for FrontmatterPool {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Vec::<String>::deserialize(deserializer).map(Self::from_values)
+    }
+}
+
+impl FrontmatterPool {
+    pub fn new() -> Self {
+        Self {
+            bytes: String::new(),
+            offsets: vec![0],
+            ids: HashTable::new(),
+            hasher: DefaultHashBuilder::default(),
+        }
+    }
+
+    /// Empty pool with capacity reserved for `values` strings totalling roughly
+    /// `bytes` bytes, for streaming a persisted dictionary without staging an
+    /// intermediate `Vec<String>`.
+    pub fn with_capacity_hint(values: usize, bytes: usize) -> Self {
+        let mut offsets = Vec::with_capacity(values + 1);
+        offsets.push(0);
+        Self {
+            bytes: String::with_capacity(bytes),
+            offsets,
+            ids: HashTable::with_capacity(values),
+            hasher: DefaultHashBuilder::default(),
+        }
+    }
+
+    /// Append the next persisted dictionary entry without staging a `String`.
+    /// Returns the appended entry's id (duplicates are appended but only the
+    /// first id is indexed, matching [`Self::from_values`]).
+    pub fn push_loaded(&mut self, value: &str) -> u32 {
+        let id = self.len() as u32;
+        let hash = self.hasher.hash_one(value);
+        let existing = {
+            let bytes = &self.bytes;
+            let offsets = &self.offsets;
+            self.ids
+                .find(hash, |&existing| {
+                    pool_str_at(bytes, offsets, existing) == Some(value)
+                })
+                .is_some()
+        };
+        if !existing {
+            let bytes = &self.bytes;
+            let offsets = &self.offsets;
+            self.ids.insert_unique(hash, id, |&existing| {
+                let s = pool_str_at(bytes, offsets, existing).unwrap_or("");
+                self.hasher.hash_one(s)
+            });
+        }
+        self.append_value(value);
+        id
+    }
+
+    pub fn from_values(values: Vec<String>) -> Self {
+        let mut pool = Self::new();
+        for (i, value) in values.into_iter().enumerate() {
+            let existing = {
+                let hash = pool.hasher.hash_one(value.as_str());
+                let bytes = &pool.bytes;
+                let offsets = &pool.offsets;
+                pool.ids
+                    .find(hash, |&id| pool_str_at(bytes, offsets, id) == Some(value.as_str()))
+                    .copied()
+            };
+            if existing.is_none() {
+                let hash = pool.hasher.hash_one(value.as_str());
+                let bytes = &pool.bytes;
+                let offsets = &pool.offsets;
+                pool.ids.insert_unique(hash, i as u32, |&id| {
+                    let s = pool_str_at(bytes, offsets, id).unwrap_or("");
+                    pool.hasher.hash_one(s)
+                });
+            }
+            pool.append_value(&value);
+        }
+        pool
+    }
+
+    fn append_value(&mut self, value: &str) {
+        self.bytes.push_str(value);
+        self.offsets.push(self.bytes.len() as u32);
+    }
+
+    pub fn get_or_insert(&mut self, s: &str) -> u32 {
+        let hash = self.hasher.hash_one(s);
+        {
+            let bytes = &self.bytes;
+            let offsets = &self.offsets;
+            if let Some(&id) = self
+                .ids
+                .find(hash, |&id| pool_str_at(bytes, offsets, id) == Some(s))
+            {
+                return id;
+            }
+        }
+        let id = self.len() as u32;
+        self.append_value(s);
+        let bytes = &self.bytes;
+        let offsets = &self.offsets;
+        self.ids.insert_unique(hash, id, |&existing| {
+            let s = pool_str_at(bytes, offsets, existing).unwrap_or("");
+            self.hasher.hash_one(s)
+        });
+        id
+    }
+
+    /// Release excess capacity after a bulk load.
+    pub fn shrink_to_fit(&mut self) {
+        self.bytes.shrink_to_fit();
+        self.offsets.shrink_to_fit();
+        let bytes = &self.bytes;
+        let offsets = &self.offsets;
+        let hasher = &self.hasher;
+        self.ids.shrink_to_fit(|&id| {
+            hasher.hash_one(pool_str_at(bytes, offsets, id).unwrap_or(""))
+        });
+    }
+
+    pub fn get(&self, s: &str) -> Option<u32> {
+        let hash = self.hasher.hash_one(s);
+        self.ids
+            .find(hash, |&id| {
+                pool_str_at(&self.bytes, &self.offsets, id) == Some(s)
+            })
+            .copied()
+    }
+    pub fn get_str(&self, id: u32) -> Option<&str> {
+        pool_str_at(&self.bytes, &self.offsets, id)
+    }
+    pub fn len(&self) -> usize {
+        self.offsets.len().saturating_sub(1)
+    }
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+    pub fn values(&self) -> impl Iterator<Item = &str> + '_ {
+        (0..self.len() as u32).map(move |id| {
+            pool_str_at(&self.bytes, &self.offsets, id).unwrap_or("")
+        })
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct FrontmatterBlob(pub ThinVec<u8>);
+
+impl Serialize for FrontmatterBlob {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_bytes(self.0.as_slice())
+    }
+}
+
+impl<'de> Deserialize<'de> for FrontmatterBlob {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct BlobVisitor;
+        impl<'de> serde::de::Visitor<'de> for BlobVisitor {
+            type Value = FrontmatterBlob;
+
+            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str("a byte sequence")
+            }
+
+            fn visit_bytes<E: serde::de::Error>(self, bytes: &[u8]) -> Result<Self::Value, E> {
+                let mut out = ThinVec::with_capacity(bytes.len());
+                out.extend_from_slice(bytes);
+                Ok(FrontmatterBlob(out))
+            }
+
+            fn visit_byte_buf<E: serde::de::Error>(self, bytes: Vec<u8>) -> Result<Self::Value, E> {
+                Ok(FrontmatterBlob(bytes.into_iter().collect()))
+            }
+
+            fn visit_seq<A: serde::de::SeqAccess<'de>>(
+                self,
+                mut seq: A,
+            ) -> Result<Self::Value, A::Error> {
+                let mut out = ThinVec::with_capacity(seq.size_hint().unwrap_or(0).min(4096));
+                while let Some(byte) = seq.next_element::<u8>()? {
+                    out.push(byte);
+                }
+                Ok(FrontmatterBlob(out))
+            }
+        }
+        deserializer.deserialize_bytes(BlobVisitor)
+    }
+}
 
 impl FrontmatterBlob {
     pub fn as_slice(&self) -> &[u8] {

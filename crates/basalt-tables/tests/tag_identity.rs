@@ -50,9 +50,9 @@ fn hastag_rejects_tokens_that_cannot_name_a_tag() {
     let tags = &vault
         .metadata("notes/color.md")
         .expect("fixture metadata")
-        .tags;
+        .tags();
     assert!(
-        tags.iter().any(|t| t.as_str() == "fff") && tags.iter().any(|t| t.as_str() == "1984"),
+        tags.iter().any(|t| t == "fff") && tags.iter().any(|t| t == "1984"),
         "the fixture must actually store the raw pseudo-tags"
     );
     assert_eq!(total(&vault, "hastag(\"fff\")"), 0);

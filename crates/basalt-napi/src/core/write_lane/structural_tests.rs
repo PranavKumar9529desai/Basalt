@@ -265,8 +265,8 @@ fn rename_commits_tail_recovery_cache_revision_search_and_notify() {
         let meta = vault
             .metadata("nested/renamed.md")
             .expect("renamed note indexed");
-        assert!(meta.tags.iter().any(|tag| tag == "tagrename"));
-        assert!(meta.links.iter().any(|link| link == "target"));
+        assert!(meta.tags().iter().any(|tag| tag == "tagrename"));
+        assert!(meta.links().iter().any(|link| link == "target"));
         assert_eq!(
             vault.tag_notes("tagrename"),
             vec!["nested/renamed.md".to_string()]
@@ -570,7 +570,7 @@ fn tree_rename_commits_descendant_tail_workspace_and_notify() {
         let vault = session.vault.read();
         assert!(vault.metadata("Project/a.md").is_none());
         let meta = vault.metadata("Docs/a.md").expect("moved note indexed");
-        assert!(meta.tags.iter().any(|tag| tag == "tree"));
+        assert!(meta.tags().iter().any(|tag| tag == "tree"));
         assert!(vault.metadata("Project/b.md").is_none());
         assert!(vault.metadata("Docs/b.md").is_some());
         assert!(vault.asset_index.get("Project/data.base").is_none());

@@ -23,10 +23,10 @@ impl TaskDepIndex {
 
         for (_, task) in tasks {
             if !task.is_done() {
-                if let Some(id) = &task.id {
-                    incomplete_ids.insert(id.clone());
+                if let Some(id) = task.id() {
+                    incomplete_ids.insert(id.to_string());
                 }
-                for dep in &task.depends_on {
+                for dep in task.depends_on() {
                     blocking_ids.insert(dep.clone());
                 }
             }
@@ -45,7 +45,7 @@ impl TaskDepIndex {
         if task.is_done() {
             return false;
         }
-        task.depends_on
+        task.depends_on()
             .iter()
             .any(|dep| self.incomplete_ids.contains(dep))
     }
@@ -57,8 +57,7 @@ impl TaskDepIndex {
         if task.is_done() {
             return false;
         }
-        task.id
-            .as_ref()
+        task.id()
             .is_some_and(|id| self.blocking_ids.contains(id))
     }
 }
@@ -69,16 +68,21 @@ mod tests {
     use basalt_types::TaskStatus;
 
     fn make_task(id: Option<&str>, deps: &[&str], done: bool) -> TaskData {
-        TaskData {
-            id: id.map(|s| s.to_string()),
-            depends_on: deps.iter().map(|s| s.to_string()).collect(),
+        let mut task = TaskData {
             status: if done {
                 TaskStatus::Done
             } else {
                 TaskStatus::Todo
             },
             ..Default::default()
+        };
+        if let Some(id) = id {
+            task.set_id(id);
         }
+        for dep in deps {
+            task.push_dependency(*dep);
+        }
+        task
     }
 
     #[test]

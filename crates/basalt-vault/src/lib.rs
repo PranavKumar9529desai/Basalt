@@ -7,6 +7,7 @@ pub mod leaf;
 pub mod linter;
 pub use leaf::classify_document;
 pub mod links;
+mod note_record;
 pub mod snapshot;
 mod tag_index;
 pub mod tree;
@@ -30,10 +31,11 @@ pub use snapshot::{
 };
 pub use tree::{
     build_flat_tree, build_flat_tree_sorted, build_flat_tree_warm, build_flat_tree_warm_sorted,
-    decode_flat_tree_binary, encode_flat_tree_binary, fast_scan_flat_tree, hydrate_leaf_kinds,
+    decode_flat_tree_binary, encode_flat_tree_binary, fast_scan_flat_tree, fast_scan_flat_tree_sorted, hydrate_leaf_kinds,
     sort_flat_tree,
     FlatTreeNode, NodeKind,
 };
 
 pub use candidates::{VaultCandidate, VaultCandidateScope, VaultContentRevision};
+pub use note_record::{MetadataRef, SymbolStrings};
 pub use vault::{Vault, VaultGraphRevision};

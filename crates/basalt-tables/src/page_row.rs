@@ -6,7 +6,7 @@ use basalt_types::{
     inline_str_to_typed, CompactString, DecodedFrontmatterProperty, FrontmatterDecodeError,
     FrontmatterPool, TagKey, TagPattern, TypedValue,
 };
-use basalt_vault::Vault;
+use basalt_vault::{MetadataRef, SymbolStrings, Vault};
 #[derive(Debug, thiserror::Error)]
 #[error("frontmatter decode failed for {path}: {source}")]
 pub struct PageRowError {
@@ -176,14 +176,14 @@ pub(crate) fn folder_matches(cur_folder: &str, pattern: &str) -> bool {
 pub(crate) fn build_page_row(
     vault: &Vault,
     path: &str,
-    meta: &basalt_types::FileMetadata,
+    meta: MetadataRef<'_>,
     projected_frontmatter: Option<&HashSet<String>>,
     projected_ids: Option<&HashSet<u32>>,
     needs_tags: bool,
     needs_links: bool,
     needs_stats: bool,
 ) -> Result<PageRow, PageRowError> {
-    let mut frontmatter = match &meta.frontmatter {
+    let mut frontmatter = match meta.frontmatter() {
         Some(blob) if !blob.as_slice().is_empty() => {
             basalt_types::decode_frontmatter_properties_projected(
                 blob.as_slice(),
@@ -197,10 +197,10 @@ pub(crate) fn build_page_row(
         }
         _ => Vec::new(),
     };
-    let inline_field_keys = if !meta.inline_fields.is_empty() {
+    let inline_field_keys = if !meta.inline_fields().is_empty() {
         merge_inline_fields(
             &mut frontmatter,
-            &meta.inline_fields,
+            meta.inline_fields(),
             projected_frontmatter,
             vault.frontmatter_pool(),
         )
@@ -210,7 +210,7 @@ pub(crate) fn build_page_row(
     let (embeds, size, mtime, ctime) = if needs_stats {
         let (mtime, ctime) = vault.get_timestamps(path).unwrap_or((None, None));
         (
-            basalt_types::to_string_vec(&meta.embeds),
+            meta.embeds().to_string_vec(),
             vault.asset_index.get(path).map(|info| info.size_bytes),
             mtime,
             ctime,
@@ -221,12 +221,12 @@ pub(crate) fn build_page_row(
     Ok(PageRow {
         path: path.to_string(),
         tags: if needs_tags {
-            basalt_types::to_string_vec(&meta.tags)
+            meta.tags().to_string_vec()
         } else {
             Vec::new()
         },
         links: if needs_links {
-            basalt_types::to_string_vec(&meta.links)
+            meta.links().to_string_vec()
         } else {
             Vec::new()
         },
@@ -248,7 +248,7 @@ pub(crate) fn build_page_row(
 pub fn build_page_row_full(
     vault: &Vault,
     path: &str,
-    meta: Option<&basalt_types::FileMetadata>,
+    meta: Option<MetadataRef<'_>>,
 ) -> Result<PageRow, PageRowError> {
     let mut frontmatter = Vec::new();
     let mut inline_field_keys = HashSet::new();
@@ -256,7 +256,7 @@ pub fn build_page_row_full(
     let mut links = Vec::new();
     let mut embeds = Vec::new();
     if let Some(meta) = meta {
-        if let Some(blob) = &meta.frontmatter {
+        if let Some(blob) = meta.frontmatter() {
             if !blob.as_slice().is_empty() {
                 frontmatter = basalt_types::decode_frontmatter_properties_projected(
                     blob.as_slice(),
@@ -269,17 +269,17 @@ pub fn build_page_row_full(
                 })?;
             }
         }
-        if !meta.inline_fields.is_empty() {
+        if !meta.inline_fields().is_empty() {
             inline_field_keys = merge_inline_fields(
                 &mut frontmatter,
-                &meta.inline_fields,
+                meta.inline_fields(),
                 None,
                 vault.frontmatter_pool(),
             );
         }
-        tags = basalt_types::to_string_vec(&meta.tags);
-        links = basalt_types::to_string_vec(&meta.links);
-        embeds = basalt_types::to_string_vec(&meta.embeds);
+        tags = meta.tags().to_string_vec();
+        links = meta.links().to_string_vec();
+        embeds = meta.embeds().to_string_vec();
     }
 
     let (mtime, ctime) = vault.get_timestamps(path).unwrap_or((None, None));
@@ -317,12 +317,14 @@ pub(crate) fn build_page_rows_projected(
     let mut pages = Vec::with_capacity(capacity);
     for (_node_id, path, meta) in vault.notes() {
         let folder = path.rfind('/').map(|i| &path[..i]).unwrap_or("");
+        let tags = meta.tags();
+        let links = meta.links();
         if source.is_some_and(|source| {
             !matches_source_with(
                 Some(path),
                 folder,
-                &meta.tags,
-                &meta.links,
+                &tags,
+                &links,
                 source,
                 outgoing,
             )
@@ -350,8 +352,8 @@ pub(crate) type OutgoingMap = HashMap<String, HashSet<String>>;
 /// Check if raw note metadata matches a `SourceFilter` without constructing a `PageRow`.
 pub(crate) fn matches_source_raw(
     folder: &str,
-    tags: &[CompactString],
-    links: &[CompactString],
+    tags: &SymbolStrings<'_>,
+    links: &SymbolStrings<'_>,
     source: &SourceFilter,
 ) -> bool {
     matches_source_with(None, folder, tags, links, source, None)
@@ -361,15 +363,15 @@ pub(crate) fn matches_source_raw(
 pub(crate) fn matches_source_with(
     path: Option<&str>,
     folder: &str,
-    tags: &[CompactString],
-    links: &[CompactString],
+    tags: &SymbolStrings<'_>,
+    links: &SymbolStrings<'_>,
     source: &SourceFilter,
     outgoing: Option<&OutgoingMap>,
 ) -> bool {
     match source {
         SourceFilter::Tag(tag) => TagPattern::parse(tag).is_ok_and(|pattern| {
             tags.iter()
-                .any(|t| TagKey::parse(t.as_str()).is_ok_and(|key| pattern.matches(&key)))
+                .any(|t| TagKey::parse(t).is_ok_and(|key| pattern.matches(&key)))
         }),
         SourceFilter::Folder(pattern) => folder_matches(folder, pattern),
         // `outgoing([[X]])` needs the vault-wide link index; the per-page

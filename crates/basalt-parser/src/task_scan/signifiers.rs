@@ -8,7 +8,7 @@ use basalt_types::task::{
     ON_COMPLETION, PRIORITY_HIGH, PRIORITY_HIGHEST, PRIORITY_LOW, PRIORITY_LOWEST, PRIORITY_MEDIUM,
     RECURRENCE, SIGNIFIER_EMOJIS, TASK_ID,
 };
-use basalt_types::{CompactString, TaskData, TaskPriority};
+use basalt_types::{CompactString, TaskData, TaskOnCompletion, TaskPriority};
 use chrono::NaiveDate;
 
 pub(crate) fn scan_signifiers(
@@ -79,22 +79,34 @@ pub(crate) fn apply_signifier(
     {
         return Some(next);
     }
-    if let Some(next) = date_signifier(input, bytes, j, end, DATE_DUE, &mut task.due) {
+    if let Some((date, next)) = date_signifier_task(input, bytes, j, end, DATE_DUE, task.due()) {
+        task.set_due(date);
         return Some(next);
     }
-    if let Some(next) = date_signifier(input, bytes, j, end, DATE_SCHEDULED, &mut task.scheduled) {
+    if let Some((date, next)) =
+        date_signifier_task(input, bytes, j, end, DATE_SCHEDULED, task.scheduled())
+    {
+        task.set_scheduled(date);
         return Some(next);
     }
-    if let Some(next) = date_signifier(input, bytes, j, end, DATE_START, &mut task.start) {
+    if let Some((date, next)) = date_signifier_task(input, bytes, j, end, DATE_START, task.start()) {
+        task.set_start(date);
         return Some(next);
     }
-    if let Some(next) = date_signifier(input, bytes, j, end, DATE_CREATED, &mut task.created) {
+    if let Some((date, next)) =
+        date_signifier_task(input, bytes, j, end, DATE_CREATED, task.created())
+    {
+        task.set_created(date);
         return Some(next);
     }
-    if let Some(next) = date_signifier(input, bytes, j, end, DATE_DONE, &mut task.done) {
+    if let Some((date, next)) = date_signifier_task(input, bytes, j, end, DATE_DONE, task.done()) {
+        task.set_done(date);
         return Some(next);
     }
-    if let Some(next) = date_signifier(input, bytes, j, end, DATE_CANCELLED, &mut task.cancelled) {
+    if let Some((date, next)) =
+        date_signifier_task(input, bytes, j, end, DATE_CANCELLED, task.cancelled())
+    {
+        task.set_cancelled(date);
         return Some(next);
     }
     if has_at(bytes, j, end, RECURRENCE) {
@@ -104,23 +116,25 @@ pub(crate) fn apply_signifier(
         let (s, e) = value_token_bounds(bytes, j + TASK_ID.len(), end);
         // First occurrence wins — matches `basalt-task`'s `Signifiers` and
         // Obsidian Tasks semantics.
-        if e > s && task.id.is_none() {
-            task.id = Some(input[s..e].to_string());
+        if e > s && task.id().is_none() {
+            task.set_id(&input[s..e]);
         }
         return Some(e);
     }
     if has_at(bytes, j, end, DEPENDS_ON) {
         let (s, e) = value_token_bounds(bytes, j + DEPENDS_ON.len(), end);
         if e > s {
-            task.depends_on.push(input[s..e].to_string());
+            task.push_dependency(&input[s..e]);
         }
         return Some(e);
     }
     if has_at(bytes, j, end, ON_COMPLETION) {
         let (s, e) = value_token_bounds(bytes, j + ON_COMPLETION.len(), end);
         // First occurrence wins — matches `basalt-task`'s `Signifiers`.
-        if e > s && task.on_completion.is_none() {
-            task.on_completion = Some(input[s..e].into());
+        if e > s && task.on_completion().is_none() {
+            if let Some(action) = TaskOnCompletion::parse(&input[s..e]) {
+                task.set_on_completion(action);
+            }
         }
         return Some(e);
     }
@@ -144,31 +158,23 @@ pub(crate) fn priority_signifier(
     }
 }
 
-/// Date signifier at `j` → parse its `YYYY-MM-DD` value into `slot`
-/// (first wins), consume the emoji (and the date when valid).
-pub(crate) fn date_signifier(
+/// Date signifier that returns the new slot value (first occurrence wins) and
+/// the byte index just past the consumed token.
+pub(crate) fn date_signifier_task(
     input: &str,
     bytes: &[u8],
     j: usize,
     end: usize,
     emoji: &str,
-    slot: &mut Option<NaiveDate>,
-) -> Option<usize> {
-    if has_at(bytes, j, end, emoji) {
-        let (date, next) = parse_date_value(input, bytes, j + emoji.len(), end);
-        set_date_if_none(slot, date);
-        Some(next)
-    } else {
-        None
+    current: Option<NaiveDate>,
+) -> Option<(Option<NaiveDate>, usize)> {
+    if !has_at(bytes, j, end, emoji) {
+        return None;
     }
+    let (date, next) = parse_date_value(input, bytes, j + emoji.len(), end);
+    Some((if current.is_some() { current } else { date }, next))
 }
 
-pub(crate) fn set_date_if_none(slot: &mut Option<NaiveDate>, date: Option<NaiveDate>) {
-    // First occurrence of a date kind wins.
-    if slot.is_none() {
-        *slot = date;
-    }
-}
 
 /// Parse the recurrence rule after `🔁`: verbatim text up to the next
 /// signifier or end of line, with a trailing "when done" suffix flagged
@@ -193,9 +199,8 @@ pub(crate) fn apply_recurrence(
         Some(base) => (base.trim_end(), true),
         None => (rule, false),
     };
-    if !rule.is_empty() && task.recurrence.is_none() {
-        task.recurrence = Some(rule.to_string());
-        task.recurrence_when_done = when_done;
+    if !rule.is_empty() && task.recurrence().is_none() {
+        task.set_recurrence(rule, when_done);
     }
     rule_end
 }

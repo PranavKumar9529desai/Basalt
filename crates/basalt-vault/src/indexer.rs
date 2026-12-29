@@ -882,7 +882,13 @@ pub fn reconcile_assets(
     // the assets they resolve to.
     let note_refs: Vec<_> = vault
         .notes()
-        .map(|(_id, path, meta)| (path.to_string(), meta.embeds.clone(), meta.links.clone()))
+        .map(|(_id, path, meta)| {
+            (
+                path.to_string(),
+                meta.embeds().to_string_vec(),
+                meta.links().to_string_vec(),
+            )
+        })
         .collect();
     for (path, embeds, links) in &note_refs {
         vault.asset_index.register_embeds(path, embeds);
@@ -963,16 +969,20 @@ pub fn sync_incremental_updates_to_db(
     cached_mtimes: &HashMap<String, u64>,
     stamp_baseline: Option<&HashMap<String, u64>>,
 ) -> Result<(), crate::VaultDbError> {
-    let upserts: Vec<(&str, u64, &FileMetadata)> = prepared
+    let owned: Vec<(&str, u64, FileMetadata)> = prepared
         .iter()
         .filter_map(|note| {
-            let meta = vault.metadata(&note.path)?;
+            let meta = vault.file_metadata(&note.path)?;
             Some((
                 note.path.as_str(),
                 new_mtimes.get(&note.path).copied().unwrap_or(0),
                 meta,
             ))
         })
+        .collect();
+    let upserts: Vec<(&str, u64, &FileMetadata)> = owned
+        .iter()
+        .map(|(path, mtime, meta)| (*path, *mtime, meta))
         .collect();
     let deletions: Vec<&str> = cached_mtimes
         .keys()
@@ -999,15 +1009,19 @@ pub fn sync_incremental_updates_to_db_exact(
     cached_stamps: &HashMap<String, FileStamp>,
     stamp_baseline: Option<&HashMap<String, u64>>,
 ) -> Result<(), crate::VaultDbError> {
-    let upserts: Vec<(&str, u64, &FileMetadata)> = prepared
+    let owned: Vec<(&str, u64, FileMetadata)> = prepared
         .iter()
         .filter_map(|note| {
-            let meta = vault.metadata(&note.path)?;
+            let meta = vault.file_metadata(&note.path)?;
             let mtime = disk_stamps
                 .get(&note.path)
                 .map_or(0, |stamp| stamp.mtime_ns / 1_000_000_000);
             Some((note.path.as_str(), mtime, meta))
         })
+        .collect();
+    let upserts: Vec<(&str, u64, &FileMetadata)> = owned
+        .iter()
+        .map(|(path, mtime, meta)| (*path, *mtime, meta))
         .collect();
     let deletions: Vec<&str> = cached_stamps
         .keys()
@@ -1082,7 +1096,7 @@ mod tests {
         let vault = index_directory(&temp_dir);
         let blob = vault
             .metadata("with_fm.md")
-            .and_then(|m| m.frontmatter.clone())
+            .and_then(|m| m.frontmatter().cloned())
             .expect("blob for a note that has frontmatter");
         let pairs = vault.frontmatter_pairs(&blob).expect("decode indexed blob");
         assert_eq!(
@@ -1098,7 +1112,7 @@ mod tests {
             vault
                 .metadata("bare.md")
                 .expect("bare note metadata")
-                .frontmatter
+                .frontmatter()
                 .is_none(),
             "a note without frontmatter must not get a blob"
         );
@@ -1186,7 +1200,7 @@ mod tests {
         let tags: Vec<String> = vault
             .metadata("a.md")
             .expect("a.md is indexed")
-            .tags
+            .tags()
             .iter()
             .map(|t| t.to_string())
             .collect();
@@ -1203,7 +1217,7 @@ mod tests {
         let tags: Vec<String> = vault
             .metadata("a.md")
             .expect("a.md is indexed")
-            .tags
+            .tags()
             .iter()
             .map(|t| t.to_string())
             .collect();
@@ -1224,7 +1238,7 @@ mod tests {
         let tags: Vec<String> = vault
             .metadata("a.md")
             .expect("a.md is indexed")
-            .tags
+            .tags()
             .iter()
             .map(|t| t.to_string())
             .collect();
@@ -1388,16 +1402,16 @@ mod tests {
         let mut restored = Vault::new();
         db.populate_vault(&mut restored).unwrap();
         assert!(
-            restored.asset_index.get("attachments/photo.png").is_none(),
-            "assets are not persisted in redb"
+            restored.asset_index.get("attachments/photo.png").is_some(),
+            "assets are persisted in redb and hydrated on warm boot"
         );
         assert!(
-            !restored.asset_index.relationships_rebuilt(),
-            "hydration alone must not arm the cleanup guard"
+            restored.asset_index.relationships_rebuilt(),
+            "hydrated asset rows carry their replayed relationships"
         );
 
         let (added, removed) = reconcile_assets_from_disk(&mut restored, &temp_dir);
-        assert_eq!(added, vec!["attachments/photo.png".to_string()]);
+        assert!(added.is_empty(), "assets already hydrated from redb");
         assert!(removed.is_empty());
         assert!(
             restored.asset_index.relationships_rebuilt(),
@@ -1759,7 +1773,7 @@ mod tests {
         let vault = index_directory_with(&temp_dir, &detector);
 
         let local_meta = vault.metadata("local.md").expect("local.md metadata");
-        assert!(local_meta.tags.iter().any(|t| t == "kept"));
+        assert!(local_meta.tags().iter().any(|t| t == "kept"));
 
         let note_paths = vault.note_paths();
         for expected in ["local.md", "evicted.md", "evicted.canvas", "evicted.pdf"] {
@@ -1770,13 +1784,13 @@ mod tests {
         }
 
         let evicted_md = vault.metadata("evicted.md").expect("evicted.md metadata");
-        assert_eq!(evicted_md.leaf_kind, None);
+        assert_eq!(evicted_md.leaf_kind(), None);
         assert!(
-            evicted_md.tags.is_empty(),
+            evicted_md.tags().is_empty(),
             "evicted note body must not be read for tags"
         );
         assert!(
-            evicted_md.links.is_empty(),
+            evicted_md.links().is_empty(),
             "evicted note body must not be read for links"
         );
         assert!(vault.get_mtime("evicted.md").is_some());
@@ -1784,7 +1798,7 @@ mod tests {
         let evicted_canvas = vault
             .metadata("evicted.canvas")
             .expect("evicted.canvas metadata");
-        assert_eq!(evicted_canvas.leaf_kind, Some(DocumentKind::Canvas));
+        assert_eq!(evicted_canvas.leaf_kind(), Some(DocumentKind::Canvas));
 
         let evicted_asset = vault
             .asset_index
@@ -1843,9 +1857,9 @@ mod tests {
         let evicted_meta = vault
             .metadata("evicted_new.md")
             .expect("evicted_new.md must be added as placeholder");
-        assert_eq!(evicted_meta.leaf_kind, None);
+        assert_eq!(evicted_meta.leaf_kind(), None);
         assert!(
-            evicted_meta.tags.is_empty(),
+            evicted_meta.tags().is_empty(),
             "evicted_new.md must not be read during incremental reindex"
         );
 

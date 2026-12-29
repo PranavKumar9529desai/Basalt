@@ -5,7 +5,6 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
 
-use basalt_vault::fast_scan_flat_tree;
 
 use super::{slim, BootResult};
 use crate::app_state::AppState;
@@ -306,8 +305,8 @@ fn perform_set_vault(
             // No cache to read from, so the tree must come from disk. This is
             // the one path that walks on a vault switch.
             let sort_order = state.effective_file_sort_order();
-            let tree = basalt_vault::sort_flat_tree(
-                fast_scan_flat_tree(Path::new(&vault_path)),
+            let tree = basalt_vault::fast_scan_flat_tree_sorted(
+                Path::new(&vault_path),
                 sort_order,
             );
             let empty_dirs: Vec<String> = tree

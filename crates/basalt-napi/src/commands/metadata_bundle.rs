@@ -102,7 +102,7 @@ fn frontmatter_value(state: &AppState, args_path: &str) -> AppResult<Option<Json
         .metadata(&rel)
         .or_else(|| vault.metadata(&abs_key))
         .or_else(|| vault.metadata(args_path));
-    let Some(blob) = meta.and_then(|m| m.frontmatter.as_ref()) else {
+    let Some(blob) = meta.and_then(|m| m.frontmatter()) else {
         return Ok(None);
     };
     let pairs = vault

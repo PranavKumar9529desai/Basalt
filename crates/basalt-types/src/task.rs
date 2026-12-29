@@ -187,58 +187,83 @@ impl TaskPriority {
     }
 }
 
-/// A single task extracted from a markdown checkbox line.
-///
-/// Parsed by `basalt-parser::task_scan` during the ADR-012 metadata scan;
-/// stored in `FileMetadata.tasks` alongside tags, links, and headings.
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
-pub struct TaskData {
-    /// 1-indexed line number in the source file.
-    pub line: u32,
+/// On-completion action from `🏁` (`keep` | `delete`), a 1-byte enum so the
+/// common core of `TaskData` stays compact. Unknown spellings are preserved
+/// as `Other` for forward compatibility.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TaskOnCompletion {
+    #[default]
+    Keep,
+    Delete,
+    Other,
+}
 
-    /// Task description with signifiers and their values stripped,
-    /// whitespace-collapsed and trimmed.
-    pub description: String,
+impl TaskOnCompletion {
+    #[must_use]
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "keep" => Some(Self::Keep),
+            "delete" => Some(Self::Delete),
+            _ => Some(Self::Other),
+        }
+    }
 
-    /// Checkbox status type derived from the character between `[` and `]`.
-    pub status: TaskStatus,
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Keep => "keep",
+            Self::Delete => "delete",
+            Self::Other => "other",
+        }
+    }
+}
 
-    /// Priority level from the first priority emoji signifier.
-    pub priority: TaskPriority,
-
-    /// Dates extracted from signifiers. `None` when not present.
+/// Cold task fields boxed out of the hot [`TaskData`] core: dates, recurrence,
+/// dependency identity and completion action. Most tasks carry none of these,
+/// so keeping them behind one optional box halves the per-task footprint.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct TaskExtras {
     pub created: Option<NaiveDate>,
     pub scheduled: Option<NaiveDate>,
     pub start: Option<NaiveDate>,
     pub due: Option<NaiveDate>,
     pub done: Option<NaiveDate>,
     pub cancelled: Option<NaiveDate>,
-
-    /// Recurrence rule text after `🔁`, e.g. "every week on Monday".
-    /// Stored verbatim; parsed by the recurrence engine on completion
-    /// (Phase 2).
     pub recurrence: Option<String>,
-
-    /// Whether the recurrence timing is "when done" (completion date) instead
-    /// of the reference date.
     pub recurrence_when_done: bool,
+    pub id: Option<String>,
+    pub depends_on: Vec<String>,
+    pub on_completion: Option<TaskOnCompletion>,
+}
+
+/// A single task extracted from a markdown checkbox line.
+///
+/// Parsed by `basalt-parser::task_scan` during the ADR-012 metadata scan;
+/// stored in `FileMetadata.tasks` alongside tags, links, and headings.
+#[derive(Debug, Clone, Default)]
+pub struct TaskData {
+    /// Task description with signifiers and their values stripped,
+    /// whitespace-collapsed and trimmed.
+    pub description: String,
 
     /// Tags found on the task line (e.g. `#work`, `#urgent`).
     pub tags: StringList,
 
-    /// Task ID from `🆔`, for dependency tracking.
-    pub id: Option<String>,
-
-    /// Task IDs this task depends on, from `⛔` signifiers.
-    pub depends_on: Vec<String>,
-
-    /// On-completion action from `🏁` ("keep" | "delete").
-    pub on_completion: Option<Box<str>>,
-
-    /// DataView-facing fields, boxed to keep `TaskData` at its 160-byte
-    /// cache/memory budget (most callers only need the core task columns).
-    #[serde(default)]
+    /// DataView-facing fields, boxed to keep `TaskData` compact.
     pub extra: Option<Box<TaskViewData>>,
+
+    /// Cold fields: dates, recurrence, IDs/dependencies, completion action.
+    pub cold: Option<Box<TaskExtras>>,
+
+    /// 1-indexed line number in the source file.
+    pub line: u32,
+
+    /// Checkbox status type derived from the character between `[` and `]`.
+    pub status: TaskStatus,
+
+    /// Priority level from the first priority emoji signifier.
+    pub priority: TaskPriority,
 }
 
 /// Task fields needed only by DataView-style queries and section metadata.
@@ -289,6 +314,134 @@ impl TaskData {
         self.extra.get_or_insert_with(Default::default)
     }
 
+    fn extras(&self) -> Option<&TaskExtras> {
+        self.cold.as_deref()
+    }
+
+    /// Mutable cold extras, creating the box on first write.
+    pub fn extras_mut(&mut self) -> &mut TaskExtras {
+        self.cold.get_or_insert_with(Default::default)
+    }
+
+    pub fn created(&self) -> Option<NaiveDate> {
+        self.extras().and_then(|e| e.created)
+    }
+    pub fn scheduled(&self) -> Option<NaiveDate> {
+        self.extras().and_then(|e| e.scheduled)
+    }
+    pub fn start(&self) -> Option<NaiveDate> {
+        self.extras().and_then(|e| e.start)
+    }
+    pub fn due(&self) -> Option<NaiveDate> {
+        self.extras().and_then(|e| e.due)
+    }
+    pub fn done(&self) -> Option<NaiveDate> {
+        self.extras().and_then(|e| e.done)
+    }
+    pub fn cancelled(&self) -> Option<NaiveDate> {
+        self.extras().and_then(|e| e.cancelled)
+    }
+    pub fn recurrence(&self) -> Option<&str> {
+        self.extras().and_then(|e| e.recurrence.as_deref())
+    }
+    pub fn recurrence_when_done(&self) -> bool {
+        self.extras().is_some_and(|e| e.recurrence_when_done)
+    }
+    pub fn id(&self) -> Option<&str> {
+        self.extras().and_then(|e| e.id.as_deref())
+    }
+    pub fn depends_on(&self) -> &[String] {
+        self.extras().map_or(&[], |e| e.depends_on.as_slice())
+    }
+    pub fn on_completion(&self) -> Option<TaskOnCompletion> {
+        self.extras().and_then(|e| e.on_completion)
+    }
+
+    pub fn set_created(&mut self, date: Option<NaiveDate>) {
+        self.extras_mut().created = date;
+    }
+    pub fn set_scheduled(&mut self, date: Option<NaiveDate>) {
+        self.extras_mut().scheduled = date;
+    }
+    pub fn set_start(&mut self, date: Option<NaiveDate>) {
+        self.extras_mut().start = date;
+    }
+    pub fn set_due(&mut self, date: Option<NaiveDate>) {
+        self.extras_mut().due = date;
+    }
+    pub fn set_done(&mut self, date: Option<NaiveDate>) {
+        self.extras_mut().done = date;
+    }
+    pub fn set_cancelled(&mut self, date: Option<NaiveDate>) {
+        self.extras_mut().cancelled = date;
+    }
+    pub fn set_recurrence(&mut self, rule: impl Into<String>, when_done: bool) {
+        let extras = self.extras_mut();
+        extras.recurrence = Some(rule.into());
+        extras.recurrence_when_done = when_done;
+    }
+    pub fn set_id(&mut self, id: impl Into<String>) {
+        self.extras_mut().id = Some(id.into());
+    }
+    pub fn push_dependency(&mut self, dep: impl Into<String>) {
+        self.extras_mut().depends_on.push(dep.into());
+    }
+    pub fn set_on_completion(&mut self, action: TaskOnCompletion) {
+        self.extras_mut().on_completion = Some(action);
+    }
+
+    /// Builder: set the task's line number.
+    #[must_use]
+    pub fn with_line(mut self, line: u32) -> Self {
+        self.line = line;
+        self
+    }
+    #[must_use]
+    pub fn with_due(mut self, due: Option<NaiveDate>) -> Self {
+        self.set_due(due);
+        self
+    }
+    #[must_use]
+    pub fn with_scheduled(mut self, scheduled: Option<NaiveDate>) -> Self {
+        self.set_scheduled(scheduled);
+        self
+    }
+    #[must_use]
+    pub fn with_start(mut self, start: Option<NaiveDate>) -> Self {
+        self.set_start(start);
+        self
+    }
+    #[must_use]
+    pub fn with_created(mut self, created: Option<NaiveDate>) -> Self {
+        self.set_created(created);
+        self
+    }
+    #[must_use]
+    pub fn with_recurrence(mut self, rule: impl Into<String>) -> Self {
+        self.set_recurrence(rule, false);
+        self
+    }
+    #[must_use]
+    pub fn with_id(mut self, id: impl Into<String>) -> Self {
+        self.set_id(id);
+        self
+    }
+    #[must_use]
+    pub fn with_depends_on<I, S>(mut self, deps: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        let extras = self.extras_mut();
+        extras.depends_on = deps.into_iter().map(Into::into).collect();
+        self
+    }
+    #[must_use]
+    pub fn with_on_completion(mut self, action: TaskOnCompletion) -> Self {
+        self.set_on_completion(action);
+        self
+    }
+
     /// Whether this task counts as done for query filtering.
     #[must_use]
     pub fn is_done(&self) -> bool {
@@ -323,7 +476,7 @@ impl TaskData {
     /// The "happens" date — earliest of due, scheduled, start.
     #[must_use]
     pub fn happens(&self) -> Option<NaiveDate> {
-        self.due.or(self.scheduled).or(self.start)
+        self.due().or(self.scheduled()).or(self.start())
     }
 
     /// The next checkbox character when the task is toggled forward.
@@ -340,6 +493,139 @@ impl TaskData {
     }
 }
 
+impl PartialEq for TaskData {
+    fn eq(&self, other: &Self) -> bool {
+        self.line == other.line
+            && self.description == other.description
+            && self.status == other.status
+            && self.priority == other.priority
+            && self.tags == other.tags
+            && self.extra == other.extra
+            && self.created() == other.created()
+            && self.scheduled() == other.scheduled()
+            && self.start() == other.start()
+            && self.due() == other.due()
+            && self.done() == other.done()
+            && self.cancelled() == other.cancelled()
+            && self.recurrence() == other.recurrence()
+            && self.recurrence_when_done() == other.recurrence_when_done()
+            && self.id() == other.id()
+            && self.depends_on() == other.depends_on()
+            && self.on_completion() == other.on_completion()
+    }
+}
+
+#[derive(Serialize)]
+struct TaskDataWireRef<'a> {
+    line: u32,
+    description: &'a str,
+    status: TaskStatus,
+    priority: TaskPriority,
+    created: Option<NaiveDate>,
+    scheduled: Option<NaiveDate>,
+    start: Option<NaiveDate>,
+    due: Option<NaiveDate>,
+    done: Option<NaiveDate>,
+    cancelled: Option<NaiveDate>,
+    recurrence: Option<&'a str>,
+    recurrence_when_done: bool,
+    tags: &'a StringList,
+    id: Option<&'a str>,
+    depends_on: &'a [String],
+    on_completion: Option<&'a str>,
+    extra: Option<&'a TaskViewData>,
+}
+
+impl Serialize for TaskData {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        TaskDataWireRef {
+            line: self.line,
+            description: &self.description,
+            status: self.status,
+            priority: self.priority,
+            created: self.created(),
+            scheduled: self.scheduled(),
+            start: self.start(),
+            due: self.due(),
+            done: self.done(),
+            cancelled: self.cancelled(),
+            recurrence: self.recurrence(),
+            recurrence_when_done: self.recurrence_when_done(),
+            tags: &self.tags,
+            id: self.id(),
+            depends_on: self.depends_on(),
+            on_completion: self.on_completion().map(TaskOnCompletion::as_str),
+            extra: self.extra.as_deref(),
+        }
+        .serialize(serializer)
+    }
+}
+
+#[derive(Deserialize)]
+struct TaskDataWire {
+    line: u32,
+    description: String,
+    status: TaskStatus,
+    priority: TaskPriority,
+    created: Option<NaiveDate>,
+    scheduled: Option<NaiveDate>,
+    start: Option<NaiveDate>,
+    due: Option<NaiveDate>,
+    done: Option<NaiveDate>,
+    cancelled: Option<NaiveDate>,
+    recurrence: Option<String>,
+    recurrence_when_done: bool,
+    tags: StringList,
+    id: Option<String>,
+    depends_on: Vec<String>,
+    on_completion: Option<Box<str>>,
+    #[serde(default)]
+    extra: Option<Box<TaskViewData>>,
+}
+
+impl<'de> Deserialize<'de> for TaskData {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let wire = TaskDataWire::deserialize(deserializer)?;
+        let on_completion = wire
+            .on_completion
+            .as_deref()
+            .map(|raw| TaskOnCompletion::parse(raw).unwrap_or_default());
+        let cold = TaskExtras {
+            created: wire.created,
+            scheduled: wire.scheduled,
+            start: wire.start,
+            due: wire.due,
+            done: wire.done,
+            cancelled: wire.cancelled,
+            recurrence: wire.recurrence,
+            recurrence_when_done: wire.recurrence_when_done,
+            id: wire.id,
+            depends_on: wire.depends_on,
+            on_completion,
+        };
+        let has_cold = cold.created.is_some()
+            || cold.scheduled.is_some()
+            || cold.start.is_some()
+            || cold.due.is_some()
+            || cold.done.is_some()
+            || cold.cancelled.is_some()
+            || cold.recurrence.is_some()
+            || cold.recurrence_when_done
+            || cold.id.is_some()
+            || !cold.depends_on.is_empty()
+            || cold.on_completion.is_some();
+        Ok(TaskData {
+            line: wire.line,
+            description: wire.description,
+            status: wire.status,
+            priority: wire.priority,
+            tags: wire.tags,
+            extra: wire.extra,
+            cold: has_cold.then(|| Box::new(cold)),
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{TaskPriority, TaskStatus};
@@ -348,8 +634,37 @@ mod tests {
     /// Task lists live inside `FileMetadata`, so this rides along in every
     /// note's footprint (ADR-052).
     #[test]
-    fn task_data_stays_160_bytes() {
-        assert_eq!(std::mem::size_of::<super::TaskData>(), 160);
+    fn task_data_stays_within_64_bytes() {
+        assert!(
+            std::mem::size_of::<super::TaskData>() <= 64,
+            "TaskData grew to {} bytes",
+            std::mem::size_of::<super::TaskData>()
+        );
+    }
+
+    #[test]
+    fn task_data_json_round_trips_with_cold_fields() {
+        let task = super::TaskData {
+            line: 2,
+            description: "Ship".into(),
+            status: TaskStatus::Done,
+            priority: TaskPriority::High,
+            tags: vec!["work".into()].into(),
+            ..Default::default()
+        }
+        .with_created(Some(NaiveDate::from_ymd_opt(2024, 1, 1).unwrap()))
+        .with_due(Some(NaiveDate::from_ymd_opt(2024, 1, 7).unwrap()))
+        .with_recurrence("every week")
+        .with_id("ship-1")
+        .with_depends_on(["build-3"])
+        .with_on_completion(super::TaskOnCompletion::Delete);
+        let json = serde_json::to_value(&task).unwrap();
+        assert_eq!(json["recurrence"], "every week");
+        assert_eq!(json["id"], "ship-1");
+        assert_eq!(json["depends_on"][0], "build-3");
+        assert_eq!(json["on_completion"], "delete");
+        let back: super::TaskData = serde_json::from_value(json).unwrap();
+        assert_eq!(back, task);
     }
 
     #[test]
@@ -392,18 +707,18 @@ mod tests {
         let scheduled = NaiveDate::from_ymd_opt(2024, 1, 5).unwrap();
         let start = NaiveDate::from_ymd_opt(2024, 1, 1).unwrap();
 
-        t.due = Some(due);
-        t.scheduled = Some(scheduled);
-        t.start = Some(start);
+        t.set_due(Some(due));
+        t.set_scheduled(Some(scheduled));
+        t.set_start(Some(start));
         assert_eq!(t.happens(), Some(due));
 
-        t.due = None;
+        t.set_due(None);
         assert_eq!(t.happens(), Some(scheduled));
 
-        t.scheduled = None;
+        t.set_scheduled(None);
         assert_eq!(t.happens(), Some(start));
 
-        t.start = None;
+        t.set_start(None);
         assert_eq!(t.happens(), None);
     }
 
@@ -424,7 +739,7 @@ mod tests {
         assert_eq!(d.status, TaskStatus::Todo);
         assert_eq!(d.priority, TaskPriority::None);
         assert!(d.tags.is_empty());
-        assert!(!d.recurrence_when_done);
+        assert!(!d.recurrence_when_done());
     }
 
     fn task(status: TaskStatus) -> super::TaskData {

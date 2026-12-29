@@ -87,62 +87,156 @@ impl std::fmt::Display for NodeId {
     }
 }
 
-/// An append-only string interner.
-/// Serializes only `id_to_string`; `string_to_id` is rebuilt on deserialize.
-#[derive(Debug, Default, Clone, Serialize)]
+/// An append-only flat string interner.
+///
+/// Strings live back-to-back in one `bytes` buffer; `offsets` holds the
+/// cumulative byte ends (len = count + 1), and `string_to_id` indexes ids into
+/// that buffer. Serializes only the string sequence under the historical
+/// `id_to_string` key; the reverse map is rebuilt on deserialize.
+#[derive(Debug)]
 pub struct StringArena {
-    id_to_string: Vec<String>,
-    #[serde(skip)]
+    bytes: String,
+    offsets: Vec<u32>,
     string_to_id: HashTable<u32>,
-    #[serde(skip)]
     hasher: DefaultHashBuilder,
+}
+
+impl Default for StringArena {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Clone for StringArena {
+    fn clone(&self) -> Self {
+        let mut cloned = Self::new();
+        for s in self.all_strings() {
+            cloned.get_or_insert(s);
+        }
+        cloned
+    }
+}
+
+impl Serialize for StringArena {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::{SerializeSeq, SerializeStruct};
+        struct Strings<'a>(&'a StringArena);
+        impl Serialize for Strings<'_> {
+            fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+                let mut seq = serializer.serialize_seq(Some(self.0.len()))?;
+                for s in self.0.all_strings() {
+                    seq.serialize_element(s)?;
+                }
+                seq.end()
+            }
+        }
+        let mut state = serializer.serialize_struct("StringArena", 1)?;
+        state.serialize_field("id_to_string", &Strings(self))?;
+        state.end()
+    }
 }
 
 impl<'de> Deserialize<'de> for StringArena {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        // Only the Vec is stored on disk; rebuild the reverse map from it.
         #[derive(Deserialize)]
         struct Raw {
             id_to_string: Vec<String>,
         }
         let raw = Raw::deserialize(deserializer)?;
-        let mut string_to_id = HashTable::with_capacity(raw.id_to_string.len());
-        let hasher = DefaultHashBuilder::default();
-        for (i, s) in raw.id_to_string.iter().enumerate() {
-            let id = i as u32;
-            let hash = hasher.hash_one(s);
-            string_to_id.insert_unique(hash, id, |&existing| {
-                hasher.hash_one(&raw.id_to_string[existing as usize])
-            });
+        let mut arena = StringArena::new();
+        for s in raw.id_to_string {
+            let hash = arena.hasher.hash_one(s.as_str());
+            let exists = {
+                let bytes = &arena.bytes;
+                let offsets = &arena.offsets;
+                arena
+                    .string_to_id
+                    .find(hash, |&id| arena_str_at(bytes, offsets, id) == Some(s.as_str()))
+                    .is_some()
+            };
+            let id = arena.len() as u32;
+            arena.append_str(&s);
+            if !exists {
+                let bytes = &arena.bytes;
+                let offsets = &arena.offsets;
+                arena.string_to_id.insert_unique(hash, id, |&existing| {
+                    let text = arena_str_at(bytes, offsets, existing).unwrap_or("");
+                    arena.hasher.hash_one(text)
+                });
+            }
         }
-        Ok(StringArena {
-            id_to_string: raw.id_to_string,
-            string_to_id,
-            hasher,
-        })
+        Ok(arena)
     }
+}
+
+#[inline]
+fn arena_str_at<'a>(bytes: &'a str, offsets: &[u32], id: u32) -> Option<&'a str> {
+    let i = id as usize;
+    let start = *offsets.get(i)? as usize;
+    let end = *offsets.get(i + 1)? as usize;
+    bytes.get(start..end)
 }
 
 impl StringArena {
     pub fn new() -> Self {
-        Self::default()
+        Self {
+            bytes: String::new(),
+            offsets: vec![0],
+            string_to_id: HashTable::new(),
+            hasher: DefaultHashBuilder::default(),
+        }
+    }
+
+    fn append_str(&mut self, s: &str) {
+        self.bytes.push_str(s);
+        self.offsets.push(self.bytes.len() as u32);
+    }
+
+    /// Reserve space for at least `additional` more interned strings.
+    pub fn reserve(&mut self, additional: usize) {
+        if additional == 0 {
+            return;
+        }
+        self.offsets.reserve(additional);
+        self.bytes.reserve(additional.saturating_mul(16));
+        self.string_to_id.reserve(additional, |&id| {
+            let text = arena_str_at(&self.bytes, &self.offsets, id).unwrap_or("");
+            self.hasher.hash_one(text)
+        });
+    }
+
+    /// Release excess capacity after a bulk load.
+    pub fn shrink_to_fit(&mut self) {
+        self.bytes.shrink_to_fit();
+        self.offsets.shrink_to_fit();
+        let bytes = &self.bytes;
+        let offsets = &self.offsets;
+        let hasher = &self.hasher;
+        self.string_to_id.shrink_to_fit(|&id| {
+            hasher.hash_one(arena_str_at(bytes, offsets, id).unwrap_or(""))
+        });
     }
 
     pub fn get_or_insert(&mut self, s: &str) -> NodeId {
         let hash = self.hasher.hash_one(s);
-        if let Some(&id) = self
-            .string_to_id
-            .find(hash, |&id| self.id_to_string[id as usize] == s)
         {
-            return NodeId::new(id);
+            let bytes = &self.bytes;
+            let offsets = &self.offsets;
+            if let Some(&id) = self
+                .string_to_id
+                .find(hash, |&id| arena_str_at(bytes, offsets, id) == Some(s))
+            {
+                return NodeId::new(id);
+            }
         }
 
-        let id = self.id_to_string.len() as u32;
-        self.id_to_string.push(s.to_owned());
-        let id_to_string = &self.id_to_string;
-        let hasher = &self.hasher;
+        let id = self.len() as u32;
+        self.append_str(s);
+        let bytes = &self.bytes;
+        let offsets = &self.offsets;
         self.string_to_id.insert_unique(hash, id, |&existing| {
-            hasher.hash_one(&id_to_string[existing as usize])
+            let text = arena_str_at(bytes, offsets, existing).unwrap_or("");
+            self.hasher.hash_one(text)
         });
         NodeId::new(id)
     }
@@ -150,26 +244,30 @@ impl StringArena {
     pub fn get_id(&self, s: &str) -> Option<NodeId> {
         let hash = self.hasher.hash_one(s);
         self.string_to_id
-            .find(hash, |&id| self.id_to_string[id as usize] == s)
+            .find(hash, |&id| {
+                arena_str_at(&self.bytes, &self.offsets, id) == Some(s)
+            })
             .copied()
             .map(NodeId::new)
     }
 
-    pub fn get_string(&self, id: NodeId) -> Option<&String> {
-        self.id_to_string.get(id.index())
+    pub fn get_string(&self, id: NodeId) -> Option<&str> {
+        arena_str_at(&self.bytes, &self.offsets, id.as_u32())
     }
 
     pub fn len(&self) -> usize {
-        self.id_to_string.len()
+        self.offsets.len().saturating_sub(1)
     }
 
     pub fn is_empty(&self) -> bool {
-        self.id_to_string.is_empty()
+        self.len() == 0
     }
 
     /// Returns all interned strings in insertion order.
-    pub fn all_strings(&self) -> impl Iterator<Item = &String> {
-        self.id_to_string.iter()
+    pub fn all_strings(&self) -> impl Iterator<Item = &str> {
+        (0..self.len() as u32).map(move |id| {
+            arena_str_at(&self.bytes, &self.offsets, id).unwrap_or("")
+        })
     }
 }
 

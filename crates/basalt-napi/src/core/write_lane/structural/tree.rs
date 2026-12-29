@@ -401,8 +401,7 @@ impl WriteState {
                 .iter()
                 .filter_map(|doc| {
                     vault
-                        .metadata(&doc.old)
-                        .cloned()
+                        .file_metadata(&doc.old)
                         .map(|meta| (doc.old.clone(), meta))
                 })
                 .collect();
@@ -426,7 +425,7 @@ impl WriteState {
                         None
                     }
                 };
-                if let Some(meta) = vault.metadata(&doc.new).cloned() {
+                if let Some(meta) = vault.file_metadata(&doc.new) {
                     if let Some(content) = content.as_ref() {
                         let tags = meta.tags.join(" ");
                         search_updates.push((doc.new.clone(), content.clone(), tags));

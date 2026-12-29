@@ -145,7 +145,7 @@ fn rename_note_impl(
             }
             let links_match = vault
                 .metadata(&path_str)
-                .map(|meta| meta.links.iter().any(|t| rename.matches(t)))
+                .map(|meta| meta.links().iter().any(|t| rename.matches(t)))
                 .unwrap_or(false);
             if path_str == old_path_str || path_str == old_rel || links_match {
                 candidates.push(path_str);

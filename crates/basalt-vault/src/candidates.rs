@@ -96,7 +96,7 @@ impl Vault {
                 out.push(VaultCandidate {
                     path,
                     capabilities,
-                    leaf_kind: meta.leaf_kind,
+                    leaf_kind: meta.leaf_kind(),
                     is_note: true,
                 });
             }
@@ -142,7 +142,7 @@ impl Vault {
                 continue;
             }
             let effective = capabilities.with_in_switcher(open_match);
-            if !visit(path, effective, meta.leaf_kind, self.note_backlinks(id)) {
+            if !visit(path, effective, meta.leaf_kind(), self.note_backlinks(id)) {
                 return;
             }
         }
