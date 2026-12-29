@@ -99,18 +99,21 @@ Canvas is organized into **six deep modules** with narrow interfaces, clear seam
 
 ## 4. Implementation Phases
 
-1. **Phase 1 — Pure-TS Core (`CanvasSceneStore`, `CanvasCamera`, `snapping`):**
+1. **Phase 1 — Pure-TS Core (`CanvasSceneStore`, `CanvasCamera`, `snapping`):** *(Done in `75c9faf8c`)*
    - Add `rbush` (+ `@types/rbush`) to `apps/desktop/package.json`.
    - Build `engine/sceneStore.ts`, `engine/camera.ts`, `engine/snapping.ts` with full Node unit tests (`sceneStore.test.ts`, `camera.test.ts`, `snapping.test.ts`).
-2. **Phase 2 — Native Renderers & `BasaltView` Host (`CanvasNodeRenderer`, `CanvasEdgeRenderer`, `view.ts`):**
+2. **Phase 2 — Native Renderers & `BasaltView` Host (`CanvasNodeRenderer`, `CanvasEdgeRenderer`, `view.ts`):** *(Done in `75c9faf8c`)*
    - Build virtualized DOM node renderer (including native CM6 card editor mount and media aspect-fit) and dual-SVG edge renderer (with inline `contenteditable` labels).
    - Build `features/canvas/view.ts` (`BasaltView`) wired to `DocumentAuthority` and `ViewStateRegistry`.
-3. **Phase 3 — `CanvasInteractionController`:**
-   - Implement `handleDragWithPan`, Space/middle/right pan, wheel/pinch zoom, marquee selection, selection/group/duplicate drag + snapping guidelines, shared 8-way resizer + proximity handle layer, edge drag/reconnect/delete, keyboard, clipboard, and multi-file drop.
-4. **Phase 4 — `CanvasChromeHost` (`vanilla-primitive`) & Full Cutover:**
-   - Build native `CanvasCardMenu`, `CanvasControls` (+ Quick Settings), `CanvasSelectionMenu`, `CanvasEdgeDropMenu`, `CanvasContextMenu`, and `FilePickerSurface` wiring.
-   - Register Canvas as a native `BasaltView` in `features/canvas/runtime.ts`; remove Canvas from `app-shell/vendorViews.ts` and `vendorEscapeRoot.tsx`.
+3. **Phase 3 — `CanvasInteractionController`:** *(Done in `75c9faf8c` + `7fda3bf0d`)*
+   - Implement `handleDragWithPan`, Space/middle/right pan, wheel/pinch zoom, marquee selection, selection/group/duplicate drag + snapping guidelines, snap-override modifier (`Alt` / `Ctrl` on macOS), shared 8-way resizer + proximity handle layer, edge drag/reconnect/delete with ancestor/descendant group exclusion, keyboard, clipboard, and multi-file drop.
+4. **Phase 4 — `CanvasChromeHost` (`vanilla-primitive`) & Cutover:** *(Done in `75c9faf8c` + `7fda3bf0d`, except view registration cutover in Phase 5)*
+   - Build native `CanvasCardMenu`, `CanvasControls` (+ Quick Settings with `"lock"` icon), `CanvasSelectionMenu` (single-edge Bezier-center anchor, color wheel below toolbar), `CanvasEdgeDropMenu`, `CanvasContextMenu`, and `FilePickerSurface` wiring.
    - Delete all React/XYFlow files in `features/canvas/`, remove `@xyflow/react` from `apps/desktop/package.json`, and remove `features/canvas/` from the React allowlist in `scripts/checks/check-ui-contract.mjs` and `oxlint-plugins/basalt-architecture.mjs`.
+   - Add `chrome/chromeHost.agent.test.ts` parity test for Canvas chrome controls.
+5. **Phase 5 — Multi-Select Group Resizers & View Registration Cutover:** *(In progress)*
+   - Wire `.canvas-selection.mod-group-selection` (`+10px` pad, 8 invisible `.canvas-node-resizer` handles, proportional scaling, `50×50` min clamp, `Shift` aspect-ratio lock toggle, defer single-node interaction layer on multi-selected node hover).
+   - Move `createCanvasViewDescriptor` out of `app-shell/vendorViews.ts` into `features/canvas/runtime.ts`, register it in `app-shell/registrations.ts`, and remove `createCanvasVendorView` + `"canvas"` from `app-shell/vendorViews.ts`.
 
 ---
 

@@ -94,11 +94,13 @@ export const STATIC_CUSTOM_ICONS = Object.freeze({
   ],
   excalidraw: [
     // Crossed broad nib/stylus (/) with hole and pencil (\) tip/butt matching the Obsidian New drawing icon.
+    // Slightly reduced fill-opacity optically balances the solid silhouette against 2px outline neighbors.
     [
       "path",
       {
         "fill-rule": "evenodd",
         "clip-rule": "evenodd",
+        "fill-opacity": "0.78",
         d: "M21.4 3.2 20.3 8.9c-.1.4-.3.8-.6 1.1L7.8 21.4a.9.9 0 0 1-1.25 0l-3.6-3.4a.9.9 0 0 1 0-1.3L14.5 5.1c.3-.3.7-.5 1.1-.6l5.2-1.8a.5.5 0 0 1 .6.5ZM17.2 8.1a1.55 1.55 0 1 0-2.18-2.2 1.55 1.55 0 0 0 2.18 2.2Z",
       },
     ],
@@ -106,6 +108,7 @@ export const STATIC_CUSTOM_ICONS = Object.freeze({
     [
       "path",
       {
+        "fill-opacity": "0.78",
         d: "M3.2 3.2 8.4 4.4c.3.1.6.25.8.5l2.2 2.2a.7.7 0 0 1 0 1l-3.1 3.1a.7.7 0 0 1-1 0L5 9a1.8 1.8 0 0 1-.5-.9L3.2 3.2Z",
       },
     ],
@@ -113,6 +116,7 @@ export const STATIC_CUSTOM_ICONS = Object.freeze({
     [
       "path",
       {
+        "fill-opacity": "0.78",
         d: "m17.1 13.7 3.6 3.6a.9.9 0 0 1 0 1.25l-2.3 2.3a.9.9 0 0 1-1.25 0l-3.6-3.6a.7.7 0 0 1 0-1l2.55-2.55a.7.7 0 0 1 1 0Z",
       },
     ],

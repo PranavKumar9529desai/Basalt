@@ -20,7 +20,6 @@ import {
 import { OverlayHost } from "./overlayHost";
 import { createVendorEscapeRoot, type VendorEscapeRoot } from "./vendorEscapeRoot";
 import {
-  createCanvasVendorView,
   createDrawingVendorView,
   createVendorViewDescriptors,
 } from "./vendorViews";
@@ -112,7 +111,7 @@ describe("vendor quarantine (T33)", () => {
     paneB.remove();
   });
 
-  it("describes canvas and drawing and loads the drawing island lazily only when mounted", async () => {
+  it("describes drawing and loads the drawing island lazily only when mounted", async () => {
     let escapeLoads = 0;
     let drawingLoads = 0;
 
@@ -132,9 +131,8 @@ describe("vendor quarantine (T33)", () => {
       getEscapeRoot,
       loadDrawing,
     });
-    expect(descriptors.map((d) => d.type)).toEqual(["canvas", "drawing"]);
+    expect(descriptors.map((d) => d.type)).toEqual(["drawing"]);
     expect(typeof descriptors[0]?.createView).toBe("function");
-    expect(typeof descriptors[1]?.createView).toBe("function");
     expect(escapeLoads).toBe(0);
     expect(drawingLoads).toBe(0);
 
@@ -151,19 +149,6 @@ describe("vendor quarantine (T33)", () => {
     expect(drawingLoads).toBe(1);
     view.dispose();
     disposables.dispose();
-  });
-
-  it("creates a native canvas view lazily without touching the vendor escape root", () => {
-    const getEscapeRoot = vi.fn(async () =>
-      createVendorEscapeRoot({
-        rootEl: escapeContainer,
-        overlayEl: overlayContainer,
-      }),
-    );
-    const view = createCanvasVendorView({ getEscapeRoot });
-    expect(view.type).toBe("canvas");
-    expect(getEscapeRoot).not.toHaveBeenCalled();
-    view.dispose();
   });
 
   it("preserves scene state and hostEl identity across reparent, hide, reopen, and two open leaves inside one shared React root", async () => {

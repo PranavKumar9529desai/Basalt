@@ -3,7 +3,6 @@ import type {
   BasaltViewDescriptor,
   ViewMountContext,
 } from "@workspace/app-api";
-import { createLazyBasaltView } from "./lazyView";
 import { LEAF_EXTENSIONS } from "@workspace/utils/pure";
 import type {
   VendorViewProps,
@@ -186,15 +185,6 @@ const defaultLoadDrawing: VendorIslandLoader = () =>
     (m) => m.DrawingView as unknown as VendorLeafMountOptions["Component"],
   );
 
-export function createCanvasVendorView(
-  options: SharedVendorHostOptions,
-): BasaltView {
-  return createLazyBasaltView("canvas", async () => {
-    const mod = await import("../features/canvas");
-    return mod.createNativeCanvasView(options.hostServices);
-  });
-}
-
 export function createDrawingVendorView(
   options: SharedVendorHostOptions,
 ): BasaltView {
@@ -208,25 +198,13 @@ export function createDrawingVendorView(
 }
 
 /**
- * Pure native `BasaltViewDescriptor` factories for Canvas and the quarantined
- * Drawing vendor island.
+ * Pure native `BasaltViewDescriptor` factories for the quarantined Drawing
+ * vendor island.
  */
 export function createVendorViewDescriptors(
   options: SharedVendorHostOptions,
 ): readonly BasaltViewDescriptor[] {
   return [
-    {
-      type: "canvas",
-      glyph: "layout-dashboard",
-      name: "Canvas",
-      placement: "both",
-      extensions: [...LEAF_EXTENSIONS.canvas],
-      dataMode: "text",
-      headerMode: "overlay",
-      leafSurface: "canvas",
-      canRename: true,
-      createView: () => createCanvasVendorView(options),
-    },
     {
       type: "drawing",
       glyph: "excalidraw",

@@ -3,6 +3,7 @@ import {
   activateCanvasRuntime,
   canvasRuntimeDescriptor,
   createCanvasFeatureState,
+  createCanvasViewDescriptor,
   installCanvasFeatureState,
 } from "./runtime";
 import { getCanvasFeatureState } from "./lib/canvasFeatureState";
@@ -27,6 +28,23 @@ describe("canvas runtime activation", () => {
     expect(runtime.controller.resolveCanvasColor("1")).toContain("--sat-accent-red");
     expect(runtime.controller.resolveCanvasColor(undefined, "fallback")).toBe("fallback");
     runtime.dispose();
+  });
+
+  it("describes the native canvas view with a lazy view factory", () => {
+    const descriptor = createCanvasViewDescriptor();
+    expect(descriptor).toMatchObject({
+      type: "canvas",
+      name: "Canvas",
+      placement: "both",
+      dataMode: "text",
+      headerMode: "overlay",
+      leafSurface: "canvas",
+      canRename: true,
+    });
+    expect(descriptor.extensions).toEqual([".canvas"]);
+    const view = descriptor.createView!({} as never);
+    expect(view.type).toBe("canvas");
+    view.dispose();
   });
 
   it("creates scene stores and cameras from documents", () => {

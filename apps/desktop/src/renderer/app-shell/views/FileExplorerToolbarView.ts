@@ -18,9 +18,9 @@ import { VAULT_SORT_OPTIONS } from "../../features/vault/runtime";
 import type { FileSortOrder } from "../../features/vault/types";
 
 const TOOLBAR_BUTTON_CLASS =
-  "inline-flex h-6 w-7 items-center justify-center rounded-[var(--sat-radius-md)] text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)] cursor-pointer select-none outline-hidden focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)] transition-colors";
+  "inline-flex h-7 w-7 items-center justify-center rounded-[6px] text-[var(--sat-text-muted)] hover:bg-[var(--sat-wash-hover)] hover:text-[var(--sat-text-primary)] cursor-pointer select-none outline-hidden focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)] transition-colors";
 const TOGGLE_ACTIVE_CLASS =
-  "bg-[var(--sat-surface-3)] text-[var(--sat-text-primary)]";
+  "bg-[var(--sat-wash-active)] text-[var(--sat-text-primary)]";
 
 export interface FileExplorerToolbarState {
   readonly sortOrder: FileSortOrder;
@@ -61,10 +61,10 @@ export function mountFileExplorerToolbarView(
   const header = document.createElement("div");
   header.setAttribute("data-slot", "nav-header");
   header.className =
-    "flex flex-wrap items-center justify-center gap-0.5 p-2 text-[var(--sat-text-muted)]";
+    "flex flex-wrap items-center justify-center gap-1 p-1.5 text-[var(--sat-text-muted)]";
 
   const row = document.createElement("div");
-  row.className = "flex items-center justify-center gap-0.5";
+  row.className = "flex items-center justify-center gap-1";
 
   const addTooltip = (triggerEl: HTMLElement, text: string): VanillaTooltip => {
     const tip = mountVanillaTooltip({ triggerEl, text, side: "bottom" });

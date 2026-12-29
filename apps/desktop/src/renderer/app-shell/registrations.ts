@@ -36,6 +36,7 @@ import {
   createVendorViewDescriptors,
   type VendorEscapeRootLoader,
 } from "./vendorViews";
+import { createCanvasViewDescriptor } from "../features/canvas/runtime";
 import type { VendorContextHostServices } from "./vendorContext";
 import type { OverlayHost } from "./overlayHost";
 
@@ -383,6 +384,7 @@ export function createBuiltinViewDescriptors(
     readPasteImage: services.readPasteImage,
   };
   descriptors.push(
+    createCanvasViewDescriptor(hostServices),
     ...createVendorViewDescriptors({
       getEscapeRoot,
       overlayHost,
