@@ -10,26 +10,38 @@ use crate::Vault;
 
 use super::types::{FlatTreeNode, NodeKind};
 
-/// A node in the temporary tree we build before flattening. Children are
-/// stored unordered and sorted at emit time by the active `FileSortOrder`.
-struct DirEntry {
-    is_file: bool,
-    /// Leaf kind for file nodes (ADR-044); `None` for folders.
+/// A file leaf queued under a [`DirNode`] before flattening. Separating files
+/// from subdirectories avoids inserting 25k+ files into a `HashMap` (zero
+/// per-file hashing, zero intermediate `String` clones for canonical vault
+/// paths, and zero empty child maps allocated per file).
+struct FileLeaf<'a> {
+    name: Cow<'a, str>,
+    /// Leaf kind for file nodes (ADR-044).
     leaf_kind: Option<DocumentKind>,
     mtime: Option<u64>,
     ctime: Option<u64>,
-    children: HashMap<String, DirEntry>,
 }
 
-impl DirEntry {
-    fn new_folder() -> Self {
+/// A folder node in the temporary tree we build before flattening.
+struct DirNode<'a> {
+    mtime: Option<u64>,
+    ctime: Option<u64>,
+    dirs: HashMap<Cow<'a, str>, DirNode<'a>>,
+    files: Vec<FileLeaf<'a>>,
+}
+
+impl<'a> DirNode<'a> {
+    fn new() -> Self {
         Self {
-            is_file: false,
-            leaf_kind: None,
             mtime: None,
             ctime: None,
-            children: HashMap::new(),
+            dirs: HashMap::new(),
+            files: Vec::new(),
         }
+    }
+
+    fn child_count(&self) -> usize {
+        self.dirs.len() + self.files.len()
     }
 }
 
@@ -132,19 +144,21 @@ pub fn build_flat_tree_sorted(
     build_flat_tree_impl(vault, vault_root, true, sort_order)
 }
 
-fn build_flat_tree_impl(
-    vault: &Vault,
+fn build_flat_tree_impl<'a>(
+    vault: &'a Vault,
     vault_root: &Path,
     scan_empty_dirs: bool,
     sort_order: FileSortOrder,
 ) -> Vec<FlatTreeNode> {
-    let mut root = DirEntry::new_folder();
+    let mut root = DirNode::new();
+    let expected_notes = vault.note_count();
+    let mut maybe_dupes = false;
     // The tree surface is every indexed note plus every indexed asset that is
     // not already a note. Walk those two owners directly: the general
     // candidate seam computes format capabilities and sorts a duplicate Vec,
     // which is pure overhead for the Tree scope.
     let mut insert_candidate =
-        |abs_path: &str,
+        |abs_path: &'a str,
          leaf_kind: Option<DocumentKind>,
          known_timestamps: Option<(Option<u64>, Option<u64>)>| {
             // Warm candidates are already vault-relative; validate directly so
@@ -154,6 +168,9 @@ fn build_flat_tree_impl(
                 // Absolute path outside vault_root or escaping root: ignore.
                 return;
             };
+            if matches!(rel_path, Cow::Owned(_)) {
+                maybe_dupes = true;
+            }
             let rel_str = rel_path.as_ref();
             let (mtime, ctime) = if let Some((m, c)) = known_timestamps
                 .or_else(|| vault.get_timestamps(rel_str))
@@ -169,7 +186,7 @@ fn build_flat_tree_impl(
             } else {
                 (None, None)
             };
-            insert_relative(&mut root, rel_str, true, leaf_kind, mtime, ctime);
+            insert_file(&mut root, rel_path, leaf_kind, mtime, ctime);
         };
     for (id, path, meta) in vault.notes() {
         insert_candidate(path, meta.leaf_kind, vault.timestamps_for_id(id));
@@ -180,17 +197,20 @@ fn build_flat_tree_impl(
         }
         insert_candidate(asset.path.as_str(), None, None);
     }
+    drop(insert_candidate);
     // Include on-disk directories too, so empty folders are visible.
     if scan_empty_dirs && vault_root.is_dir() {
         insert_disk_dirs(&mut root, vault_root);
     } else {
         for dir in vault.empty_dirs() {
-            insert_relative(&mut root, dir, false, None, None, None);
+            insert_dir(&mut root, Cow::Borrowed(dir));
         }
     }
 
-    let mut out = Vec::new();
-    flatten_children(&root, "", 0, sort_order, &mut out);
+    let mut out = Vec::with_capacity(
+        expected_notes + vault.asset_index.len() + vault.empty_dirs().size_hint().0 + 16,
+    );
+    flatten_children(&mut root, "", 0, sort_order, maybe_dupes, &mut out);
     out
 }
 
@@ -211,7 +231,7 @@ const MAX_SCAN_DEPTH: usize = 64;
 ///
 /// Cost is a single `getdents64`-backed walk; no file contents are read.
 pub fn fast_scan_flat_tree(vault_root: &Path) -> Vec<FlatTreeNode> {
-    let mut root = DirEntry::new_folder();
+    let mut root = DirNode::new();
     let walker = WalkBuilder::new(vault_root)
         .follow_links(false)
         .max_depth(Some(MAX_SCAN_DEPTH))
@@ -226,6 +246,7 @@ pub fn fast_scan_flat_tree(vault_root: &Path) -> Vec<FlatTreeNode> {
         })
         .build();
 
+    let mut total_entries = 0usize;
     for entry in walker.flatten() {
         if entry.depth() == 0 {
             continue; // the vault root itself
@@ -246,13 +267,15 @@ pub fn fast_scan_flat_tree(vault_root: &Path) -> Vec<FlatTreeNode> {
             // indexed metadata supplies their content kind (ADR-044 §2.3);
             // deterministic non-`.md` extensions classify here.
             let leaf_kind = classify_document(path, None);
-            insert_relative(&mut root, &rel_str, true, leaf_kind, None, None);
+            insert_file(&mut root, Cow::Owned(rel_str), leaf_kind, None, None);
+            total_entries += 1;
         } else if ft.is_dir() {
-            insert_relative(&mut root, &rel_str, false, None, None, None);
+            insert_dir(&mut root, Cow::Owned(rel_str));
+            total_entries += 1;
         }
     }
-    let mut out = Vec::new();
-    flatten_children(&root, "", 0, FileSortOrder::NameAsc, &mut out);
+    let mut out = Vec::with_capacity(total_entries);
+    flatten_children(&mut root, "", 0, FileSortOrder::NameAsc, false, &mut out);
     out
 }
 
@@ -270,71 +293,94 @@ pub fn hydrate_leaf_kinds(
     }
 }
 
-/// Recursively insert a vault-relative path under `node`.
-/// `leaf_kind` lands on the file node this path terminates at (ADR-044);
-/// intermediate folders always stay `None`. Splits directly on `/` so warm
-/// tree construction does not allocate a temporary `Vec<&str>` per path.
-fn insert_relative(
-    node: &mut DirEntry,
-    rel_path: &str,
-    is_file: bool,
+fn descend_dir<'a, 'b>(mut node: &'b mut DirNode<'a>, dir_path: &Cow<'a, str>, end: usize) -> &'b mut DirNode<'a> {
+    match dir_path {
+        Cow::Borrowed(full) => {
+            for seg in full[..end].split('/') {
+                if seg.is_empty() {
+                    continue;
+                }
+                node = node.dirs.entry(Cow::Borrowed(seg)).or_insert_with(DirNode::new);
+            }
+        }
+        Cow::Owned(full) => {
+            for seg in full[..end].split('/') {
+                if seg.is_empty() {
+                    continue;
+                }
+                if !node.dirs.contains_key(seg) {
+                    node.dirs.insert(Cow::Owned(seg.to_owned()), DirNode::new());
+                }
+                node = node.dirs.get_mut(seg).expect("dir inserted");
+            }
+        }
+    }
+    node
+}
+
+/// Insert a vault-relative file path under `root`.
+/// Root-level files push straight into `root.files` with zero `HashMap`
+/// lookups or intermediate `String` allocations.
+fn insert_file<'a>(
+    root: &mut DirNode<'a>,
+    rel_path: Cow<'a, str>,
     leaf_kind: Option<DocumentKind>,
     mtime: Option<u64>,
     ctime: Option<u64>,
 ) {
-    let rest = rel_path.trim_start_matches('/');
-    if rest.is_empty() {
+    let trimmed_start = rel_path.len() - rel_path.trim_start_matches('/').len();
+    let trimmed_end = rel_path.trim_end_matches('/').len();
+    if trimmed_start >= trimmed_end {
         return;
     }
-    let (name, tail) = match rest.find('/') {
-        Some(index) => (&rest[..index], &rest[index + 1..]),
-        None => (rest, ""),
+    let last_slash = rel_path[trimmed_start..trimmed_end]
+        .rfind('/')
+        .map(|idx| trimmed_start + idx);
+    let (target, name) = match last_slash {
+        None => {
+            let name = match rel_path {
+                Cow::Borrowed(s) => Cow::Borrowed(&s[trimmed_start..trimmed_end]),
+                Cow::Owned(s) => {
+                    if trimmed_start == 0 && trimmed_end == s.len() {
+                        Cow::Owned(s)
+                    } else {
+                        Cow::Owned(s[trimmed_start..trimmed_end].to_owned())
+                    }
+                }
+            };
+            (root, name)
+        }
+        Some(slash) => {
+            let target = descend_dir(root, &rel_path, slash);
+            let name = match rel_path {
+                Cow::Borrowed(s) => Cow::Borrowed(&s[slash + 1..trimmed_end]),
+                Cow::Owned(s) => Cow::Owned(s[slash + 1..trimmed_end].to_owned()),
+            };
+            (target, name)
+        }
     };
-    let tail = tail.trim_start_matches('/');
-    if name.is_empty() {
-        insert_relative(node, tail, is_file, leaf_kind, mtime, ctime);
+    target.files.push(FileLeaf {
+        name,
+        leaf_kind,
+        mtime,
+        ctime,
+    });
+}
+
+/// Insert a vault-relative directory path under `root`.
+fn insert_dir<'a>(root: &mut DirNode<'a>, rel_path: Cow<'a, str>) {
+    let trimmed_end = rel_path.trim_end_matches('/').len();
+    if trimmed_end == 0 {
         return;
     }
-    let is_last = tail.is_empty();
-
-    if !node.children.contains_key(name) {
-        let entry = DirEntry {
-            is_file: if is_last { is_file } else { false },
-            leaf_kind: if is_last { leaf_kind } else { None },
-            mtime: if is_last { mtime } else { None },
-            ctime: if is_last { ctime } else { None },
-            children: HashMap::new(),
-        };
-        node.children.insert(name.to_string(), entry);
-    }
-    let entry = node
-        .children
-        .get_mut(name)
-        .expect("entry inserted or already present");
-
-    if is_last {
-        if is_file {
-            entry.is_file = true;
-            if leaf_kind.is_some() {
-                entry.leaf_kind = leaf_kind;
-            }
-        }
-        if entry.mtime.is_none() {
-            entry.mtime = mtime;
-        }
-        if entry.ctime.is_none() {
-            entry.ctime = ctime;
-        }
-    } else {
-        insert_relative(entry, tail, is_file, leaf_kind, mtime, ctime);
-    }
+    let _ = descend_dir(root, &rel_path, trimmed_end);
 }
 
 /// Walk on-disk subdirectories of `disk_path` and merge any that are missing
 /// from `node` into the tree. This ensures empty folders show up. Skips hidden
 /// directories (names starting with `.`) and `node_modules` so `.basalt`,
 /// `.git`, etc. stay invisible.
-fn insert_disk_dirs(node: &mut DirEntry, disk_path: &Path) {
+fn insert_disk_dirs(node: &mut DirNode<'_>, disk_path: &Path) {
     let entries = match std::fs::read_dir(disk_path) {
         Ok(e) => e,
         Err(_) => return,
@@ -351,68 +397,82 @@ fn insert_disk_dirs(node: &mut DirEntry, disk_path: &Path) {
         if name.starts_with('.') || name == "node_modules" {
             continue;
         }
-        if !node.children.contains_key(&name) {
-            node.children.insert(
-                name.clone(),
-                DirEntry {
-                    is_file: false,
-                    leaf_kind: None,
-                    mtime: None,
-                    ctime: None,
-                    children: HashMap::new(),
-                },
-            );
+        if !node.dirs.contains_key(name.as_str()) {
+            node.dirs.insert(Cow::Owned(name.clone()), DirNode::new());
         }
         let child = node
-            .children
-            .get_mut(&name)
+            .dirs
+            .get_mut(name.as_str())
             .expect("disk directory inserted or present");
         insert_disk_dirs(child, &entry.path());
     }
 }
 /// Case-insensitive natural ordering comparator matching JS `numeric: true, sensitivity: 'base'`.
 pub fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
-    let mut a_bytes = a.as_bytes();
-    let mut b_bytes = b.as_bytes();
+    let a_bytes = a.as_bytes();
+    let b_bytes = b.as_bytes();
+    let mut i = 0;
+    let mut j = 0;
 
-    while !a_bytes.is_empty() && !b_bytes.is_empty() {
-        if a_bytes[0].is_ascii_digit() && b_bytes[0].is_ascii_digit() {
-            let a_end = a_bytes
-                .iter()
-                .position(|c| !c.is_ascii_digit())
-                .unwrap_or(a_bytes.len());
-            let b_end = b_bytes
-                .iter()
-                .position(|c| !c.is_ascii_digit())
-                .unwrap_or(b_bytes.len());
-            let a_num = std::str::from_utf8(&a_bytes[..a_end])
-                .unwrap_or("0")
-                .parse::<u64>()
-                .unwrap_or(0);
-            let b_num = std::str::from_utf8(&b_bytes[..b_end])
-                .unwrap_or("0")
-                .parse::<u64>()
-                .unwrap_or(0);
-            match a_num.cmp(&b_num) {
-                std::cmp::Ordering::Equal => {
-                    a_bytes = &a_bytes[a_end..];
-                    b_bytes = &b_bytes[b_end..];
+    while i < a_bytes.len() && j < b_bytes.len() {
+        let ba = a_bytes[i];
+        let bb = b_bytes[j];
+        if ba.is_ascii_digit() && bb.is_ascii_digit() {
+            let a_start = i;
+            let mut a_num = 0u64;
+            let mut a_overflow = false;
+            while i < a_bytes.len() && a_bytes[i].is_ascii_digit() {
+                if let Some(next) = a_num
+                    .checked_mul(10)
+                    .and_then(|v| v.checked_add((a_bytes[i] - b'0') as u64))
+                {
+                    a_num = next;
+                } else {
+                    a_overflow = true;
                 }
+                i += 1;
+            }
+            if a_overflow {
+                a_num = std::str::from_utf8(&a_bytes[a_start..i])
+                    .unwrap_or("0")
+                    .parse::<u64>()
+                    .unwrap_or(0);
+            }
+            let b_start = j;
+            let mut b_num = 0u64;
+            let mut b_overflow = false;
+            while j < b_bytes.len() && b_bytes[j].is_ascii_digit() {
+                if let Some(next) = b_num
+                    .checked_mul(10)
+                    .and_then(|v| v.checked_add((b_bytes[j] - b'0') as u64))
+                {
+                    b_num = next;
+                } else {
+                    b_overflow = true;
+                }
+                j += 1;
+            }
+            if b_overflow {
+                b_num = std::str::from_utf8(&b_bytes[b_start..j])
+                    .unwrap_or("0")
+                    .parse::<u64>()
+                    .unwrap_or(0);
+            }
+            match a_num.cmp(&b_num) {
+                std::cmp::Ordering::Equal => {}
                 ord => return ord,
             }
         } else {
-            let a_char = a_bytes[0].to_ascii_lowercase();
-            let b_char = b_bytes[0].to_ascii_lowercase();
-            match a_char.cmp(&b_char) {
-                std::cmp::Ordering::Equal => {
-                    a_bytes = &a_bytes[1..];
-                    b_bytes = &b_bytes[1..];
-                }
-                ord => return ord,
+            let a_char = ba.to_ascii_lowercase();
+            let b_char = bb.to_ascii_lowercase();
+            if a_char != b_char {
+                return a_char.cmp(&b_char);
             }
+            i += 1;
+            j += 1;
         }
     }
-    a_bytes.len().cmp(&b_bytes.len())
+    (a_bytes.len() - i).cmp(&(b_bytes.len() - j))
 }
 
 fn compare_entries(
@@ -494,55 +554,111 @@ pub fn sort_flat_tree(nodes: Vec<FlatTreeNode>, sort_order: FileSortOrder) -> Ve
     out
 }
 
-type TreeChildRef<'a> = (&'a String, &'a DirEntry);
+fn dedup_files(files: &mut Vec<FileLeaf<'_>>) {
+    if files.len() <= 1 {
+        return;
+    }
+    files.sort_unstable_by(|a, b| a.name.as_ref().cmp(b.name.as_ref()));
+    let mut write = 0usize;
+    for read in 1..files.len() {
+        if files[write].name == files[read].name {
+            if files[read].leaf_kind.is_some() {
+                files[write].leaf_kind = files[read].leaf_kind;
+            }
+            if files[write].mtime.is_none() {
+                files[write].mtime = files[read].mtime;
+            }
+            if files[write].ctime.is_none() {
+                files[write].ctime = files[read].ctime;
+            }
+        } else {
+            write += 1;
+            if write != read {
+                files.swap(write, read);
+            }
+        }
+    }
+    files.truncate(write + 1);
+}
 
 fn flatten_children(
-    node: &DirEntry,
+    node: &mut DirNode<'_>,
     parent_rel: &str,
     depth: u32,
     sort_order: FileSortOrder,
+    maybe_dupes: bool,
     out: &mut Vec<FlatTreeNode>,
 ) {
-    let (mut folders, mut files): (Vec<TreeChildRef<'_>>, Vec<TreeChildRef<'_>>) =
-        node.children.iter().partition(|(_, child)| !child.is_file);
+    if maybe_dupes {
+        dedup_files(&mut node.files);
+    }
 
+    let mut folders: Vec<(Cow<'_, str>, DirNode<'_>)> = node.dirs.drain().collect();
     folders.sort_unstable_by(|(name_a, a), (name_b, b)| {
         compare_entries(
-            name_a, a.mtime, a.ctime, name_b, b.mtime, b.ctime, sort_order,
+            name_a.as_ref(),
+            a.mtime,
+            a.ctime,
+            name_b.as_ref(),
+            b.mtime,
+            b.ctime,
+            sort_order,
         )
     });
-    files.sort_unstable_by(|(name_a, a), (name_b, b)| {
+
+    node.files.sort_unstable_by(|a, b| {
         compare_entries(
-            name_a, a.mtime, a.ctime, name_b, b.mtime, b.ctime, sort_order,
+            a.name.as_ref(),
+            a.mtime,
+            a.ctime,
+            b.name.as_ref(),
+            b.mtime,
+            b.ctime,
+            sort_order,
         )
     });
-    for (name, folder) in folders {
+
+    for (name, mut folder) in folders {
+        if maybe_dupes {
+            dedup_files(&mut folder.files);
+        }
+        let child_count = folder.child_count() as u32;
+        let name_str = name.into_owned();
         let rel_path = if parent_rel.is_empty() {
-            name.clone()
+            name_str.clone()
         } else {
-            format!("{}/{}", parent_rel, name)
+            let mut buf = String::with_capacity(parent_rel.len() + 1 + name_str.len());
+            buf.push_str(parent_rel);
+            buf.push('/');
+            buf.push_str(&name_str);
+            buf
         };
         out.push(FlatTreeNode {
-            name: name.clone(),
+            name: name_str,
             path: rel_path.clone(),
             kind: NodeKind::Folder,
             depth,
-            child_count: folder.children.len() as u32,
+            child_count,
             leaf_kind: None,
             mtime: folder.mtime,
             ctime: folder.ctime,
         });
-        flatten_children(folder, &rel_path, depth + 1, sort_order, out);
+        flatten_children(&mut folder, &rel_path, depth + 1, sort_order, maybe_dupes, out);
     }
 
-    for (name, file) in files {
+    for file in node.files.drain(..) {
+        let name_str = file.name.into_owned();
         let rel_path = if parent_rel.is_empty() {
-            name.clone()
+            name_str.clone()
         } else {
-            format!("{}/{}", parent_rel, name)
+            let mut buf = String::with_capacity(parent_rel.len() + 1 + name_str.len());
+            buf.push_str(parent_rel);
+            buf.push('/');
+            buf.push_str(&name_str);
+            buf
         };
         out.push(FlatTreeNode {
-            name: name.clone(),
+            name: name_str,
             path: rel_path,
             kind: NodeKind::File,
             depth,
