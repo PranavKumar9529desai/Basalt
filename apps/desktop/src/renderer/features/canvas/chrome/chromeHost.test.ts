@@ -225,7 +225,7 @@ describe("CanvasSelectionMenu", () => {
     expect(container.querySelector("[data-canvas-selection-menu]")).toBeNull();
   });
 
-  it("renders common actions and the color submenu below the toolbar with wheel, presets, and clear", () => {
+  it("renders common actions and the color submenu beside the toolbar with wheel, presets, and clear", () => {
     const container = selectionContainer();
     const { menu, actions } = mountSelection(container);
     menu.sync({ anchor: { x: 400, y: 300 }, nodes: [singleNode()], edges: [] });
@@ -243,7 +243,8 @@ describe("CanvasSelectionMenu", () => {
     const submenu = root.querySelector<HTMLElement>(".canvas-submenu")!;
     expect(submenu).not.toBeNull();
     expect(submenu.parentElement).toBe(toolbar);
-    expect(submenu.className).toContain("top-full");
+    expect(submenu.classList.contains("canvas-submenu")).toBe(true);
+    expect(submenu.classList.contains("mod-left")).toBe(false);
     expect(submenu.querySelectorAll("[data-canvas-color]")).toHaveLength(7);
     for (const id of ["", "1", "2", "3", "4", "5", "6"]) {
       expect(submenu.querySelector(`[data-canvas-color="${id}"]`)).not.toBeNull();
@@ -260,6 +261,8 @@ describe("CanvasSelectionMenu", () => {
     expect(actions.onColorChange).toHaveBeenNthCalledWith(1, "6");
     expect(actions.onColorChange).toHaveBeenNthCalledWith(2, undefined);
     expect(actions.onColorChange).toHaveBeenNthCalledWith(3, "#12ab34");
+    menu.sync({ anchor: { x: 1000, y: 300 }, nodes: [singleNode()], edges: [] });
+    expect(root.querySelector<HTMLElement>(".canvas-submenu")!.classList.contains("mod-left")).toBe(true);
   });
 
   it("offers Create group and the align/arrange/distribute/justify menu for multi-node selections", async () => {

@@ -91,19 +91,30 @@ export function computeCanvasSelectionState(
     }
   }
   let anchor: { x: number; y: number } | null = null;
+  let selectionRect: { left: number; right: number; top: number; bottom: number } | null = null;
+  const wrapperRect = wrapperEl.getBoundingClientRect();
+  const viewWidth =
+    wrapperRect.width || camera.viewportWidth || wrapperEl.clientWidth || 0;
+  const viewHeight =
+    wrapperRect.height || camera.viewportHeight || wrapperEl.clientHeight || 0;
   if (worldAnchor) {
-    const rect = wrapperEl.getBoundingClientRect();
-    const width =
-      rect.width || camera.viewportWidth || wrapperEl.clientWidth || 0;
-    const height =
-      rect.height || camera.viewportHeight || wrapperEl.clientHeight || 0;
     anchor = {
-      x: (worldAnchor.x - camera.x) * camera.scale + width / 2,
-      y: (worldAnchor.y - camera.y) * camera.scale + height / 2,
+      x: (worldAnchor.x - camera.x) * camera.scale + viewWidth / 2,
+      y: (worldAnchor.y - camera.y) * camera.scale + viewHeight / 2,
+    };
+  }
+  const bbox = nodes.length > 0 ? unionBBox(boxes) : null;
+  if (bbox) {
+    selectionRect = {
+      left: (bbox.minX - camera.x) * camera.scale + viewWidth / 2,
+      right: (bbox.maxX - camera.x) * camera.scale + viewWidth / 2,
+      top: (bbox.minY - camera.y) * camera.scale + viewHeight / 2,
+      bottom: (bbox.maxY - camera.y) * camera.scale + viewHeight / 2,
     };
   }
   return {
     anchor,
+    selectionRect,
     nodes,
     edges,
     readOnly: input.readOnly,

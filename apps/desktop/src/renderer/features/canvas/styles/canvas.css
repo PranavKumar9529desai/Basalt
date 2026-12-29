@@ -779,9 +779,10 @@
 
 .canvas-submenu {
   position: absolute;
-  top: calc(100% + 5px);
-  left: 50%;
+  top: 0;
+  left: calc(100% + 6px);
   display: flex;
+  flex-direction: column;
   align-items: center;
   gap: 2px;
   overflow: hidden;
@@ -790,7 +791,11 @@
   border-radius: var(--sat-radius-md);
   background-color: var(--sat-editor-popover-bg);
   box-shadow: var(--sat-shadow-lg);
-  transform: translateX(-50%);
+}
+
+.canvas-submenu.mod-left {
+  left: auto;
+  right: calc(100% + 6px);
 }
 
 .canvas-submenu .clickable-icon:not(.canvas-color-picker-item),

@@ -43,6 +43,12 @@ export interface CanvasSelectionEdgeInfo {
 
 export interface CanvasSelectionState {
   readonly anchor: { readonly x: number; readonly y: number } | null;
+  readonly selectionRect?: {
+    readonly left: number;
+    readonly right: number;
+    readonly top: number;
+    readonly bottom: number;
+  } | null;
   readonly hidden?: boolean;
   readonly dragging?: boolean;
   readonly resizing?: boolean;
@@ -77,8 +83,7 @@ const ACTION_BUTTON_CLASS =
 const ACTION_BUTTON_ACTIVE_CLASS = "bg-[var(--sat-wash-hover)] text-[var(--sat-text-primary)]";
 const MENU_SURFACE_CLASS =
   "relative flex items-center gap-0.5 rounded-[8px] border border-[var(--sat-layout-border)] bg-[var(--sat-editor-popover-bg)] p-1 shadow-[var(--sat-shadow-lg)]";
-const SUBMENU_CLASS =
-  "canvas-submenu absolute top-full left-1/2 mt-1.5 flex items-center gap-1.5 rounded-[8px] border border-[var(--sat-layout-border)] bg-[var(--sat-editor-popover-bg)] p-1.5 shadow-[var(--sat-shadow-lg)]";
+const SUBMENU_CLASS = "canvas-submenu";
 const MENU_CONTENT_CLASS =
   "z-50 min-w-44 rounded-[8px] border border-[var(--sat-layout-border)] bg-[var(--sat-editor-popover-bg)] p-1 shadow-[var(--sat-shadow-lg)] outline-hidden select-none";
 const FALLBACK_WIDTH = 160;
@@ -192,6 +197,26 @@ export function mountCanvasSelectionMenu(
     const top = clamp(current.anchor.y - height - ANCHOR_GAP, VIEWPORT_MARGIN, maxTop);
     root.style.left = `${Math.round(left)}px`;
     root.style.top = `${Math.round(top)}px`;
+    const submenu = root.querySelector<HTMLElement>("[data-canvas-color-popover]");
+    if (submenu) {
+      const subWidth = submenu.offsetWidth || 42;
+      const subHeight = submenu.offsetHeight || 252;
+      const selRight = current.selectionRect ? Math.max(left + width, current.selectionRect.right) : left + width;
+      const selLeft = current.selectionRect ? Math.min(left, current.selectionRect.left) : left;
+      const gap = 8;
+      const fitsRight = selRight + gap + subWidth + VIEWPORT_MARGIN <= viewportWidth;
+      submenu.classList.toggle("mod-left", !fitsRight);
+      if (fitsRight) {
+        submenu.style.left = `${Math.round(selRight + gap - left)}px`;
+        submenu.style.right = "auto";
+      } else {
+        submenu.style.left = "auto";
+        submenu.style.right = `${Math.round(left + width - (selLeft - gap))}px`;
+      }
+      const maxSubTop = Math.max(VIEWPORT_MARGIN, viewportHeight - subHeight - VIEWPORT_MARGIN);
+      const desiredTop = clamp(top, VIEWPORT_MARGIN, maxSubTop);
+      submenu.style.top = `${Math.round(desiredTop - top)}px`;
+    }
   };
 
   const build = (): HTMLDivElement => {
@@ -209,7 +234,7 @@ export function mountCanvasSelectionMenu(
     toolbar.className = MENU_SURFACE_CLASS;
     menuRoot.appendChild(toolbar);
 
-    const addTooltip = (triggerEl: HTMLElement, text: string, side: "top" | "bottom") => {
+    const addTooltip = (triggerEl: HTMLElement, text: string, side: "top" | "bottom" | "right" | "left") => {
       tooltips.push(mountVanillaTooltip({ triggerEl, text, side }));
     };
 
@@ -378,7 +403,7 @@ export function mountCanvasSelectionMenu(
           button.element.style.backgroundColor = "var(--sat-text-muted)";
           button.element.style.setProperty("--canvas-color", "var(--sat-text-muted)");
         }
-        addTooltip(button.element, ariaLabel, "bottom");
+        addTooltip(button.element, ariaLabel, "right");
         controls.push(button as VanillaControl<unknown>);
         submenu.appendChild(button.element);
         return button;
@@ -413,7 +438,7 @@ export function mountCanvasSelectionMenu(
         if (!destroyed) actions.onColorChange(colorInput.value);
       });
       customLabel.appendChild(colorInput);
-      addTooltip(customLabel, "Custom color", "bottom");
+      addTooltip(customLabel, "Custom color", "right");
       submenu.appendChild(customLabel);
       toolbar.appendChild(submenu);
     }
