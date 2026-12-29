@@ -2,8 +2,9 @@ use super::super::query::ParsedQuery;
 use super::super::snippets::{
     extract_file_matches, extract_regex_matches, retain_whole_word_highlights, TermMatcher,
 };
-use super::{Result, TantivyIndex};
+use super::{BodyBatchLoader, Result, TantivyIndex};
 use basalt_types::{FileMatch, LineMatch};
+use std::collections::HashMap;
 use tantivy::collector::{Count, TopDocs};
 use tantivy::query::{BooleanQuery, BoostQuery, Occur, RegexQuery};
 use tantivy::schema::Value;
@@ -52,6 +53,18 @@ impl TantivyIndex {
         limit: usize,
         opts: basalt_types::SearchOptions,
     ) -> Result<(Vec<FileMatch>, u64)> {
+        self.search_with_options_loader(query_str, limit, opts, None)
+    }
+
+    /// Builder + query path with an external body resolver for documents whose
+    /// body was not stored in Tantivy (raw Markdown notes).
+    pub fn search_with_options_loader(
+        &self,
+        query_str: &str,
+        limit: usize,
+        opts: basalt_types::SearchOptions,
+        body_loader: Option<BodyBatchLoader<'_>>,
+    ) -> Result<(Vec<FileMatch>, u64)> {
         let searcher = self.reader.searcher();
 
         // Regex mode: one pattern across all text fields, no word splitting.
@@ -64,6 +77,7 @@ impl TantivyIndex {
                 &searcher,
                 opts.case_sensitive,
                 opts.whole_word,
+                body_loader,
             );
         }
 
@@ -153,6 +167,7 @@ impl TantivyIndex {
             } else {
                 None
             },
+            body_loader,
         )?;
 
         if needs_body_scan {
@@ -173,6 +188,7 @@ impl TantivyIndex {
     /// stemmed), so a file survives with a surviving body highlight — or a
     /// title hit under the same rules, which keeps its empty `matches`
     /// exactly like the untoggled default (snippets only scan the body).
+    #[allow(clippy::too_many_arguments)]
     fn build_file_matches<F>(
         &self,
         searcher: &tantivy::Searcher,
@@ -182,20 +198,23 @@ impl TantivyIndex {
         whole_word: bool,
         filter_text_toggles: bool,
         body_filter: Option<&dyn Fn(&str) -> bool>,
+        body_loader: Option<BodyBatchLoader<'_>>,
     ) -> Result<Vec<FileMatch>>
     where
         F: Fn(&str) -> Vec<LineMatch>,
     {
-        let mut results = Vec::with_capacity(top_docs.len());
+        struct Candidate {
+            score: tantivy::Score,
+            path: String,
+            title: String,
+            leaf_kind: Option<basalt_types::DocumentKind>,
+            stored_body: Option<String>,
+        }
+
+        let mut candidates = Vec::with_capacity(top_docs.len());
+        let mut missing_paths: Vec<String> = Vec::new();
         for (score, doc_address) in top_docs {
             let doc: TantivyDocument = searcher.doc(doc_address)?;
-            let body = doc
-                .get_first(self.body_field)
-                .and_then(|v| v.as_str())
-                .unwrap_or("");
-            if body_filter.is_some_and(|filter| !filter(body)) {
-                continue;
-            }
             let path = doc
                 .get_first(self.path_field)
                 .and_then(|v| v.as_str())
@@ -206,7 +225,51 @@ impl TantivyIndex {
                 .and_then(|v| v.as_str())
                 .unwrap_or("")
                 .to_string();
+            // Read the kind stored at index time. Re-classifying here would
+            // use the extracted body, not the file, and miss the frontmatter
+            // that marks a `.excalidraw.md` note as a drawing.
+            let leaf_kind = doc
+                .get_first(self.leaf_kind_field)
+                .and_then(|v| v.as_str())
+                .and_then(basalt_types::DocumentKind::from_wire);
+            let stored_body = doc
+                .get_first(self.stored_body_field)
+                .and_then(|v| v.as_str())
+                .map(str::to_string);
+            if stored_body.is_none() && !missing_paths.contains(&path) {
+                missing_paths.push(path.clone());
+            }
+            candidates.push(Candidate {
+                score,
+                path,
+                title,
+                leaf_kind,
+                stored_body,
+            });
+        }
 
+        // Resolve every un-stored Markdown body in one batch (the host loads
+        // cache misses in parallel via Rayon).
+        let mut loaded: HashMap<String, Option<String>> = if missing_paths.is_empty() {
+            HashMap::new()
+        } else if let Some(loader) = body_loader {
+            loader(&missing_paths)
+        } else {
+            HashMap::new()
+        };
+
+        let mut results = Vec::with_capacity(candidates.len());
+        for hit in candidates {
+            let body_owned = hit
+                .stored_body
+                .or_else(|| loaded.remove(&hit.path).flatten())
+                .unwrap_or_default();
+            let body = body_owned.as_str();
+            if body_filter.is_some_and(|filter| !filter(body)) {
+                continue;
+            }
+            let path = hit.path;
+            let title = hit.title;
             let mut matches = matches_fn(body);
 
             // Check if the body already contains a match corresponding to the note title.
@@ -237,19 +300,11 @@ impl TantivyIndex {
                 }
             }
 
-            // Read the kind stored at index time. Re-classifying here would
-            // use the extracted body, not the file, and miss the frontmatter
-            // that marks a `.excalidraw.md` note as a drawing.
-            let leaf_kind = doc
-                .get_first(self.leaf_kind_field)
-                .and_then(|v| v.as_str())
-                .and_then(basalt_types::DocumentKind::from_wire);
-
             results.push(FileMatch {
                 path,
                 title,
-                leaf_kind,
-                score,
+                leaf_kind: hit.leaf_kind,
+                score: hit.score,
                 matches,
             });
         }
@@ -280,6 +335,7 @@ impl TantivyIndex {
         searcher: &tantivy::Searcher,
         case_sensitive: bool,
         whole_word: bool,
+        body_loader: Option<BodyBatchLoader<'_>>,
     ) -> Result<(Vec<FileMatch>, u64)> {
         // Handle glob-style wildcards: users frequently type `*txt` or `*pr*`
         // expecting wildcard matching, where raw regex would fail on a
@@ -357,6 +413,7 @@ impl TantivyIndex {
             whole_word,
             true,
             None,
+            body_loader,
         )?;
 
         Ok((results, total_docs))

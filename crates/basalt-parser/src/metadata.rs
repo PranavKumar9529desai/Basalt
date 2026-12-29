@@ -5,13 +5,30 @@
 //! ASCII/Unicode tier split is gone. The tag charset already accepts
 //! non-ASCII bytes, so one loop covers both tiers.
 
-use crate::frontmatter::{collect_frontmatter_refs, fm_bounds, frontmatter_body_offset};
+use crate::flat_frontmatter::parse_flat_frontmatter;
+use crate::frontmatter::collect_frontmatter_refs;
 use crate::markdown_links::{markdown_note_target, scan_markdown_link};
 use crate::task_scan::{atx_heading, is_task_checkbox, scan_task_line};
-use basalt_types::{yaml_to_typed_pairs, CompactString, FileMetadata, StringList, TypedValue};
+use basalt_types::{
+    frontmatter_bounds, yaml_to_typed_pairs, CompactString, FileMetadata, FrontmatterBounds,
+    StringList, TypedValue,
+};
 
 mod inline_fields;
 mod links;
+
+type ConsumedFrontmatter = (
+    usize,
+    Option<Vec<(String, TypedValue)>>,
+    Option<FrontmatterBounds>,
+);
+
+/// Metadata, frontmatter pairs, and strict bounds from one extraction pass.
+pub type MetadataWithFrontmatterBounds = (
+    FileMetadata,
+    Option<Vec<(String, TypedValue)>>,
+    Option<FrontmatterBounds>,
+);
 mod tags;
 #[cfg(test)]
 mod tests;
@@ -31,38 +48,36 @@ use tags::scan_tag;
 /// The pairs are already typed here so the ONE YAML parse serves both the
 /// backlink/tag refs and the property blob (CONVENTIONS §12.6). The caller
 /// interns them into the vault pool later — interning must stay in note order.
-fn consume_frontmatter(
-    input: &str,
-    meta: &mut FileMetadata,
-) -> (usize, Option<Vec<(String, TypedValue)>>) {
-    let (open_end, close_start) = match fm_bounds(input) {
-        Some(bounds) => bounds,
-        None => return (0, None),
+fn consume_frontmatter(input: &str, meta: &mut FileMetadata) -> ConsumedFrontmatter {
+    let Some(bounds) = frontmatter_bounds(input) else {
+        return (0, None, None);
     };
-    let frontmatter_str = &input[open_end..close_start];
+    let frontmatter_str = &input[bounds.open_end..bounds.close_start];
 
-    let yaml = match serde_yaml_ng::from_str::<serde_yaml_ng::Value>(frontmatter_str) {
-        Ok(v) => v,
-        // Malformed YAML is still frontmatter: skip the block so the body scan
-        // cannot re-read property text as tags/links. No pairs, no refs.
-        Err(_) => return (frontmatter_body_offset(input), None),
-    };
-
-    // Make frontmatter properties first-class: extract wikilinks,
-    // tags, and aliases so they reach graph, backlinks and search.
-    let mut fm_links = StringList::new();
-    let mut fm_tags = StringList::new();
-    let mut fm_aliases = StringList::new();
-    collect_frontmatter_refs(&yaml, &mut fm_links, &mut fm_tags, &mut fm_aliases);
+    let (pairs, fm_links, fm_tags, fm_aliases) =
+        if let Some(flat) = parse_flat_frontmatter(frontmatter_str) {
+            (Some(flat.pairs), flat.links, flat.tags, flat.aliases)
+        } else {
+            let yaml = match serde_yaml_ng::from_str::<serde_yaml_ng::Value>(frontmatter_str) {
+                Ok(v) => v,
+                // Malformed YAML is still frontmatter: skip the block so the body
+                // scan cannot re-read property text as tags/links. No pairs, no refs.
+                Err(_) => return (bounds.body_start, None, Some(bounds)),
+            };
+            // Make frontmatter properties first-class: extract wikilinks,
+            // tags, and aliases so they reach graph, backlinks and search.
+            let mut links = StringList::new();
+            let mut tags = StringList::new();
+            let mut aliases = StringList::new();
+            collect_frontmatter_refs(&yaml, &mut links, &mut tags, &mut aliases);
+            (Some(yaml_to_typed_pairs(&yaml)), links, tags, aliases)
+        };
 
     meta.links.extend(fm_links);
     meta.tags.extend(fm_tags);
     meta.aliases.extend(fm_aliases);
 
-    (
-        frontmatter_body_offset(input),
-        Some(yaml_to_typed_pairs(&yaml)),
-    )
+    (bounds.body_start, pairs, Some(bounds))
 }
 
 /// Byte ranges `(start, end)` of fenced code blocks (```` ``` ```` or `~~~`,
@@ -75,8 +90,11 @@ fn consume_frontmatter(
 /// tags or links.
 pub fn fence_ranges(input: &str) -> Vec<(usize, usize)> {
     let bytes = input.as_bytes();
-    // Cheap guard: the common note has no backtick or tilde at all.
-    if memchr::memchr2(b'`', b'~', bytes).is_none() {
+    // Cheap guard: only a triple-backtick/tilde can open a fence. Plain inline
+    // backticks (`code`) must not trigger the line walk.
+    if memchr::memmem::find(bytes, b"```").is_none()
+        && memchr::memmem::find(bytes, b"~~~").is_none()
+    {
         return Vec::new();
     }
     let mut ranges = Vec::new();
@@ -282,8 +300,16 @@ pub fn extract_metadata(input: &str) -> FileMetadata {
 pub fn extract_metadata_with_frontmatter(
     input: &str,
 ) -> (FileMetadata, Option<Vec<(String, TypedValue)>>) {
+    let (meta, frontmatter, _) = extract_metadata_with_frontmatter_bounds(input);
+    (meta, frontmatter)
+}
+
+/// Same extraction as [`extract_metadata_with_frontmatter`], plus the strict
+/// frontmatter bounds so callers can classify document kinds from the
+/// already-scanned frontmatter slice without a second bounds pass.
+pub fn extract_metadata_with_frontmatter_bounds(input: &str) -> MetadataWithFrontmatterBounds {
     let mut meta = FileMetadata::new();
-    let (body_start, frontmatter) = consume_frontmatter(input, &mut meta);
+    let (body_start, frontmatter, bounds) = consume_frontmatter(input, &mut meta);
     scan_body_tokens(input, body_start, &mut meta);
     crate::task_scan::finalize_tasks(&mut meta.tasks);
     meta.links.sort_unstable();
@@ -294,5 +320,5 @@ pub fn extract_metadata_with_frontmatter(
     meta.embeds.dedup();
     meta.aliases.sort_unstable();
     meta.aliases.dedup();
-    (meta, frontmatter)
+    (meta, frontmatter, bounds)
 }

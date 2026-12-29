@@ -4,7 +4,7 @@ use crate::asset_index::{infer_file_type, infer_mime_type};
 use crate::vault::Vault;
 use basalt_canvas::extract_text_from_json;
 use basalt_drawing::parse_drawing_content;
-use basalt_parser::extract_metadata_with_frontmatter;
+use basalt_parser::extract_metadata_with_frontmatter_bounds;
 use basalt_types::{
     encode_typed_pairs, is_canvas_path, is_drawing_path, is_md_path, is_office_doc_path,
     is_pdf_path, is_searchable_path, stem_of, AssetInfo, DocumentKind, FileMetadata,
@@ -16,6 +16,14 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use crate::leaf::classify_document;
+
+/// Parallelism available to the indexing pipeline (the host Rayon pool).
+/// Tantivy writer threads are sized from this so parse and index share one
+/// thread budget instead of oversubscribing cores.
+#[must_use]
+pub fn indexing_parallelism() -> usize {
+    rayon::current_num_threads().max(1)
+}
 
 /// macOS `<sys/stat.h>` `SF_DATALESS` bit in `stat.st_flags`: marks a file as
 /// an evicted cloud placeholder (e.g. iCloud Drive with Optimize Mac Storage)
@@ -182,6 +190,8 @@ pub struct PreparedNote {
     pub content: String,
     pub tags: String,
     pub leaf_kind: Option<DocumentKind>,
+    /// True when the parsed metadata carried at least one checkbox task.
+    pub has_task: bool,
     pub mtime: Option<u64>,
     pub ctime: Option<u64>,
 }
@@ -303,6 +313,7 @@ fn dataless_placeholder_note(
         content: String::new(),
         tags: String::new(),
         leaf_kind,
+        has_task: false,
         mtime,
         ctime,
     }
@@ -354,21 +365,46 @@ where
 
 /// The single search projection: one classify call decides both the indexed
 /// body and the reported kind, so cold indexing and single writes agree.
-pub fn search_projection(path: &Path, content: &str) -> (String, Option<DocumentKind>) {
-    let kind = classify_document(path, Some(content));
-    let body = match kind {
-        Some(DocumentKind::Canvas) => extract_text_from_json(content).join("\n"),
-        Some(DocumentKind::Drawing) => parse_drawing_content(content).text_elements.join("\n"),
-        Some(DocumentKind::Kanban) => extract_kanban_text(content),
-        _ => {
-            if content.contains("tldraw-file: true") || content.contains("START_OF_TLDRAW_DATA") {
-                extract_tldraw_text(content)
-            } else {
-                content.to_string()
-            }
-        }
-    };
+/// Takes owned text so plain Markdown moves through with zero clones.
+pub fn search_projection(path: &Path, content: String) -> (String, Option<DocumentKind>) {
+    let bounds = basalt_types::frontmatter_bounds(&content);
+    let kind = crate::leaf::classify_document_with_bounds(path, Some(&content), bounds);
+    let body = project_body(content, kind, bounds);
     (body, kind)
+}
+
+/// Project an already-classified owned note body without re-running
+/// classification or scanning the whole body for format markers.
+pub fn project_body(
+    content: String,
+    kind: Option<DocumentKind>,
+    bounds: Option<basalt_types::FrontmatterBounds>,
+) -> String {
+    let tldraw = if matches!(kind, Some(DocumentKind::Markdown) | None) {
+        frontmatter_has_tldraw_marker(bounds.map(|b| &content[..b.body_start]))
+            || (bounds.is_none()
+                && (content.contains("tldraw-file: true")
+                    || content.contains("START_OF_TLDRAW_DATA")))
+    } else {
+        false
+    };
+    match kind {
+        Some(DocumentKind::Canvas) => extract_text_from_json(&content).join("\n"),
+        Some(DocumentKind::Drawing) => parse_drawing_content(&content).text_elements.join("\n"),
+        Some(DocumentKind::Kanban) => extract_kanban_text(&content),
+        _ if tldraw => extract_tldraw_text(&content),
+        _ => content,
+    }
+}
+
+fn frontmatter_has_tldraw_marker(frontmatter: Option<&str>) -> bool {
+    frontmatter.is_some_and(|fm| {
+        fm.lines().any(|line| {
+            let line = line.trim();
+            line.strip_prefix("tldraw-file:")
+                .is_some_and(|value| value.trim() == "true")
+        })
+    })
 }
 
 fn extract_tldraw_text(content: &str) -> String {
@@ -453,6 +489,7 @@ fn prepare_local_note(
                 content,
                 tags: String::new(),
                 leaf_kind: Some(DocumentKind::Canvas),
+                has_task: false,
                 mtime,
                 ctime,
             },
@@ -473,6 +510,7 @@ fn prepare_local_note(
                 content,
                 tags: String::new(),
                 leaf_kind: Some(DocumentKind::Drawing),
+                has_task: false,
                 mtime,
                 ctime,
             },
@@ -490,6 +528,7 @@ fn prepare_local_note(
                 content,
                 tags: String::new(),
                 leaf_kind: Some(DocumentKind::Markdown),
+                has_task: false,
                 mtime,
                 ctime,
             },
@@ -497,10 +536,12 @@ fn prepare_local_note(
         ))
     } else {
         let content = std::fs::read_to_string(abs_path).ok()?;
-        let (mut meta, frontmatter) = extract_metadata_with_frontmatter(&content);
-        let (indexed_content, kind) = search_projection(abs_path, &content);
+        let (mut meta, frontmatter, bounds) = extract_metadata_with_frontmatter_bounds(&content);
+        let kind = crate::leaf::classify_document_with_bounds(abs_path, Some(&content), bounds);
+        let has_task = !meta.tasks.is_empty();
         meta.leaf_kind = kind;
         let tags = meta.tags.join(" ");
+        let indexed_content = project_body(content, kind, bounds);
         Some((
             PreparedNote {
                 path: path.to_string(),
@@ -510,6 +551,7 @@ fn prepare_local_note(
                 content: indexed_content,
                 tags,
                 leaf_kind: kind,
+                has_task,
                 mtime,
                 ctime,
             },

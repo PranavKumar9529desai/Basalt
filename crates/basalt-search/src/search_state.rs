@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -10,10 +10,11 @@ use crate::error::SearchError;
 use crate::switcher::QuickSwitcherIndex;
 use crate::tantivy::TantivyIndex;
 use basalt_types::{
-    is_canvas_path, mtime_secs, stem_of, DocumentKind, FileResult, SearchContentResult,
+    is_canvas_path, is_md_path, mtime_secs, stem_of, DocumentKind, FileResult, SearchContentResult,
 };
 
 type Result<T, E = SearchError> = std::result::Result<T, E>;
+type BodyLoader<'a> = &'a (dyn Fn(&[String]) -> HashMap<String, Option<String>> + Sync);
 
 /// How long the index may hold uncommitted in-memory updates before the
 /// idle flusher writes them to disk. Commits create a new tantivy segment
@@ -66,6 +67,9 @@ pub enum SearchUpdate<'a> {
 pub struct SearchState {
     tantivy: TantivyIndex,
     nucleo: QuickSwitcherIndex,
+    /// Vault root used to load Markdown snippet bodies that are no longer
+    /// stored in Tantivy's document store.
+    vault_root: PathBuf,
     /// Uncommitted in-memory updates exist. Interior so the `&self` query
     /// path can flush (ADR-0140 §13).
     pending: AtomicBool,
@@ -76,11 +80,18 @@ pub struct SearchState {
     commit_lock: Mutex<()>,
 }
 
+/// Raw Markdown bodies live on disk / in the session body cache, not in
+/// Tantivy's doc store. Extracted non-Markdown text (PDF, Office, Canvas,
+/// Drawing, Kanban, Calendar) stays stored so its snippets stay self-contained.
+fn should_store_body(path: &str, kind: Option<DocumentKind>) -> bool {
+    !(is_md_path(Path::new(path)) && matches!(kind, Some(DocumentKind::Markdown)))
+}
+
 /// The single place a file is turned into (indexed body, leaf kind) for
 /// search. Delegates to the vault indexer projection so cold indexing and
 /// single writes can never disagree.
 fn prepare_document_search_body(path: &Path, content: &str) -> (String, Option<DocumentKind>) {
-    basalt_vault::indexer::search_projection(path, content)
+    basalt_vault::indexer::search_projection(path, content.to_string())
 }
 /// Frontmatter tags when the vault's metadata declares them, otherwise the
 /// authoritative extract (frontmatter + inline #hashtag scan). Drawings get the
@@ -123,15 +134,34 @@ fn index_paths_from_disk(
             Err(_) => continue,
         };
 
-        let (body, kind) = prepare_document_search_body(path_ref, &content);
         // Canvas tags live in card text, which the extracted body already
         // holds; scanning the raw JSON would only see escaped strings.
+        let (tags, has_task) = if is_canvas {
+            (String::new(), false)
+        } else {
+            let tags = tags_for_index(vault, path, &content);
+            let has_task = vault
+                .metadata(path)
+                .map(|meta| !meta.tasks.is_empty())
+                .unwrap_or_else(|| !basalt_parser::extract_metadata(&content).tasks.is_empty());
+            (tags, has_task)
+        };
+        let (body, kind) = basalt_vault::indexer::search_projection(path_ref, content);
         let tags = if is_canvas {
             basalt_parser::extract_metadata(&body).tags.join(" ")
         } else {
-            tags_for_index(vault, path, &content)
+            tags
         };
-        if let Err(error) = tantivy.update_document(path, &title, &body, &tags, kind) {
+        let store_body = should_store_body(path, kind);
+        if let Err(error) = tantivy.update_document_prepared(
+            path,
+            &title,
+            &body,
+            &tags,
+            kind,
+            Some(has_task),
+            store_body,
+        ) {
             if fail_on_io_error {
                 return Err(error);
             }
@@ -181,10 +211,17 @@ fn open_relative_index(
 
     let rebuild = (|| -> Result<()> {
         let rebuilt = TantivyIndex::open_or_create(&rebuilt_dir)?;
-        if has_documents
-            && index_paths_from_disk(&rebuilt, vault_root, &Vault::new(), paths, true)?
-        {
-            rebuilt.commit()?;
+        if has_documents {
+            rebuilt.begin_bulk_ingest();
+            let indexed = index_paths_from_disk(&rebuilt, vault_root, &Vault::new(), paths, true);
+            match indexed {
+                Ok(true) => rebuilt.finish_bulk_ingest()?,
+                Ok(false) => rebuilt.abort_bulk_ingest(),
+                Err(error) => {
+                    rebuilt.abort_bulk_ingest();
+                    return Err(error);
+                }
+            }
         }
         drop(rebuilt);
         std::fs::write(rebuilt_dir.join(PATH_FORMAT_MARKER), b"1")?;
@@ -230,6 +267,7 @@ impl SearchState {
         Ok(Self {
             tantivy,
             nucleo,
+            vault_root: vault_root.to_path_buf(),
             pending: AtomicBool::new(false),
             last_change: Mutex::new(None),
             commit_lock: Mutex::new(()),
@@ -290,11 +328,47 @@ impl SearchState {
 
         let state = Self::open_fast(index_dir, vault_root, paths.clone())?;
         let stale_paths = state.filter_stale_paths(&paths, vault_root, known_mtimes);
-        if index_paths_from_disk(&state.tantivy, vault_root, vault, &stale_paths, false)? {
-            state.commit()?;
+        if !stale_paths.is_empty() {
+            state.begin_bulk_ingest();
+            let indexed =
+                index_paths_from_disk(&state.tantivy, vault_root, vault, &stale_paths, false);
+            match indexed {
+                Ok(true) => state.finish_bulk_ingest()?,
+                Ok(false) => state.abort_bulk_ingest(),
+                Err(error) => {
+                    state.abort_bulk_ingest();
+                    return Err(error);
+                }
+            }
         }
 
         Ok(state)
+    }
+
+    /// Enter bulk Tantivy ingestion mode (NoMergePolicy, one final commit).
+    pub fn begin_bulk_ingest(&self) {
+        self.tantivy.begin_bulk_ingest();
+    }
+
+    /// Final single commit of a bulk ingest, restoring LogMergePolicy and
+    /// reloading the manual reader.
+    pub fn finish_bulk_ingest(&self) -> Result<()> {
+        let _guard = self
+            .commit_lock
+            .lock()
+            .expect("search commit lock poisoned");
+        self.tantivy.finish_bulk_ingest()?;
+        self.pending.store(false, Ordering::Release);
+        *self
+            .last_change
+            .lock()
+            .expect("search last-change lock poisoned") = None;
+        Ok(())
+    }
+
+    /// Cancel bulk mode without committing (generation change mid-ingest).
+    pub fn abort_bulk_ingest(&self) {
+        self.tantivy.abort_bulk_ingest();
     }
 
     /// Upsert an already-prepared (body, kind) pair verbatim — no projection.
@@ -305,10 +379,17 @@ impl SearchState {
         body: &str,
         tags: &str,
         kind: Option<DocumentKind>,
+        has_task: Option<bool>,
     ) -> Result<()> {
+        let store_body = should_store_body(path, kind);
         self.tantivy
-            .update_document(path, title, body, tags, kind)?;
-        self.nucleo.add_item(path.to_string(), title.to_string());
+            .update_document_prepared(path, title, body, tags, kind, has_task, store_body)?;
+        // During bulk indexing the Nucleo index is seeded with the complete
+        // path set by `open_fast`; calling add_item per doc would allocate two
+        // Strings per note only to hit the existing-path early return.
+        if !self.tantivy.is_bulk_ingest() {
+            self.nucleo.add_item(path.to_string(), title.to_string());
+        }
         Ok(())
     }
 
@@ -316,11 +397,11 @@ impl SearchState {
         let title = stem_of(path).unwrap_or(path).to_string();
         match update {
             SearchUpdate::Prepared { body, kind, tags } => {
-                self.upsert_prepared_unmarked(path, &title, body, tags, kind)
+                self.upsert_prepared_unmarked(path, &title, body, tags, kind, None)
             }
             SearchUpdate::Raw { content, tags } => {
                 let (body, kind) = prepare_document_search_body(Path::new(path), content);
-                self.upsert_prepared_unmarked(path, &title, &body, tags, kind)
+                self.upsert_prepared_unmarked(path, &title, &body, tags, kind, None)
             }
         }
     }
@@ -348,6 +429,34 @@ impl SearchState {
         let mut first_err: Option<SearchError> = None;
         for (path, update) in updates {
             match self.apply_update_unmarked(path, update) {
+                Ok(()) => updated_any = true,
+                Err(error) => {
+                    if first_err.is_none() {
+                        first_err = Some(error);
+                    }
+                }
+            }
+        }
+        if updated_any {
+            self.mark_pending();
+        }
+        match first_err {
+            Some(error) => Err(error),
+            None => Ok(()),
+        }
+    }
+
+    /// Batch variant for already-projected `PreparedNote`s that carry the
+    /// parsed `has_task` flag (no body re-scan per note).
+    pub fn update_batch_prepared<'a>(
+        &mut self,
+        updates: impl IntoIterator<Item = (&'a str, &'a str, &'a str, Option<DocumentKind>, bool)>,
+    ) -> Result<()> {
+        let mut updated_any = false;
+        let mut first_err: Option<SearchError> = None;
+        for (path, body, tags, kind, has_task) in updates {
+            let title = stem_of(path).unwrap_or(path).to_string();
+            match self.upsert_prepared_unmarked(path, &title, body, tags, kind, Some(has_task)) {
                 Ok(()) => updated_any = true,
                 Err(error) => {
                     if first_err.is_none() {
@@ -394,6 +503,36 @@ impl SearchState {
         opts: basalt_types::SearchOptions,
         is_superseded: impl Fn() -> bool,
     ) -> SearchContentResult {
+        let loader = |paths: &[String]| -> HashMap<String, Option<String>> {
+            paths
+                .iter()
+                .map(|path| {
+                    let body = std::fs::read_to_string(self.vault_root.join(path)).ok();
+                    (path.clone(), body)
+                })
+                .collect()
+        };
+        self.search_content_with_options_and_predicate_and_loader(
+            query,
+            limit,
+            opts,
+            is_superseded,
+            &loader,
+        )
+    }
+
+    /// Same as [`Self::search_content_with_options_and_predicate`], with a
+    /// caller-provided batch body loader for un-stored Markdown hits (the
+    /// command layer feeds this from `VaultSession::body_cache` + parallel
+    /// disk fallback).
+    pub fn search_content_with_options_and_predicate_and_loader(
+        &self,
+        query: &str,
+        limit: usize,
+        opts: basalt_types::SearchOptions,
+        is_superseded: impl Fn() -> bool,
+        body_loader: BodyLoader<'_>,
+    ) -> SearchContentResult {
         if is_superseded() {
             return SearchContentResult {
                 total_hits: 0,
@@ -407,16 +546,20 @@ impl SearchState {
                 files: vec![],
             };
         }
-        let (files, total_docs) = match self.tantivy.search_with_options(query, limit, opts) {
-            Ok(r) => r,
-            Err(e) => {
-                eprintln!("[search] tantivy error: {e}");
-                return SearchContentResult {
-                    total_hits: 0,
-                    files: vec![],
-                };
-            }
-        };
+        let (files, total_docs) =
+            match self
+                .tantivy
+                .search_with_options_loader(query, limit, opts, Some(body_loader))
+            {
+                Ok(r) => r,
+                Err(e) => {
+                    eprintln!("[search] tantivy error: {e}");
+                    return SearchContentResult {
+                        total_hits: 0,
+                        files: vec![],
+                    };
+                }
+            };
 
         if is_superseded() {
             return SearchContentResult {
@@ -466,6 +609,9 @@ impl SearchState {
     /// [`flush_pending`] — direct commits defeat the batching policy.
     /// Interior (`&self`): safe to call from the query path.
     pub fn commit(&self) -> Result<()> {
+        if self.tantivy.is_bulk_ingest() {
+            return Ok(());
+        }
         let _guard = self
             .commit_lock
             .lock()
@@ -502,6 +648,9 @@ impl SearchState {
     /// flag is claimed before committing and restored on failure, so an
     /// update landing during the commit stays pending for the next flush.
     pub fn flush_pending(&self) -> Result<()> {
+        if self.tantivy.is_bulk_ingest() {
+            return Ok(());
+        }
         let _guard = self
             .commit_lock
             .lock()
@@ -525,6 +674,17 @@ impl SearchState {
             .last_change
             .lock()
             .expect("search last-change lock poisoned") = Some(Instant::now());
+    }
+
+    /// Add paths discovered after `open_fast` seeded the quick switcher (e.g.
+    /// files created while the app was closed, reconciled by warm mtime sync).
+    /// Bulk ingestion skips per-document switcher inserts, so the handful of
+    /// new paths are registered once after the bulk commit instead.
+    pub fn add_switcher_paths(&mut self, paths: &[String]) {
+        for path in paths {
+            let title = stem_of(path).unwrap_or(path.as_str()).to_string();
+            self.nucleo.add_item(path.clone(), title);
+        }
     }
 
     /// Remove a note from both indexes by its canonical vault-relative path.
@@ -643,7 +803,15 @@ mod tests {
         let note_path = dir.path().join(note_id);
         let body = "Rust is a systems language with a borrow checker.";
         std::fs::write(&note_path, body).unwrap();
-        state.update(note_id, SearchUpdate::Raw { content: body, tags: "rust" }).unwrap();
+        state
+            .update(
+                note_id,
+                SearchUpdate::Raw {
+                    content: body,
+                    tags: "rust",
+                },
+            )
+            .unwrap();
         state.commit().unwrap();
         let results =
             state.search_content_with_options("borrow", 5, basalt_types::SearchOptions::default());
@@ -661,9 +829,23 @@ mod tests {
 
         let matching_path = "match.md";
         let other_path = "other.md";
-        state.update(matching_path, SearchUpdate::Raw { content: "Here we mention Target in prose without brackets.", tags: "match" })
+        state
+            .update(
+                matching_path,
+                SearchUpdate::Raw {
+                    content: "Here we mention Target in prose without brackets.",
+                    tags: "match",
+                },
+            )
             .unwrap();
-        state.update(other_path, SearchUpdate::Raw { content: "Unrelated content about compilers.", tags: "other" })
+        state
+            .update(
+                other_path,
+                SearchUpdate::Raw {
+                    content: "Unrelated content about compilers.",
+                    tags: "other",
+                },
+            )
             .unwrap();
         state.commit().unwrap();
 
@@ -682,9 +864,23 @@ mod tests {
     fn test_indexed_paths_exposes_ghosts_for_reconciliation() {
         let dir = tempdir().unwrap();
         let mut state = SearchState::open_fast(dir.path(), dir.path(), vec![]).unwrap();
-        state.update("gone.md", SearchUpdate::Raw { content: "Vanished while closed", tags: "" })
+        state
+            .update(
+                "gone.md",
+                SearchUpdate::Raw {
+                    content: "Vanished while closed",
+                    tags: "",
+                },
+            )
             .unwrap();
-        state.update("kept.md", SearchUpdate::Raw { content: "Still on disk", tags: "" })
+        state
+            .update(
+                "kept.md",
+                SearchUpdate::Raw {
+                    content: "Still on disk",
+                    tags: "",
+                },
+            )
             .unwrap();
         state.commit().unwrap();
 
@@ -737,7 +933,9 @@ mod tests {
         let note_path = dir.path().join(note_id);
         std::fs::write(&note_path, content).unwrap();
 
-        state.update(note_id, SearchUpdate::Raw { content, tags: "" }).unwrap();
+        state
+            .update(note_id, SearchUpdate::Raw { content, tags: "" })
+            .unwrap();
         state.commit().unwrap();
 
         let results =
@@ -769,7 +967,15 @@ mod tests {
         assert!(tags.contains("architecture"), "got {tags:?}");
         assert!(tags.contains("sketch"), "got {tags:?}");
 
-        state.update(note_id, SearchUpdate::Raw { content, tags: &tags }).unwrap();
+        state
+            .update(
+                note_id,
+                SearchUpdate::Raw {
+                    content,
+                    tags: &tags,
+                },
+            )
+            .unwrap();
         state.commit().unwrap();
         assert!(!state
             .search_content_with_options("architecture", 5, basalt_types::SearchOptions::default())
@@ -783,7 +989,14 @@ mod tests {
         let vault = Vault::new();
         let mut state =
             SearchState::open_or_create(dir.path(), dir.path(), &vault, &HashMap::new()).unwrap();
-        state.update("borrow-checker.md", SearchUpdate::Raw { content: "Body text", tags: "" })
+        state
+            .update(
+                "borrow-checker.md",
+                SearchUpdate::Raw {
+                    content: "Body text",
+                    tags: "",
+                },
+            )
             .unwrap();
         state.commit().unwrap();
         let results = state.search_files("borrow", 5);
@@ -803,7 +1016,15 @@ mod tests {
         std::fs::write(&note_path, body).unwrap();
 
         // Update document and commit to disk
-        state.update(note_id, SearchUpdate::Raw { content: body, tags: "draft" }).unwrap();
+        state
+            .update(
+                note_id,
+                SearchUpdate::Raw {
+                    content: body,
+                    tags: "draft",
+                },
+            )
+            .unwrap();
         state.commit().unwrap();
 
         // search_content verifies document is retrievable via full-text search
@@ -864,9 +1085,23 @@ mod tests {
 
         let mut state =
             SearchState::open_or_create(dir.path(), dir.path(), &vault, &HashMap::new()).unwrap();
-        state.update("concurrent-alpha.md", SearchUpdate::Raw { content: "Alpha content with search token", tags: "alpha" })
+        state
+            .update(
+                "concurrent-alpha.md",
+                SearchUpdate::Raw {
+                    content: "Alpha content with search token",
+                    tags: "alpha",
+                },
+            )
             .unwrap();
-        state.update("concurrent-beta.md", SearchUpdate::Raw { content: "Beta content with search token", tags: "beta" })
+        state
+            .update(
+                "concurrent-beta.md",
+                SearchUpdate::Raw {
+                    content: "Beta content with search token",
+                    tags: "beta",
+                },
+            )
             .unwrap();
         state.commit().unwrap();
 
@@ -906,7 +1141,14 @@ mod tests {
         let dir = tempdir().unwrap();
         let mut state = SearchState::open_fast(dir.path(), dir.path(), vec![]).unwrap();
 
-        state.update("note.md", SearchUpdate::Raw { content: "alpha firsttoken", tags: "" })
+        state
+            .update(
+                "note.md",
+                SearchUpdate::Raw {
+                    content: "alpha firsttoken",
+                    tags: "",
+                },
+            )
             .unwrap();
         assert!(
             state.pending.load(Ordering::Acquire),
@@ -921,7 +1163,14 @@ mod tests {
             "the query flush must clear pending"
         );
 
-        state.update("note.md", SearchUpdate::Raw { content: "alpha secondtoken", tags: "" })
+        state
+            .update(
+                "note.md",
+                SearchUpdate::Raw {
+                    content: "alpha secondtoken",
+                    tags: "",
+                },
+            )
             .unwrap();
         assert_eq!(content_search(&state, "secondtoken").total_hits, 1);
         assert_eq!(
@@ -949,7 +1198,14 @@ mod tests {
             "echorevision",
         ];
         for (revision, token) in tokens.iter().enumerate() {
-            state.update("note.md", SearchUpdate::Raw { content: &format!("body {token}"), tags: "" })
+            state
+                .update(
+                    "note.md",
+                    SearchUpdate::Raw {
+                        content: &format!("body {token}"),
+                        tags: "",
+                    },
+                )
                 .unwrap();
             // The idle flusher is a no-op this soon after an edit…
             state.flush_if_due().unwrap();
@@ -978,7 +1234,14 @@ mod tests {
     fn removal_flushes_on_query_without_commit() {
         let dir = tempdir().unwrap();
         let mut state = SearchState::open_fast(dir.path(), dir.path(), vec![]).unwrap();
-        state.update("note.md", SearchUpdate::Raw { content: "alpha removetoken", tags: "" })
+        state
+            .update(
+                "note.md",
+                SearchUpdate::Raw {
+                    content: "alpha removetoken",
+                    tags: "",
+                },
+            )
             .unwrap();
         assert_eq!(content_search(&state, "removetoken").total_hits, 1);
 
@@ -994,7 +1257,14 @@ mod tests {
     fn unlinked_candidates_flush_on_query() {
         let dir = tempdir().unwrap();
         let mut state = SearchState::open_fast(dir.path(), dir.path(), vec![]).unwrap();
-        state.update("note.md", SearchUpdate::Raw { content: "mentions candtoken here", tags: "" })
+        state
+            .update(
+                "note.md",
+                SearchUpdate::Raw {
+                    content: "mentions candtoken here",
+                    tags: "",
+                },
+            )
             .unwrap();
         let candidates = state
             .unlinked_candidate_paths(&["candtoken".to_string()])
@@ -1189,6 +1459,173 @@ mod tests {
             Some(DocumentKind::Markdown),
             "a marker-less note keeps the markdown kind even with a drawing suffix"
         );
+    }
+
+    #[test]
+    fn markdown_snippets_load_from_vault_fallback_while_structured_bodies_stay_stored() {
+        let dir = tempdir().unwrap();
+        let vault_root = dir.path().join("vault");
+        std::fs::create_dir_all(&vault_root).unwrap();
+        std::fs::write(
+            vault_root.join("note.md"),
+            "# Note\n\nmarkdown snippetquixote line\n",
+        )
+        .unwrap();
+        let mut state =
+            SearchState::open_fast(&dir.path().join("index"), &vault_root, vec![]).unwrap();
+        state
+            .update(
+                "note.md",
+                SearchUpdate::Raw {
+                    content: "---\ntitle: Note\n---\n\n# Note\n\nmarkdown snippetquixote line\n",
+                    tags: "",
+                },
+            )
+            .unwrap();
+        state
+            .update(
+                "board.canvas",
+                SearchUpdate::Raw {
+                    content: r#"{"nodes":[{"id":"1","type":"text","text":"canvas snippetquixote card","x":0,"y":0}]}"#,
+                    tags: "",
+                },
+            )
+            .unwrap();
+
+        // Loader counts calls per path: Markdown must be loaded, Canvas must
+        // not (its extracted text is stored in Tantivy).
+        let calls = std::sync::Mutex::new(Vec::<String>::new());
+        let loader = |paths: &[String]| -> HashMap<String, Option<String>> {
+            calls.lock().unwrap().extend(paths.iter().cloned());
+            paths
+                .iter()
+                .map(|path| {
+                    (
+                        path.clone(),
+                        std::fs::read_to_string(vault_root.join(path)).ok(),
+                    )
+                })
+                .collect()
+        };
+        let md = state.search_content_with_options_and_predicate_and_loader(
+            "snippetquixote",
+            10,
+            basalt_types::SearchOptions::default(),
+            || false,
+            &loader,
+        );
+        let md_hit = md
+            .files
+            .iter()
+            .find(|f| f.path == "note.md")
+            .expect("markdown hit");
+        assert!(
+            md_hit
+                .matches
+                .iter()
+                .any(|m| m.text.contains("snippetquixote")),
+            "markdown snippet must come from the loaded body: {:?}",
+            md_hit.matches
+        );
+
+        *calls.lock().unwrap() = Vec::new();
+        let canvas = state.search_content_with_options_and_predicate_and_loader(
+            "snippetquixote",
+            10,
+            basalt_types::SearchOptions::default(),
+            || false,
+            &loader,
+        );
+        let canvas_hit = canvas
+            .files
+            .iter()
+            .find(|f| f.path == "board.canvas")
+            .expect("canvas hit");
+        assert!(
+            canvas_hit
+                .matches
+                .iter()
+                .any(|m| m.text.contains("snippetquixote")),
+            "canvas snippet must come from stored extracted text: {:?}",
+            canvas_hit.matches
+        );
+        assert!(
+            !calls.lock().unwrap().contains(&"board.canvas".to_string()),
+            "stored non-Markdown bodies must not hit the loader"
+        );
+    }
+
+    #[test]
+    fn custom_loader_body_cache_serves_missing_disk_file() {
+        let dir = tempdir().unwrap();
+        let mut state = SearchState::open_fast(dir.path(), dir.path(), vec![]).unwrap();
+        state
+            .update(
+                "cached.md",
+                SearchUpdate::Raw {
+                    content: "alpha cachedtoken body",
+                    tags: "",
+                },
+            )
+            .unwrap();
+        let loader = |paths: &[String]| -> HashMap<String, Option<String>> {
+            paths
+                .iter()
+                .map(|path| {
+                    (
+                        path.clone(),
+                        (path == "cached.md").then(|| "alpha cachedtoken body".to_string()),
+                    )
+                })
+                .collect()
+        };
+        let result = state.search_content_with_options_and_predicate_and_loader(
+            "cachedtoken",
+            10,
+            basalt_types::SearchOptions::default(),
+            || false,
+            &loader,
+        );
+        assert_eq!(result.files.len(), 1);
+        assert!(
+            result.files[0]
+                .matches
+                .iter()
+                .any(|m| m.text.contains("cachedtoken")),
+            "body-cache loader must supply the Markdown snippet"
+        );
+    }
+
+    #[test]
+    fn bulk_ingest_commits_once_on_finish_and_skips_mid_bulk_flush() {
+        let dir = tempdir().unwrap();
+        let vault_root = dir.path().join("vault");
+        std::fs::create_dir_all(&vault_root).unwrap();
+        std::fs::write(vault_root.join("bulk.md"), "bulk bulkquixote prose\n").unwrap();
+
+        let mut state =
+            SearchState::open_fast(&dir.path().join("index"), &vault_root, vec![]).unwrap();
+        state.begin_bulk_ingest();
+        state
+            .update_batch_prepared(std::iter::once((
+                "bulk.md",
+                "bulk bulkquixote prose",
+                "",
+                Some(DocumentKind::Markdown),
+                false,
+            )))
+            .unwrap();
+        // A query mid-bulk must not split the bulk into an extra commit.
+        assert!(state.flush_pending().is_ok());
+        state.finish_bulk_ingest().unwrap();
+
+        let found = state.search_content_with_options(
+            "bulkquixote",
+            5,
+            basalt_types::SearchOptions::default(),
+        );
+        assert_eq!(found.total_hits, 1);
+        assert_eq!(found.files[0].path, "bulk.md");
     }
 
     #[test]

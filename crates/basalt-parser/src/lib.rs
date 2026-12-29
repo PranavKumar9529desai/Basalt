@@ -1,3 +1,4 @@
+mod flat_frontmatter;
 pub mod frontmatter;
 pub(crate) mod inline_text;
 pub mod link_rewrite;
@@ -16,7 +17,8 @@ pub use link_rewrite::{
 pub use markdown_links::{markdown_note_target, scan_markdown_link, MarkdownLinkSpec};
 pub use metadata::{
     canonical_inline_key, extract_metadata, extract_metadata_with_frontmatter,
-    locate_inline_fields, InlineFieldForm, InlineFieldMatch,
+    extract_metadata_with_frontmatter_bounds, locate_inline_fields, InlineFieldForm,
+    InlineFieldMatch,
 };
 pub use query::{parse_query, ParseError};
 pub use subpath::{

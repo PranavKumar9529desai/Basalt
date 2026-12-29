@@ -168,12 +168,6 @@ pub(crate) fn fm_bounds(input: &str) -> Option<(usize, usize)> {
     frontmatter_bounds(input).map(|bounds| (bounds.open_end, bounds.close_start))
 }
 
-/// Returns the byte offset in `input` where the markdown body begins after frontmatter,
-/// or 0 if there is no frontmatter block.
-pub(crate) fn frontmatter_body_offset(input: &str) -> usize {
-    frontmatter_bounds(input).map_or(0, |bounds| bounds.body_start)
-}
-
 /// Parse a top-level `key: value` line. Returns the key, the (untrimmed)
 /// value text, and the byte column where the value begins.
 fn parse_key_line(line: &str) -> Option<(String, &str, usize)> {

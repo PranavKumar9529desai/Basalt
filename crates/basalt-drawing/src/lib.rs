@@ -88,6 +88,33 @@ pub fn is_drawing_content(content: &str) -> bool {
     obsidian::is_obsidian_excalidraw_format(content)
 }
 
+/// True when a frontmatter slice carries the Obsidian Excalidraw plugin
+/// marker. Borrows the slice — no heap copy and no full-body scan.
+pub fn frontmatter_has_excalidraw_marker(frontmatter: &str) -> bool {
+    frontmatter.lines().any(|line| {
+        let line = line.trim();
+        line.strip_prefix("excalidraw-plugin:")
+            .is_some_and(|value| value.trim() == "parsed")
+    })
+}
+
+/// Fast classification reusing the caller's frontmatter-bounds pass:
+/// - raw `.md` JSON scene (`{...}`) still classifies by JSON shape;
+/// - frontmatter marker decides Obsidian-shell drawings;
+/// - when no frontmatter exists, fall back to the content markers (no-frontmatter
+///   Obsidian shells) so behavior is preserved.
+pub fn is_drawing_content_with_frontmatter(content: &str, frontmatter: Option<&str>) -> bool {
+    let trimmed = content.trim_start();
+    if trimmed.starts_with('{') {
+        return serde_json::from_str::<serde_json::Value>(trimmed).is_ok()
+            && trimmed.contains("\"elements\"");
+    }
+    match frontmatter {
+        Some(frontmatter) => frontmatter_has_excalidraw_marker(frontmatter),
+        None => obsidian::is_obsidian_excalidraw_format(content),
+    }
+}
+
 /// Serialize a scene into the Obsidian Excalidraw shell, choosing the writer
 /// by what exists on disk:
 /// - no existing file → a brand-new shell file ([create_drawing_file])

@@ -9,10 +9,13 @@
 //! JSON, binaries, ...). Nothing defaults to markdown: a non-note path is never
 //! a document.
 
-use basalt_calendar::is_calendar_content;
-use basalt_drawing::is_drawing_content;
-use basalt_kanban::is_kanban_content;
-use basalt_types::{is_canvas_path, is_drawing_path, is_kanban_path, is_md_path, DocumentKind};
+use basalt_calendar::parse::is_calendar_content_with_bounds;
+use basalt_drawing::is_drawing_content_with_frontmatter;
+use basalt_kanban::is_kanban_content_with_bounds;
+use basalt_types::{
+    frontmatter_bounds, is_canvas_path, is_drawing_path, is_kanban_path, is_md_path, DocumentKind,
+    FrontmatterBounds,
+};
 use std::path::Path;
 
 /// Classify the document surface a path opens as, or `None` if it has none.
@@ -25,17 +28,9 @@ use std::path::Path;
 /// - Anything else -> `None`.
 pub fn classify_document(path: &Path, content: Option<&str>) -> Option<DocumentKind> {
     if is_md_path(path) {
-        return content.map(|c| {
-            if is_drawing_content(c) {
-                DocumentKind::Drawing
-            } else if is_kanban_content(c) {
-                DocumentKind::Kanban
-            } else if is_calendar_content(c) {
-                DocumentKind::Calendar
-            } else {
-                DocumentKind::Markdown
-            }
-        });
+        let content = content?;
+        let bounds = frontmatter_bounds(content);
+        return Some(classify_md_with_bounds(content, bounds));
     }
     if is_canvas_path(path) {
         Some(DocumentKind::Canvas)
@@ -46,6 +41,45 @@ pub fn classify_document(path: &Path, content: Option<&str>) -> Option<DocumentK
     } else {
         None
     }
+}
+
+/// Same as [`classify_document`], reusing the frontmatter bounds already
+/// computed by `basalt_parser::extract_metadata_with_frontmatter_bounds` so
+/// the cold indexer scans the frontmatter once and derives every marker from
+/// that slice instead of rescanning the body for each format.
+pub fn classify_document_with_bounds(
+    path: &Path,
+    content: Option<&str>,
+    bounds: Option<FrontmatterBounds>,
+) -> Option<DocumentKind> {
+    if is_md_path(path) {
+        let content = content?;
+        return Some(classify_md_with_bounds(content, bounds));
+    }
+    if is_canvas_path(path) {
+        Some(DocumentKind::Canvas)
+    } else if is_drawing_path(path) {
+        Some(DocumentKind::Drawing)
+    } else if is_kanban_path(path) {
+        Some(DocumentKind::Kanban)
+    } else {
+        None
+    }
+}
+
+fn classify_md_with_bounds(content: &str, bounds: Option<FrontmatterBounds>) -> DocumentKind {
+    let bounds = bounds.or_else(|| frontmatter_bounds(content));
+    let frontmatter = bounds.map(|b| &content[..b.body_start]);
+    if is_drawing_content_with_frontmatter(content, frontmatter) {
+        return DocumentKind::Drawing;
+    }
+    if is_kanban_content_with_bounds(content, bounds) {
+        return DocumentKind::Kanban;
+    }
+    if is_calendar_content_with_bounds(content, bounds) {
+        return DocumentKind::Calendar;
+    }
+    DocumentKind::Markdown
 }
 
 #[cfg(test)]
@@ -127,6 +161,27 @@ mod tests {
         // Marker without a parseable block soft-fails to markdown.
         let broken = "---\ncalendar-plugin: calendar\n---\n\nNo block here\n";
         assert_eq!(md("events.md", Some(broken)), Some(DocumentKind::Markdown));
+    }
+
+    #[test]
+    fn bounds_reuse_matches_full_classification() {
+        let samples = [
+            PLAIN_MD,
+            KANBAN_MD,
+            EXCALIDRAW_MD,
+            RAW_DRAWING_JSON,
+            "---\ncalendar-plugin: calendar\n---\n\n```ics\nBEGIN:VCALENDAR\nVERSION:2.0\nEND:VCALENDAR\n```\n",
+            "---\ntitle: x\n---\n\nkanban-plugin: board\n",
+        ];
+        for content in samples {
+            let bounds = frontmatter_bounds(content);
+            let path = Path::new("doc.md");
+            assert_eq!(
+                classify_document_with_bounds(path, Some(content), bounds),
+                classify_document(path, Some(content)),
+                "bounds classification must match for {content:?}"
+            );
+        }
     }
 
     #[test]

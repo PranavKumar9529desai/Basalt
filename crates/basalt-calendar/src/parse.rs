@@ -9,7 +9,7 @@
 //! Line endings normalize to `\n` on parse (the editor writes `\n`
 //! everywhere); the first save after an `.ics` import rewrites any `\r\n`.
 
-use basalt_types::{frontmatter_bounds, has_frontmatter_opener};
+use basalt_types::{frontmatter_bounds, has_frontmatter_opener, FrontmatterBounds};
 
 use crate::types::{frontmatter_has_calendar_marker, CalendarEvent, CalendarModel};
 use crate::vevent::{parse_vevents_from_lines, unfold};
@@ -65,10 +65,10 @@ pub fn parse_calendar(content: &str) -> CalendarResult<CalendarModel> {
             CalendarError::MissingFrontmatter
         });
     };
-    let frontmatter = content[..bounds.body_start].to_string();
-    if !frontmatter_has_calendar_marker(&frontmatter) {
+    if !frontmatter_has_calendar_marker(&content[..bounds.body_start]) {
         return Err(CalendarError::MissingMarker);
     }
+    let frontmatter = content[..bounds.body_start].to_string();
 
     // Single fenced ```ics block after the frontmatter.
     let remainder = &content[bounds.body_start..];
@@ -132,6 +132,50 @@ pub fn parse_calendar(content: &str) -> CalendarResult<CalendarModel> {
         prefix: remainder[..fence_start].to_string(),
         suffix,
     })
+}
+
+/// Validate the calendar structure from the already-bounded frontmatter
+/// without building/copying `CalendarModel` (cold-index classification path).
+pub fn is_calendar_content_with_bounds(content: &str, bounds: Option<FrontmatterBounds>) -> bool {
+    let Some(bounds) = bounds else {
+        return false;
+    };
+    if !frontmatter_has_calendar_marker(&content[..bounds.body_start]) {
+        return false;
+    }
+    let remainder = &content[bounds.body_start..];
+    let mut line_pos = 0;
+    let Some(inner_start) = remainder.split_inclusive('\n').find_map(|line| {
+        let found = (line.trim() == "```ics").then_some(line_pos + line.len());
+        line_pos += line.len();
+        found
+    }) else {
+        return false;
+    };
+    let after_open = &remainder[inner_start..];
+    let mut rel = 0;
+    let mut inner_len = None;
+    for line in after_open.split_inclusive('\n') {
+        if line.trim_start().starts_with("```") {
+            inner_len = Some(rel);
+            break;
+        }
+        rel += line.len();
+    }
+    let Some(inner_len) = inner_len else {
+        return false;
+    };
+    let unfolded = unfold(&after_open[..inner_len]);
+    unfolded.iter().any(|l| l == "BEGIN:VCALENDAR") && unfolded.iter().any(|l| l == "END:VCALENDAR")
+}
+
+/// Marker-only classification helper for callers that already bounded the
+/// frontmatter block with the shared `frontmatter_bounds` pass.
+pub fn is_calendar_content_with_frontmatter(content: &str, frontmatter: Option<&str>) -> bool {
+    if !frontmatter.is_some_and(frontmatter_has_calendar_marker) {
+        return false;
+    }
+    is_calendar_content_with_bounds(content, frontmatter_bounds(content))
 }
 
 /// Parse all `VEVENT` blocks from raw `VCALENDAR` text. Events without `UID`
@@ -279,7 +323,10 @@ mod tests {
         assert_eq!(model.events[0].description, "Daily check-in");
         let serialized = serialize_calendar(&model);
         assert_eq!(serialized, note);
-        assert_eq!(serialize_calendar(&parse_calendar(&serialized).unwrap()), note);
+        assert_eq!(
+            serialize_calendar(&parse_calendar(&serialized).unwrap()),
+            note
+        );
     }
 
     #[test]

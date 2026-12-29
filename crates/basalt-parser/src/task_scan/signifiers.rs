@@ -25,11 +25,15 @@ pub(crate) fn scan_signifiers(
     while j < end {
         let at_boundary = j == start || bytes[j - 1].is_ascii_whitespace();
         if at_boundary {
-            if let Some(next) = apply_signifier(input, bytes, j, end, task) {
-                flush_run(&mut desc, &input[run_start..j]);
-                j = next;
-                run_start = j;
-                continue;
+            // Every signifier emoji starts with a non-ASCII UTF-8 byte; plain
+            // ASCII tokens cannot match one, so skip the signifier table walk.
+            if bytes[j] >= 0x80 {
+                if let Some(next) = apply_signifier(input, bytes, j, end, task) {
+                    flush_run(&mut desc, &input[run_start..j]);
+                    j = next;
+                    run_start = j;
+                    continue;
+                }
             }
             if bytes[j] == b'#' && j + 1 < end {
                 let tag_end = scan_tag(bytes, j + 1, end);
@@ -265,7 +269,10 @@ pub(crate) fn has_at(bytes: &[u8], j: usize, end: usize, pat: &str) -> bool {
 /// there instead of swallowing a trailing tag into the rule text (which
 /// dropped the tag from the tag index).
 pub(crate) fn is_signifier_at(bytes: &[u8], p: usize, end: usize) -> bool {
-    SIGNIFIER_EMOJIS.iter().any(|s| has_at(bytes, p, end, s)) || (p < end && bytes[p] == b'#')
+    (p < end && bytes[p] == b'#')
+        || (p < end
+            && bytes[p] >= 0x80
+            && SIGNIFIER_EMOJIS.iter().any(|s| has_at(bytes, p, end, s)))
 }
 
 #[inline]

@@ -13,6 +13,8 @@ pub async fn search_content(
     let session = state.session()?;
     let (seq_arc, seq) = session.content_search_ticket(channel.as_deref());
     let search_arc = std::sync::Arc::clone(&session.search);
+    let session = std::sync::Arc::clone(&session);
+    let vault_root = session.path.clone();
     let limit = limit.unwrap_or(20);
     let options = options.unwrap_or_default();
 
@@ -22,14 +24,42 @@ pub async fn search_content(
                 "superseded search_content query".to_string(),
             ));
         }
+        // Raw Markdown bodies are not stored in Tantivy. Resolve them from the
+        // session body cache first and disk-fallback the misses in parallel.
+        let loader = |paths: &[String]| -> std::collections::HashMap<String, Option<String>> {
+            use rayon::prelude::*;
+            let mut loaded: std::collections::HashMap<String, Option<String>> =
+                std::collections::HashMap::with_capacity(paths.len());
+            let mut misses: Vec<String> = Vec::new();
+            for path in paths {
+                if let Some(cached) = session.get_cached_note_arc(path) {
+                    loaded.insert(path.clone(), Some(cached.to_string()));
+                } else {
+                    misses.push(path.clone());
+                }
+            }
+            let disk: Vec<(String, Option<String>)> = misses
+                .into_par_iter()
+                .map(|path| {
+                    let body = std::fs::read_to_string(vault_root.join(&path)).ok();
+                    (path, body)
+                })
+                .collect();
+            loaded.extend(disk);
+            loaded
+        };
         let result = {
             let search = search_arc.read();
             let search = search
                 .as_ref()
                 .ok_or_else(|| AppError::Search("search index not ready".to_string()))?;
-            search.search_content_with_options_and_predicate(&query, limit, options, || {
-                seq_arc.is_superseded(seq)
-            })
+            search.search_content_with_options_and_predicate_and_loader(
+                &query,
+                limit,
+                options,
+                || seq_arc.is_superseded(seq),
+                &loader,
+            )
         };
         if seq_arc.is_superseded(seq) {
             return Err(AppError::Superseded(
@@ -209,7 +239,13 @@ mod tests {
             basalt_search::SearchState::open_fast(&dir.path().join("index"), dir.path(), vec![])
                 .unwrap();
         search
-            .update("note.md", basalt_search::SearchUpdate::Raw { content: "alpha commandtoken", tags: "" })
+            .update(
+                "note.md",
+                basalt_search::SearchUpdate::Raw {
+                    content: "alpha commandtoken",
+                    tags: "",
+                },
+            )
             .unwrap();
         *session.search.write() = Some(search);
         *state.session.write() = Some(session);
@@ -237,7 +273,13 @@ mod tests {
             guard
                 .as_mut()
                 .unwrap()
-                .update("note.md", basalt_search::SearchUpdate::Raw { content: "alpha secondcommandtoken", tags: "" })
+                .update(
+                    "note.md",
+                    basalt_search::SearchUpdate::Raw {
+                        content: "alpha secondcommandtoken",
+                        tags: "",
+                    },
+                )
                 .unwrap();
         }
         let found = runtime

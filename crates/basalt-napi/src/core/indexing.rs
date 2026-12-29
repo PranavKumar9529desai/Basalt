@@ -1,6 +1,6 @@
 use basalt_types::GenerationToken;
 use parking_lot::RwLock;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -17,7 +17,6 @@ use basalt_vault::{
 use ignore::{ParallelVisitor, ParallelVisitorBuilder, WalkBuilder, WalkState};
 use serde::Serialize;
 
-const COMMIT_INTERVAL_DOCS: usize = 2500;
 const YIELD_SLEEP_MS: u64 = 5;
 /// Index batch size derived from the machine's parallelism: 32 files per
 /// available core, folded into [64, 1024]. Weak machines get smaller batches
@@ -106,14 +105,117 @@ fn mtime_sync_plan(
     use_exact: bool,
     stale_paths_empty: bool,
     has_deletions: bool,
-    needs_tantivy_reindex: bool,
+    needs_tantivy_reconcile: bool,
     assets_synced: bool,
 ) -> MtimeSyncPlan {
-    if use_exact && stale_paths_empty && !has_deletions && !needs_tantivy_reindex && assets_synced {
+    if use_exact && stale_paths_empty && !has_deletions && !needs_tantivy_reconcile && assets_synced
+    {
         MtimeSyncPlan::EarlyReturn
     } else {
         MtimeSyncPlan::SeedAndSync
     }
+}
+
+/// Targeted Tantivy reconciliation: only an empty (fresh) index requires a
+/// full re-feed. Otherwise compare the disk note set against the committed
+/// index paths and touch just the difference — an added or previously
+/// unreadable file is indexed on its own without forcing a full-vault pass,
+/// and a ghost document is removed on its own.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct IndexReconcilePlan {
+    /// Disk paths absent from the index (all disk paths when fresh).
+    missing: Vec<String>,
+    /// Indexed paths no longer present on disk.
+    ghosts: Vec<String>,
+    /// Index is empty: index every disk note.
+    full_reindex: bool,
+}
+
+fn plan_index_reconcile(
+    is_fresh: bool,
+    note_files: &[String],
+    indexed: &[String],
+) -> IndexReconcilePlan {
+    if is_fresh {
+        return IndexReconcilePlan {
+            missing: note_files.to_vec(),
+            ghosts: Vec::new(),
+            full_reindex: true,
+        };
+    }
+    let on_disk: HashSet<&str> = note_files.iter().map(String::as_str).collect();
+    let in_index: HashSet<&str> = indexed.iter().map(String::as_str).collect();
+    let mut missing: Vec<String> = note_files
+        .iter()
+        .filter(|path| !in_index.contains(path.as_str()))
+        .cloned()
+        .collect();
+    let mut ghosts: Vec<String> = indexed
+        .iter()
+        .filter(|path| !on_disk.contains(path.as_str()))
+        .cloned()
+        .collect();
+    missing.sort_unstable();
+    ghosts.sort_unstable();
+    IndexReconcilePlan {
+        missing,
+        ghosts,
+        full_reindex: false,
+    }
+}
+
+/// Enter Tantivy's bulk-ingest mode (no segment merges, one final commit) for
+/// a batch feed, aborting the policy switch if the run returns early.
+struct BulkIngestGuard {
+    slot: Arc<RwLock<Option<basalt_search::SearchState>>>,
+    finished: bool,
+}
+
+impl BulkIngestGuard {
+    fn begin(slot: &Arc<RwLock<Option<basalt_search::SearchState>>>) -> Self {
+        if let Some(search) = slot.read().as_ref() {
+            search.begin_bulk_ingest();
+        }
+        Self {
+            slot: Arc::clone(slot),
+            finished: false,
+        }
+    }
+
+    fn finish(mut self) {
+        if let Some(search) = self.slot.read().as_ref() {
+            let _ = search.finish_bulk_ingest();
+        }
+        self.finished = true;
+    }
+}
+
+impl Drop for BulkIngestGuard {
+    fn drop(&mut self) {
+        if !self.finished {
+            if let Some(search) = self.slot.read().as_ref() {
+                search.abort_bulk_ingest();
+            }
+        }
+    }
+}
+
+/// Feed already-projected `PreparedNote`s into the search index without
+/// re-reading their files from disk (the warm mtime-sync path parsed them
+/// once already).
+fn feed_prepared_search<'a>(
+    search: &mut basalt_search::SearchState,
+    notes: impl IntoIterator<Item = &'a PreparedNote>,
+) {
+    let _ = search.update_batch_prepared(notes.into_iter().map(|note| {
+        (
+            note.path.as_str(),
+            note.content.as_str(),
+            note.tags.as_str(),
+            note.leaf_kind,
+            note.has_task,
+        )
+    }));
 }
 
 /// Feed `paths` into the installed tantivy index — THE batch loop. The fused
@@ -140,8 +242,12 @@ pub(crate) fn feed_tantivy<F>(
 {
     let total = paths.len();
     let mut indexed = 0usize;
-    let mut docs_since_commit = 0usize;
     let mut last_emit = Instant::now();
+
+    // Bulk ingest: NoMergePolicy for the whole feed, one commit at the end
+    // (restores LogMergePolicy and reloads the manual reader). The guard
+    // rolls the policy back if the run is cancelled mid-way.
+    let bulk = BulkIngestGuard::begin(search_slot);
 
     let mut chunks = paths.chunks(index_batch_size());
     let mut pending: Option<basalt_vault::PreparedBatch> =
@@ -168,37 +274,9 @@ pub(crate) fn feed_tantivy<F>(
             // next batch's parse on the pool.
             || {
                 on_batch(&mut prepared_batch);
-                let should_commit = {
-                    let mut search_guard = search_slot.write();
-                    if let Some(search) = &mut *search_guard {
-                        let _ = search.update_batch(prepared_batch.iter().map(|note| {
-                            (
-                                note.path.as_str(),
-                                basalt_search::SearchUpdate::Prepared {
-                                    body: &note.content,
-                                    kind: note.leaf_kind,
-                                    tags: &note.tags,
-                                },
-                            )
-                        }));
-                        docs_since_commit += prepared_batch.len();
-                        if docs_since_commit >= COMMIT_INTERVAL_DOCS {
-                            docs_since_commit = 0;
-                            true
-                        } else {
-                            false
-                        }
-                    } else {
-                        false
-                    }
-                };
-                if should_commit {
-                    // Inner commit_lock/writer mutex serialize commits; holding
-                    // only a read lock lets Nucleo/content readers proceed.
-                    let search_guard = search_slot.read();
-                    if let Some(search) = search_guard.as_ref() {
-                        let _ = search.commit();
-                    }
+                let mut search_guard = search_slot.write();
+                if let Some(search) = &mut *search_guard {
+                    feed_prepared_search(search, prepared_batch.iter());
                 }
             },
         )
@@ -218,10 +296,10 @@ pub(crate) fn feed_tantivy<F>(
         }
     }
 
-    let search_guard = search_slot.read();
-    if let Some(search) = search_guard.as_ref() {
-        let _ = search.commit();
+    if token.is_stale() || is_cancelled.load(Ordering::Relaxed) || session_token.is_stale() {
+        return;
     }
+    bulk.finish();
     if unreadable_total > 0 {
         eprintln!(
             "[index] {unreadable_total} document(s) could not be read; their text is not searchable"
@@ -777,6 +855,7 @@ pub fn start_background_mtime_sync(
             {
                 return;
             }
+            let search_preexisting = search_arc.read().is_some();
             let search_installed = ensure_search_installed(
                 &search_arc,
                 &index_dir,
@@ -784,15 +863,27 @@ pub fn start_background_mtime_sync(
                 &note_files,
             );
 
-            // Check if Tantivy needs full re-indexing (fresh/empty index or missing documents)
-            let needs_tantivy_reindex = {
+            // Only an empty index needs a full re-feed. Otherwise compare the
+            // committed index path set against disk and reconcile the exact
+            // difference (missing files vs ghost documents) — a single added
+            // or previously unreadable file never triggers a vault-wide pass.
+            let reconcile = {
                 let search_guard = search_arc.read();
                 if let Some(search) = search_guard.as_ref() {
-                    search.is_fresh() || search.doc_count() < note_files.len() as u64
+                    let is_fresh = search.is_fresh();
+                    let indexed = if is_fresh {
+                        Vec::new()
+                    } else {
+                        search.indexed_paths()
+                    };
+                    plan_index_reconcile(is_fresh, &note_files, &indexed)
                 } else {
-                    false
+                    IndexReconcilePlan::default()
                 }
             };
+            let needs_tantivy_reconcile = reconcile.full_reindex
+                || !reconcile.missing.is_empty()
+                || !reconcile.ghosts.is_empty();
 
             // Assets ride the same generation: a lost asset index (warm boot) reads as
             // stale even when every mtime matches.
@@ -810,7 +901,7 @@ pub fn start_background_mtime_sync(
                 use_exact,
                 stale_paths.is_empty(),
                 has_deletions,
-                needs_tantivy_reindex,
+                needs_tantivy_reconcile,
                 assets_synced,
             ) == MtimeSyncPlan::EarlyReturn
             {
@@ -836,6 +927,12 @@ pub fn start_background_mtime_sync(
 
             let mut prepared_for_sync = Vec::new();
             let mut assets_changed = false;
+            // Searchable stale paths attempted this pass (readable or not).
+            let note_stale: Vec<String> = stale_paths
+                .iter()
+                .filter(|p| is_searchable_path(Path::new(p)))
+                .cloned()
+                .collect();
 
             // Changes detected: patch vault in background if notes changed or were deleted
             if !stale_paths.is_empty() || has_deletions || !assets_synced {
@@ -849,16 +946,9 @@ pub fn start_background_mtime_sync(
                 // Notes and non-notes part here: only searchable paths go through
                 // the parse batch (read_to_string filter-maps binaries out);
                 // assets reconcile from the disk-file set instead.
-                let note_stale: Vec<String> = stale_paths
-                    .iter()
-                    .filter(|p| is_searchable_path(Path::new(p)))
-                    .cloned()
-                    .collect();
                 // Read & parse note files concurrently without holding the vault write lock
                 let mut prepared = if !note_stale.is_empty() {
-                    let mut to_prep = note_stale;
-                    to_prep.sort_unstable();
-                    basalt_vault::prepare_note_batch(&to_prep, Path::new(&vault_path)).notes
+                    basalt_vault::prepare_note_batch(&note_stale, Path::new(&vault_path)).notes
                 } else {
                     Vec::new()
                 };
@@ -883,46 +973,113 @@ pub fn start_background_mtime_sync(
                 prepared_for_sync = prepared;
             }
 
-            // Handle deleted files in search
-            if has_deletions {
+            // Handle deleted files and ghost documents in search (targeted).
+            let mut search_removals = 0usize;
+            if search_installed && (has_deletions || !reconcile.ghosts.is_empty()) {
                 let mut search_guard = search_arc.write();
                 if let Some(search) = &mut *search_guard {
                     for cached_path in cached_mtimes.keys() {
-                        if !disk_stamps.contains_key(cached_path) {
-                            let _ = search.remove_document(cached_path);
+                        if !disk_stamps.contains_key(cached_path)
+                            && search.remove_document(cached_path).is_ok()
+                        {
+                            search_removals += 1;
+                        }
+                    }
+                    for ghost in &reconcile.ghosts {
+                        if search.remove_document(ghost).is_ok() {
+                            search_removals += 1;
                         }
                     }
                 }
             }
 
-            // Determine paths to index in Tantivy:
-            // If Tantivy needs reindex, index all disk note paths.
-            // Otherwise, drop `note_files` immediately and index only stale paths.
-            let tantivy_paths: Vec<String> = if needs_tantivy_reindex {
-                note_files
-            } else {
-                drop(note_files);
-                stale_paths
-                    .iter()
-                    .filter(|p| is_searchable_path(Path::new(p)))
-                    .cloned()
-                    .collect()
-            };
-
-            // Only feed when the install succeeded: every feed site is
-            // None-guarded, so feeding a missing slot is a silent no-op —
-            // the vault/mtime reconciliation above and the redb sync below
-            // stay independent of the search slot.
-            if !tantivy_paths.is_empty() && search_installed {
-                feed_tantivy(
-                    &tantivy_paths,
-                    &search_arc,
-                    &token,
-                    &session_token,
-                    &is_cancelled,
-                    Path::new(&vault_path),
-                    |_batch| {},
-                );
+            // Feed the search index:
+            // - Fresh/empty index: index all disk note paths through the
+            //   double-buffered batch feed (single bulk commit).
+            // - Warm index: feed already-parsed stale notes directly (no
+            //   second disk read) plus any missing index entries not covered
+            //   by this pass's stale parse, in one bulk commit.
+            let mut tantivy_feed_total = 0usize;
+            if search_installed {
+                if reconcile.full_reindex {
+                    if !note_files.is_empty() {
+                        tantivy_feed_total = note_files.len();
+                        feed_tantivy(
+                            &note_files,
+                            &search_arc,
+                            &token,
+                            &session_token,
+                            &is_cancelled,
+                            Path::new(&vault_path),
+                            |_batch| {},
+                        );
+                    }
+                } else {
+                    let attempted: HashSet<&str> =
+                        note_stale.iter().map(String::as_str).collect();
+                    let missing_extra: Vec<String> = reconcile
+                        .missing
+                        .iter()
+                        .filter(|path| !attempted.contains(path.as_str()))
+                        .cloned()
+                        .collect();
+                    let missing_prepared = if missing_extra.is_empty() {
+                        Vec::new()
+                    } else {
+                        let batch =
+                            basalt_vault::prepare_note_batch(&missing_extra, Path::new(&vault_path));
+                        if !batch.unreadable.is_empty() {
+                            eprintln!(
+                                "[index] {} document(s) could not be read; their text is not searchable",
+                                batch.unreadable.len()
+                            );
+                        }
+                        batch.notes
+                    };
+                    let total_prepared = prepared_for_sync.len() + missing_prepared.len();
+                    if total_prepared > 0 {
+                        tantivy_feed_total = total_prepared;
+                        let bulk = BulkIngestGuard::begin(&search_arc);
+                        {
+                            let mut search_guard = search_arc.write();
+                            if let Some(search) = &mut *search_guard {
+                                feed_prepared_search(
+                                    search,
+                                    prepared_for_sync
+                                        .iter()
+                                        .chain(missing_prepared.iter()),
+                                );
+                            }
+                        }
+                        if is_cancelled.load(Ordering::Relaxed)
+                            || token.is_stale()
+                            || session_token.is_stale()
+                        {
+                            drop(bulk);
+                        } else {
+                            bulk.finish();
+                        }
+                    } else if search_removals > 0 {
+                        let search_guard = search_arc.read();
+                        if let Some(search) = search_guard.as_ref() {
+                            let _ = search.commit();
+                        }
+                    }
+                }
+                // A pre-existing switcher was seeded from the cached vault at
+                // boot, so files added while closed are missing from it; bulk
+                // ingest skipped per-document inserts, register them once now.
+                if search_preexisting
+                    && !reconcile.missing.is_empty()
+                    && !is_cancelled.load(Ordering::Relaxed)
+                    && token.is_current()
+                    && session_token.is_current()
+                {
+                    let mut search_guard = search_arc.write();
+                    if let Some(search) = &mut *search_guard {
+                        search.add_switcher_paths(&reconcile.missing);
+                    }
+                }
             }
 
             // Sync updates to VaultDb (ADR-052). Runs also on the first
@@ -988,7 +1145,7 @@ pub fn start_background_mtime_sync(
                 }
             }
 
-            if (!tantivy_paths.is_empty() || has_deletions)
+            if (tantivy_feed_total > 0 || search_removals > 0)
                 && !is_cancelled.load(Ordering::Relaxed)
                 && token.is_current()
                 && session_token.is_current()
@@ -996,7 +1153,7 @@ pub fn start_background_mtime_sync(
                 crate::events::emit(
                     "vault://indexing-complete",
                     IndexingCompletePayload {
-                        total: tantivy_paths.len(),
+                        total: tantivy_feed_total.max(search_removals),
                         duration_ms: start_time.elapsed().as_millis() as u64,
                     },
                 );
@@ -1029,6 +1186,58 @@ mod tests {
                 .as_str(),
             "notes/a.md"
         );
+    }
+
+    #[test]
+    fn reconcile_plan_targets_added_file_instead_of_full_reindex() {
+        let note_files = vec!["a.md".to_string(), "b.md".to_string(), "c.md".to_string()];
+        let indexed = vec!["a.md".to_string(), "b.md".to_string()];
+        let plan = plan_index_reconcile(false, &note_files, &indexed);
+        assert!(!plan.full_reindex);
+        assert_eq!(plan.missing, vec!["c.md".to_string()]);
+        assert!(plan.ghosts.is_empty());
+    }
+
+    #[test]
+    fn reconcile_plan_targets_unreadable_skipped_file() {
+        // One unreadable note was skipped during ingest: doc_count is lower
+        // than note_files.len(), but only that path is retried — no vault-wide
+        // reindex pass.
+        let note_files = vec!["a.md".to_string(), "locked.md".to_string()];
+        let indexed = vec!["a.md".to_string()];
+        let plan = plan_index_reconcile(false, &note_files, &indexed);
+        assert!(!plan.full_reindex);
+        assert_eq!(plan.missing, vec!["locked.md".to_string()]);
+        assert!(plan.ghosts.is_empty());
+    }
+
+    #[test]
+    fn reconcile_plan_removes_ghosts_without_refeeding_present_notes() {
+        let note_files = vec!["a.md".to_string()];
+        let indexed = vec!["a.md".to_string(), "gone.md".to_string()];
+        let plan = plan_index_reconcile(false, &note_files, &indexed);
+        assert!(!plan.full_reindex);
+        assert!(plan.missing.is_empty());
+        assert_eq!(plan.ghosts, vec!["gone.md".to_string()]);
+    }
+
+    #[test]
+    fn reconcile_plan_is_empty_when_index_matches_disk() {
+        let note_files = vec!["a.md".to_string(), "b.md".to_string()];
+        let indexed = vec!["b.md".to_string(), "a.md".to_string()];
+        let plan = plan_index_reconcile(false, &note_files, &indexed);
+        assert!(!plan.full_reindex);
+        assert!(plan.missing.is_empty());
+        assert!(plan.ghosts.is_empty());
+    }
+
+    #[test]
+    fn reconcile_plan_full_reindex_only_for_fresh_index() {
+        let note_files = vec!["a.md".to_string(), "b.md".to_string()];
+        let plan = plan_index_reconcile(true, &note_files, &[]);
+        assert!(plan.full_reindex);
+        assert_eq!(plan.missing, note_files);
+        assert!(plan.ghosts.is_empty());
     }
 
     #[test]
