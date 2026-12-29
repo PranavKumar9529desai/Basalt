@@ -18,7 +18,7 @@ use wasmtime::Store;
 use wasmtime_wasi::p2::add_to_linker_sync;
 
 use crate::discovery;
-use crate::engine::{BasaltPlugin, EngineHost, PluginData};
+use crate::engine::{BasaltPlugin, EngineHost, EpochClock, PluginData};
 use crate::registry_adapter::{ContributionRegistry, SubscriptionRegistry};
 use crate::types::*;
 
@@ -26,6 +26,7 @@ use crate::types::*;
 /// wasmtime 48 resolves `&str` names only at the component root, but the
 /// exports nest under the interface instance (`basalt:plugin/plugin@0.2.0`),
 /// so callers must drill down with `ComponentExportIndex` (T6 finding).
+#[derive(Clone, Copy)]
 struct PluginExports {
     init: ComponentExportIndex,
     deinit: ComponentExportIndex,
@@ -67,6 +68,9 @@ struct PluginRuntime {
     /// Compiled component — reusable across enable/disable cycles. `None` when
     /// the plugin failed discovery (bad manifest / missing component).
     component: Option<Component>,
+    /// Resolved world exports cached once per component (avoids re-walking the
+    /// component export table on every call / enable / disable).
+    exports: Option<PluginExports>,
     /// Live instance (None when disabled, failed, or loaned out for a guest
     /// call — see [`PluginHost::take_guest_call`]).
     instance: Option<(Store<PluginData>, Instance)>,
@@ -151,6 +155,7 @@ pub struct GuestCall {
     store: Store<PluginData>,
     instance: Instance,
     epoch_ticks: Option<u64>,
+    epoch_clock: Option<EpochClock>,
 }
 
 /// Result of a loaned guest export call. A `Trapped` result is unrecoverable —
@@ -169,6 +174,7 @@ impl GuestCall {
 
     /// Run `handle-command` on the loaned store.
     pub fn run_command(&mut self, command_id: &str) -> GuestRun {
+        let _active = self.epoch_clock.as_ref().map(EpochClock::enter);
         self.arm_epoch();
         match self
             .instance
@@ -187,6 +193,7 @@ impl GuestCall {
     /// Run `handle-event` on the loaned store (trap semantics as
     /// [`GuestCall::run_command`]).
     pub fn run_event(&mut self, event: &str, payload: &str) -> GuestRun {
+        let _active = self.epoch_clock.as_ref().map(EpochClock::enter);
         self.arm_epoch();
         match self
             .instance
@@ -207,9 +214,10 @@ impl GuestCall {
 /// plugin, behind a five-method interface (ADR-046 §The module interface).
 pub struct PluginHost {
     ctx: Arc<PluginContext>,
-    engine_host: EngineHost,
+    /// Created lazily only when discovery found at least one valid plugin.
+    engine_host: Option<EngineHost>,
     /// Linker with WASI p2 + bindgen world registered — shared by all plugins.
-    linker: Linker<PluginData>,
+    linker: Option<Linker<PluginData>>,
     /// Runtimes in topological (dep) order.
     runtimes: Vec<PluginRuntime>,
     /// Command/view → owning plugin, populated by `ui::register-*` (used to
@@ -229,52 +237,58 @@ impl PluginHost {
     pub fn boot(ctx: Arc<PluginContext>, config: &PluginConfig) -> Result<Self> {
         let discovery::Discover { ready, failed } = discovery::discover(&ctx.plugins_dir, config)?;
 
-        let engine_host = EngineHost::new(config)?;
-        let engine = engine_host.engine().clone();
-
-        let mut linker: Linker<PluginData> = Linker::new(&engine);
-        add_to_linker_sync(&mut linker)
-            .map_err(|e| PluginError::Host(format!("WASI p2 linker: {e:#}")))?;
-        BasaltPlugin::add_to_linker::<_, HasSelf<_>>(&mut linker, |data: &mut PluginData| data)
-            .map_err(|e| PluginError::Host(format!("bindgen linker: {e:#}")))?;
-
         let mut runtimes: Vec<PluginRuntime> = Vec::with_capacity(ready.len() + failed.len());
-        for (manifest, dir) in ready {
-            let component_path = dir.join(COMPONENT_FILE);
-            let compiled = std::fs::read(&component_path)
-                .map_err(|e| format!("cannot read component: {e:#}"))
-                .and_then(|bytes| {
-                    Component::new(&engine, &bytes).map_err(|e| format!("compile: {e:#}"))
-                });
-            match compiled {
-                Ok(component) => runtimes.push(PluginRuntime {
-                    manifest,
-                    dir,
-                    component: Some(component),
-                    instance: None,
-                    executing: false,
-                    failure: None,
-                }),
-                Err(reason) => {
-                    ctx.log
-                        .error(&format!("plugin `{}`: {reason}", manifest.id));
-                    runtimes.push(PluginRuntime {
+        let (engine_host, linker) = if ready.is_empty() {
+            (None, None)
+        } else {
+            let engine_host = EngineHost::new(config)?;
+            let mut linker: Linker<PluginData> = Linker::new(engine_host.engine());
+            add_to_linker_sync(&mut linker)
+                .map_err(|e| PluginError::Host(format!("WASI p2 linker: {e:#}")))?;
+            BasaltPlugin::add_to_linker::<_, HasSelf<_>>(&mut linker, |data: &mut PluginData| data)
+                .map_err(|e| PluginError::Host(format!("bindgen linker: {e:#}")))?;
+            let engine = engine_host.engine();
+            for (manifest, dir) in ready {
+                let component_path = dir.join(COMPONENT_FILE);
+                let compiled = std::fs::read(&component_path)
+                    .map_err(|e| format!("cannot read component: {e:#}"))
+                    .and_then(|bytes| {
+                        Component::new(engine, &bytes).map_err(|e| format!("compile: {e:#}"))
+                    });
+                match compiled {
+                    Ok(component) => runtimes.push(PluginRuntime {
                         manifest,
                         dir,
-                        component: None,
+                        component: Some(component),
+                        exports: None,
                         instance: None,
                         executing: false,
-                        failure: Some(reason),
-                    });
+                        failure: None,
+                    }),
+                    Err(reason) => {
+                        ctx.log
+                            .error(&format!("plugin `{}`: {reason}", manifest.id));
+                        runtimes.push(PluginRuntime {
+                            manifest,
+                            dir,
+                            component: None,
+                            exports: None,
+                            instance: None,
+                            executing: false,
+                            failure: Some(reason),
+                        });
+                    }
                 }
             }
-        }
+            (Some(engine_host), Some(linker))
+        };
         for f in failed {
             ctx.log.error(&format!("plugin `{}`: {}", f.id, f.reason));
             runtimes.push(PluginRuntime {
                 manifest: fallback_manifest(&f.id),
                 dir: f.dir,
                 component: None,
+                exports: None,
                 instance: None,
                 executing: false,
                 failure: Some(f.reason),
@@ -316,55 +330,67 @@ impl PluginHost {
         let Some(idx) = self.index_of(plugin_id) else {
             return;
         };
-        let rt = &mut self.runtimes[idx];
-        if rt.instance.is_some() || rt.failure.is_some() {
+        if self.runtimes[idx].instance.is_some() || self.runtimes[idx].failure.is_some() {
             return;
         }
-
-        let id = rt.manifest.id.clone();
-        let Some(component) = rt.component.clone() else {
+        let id = self.runtimes[idx].manifest.id.clone();
+        let Some(component) = self.runtimes[idx].component.clone() else {
             return; // discovery failure already recorded
         };
-        let exports = match PluginExports::resolve(&component, &id) {
-            Ok(e) => e,
-            Err(e) => {
-                let reason = e.to_string();
-                rt.failure = Some(reason.clone());
-                self.ctx.log.error(&format!("plugin `{id}`: {reason}"));
-                return;
-            }
+        let exports = match self.runtimes[idx].exports {
+            Some(exports) => exports,
+            None => match PluginExports::resolve(&component, &id) {
+                Ok(exports) => {
+                    self.runtimes[idx].exports = Some(exports);
+                    exports
+                }
+                Err(e) => {
+                    let reason = e.to_string();
+                    self.runtimes[idx].failure = Some(reason.clone());
+                    self.ctx.log.error(&format!("plugin `{id}`: {reason}"));
+                    return;
+                }
+            },
         };
-        let data = self.engine_host.store(
-            &self.ctx,
-            &rt.manifest,
-            &self.contributions,
-            &self.subscriptions,
-        );
-        let mut store = Store::new(self.engine_host.engine(), data);
-        store.limiter(|data| &mut data.limiter);
-        self.engine_host.arm_epoch(&mut store);
-
-        match self.linker.instantiate(&mut store, &component) {
-            Ok(instance) => {
-                let init = instance.get_typed_func::<(), ()>(&mut store, exports.init);
-                match init.and_then(|f| {
-                    self.engine_host.arm_epoch(&mut store);
-                    f.call(&mut store, ())
-                }) {
-                    Ok(()) => {
-                        rt.instance = Some((store, instance));
-                        self.ctx.log.info(&format!("plugin `{id}`: Loaded"));
-                    }
-                    Err(e) => {
-                        rt.failure = Some(format!("init failed: {e:#}"));
-                        let reason = rt.failure.clone().unwrap_or_default();
-                        self.ctx.log.error(&format!("plugin `{id}`: {reason}"));
+        let manifest = self.runtimes[idx].manifest.clone();
+        let init_result: std::result::Result<(Store<PluginData>, Instance), String> = {
+            let Some(engine_host) = self.engine_host.as_ref() else {
+                return;
+            };
+            let Some(linker) = self.linker.as_ref() else {
+                return;
+            };
+            let data = engine_host.store(
+                &self.ctx,
+                &manifest,
+                &self.contributions,
+                &self.subscriptions,
+            );
+            let mut store = Store::new(engine_host.engine(), data);
+            store.limiter(|data| &mut data.limiter);
+            engine_host.arm_epoch(&mut store);
+            let _active = engine_host.enter_active_call();
+            match linker.instantiate(&mut store, &component) {
+                Ok(instance) => {
+                    let init = instance.get_typed_func::<(), ()>(&mut store, exports.init);
+                    match init.and_then(|f| {
+                        engine_host.arm_epoch(&mut store);
+                        f.call(&mut store, ())
+                    }) {
+                        Ok(()) => Ok((store, instance)),
+                        Err(e) => Err(format!("init failed: {e:#}")),
                     }
                 }
+                Err(e) => Err(format!("instantiation failed: {e:#}")),
             }
-            Err(e) => {
-                rt.failure = Some(format!("instantiation failed: {e:#}"));
-                let reason = rt.failure.clone().unwrap_or_default();
+        };
+        match init_result {
+            Ok((store, instance)) => {
+                self.runtimes[idx].instance = Some((store, instance));
+                self.ctx.log.info(&format!("plugin `{id}`: Loaded"));
+            }
+            Err(reason) => {
+                self.runtimes[idx].failure = Some(reason.clone());
                 self.ctx.log.error(&format!("plugin `{id}`: {reason}"));
             }
         }
@@ -374,29 +400,25 @@ impl PluginHost {
     /// instance. Contributions/subscriptions are detached by the caller so
     /// both `shutdown` and `disable` share the teardown.
     fn unload(&mut self, idx: usize) {
-        let rt = &mut self.runtimes[idx];
-        if let Some((mut store, instance)) = rt.instance.take() {
-            let id = rt.manifest.id.clone();
-            self.engine_host.arm_epoch(&mut store);
-            let exports = rt
-                .component
-                .clone()
-                .map(|c| PluginExports::resolve(&c, &id))
-                .transpose();
-            match exports {
-                Ok(Some(exports)) => {
-                    if let Ok(deinit) =
-                        instance.get_typed_func::<(), ()>(&mut store, exports.deinit)
-                    {
-                        if let Err(e) = deinit.call(&mut store, ()) {
-                            self.ctx
-                                .log
-                                .warn(&format!("plugin `{id}`: deinit failed: {e:#}"));
-                        }
-                    }
-                }
-                Ok(None) => {}
-                Err(e) => self.ctx.log.warn(&format!("plugin `{id}`: {e:#}")),
+        let Some((mut store, instance)) = self.runtimes[idx].instance.take() else {
+            return;
+        };
+        let id = self.runtimes[idx].manifest.id.clone();
+        if let Some(engine_host) = self.engine_host.as_ref() {
+            engine_host.arm_epoch(&mut store);
+        }
+        let Some(exports) = self.runtimes[idx].exports else {
+            return;
+        };
+        let _active = self
+            .engine_host
+            .as_ref()
+            .and_then(EngineHost::enter_active_call);
+        if let Ok(deinit) = instance.get_typed_func::<(), ()>(&mut store, exports.deinit) {
+            if let Err(e) = deinit.call(&mut store, ()) {
+                self.ctx
+                    .log
+                    .warn(&format!("plugin `{id}`: deinit failed: {e:#}"));
             }
         }
     }
@@ -509,13 +531,15 @@ impl PluginHost {
                 "plugin `{plugin_id}` is not loaded"
             )));
         };
+        let Some(exports) = rt.exports else {
+            rt.instance = Some((store, instance));
+            return Err(PluginError::Host(format!(
+                "plugin `{plugin_id}` has no resolved exports"
+            )));
+        };
         rt.executing = true;
-        let component = rt
-            .component
-            .clone()
-            .ok_or_else(|| PluginError::Host(format!("plugin `{plugin_id}` has no component")))?;
-        let exports = PluginExports::resolve(&component, plugin_id)?;
-        let epoch_ticks = self.engine_host.epoch_ticks();
+        let epoch_ticks = self.engine_host.as_ref().and_then(EngineHost::epoch_ticks);
+        let epoch_clock = self.engine_host.as_ref().and_then(EngineHost::epoch_clock);
         Ok(GuestCall {
             idx,
             id: plugin_id.clone(),
@@ -523,6 +547,7 @@ impl PluginHost {
             store,
             instance,
             epoch_ticks,
+            epoch_clock,
         })
     }
 
@@ -624,5 +649,36 @@ mod tests {
     fn host_is_send() {
         fn assert_send<T: Send>() {}
         assert_send::<PluginHost>();
+    }
+
+    #[test]
+    fn empty_plugins_dir_boots_without_engine_host() {
+        use crate::types::noop::{
+            NoopEditor, NoopEvents, NoopLog, NoopMetadata, NoopNet, NoopPrompt, NoopRegistry,
+            NoopSearch, NoopStorage, NoopVault,
+        };
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        let ctx = Arc::new(PluginContext {
+            plugins_dir: dir.path().to_path_buf(),
+            vault_root: PathBuf::new(),
+            real_vault_root: PathBuf::new(),
+            registry: Arc::new(NoopRegistry),
+            vault: Arc::new(NoopVault),
+            metadata: Arc::new(NoopMetadata),
+            storage: Arc::new(NoopStorage),
+            log: Arc::new(NoopLog),
+            events: Arc::new(NoopEvents),
+            editor: Arc::new(NoopEditor),
+            search: Arc::new(NoopSearch),
+            net: Arc::new(NoopNet),
+            prompt: Arc::new(NoopPrompt),
+        });
+        let host = PluginHost::boot(ctx, &PluginConfig::default()).expect("boot");
+        assert!(host.plugins().is_empty());
+        assert!(
+            host.engine_host.is_none(),
+            "an empty plugin directory must not construct a Wasmtime engine"
+        );
     }
 }

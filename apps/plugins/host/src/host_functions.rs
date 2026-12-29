@@ -14,6 +14,7 @@ use crate::capabilities::*;
 use crate::engine::basalt::plugin::search::SearchResult;
 use crate::engine::basalt::plugin::types::{ExtensionSpec, HttpResponse};
 use crate::engine::PluginData;
+use crate::types::PluginContext;
 
 /// The WIT error type for fallible host calls is `string`, matching the
 /// canonical WIT (`result<T, string>`).
@@ -33,7 +34,8 @@ pub type WitResult<T> = std::result::Result<T, String>;
 /// check alone lets through, because `PathBuf::push` then replaces the whole
 /// path rather than appending. On Unix a backslash is an ordinary filename
 /// character and stays part of the segment, which is correct there.
-fn resolve_vault_path(root: &Path, input: &str) -> WitResult<String> {
+fn resolve_vault_path(ctx: &PluginContext, input: &str) -> WitResult<String> {
+    let root = ctx.vault_root.as_path();
     if root.as_os_str().is_empty() {
         return Err("vault root is not configured".to_string());
     }
@@ -68,8 +70,14 @@ fn resolve_vault_path(root: &Path, input: &str) -> WitResult<String> {
         return Err(format!("vault path `{input}` resolves to the vault root"));
     }
     let rel = parts.join("/");
-    let real_root =
-        fs::canonicalize(root).map_err(|e| format!("vault root is not readable: {e}"))?;
+    let fallback_root;
+    let real_root: &Path = if ctx.real_vault_root.as_os_str().is_empty() {
+        fallback_root =
+            fs::canonicalize(root).map_err(|e| format!("vault root is not readable: {e}"))?;
+        &fallback_root
+    } else {
+        &ctx.real_vault_root
+    };
 
     // Canonicalize the deepest EXISTING ancestor: a write to a not-yet-created
     // file under a symlinked directory resolves the symlink through the parent
@@ -82,7 +90,7 @@ fn resolve_vault_path(root: &Path, input: &str) -> WitResult<String> {
     if anc != root {
         let real_anc = fs::canonicalize(anc)
             .map_err(|e| format!("vault path `{input}` is not canonicalizable: {e}"))?;
-        if !real_anc.starts_with(&real_root) {
+        if !real_anc.starts_with(real_root) {
             return Err(format!(
                 "vault path `{input}` escapes the vault root via symlink"
             ));
@@ -103,10 +111,10 @@ fn resolve_vault_path(root: &Path, input: &str) -> WitResult<String> {
             };
             let inside = if resolved.exists() {
                 fs::canonicalize(&resolved)
-                    .map(|r| r.starts_with(&real_root))
+                    .map(|r| r.starts_with(real_root))
                     .unwrap_or(false)
             } else {
-                resolved.starts_with(&real_root)
+                resolved.starts_with(real_root)
             };
             if !inside {
                 return Err(format!(
@@ -145,7 +153,7 @@ impl PluginData {
 impl crate::engine::basalt::plugin::vault::Host for PluginData {
     fn read_note(&mut self, path: String) -> WitResult<String> {
         self.require_cap(CAP_VAULT_READ)?;
-        let path = resolve_vault_path(&self.ctx.vault_root, &path)?;
+        let path = resolve_vault_path(&self.ctx, &path)?;
         self.ctx
             .vault
             .read_note(&path)
@@ -157,7 +165,7 @@ impl crate::engine::basalt::plugin::vault::Host for PluginData {
             return Vec::new();
         }
         let dir = match dir {
-            Some(d) => match resolve_vault_path(&self.ctx.vault_root, &d) {
+            Some(d) => match resolve_vault_path(&self.ctx, &d) {
                 Ok(d) => Some(d),
                 Err(e) => {
                     self.ctx
@@ -175,7 +183,7 @@ impl crate::engine::basalt::plugin::vault::Host for PluginData {
         if !self.granted(CAP_VAULT_READ) {
             return false;
         }
-        match resolve_vault_path(&self.ctx.vault_root, &path) {
+        match resolve_vault_path(&self.ctx, &path) {
             Ok(path) => self.ctx.vault.path_exists(&path),
             Err(e) => {
                 self.ctx
@@ -188,7 +196,7 @@ impl crate::engine::basalt::plugin::vault::Host for PluginData {
 
     fn write_note(&mut self, path: String, content: String) -> WitResult<()> {
         self.require_cap(CAP_VAULT_WRITE)?;
-        let path = resolve_vault_path(&self.ctx.vault_root, &path)?;
+        let path = resolve_vault_path(&self.ctx, &path)?;
         self.ctx
             .vault
             .write_note(&path, &content)
@@ -197,7 +205,7 @@ impl crate::engine::basalt::plugin::vault::Host for PluginData {
 
     fn create_note(&mut self, path: String, content: String) -> WitResult<()> {
         self.require_cap(CAP_VAULT_WRITE)?;
-        let path = resolve_vault_path(&self.ctx.vault_root, &path)?;
+        let path = resolve_vault_path(&self.ctx, &path)?;
         self.ctx
             .vault
             .create_note(&path, &content)
@@ -206,7 +214,7 @@ impl crate::engine::basalt::plugin::vault::Host for PluginData {
 
     fn delete_note(&mut self, path: String) -> WitResult<()> {
         self.require_cap(CAP_VAULT_WRITE)?;
-        let path = resolve_vault_path(&self.ctx.vault_root, &path)?;
+        let path = resolve_vault_path(&self.ctx, &path)?;
         self.ctx
             .vault
             .delete_note(&path)
@@ -215,8 +223,8 @@ impl crate::engine::basalt::plugin::vault::Host for PluginData {
 
     fn rename_note(&mut self, from_path: String, to_path: String) -> WitResult<()> {
         self.require_cap(CAP_VAULT_WRITE)?;
-        let from_path = resolve_vault_path(&self.ctx.vault_root, &from_path)?;
-        let to_path = resolve_vault_path(&self.ctx.vault_root, &to_path)?;
+        let from_path = resolve_vault_path(&self.ctx, &from_path)?;
+        let to_path = resolve_vault_path(&self.ctx, &to_path)?;
         self.ctx
             .vault
             .rename_note(&from_path, &to_path)
@@ -231,7 +239,7 @@ impl crate::engine::basalt::plugin::vault::Host for PluginData {
 impl crate::engine::basalt::plugin::metadata::Host for PluginData {
     fn frontmatter(&mut self, path: String) -> WitResult<HashMap<String, String>> {
         self.require_cap(CAP_METADATA_READ)?;
-        let path = resolve_vault_path(&self.ctx.vault_root, &path)?;
+        let path = resolve_vault_path(&self.ctx, &path)?;
         self.ctx
             .metadata
             .frontmatter(&path)
@@ -251,7 +259,7 @@ impl crate::engine::basalt::plugin::metadata::Host for PluginData {
         if !self.granted(CAP_METADATA_READ) {
             return Vec::new();
         }
-        match resolve_vault_path(&self.ctx.vault_root, &path) {
+        match resolve_vault_path(&self.ctx, &path) {
             Ok(path) => self.ctx.metadata.backlinks(&path),
             Err(e) => {
                 self.ctx
@@ -266,7 +274,7 @@ impl crate::engine::basalt::plugin::metadata::Host for PluginData {
         if !self.granted(CAP_METADATA_READ) {
             return Vec::new();
         }
-        match resolve_vault_path(&self.ctx.vault_root, &path) {
+        match resolve_vault_path(&self.ctx, &path) {
             Ok(path) => self.ctx.metadata.outgoing_links(&path),
             Err(e) => {
                 self.ctx

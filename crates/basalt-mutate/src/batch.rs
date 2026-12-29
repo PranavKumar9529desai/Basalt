@@ -100,7 +100,7 @@ impl NoteMutationBatchResult {
 pub struct NoteMutationBatch<'a> {
     source: &'a str,
     frontmatter: FrontmatterOverlay,
-    body: BodyOverlay<'a>,
+    body: Option<BodyOverlay<'a>>,
     body_tags_cache: Option<Vec<String>>,
     outcomes: Vec<NoteMutationOutcome>,
 }
@@ -111,10 +111,23 @@ impl<'a> NoteMutationBatch<'a> {
         Self {
             source,
             frontmatter: FrontmatterOverlay::scan(source),
-            body: BodyOverlay::new(source),
+            body: None,
             body_tags_cache: None,
             outcomes: Vec::new(),
         }
+    }
+
+    /// Lazily construct the body overlay on the first body/task/inline-field
+    /// mutation. Pure frontmatter edits never pay for line splitting, task
+    /// parsing, or inline-field scanning.
+    fn ensure_body(&mut self) -> &mut BodyOverlay<'a> {
+        let source = self.source;
+        self.body.get_or_insert_with(|| BodyOverlay::new(source))
+    }
+
+    #[cfg(test)]
+    pub(crate) fn body_overlay_initialized(&self) -> bool {
+        self.body.is_some()
     }
 
     /// Apply one mutation eagerly against the logical overlay, recording its
@@ -163,7 +176,7 @@ impl<'a> NoteMutationBatch<'a> {
             body_tags_cache: _,
             outcomes,
         } = self;
-        let body_patches = body.patches();
+        let body_patches = body.as_ref().map(BodyOverlay::patches).unwrap_or_default();
         let body_nonempty = body_patches
             .iter()
             .any(|(_, replacement)| !replacement.is_empty());
@@ -194,26 +207,31 @@ impl<'a> NoteMutationBatch<'a> {
         request: &RowPropertyRequest<'_>,
     ) -> Result<AppliedMutation, MutatorError> {
         let key = resolve_property_input(request.property)?;
-        let inline_matches = self.body.file_occurrences(&key);
         let frontmatter_has_key = self.frontmatter.contains_projected_key(&key);
         let builtin_file_tags = request.property.trim() == "file.tags";
-        let route = if builtin_file_tags {
+        let route = if builtin_file_tags || frontmatter_has_key {
             PropertyTarget::Frontmatter
         } else {
             match request.target {
                 Some(PropertyTarget::Frontmatter) => PropertyTarget::Frontmatter,
-                Some(PropertyTarget::InlineBody) if !frontmatter_has_key => {
-                    PropertyTarget::InlineBody
+                Some(PropertyTarget::InlineBody) => PropertyTarget::InlineBody,
+                _ => {
+                    let has_inline = match self.body.as_ref() {
+                        Some(body) => !body.file_occurrences(&key).is_empty(),
+                        None => source_has_inline_occurrence(self.source, &key),
+                    };
+                    if has_inline {
+                        PropertyTarget::InlineBody
+                    } else {
+                        PropertyTarget::Frontmatter
+                    }
                 }
-                _ if frontmatter_has_key => PropertyTarget::Frontmatter,
-                _ if !inline_matches.is_empty() => PropertyTarget::InlineBody,
-                _ => PropertyTarget::Frontmatter,
             }
         };
         match route {
             PropertyTarget::Frontmatter => self.mutate_frontmatter(request.property, request.op),
             PropertyTarget::InlineBody => {
-                let outcome = self.body.mutate_inline_file(&key, request.op)?;
+                let outcome = self.ensure_body().mutate_inline_file(&key, request.op)?;
                 Ok(AppliedMutation {
                     key: outcome.key,
                     changed: outcome.changed,
@@ -244,44 +262,48 @@ impl<'a> NoteMutationBatch<'a> {
         if is_task_read_only_key(&key) {
             return Err(MutatorError::ReadOnlyProperty(request.property.to_string()));
         }
-        if !self.body.original_line_exists(line_no) {
-            return Err(MutatorError::StaleRow(format!(
-                "task row line {line_no} is out of range"
-            )));
-        }
-        let original_desc = self
-            .body
-            .original_task_description(line_no)
-            .ok_or_else(|| {
-                MutatorError::StaleRow(format!(
-                    "line {line_no} is not a task line; the row is stale"
-                ))
-            })?
-            .to_string();
-        let current = self.body.task_line_text(line_no).unwrap_or_default();
-        if basalt_task::parse_task_line(&current).is_none() {
-            return Err(MutatorError::StaleRow(format!(
-                "line {line_no} is not a task line; the row is stale"
-            )));
-        }
-        if let Some(expected) = request.expected_line {
-            if original_desc != expected {
+        let route = {
+            let body = self.ensure_body();
+            if !body.original_line_exists(line_no) {
                 return Err(MutatorError::StaleRow(format!(
-                    "task row line {line_no} no longer holds '{expected}'; the row is stale"
+                    "task row line {line_no} is out of range"
                 )));
             }
-        }
-        let inline_matches = task_fields_for_key(&current, line_no, &key)?;
-        let route = match request.target {
-            Some(PropertyTarget::Frontmatter) => TaskRoute::Frontmatter,
-            Some(PropertyTarget::InlineTask) => TaskRoute::InlineTask,
-            _ if !inline_matches.is_empty() => TaskRoute::InlineTask,
-            _ if is_task_grammar_key(&key) => TaskRoute::Grammar,
-            _ => TaskRoute::Frontmatter,
+            let original_desc = body
+                .original_task_description(line_no)
+                .ok_or_else(|| {
+                    MutatorError::StaleRow(format!(
+                        "line {line_no} is not a task line; the row is stale"
+                    ))
+                })?
+                .to_string();
+            let current = body.task_line_text(line_no).unwrap_or_default();
+            if basalt_task::parse_task_line(&current).is_none() {
+                return Err(MutatorError::StaleRow(format!(
+                    "line {line_no} is not a task line; the row is stale"
+                )));
+            }
+            if let Some(expected) = request.expected_line {
+                if original_desc != expected {
+                    return Err(MutatorError::StaleRow(format!(
+                        "task row line {line_no} no longer holds '{expected}'; the row is stale"
+                    )));
+                }
+            }
+            let inline_matches = task_fields_for_key(&current, line_no, &key)?;
+            match request.target {
+                Some(PropertyTarget::Frontmatter) => TaskRoute::Frontmatter,
+                Some(PropertyTarget::InlineTask) => TaskRoute::InlineTask,
+                _ if !inline_matches.is_empty() => TaskRoute::InlineTask,
+                _ if is_task_grammar_key(&key) => TaskRoute::Grammar,
+                _ => TaskRoute::Frontmatter,
+            }
         };
         match route {
             TaskRoute::InlineTask => {
-                let outcome = self.body.mutate_inline_task(line_no, &key, request.op)?;
+                let outcome = self
+                    .ensure_body()
+                    .mutate_inline_task(line_no, &key, request.op)?;
                 Ok(AppliedMutation {
                     key: outcome.key,
                     changed: outcome.changed,
@@ -294,7 +316,8 @@ impl<'a> NoteMutationBatch<'a> {
             }
             TaskRoute::Frontmatter => self.mutate_frontmatter(request.property, request.op),
             TaskRoute::Grammar => {
-                let outcome = mutate_task_line_grammar(&mut self.body, line_no, &key, request.op)?;
+                let outcome =
+                    mutate_task_line_grammar(self.ensure_body(), line_no, &key, request.op)?;
                 Ok(AppliedMutation {
                     key: outcome.key,
                     changed: outcome.changed,
@@ -324,7 +347,7 @@ impl<'a> NoteMutationBatch<'a> {
             if let Some(tags) = body_tags_cache.as_ref() {
                 return tags.clone();
             }
-            let tags = body_tags(source, body);
+            let tags = body_tags(source, body.as_ref());
             *body_tags_cache = Some(tags.clone());
             tags
         })?;
@@ -340,10 +363,10 @@ impl<'a> NoteMutationBatch<'a> {
     }
 }
 
-fn body_tags(source: &str, body: &BodyOverlay<'_>) -> Vec<String> {
+fn body_tags(source: &str, body: Option<&BodyOverlay<'_>>) -> Vec<String> {
     let body_start = frontmatter_bounds(source).map_or(0, |bounds| bounds.body_start);
-    let patches = body.patches();
-    let content = materialize(source, patches);
+    let rewritten = body.map(|body| materialize(source, body.patches()));
+    let content = rewritten.as_deref().unwrap_or(source);
     if body_start >= content.len() {
         return Vec::new();
     }
@@ -352,6 +375,33 @@ fn body_tags(source: &str, body: &BodyOverlay<'_>) -> Vec<String> {
         .iter()
         .map(ToString::to_string)
         .collect()
+}
+
+/// Lightweight inline-field existence check for row routing, so an ambiguous
+/// property edit can resolve to frontmatter without constructing the full
+/// body overlay (no task parsing, no line-node allocation).
+fn source_has_inline_occurrence(source: &str, key: &str) -> bool {
+    if !source.contains("::") {
+        return false;
+    }
+    let bom_len = if source.starts_with('\u{feff}') { 3 } else { 0 };
+    let body_start = frontmatter_bounds(source)
+        .map_or(bom_len, |bounds| bounds.body_start)
+        .max(bom_len);
+    if body_start > source.len() {
+        return false;
+    }
+    let canonical = basalt_parser::canonical_inline_key(key);
+    let exact = key == canonical;
+    basalt_parser::locate_inline_fields(&source[body_start..])
+        .iter()
+        .any(|field| {
+            if exact {
+                field.canonical_key == canonical
+            } else {
+                field.raw_key == key || field.canonical_key == canonical
+            }
+        })
 }
 
 fn materialize(source: &str, mut patches: Vec<(Range<usize>, String)>) -> String {

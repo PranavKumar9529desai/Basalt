@@ -15,7 +15,6 @@ wasmtime = { version = "48", features = [
   "component-model",
   "cranelift",
   "cache",
-  "incremental-cache",
 ] }
 wasmtime-wasi = { version = "48", features = ["p2"] }
 

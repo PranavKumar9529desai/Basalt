@@ -975,3 +975,71 @@ fn batch_uses_single_error_outcome_for_single_mutation_wrapper_and_serde_contrac
         "invalidFrontmatter"
     );
 }
+
+#[test]
+fn pure_frontmatter_mutations_never_initialize_body_overlay() {
+    let input = "---\ntitle: Alpha\ntags:\n  - work\n---\n# Heading\ninline:: value\n- [ ] Ship release #ship\n";
+    let mut batch = NoteMutationBatch::new(input);
+    assert!(
+        !batch.body_overlay_initialized(),
+        "construction must be lazy"
+    );
+
+    let title = text("Beta");
+    let applied = batch
+        .apply(&request("note.md", "title", &title, None, None))
+        .unwrap();
+    assert_eq!(applied.target, Some(PropertyTarget::Frontmatter));
+    assert!(!batch.body_overlay_initialized());
+
+    // Existing frontmatter key with an inline-body replay target still routes
+    // to frontmatter and skips body overlay construction.
+    let status = text("done");
+    let applied = batch
+        .apply(&request(
+            "note.md",
+            "title",
+            &status,
+            None,
+            Some(PropertyTarget::Frontmatter),
+        ))
+        .unwrap();
+    assert_eq!(applied.target, Some(PropertyTarget::Frontmatter));
+    assert!(!batch.body_overlay_initialized());
+
+    // A new property with no inline occurrence resolves to frontmatter without
+    // building the task/inline overlay.
+    let rating = number(5.0);
+    let applied = batch
+        .apply(&request("note.md", "rating", &rating, None, None))
+        .unwrap();
+    assert_eq!(applied.target, Some(PropertyTarget::Frontmatter));
+    assert!(!batch.body_overlay_initialized());
+
+    // Frontmatter tags edit reads body tags directly from source, still lazy.
+    let add_tag = PropertyMutationOp::ListAdd {
+        item: TypedValue::Text {
+            value: "new".to_string(),
+        },
+    };
+    let applied = batch
+        .apply(&request("note.md", "tags", &add_tag, None, None))
+        .unwrap();
+    assert_eq!(applied.target, Some(PropertyTarget::Frontmatter));
+    assert!(!batch.body_overlay_initialized());
+
+    let result = batch.finish();
+    assert!(result.changed);
+    assert!(result.content.contains("title: done"));
+    assert!(result.content.contains("rating: 5"));
+    assert!(result.content.contains("inline:: value"));
+
+    // The first inline-field mutation initializes the overlay.
+    let mut inline_batch = NoteMutationBatch::new(input);
+    let inline = text("updated");
+    let applied = inline_batch
+        .apply(&request("note.md", "inline", &inline, None, None))
+        .unwrap();
+    assert_eq!(applied.target, Some(PropertyTarget::InlineBody));
+    assert!(inline_batch.body_overlay_initialized());
+}

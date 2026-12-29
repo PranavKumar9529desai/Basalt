@@ -130,6 +130,7 @@ fn ctx(plugins_dir: PathBuf, rec: &Arc<Recorder>) -> Arc<PluginContext> {
     Arc::new(PluginContext {
         plugins_dir,
         vault_root: PathBuf::new(),
+        real_vault_root: PathBuf::new(),
         registry: Arc::new(RecordingRegistry(rec.clone())),
         vault: Arc::new(NoopVault),
         metadata: Arc::new(NoopMetadata),

@@ -218,9 +218,16 @@ impl LogPort for AppLogPort {
 /// Port wiring for one boot: real vault/metadata/storage/search/net/events/registry adapters.
 /// `ports` is cloned once per adapter — all fields are `Arc`s, so that is cheap.
 fn build_context(plugins_dir: &Path, vault_root: &str, ports: &PluginPorts) -> PluginContext {
+    let vault_root_path = Path::new(vault_root).to_path_buf();
+    let real_vault_root = if vault_root.is_empty() {
+        PathBuf::new()
+    } else {
+        std::fs::canonicalize(&vault_root_path).unwrap_or_default()
+    };
     PluginContext {
         plugins_dir: plugins_dir.to_path_buf(),
-        vault_root: Path::new(vault_root).to_path_buf(),
+        vault_root: vault_root_path,
+        real_vault_root,
         registry: Arc::new(AppRegistryAdapter::new(ports.clone())),
         vault: Arc::new(AppVaultPort::new(ports.clone())),
         metadata: Arc::new(AppMetadataPort::new(ports.clone())),
@@ -356,23 +363,28 @@ pub fn dispatch_boot(state: &AppState, vault_path: &str) {
 /// touching the host; the vault is read from app state, never passed in.
 pub async fn ensure_booted(state: &AppState) -> AppResult<()> {
     let vault_path = current_vault(state)?;
-    let has_plugins = vault_has_plugins(&vault_path);
-    state.plugins_active.store(has_plugins, Ordering::Release);
-    if !has_plugins {
-        return Ok(());
-    }
-    // Fast path — a boot in flight waits on BOOT_LOCK inside boot_blocking and
-    // then reuses the stored host, so this cannot double-compile.
-    let slots = {
-        let guard = state.plugins.lock();
-        match guard.as_ref() {
-            Some((booted_for, _)) if booted_for == &vault_path => return Ok(()),
-            _ => state.plugins.clone(),
-        }
-    };
+    let slots = state.plugins.clone();
+    let active = state.plugins_active.clone();
     let ports = PluginPorts::from_state(state);
-    let cache_config_path = wasm_cache_config();
+    // Directory scanning and cache-file creation are filesystem work; keep
+    // them off the Tokio async reactor and preserve the Wave 0 active gate.
     tokio::task::spawn_blocking(move || {
+        let has_plugins = vault_has_plugins(&vault_path);
+        active.store(has_plugins, Ordering::Release);
+        if !has_plugins {
+            return Ok(());
+        }
+        // Fast path — a boot in flight waits on BOOT_LOCK inside boot_blocking
+        // and then reuses the stored host, so this cannot double-compile.
+        {
+            let guard = slots.lock();
+            if let Some((booted_for, _)) = guard.as_ref() {
+                if booted_for == &vault_path {
+                    return Ok(());
+                }
+            }
+        }
+        let cache_config_path = wasm_cache_config();
         boot_blocking(slots, &vault_path, ports, cache_config_path)
     })
     .await

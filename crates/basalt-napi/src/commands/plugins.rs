@@ -5,8 +5,7 @@ use basalt_plugin_host::PluginId;
 
 use crate::app_state::AppState;
 use crate::core::plugins::{
-    current_vault, dispatch_event_unlocked, ensure_booted, execute_command_unlocked,
-    vault_has_plugins, with_host, with_host_mut,
+    dispatch_event_unlocked, ensure_booted, execute_command_unlocked, with_host_mut,
 };
 use crate::error::{AppError, AppResult};
 
@@ -19,10 +18,18 @@ pub async fn list_plugins(
     state: &AppState,
 ) -> AppResult<Vec<basalt_plugin_host::PluginInfo>> {
     ensure_booted(&state).await?;
-    if !vault_has_plugins(&current_vault(&state)?) {
-        return Ok(Vec::new());
-    }
-    with_host(&state, |host| Ok(host.plugins())).await
+    let plugins = state.plugins.clone();
+    tokio::task::spawn_blocking(
+        move || -> AppResult<Vec<basalt_plugin_host::PluginInfo>> {
+            let guard = plugins.lock();
+            match guard.as_ref() {
+                Some((_, host)) => Ok(host.plugins()),
+                None => Ok(Vec::new()),
+            }
+        },
+    )
+    .await
+    .map_err(|e| AppError::Other(format!("plugin task panicked: {e}")))?
 }
 
 /// Enable/disable a plugin by id. Returns the refreshed plugin list so the

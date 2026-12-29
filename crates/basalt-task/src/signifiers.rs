@@ -321,11 +321,14 @@ pub fn parse_signifiers(desc: &str) -> Signifiers<'_> {
 /// The signifier a token starts with, at a word boundary. Returns the
 /// emoji text (`"#"` for tags) or `None` for plain words.
 fn signifier_emoji(token: &str) -> Option<&'static str> {
+    let first = *token.as_bytes().first()?;
+    if first < 0x80 {
+        return (first == b'#').then_some(TAG);
+    }
     SIGNIFIER_EMOJIS
         .iter()
         .copied()
         .find(|emoji| token.starts_with(emoji))
-        .or_else(|| token.starts_with('#').then_some(TAG))
 }
 
 const TAG: &str = "#";

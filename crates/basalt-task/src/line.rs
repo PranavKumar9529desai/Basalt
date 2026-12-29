@@ -34,14 +34,15 @@ pub fn parse_task_line(line: &str) -> Option<TaskLineRef<'_>> {
     let indent = &line[checkbox.indent];
     let raw_desc = line[checkbox.content_start..].trim_start();
 
-    let signifiers = parse_signifiers(raw_desc);
+    let mut signifiers = parse_signifiers(raw_desc);
 
     // Description = every non-signifier word, in order: prose may follow
     // signifiers as well as precede them, and truncating at the first
     // signifier dropped that tail on every round-trip (the task write
     // commands re-serialize through this value). The parser loop consumes
-    // signifier values itself, so they never land here.
-    let description = signifiers.description.clone();
+    // signifier values itself, so they never land here. Move the string out
+    // of the signifiers projection instead of cloning it.
+    let description = std::mem::take(&mut signifiers.description);
 
     Some(TaskLineRef {
         indent,

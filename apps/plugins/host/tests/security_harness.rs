@@ -322,9 +322,11 @@ struct Ports {
 }
 
 fn ctx(fx: &Fixture, p: &Ports) -> Arc<PluginContext> {
+    let real_vault_root = fs::canonicalize(&fx.vault_root).unwrap_or_default();
     Arc::new(PluginContext {
         plugins_dir: fx.plugins_dir.clone(),
         vault_root: fx.vault_root.clone(),
+        real_vault_root,
         registry: Arc::new(NoopRegistry),
         vault: Arc::new(RecordingVault {
             root: fx.vault_root.clone(),

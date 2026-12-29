@@ -22,7 +22,7 @@
 mod office;
 mod project;
 
-pub use project::{project, Extraction, Source, TextUnit};
+pub use project::{project, project_with_kind, Extraction, Source, TextUnit};
 
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::Path;
@@ -414,6 +414,70 @@ mod tests {
         zip_bytes.extend_from_slice(&[0u8, 1, 2, 3, 4]);
         let outcome = extract(Path::new("broken.docx"), &zip_bytes);
         assert!(outcome.skip().is_some(), "got {outcome:?}");
+    }
+
+    fn build_stored_zip(name: &str, data: &[u8], comment: &[u8]) -> Vec<u8> {
+        let name = name.as_bytes();
+        let mut out = Vec::new();
+        let local_off = 0u32;
+        out.extend_from_slice(b"PK\x03\x04");
+        out.extend_from_slice(&20u16.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes()); // stored
+        out.extend_from_slice(&0u32.to_le_bytes());
+        out.extend_from_slice(&0u32.to_le_bytes());
+        out.extend_from_slice(&(data.len() as u32).to_le_bytes());
+        out.extend_from_slice(&(data.len() as u32).to_le_bytes());
+        out.extend_from_slice(&(name.len() as u16).to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(name);
+        out.extend_from_slice(data);
+        let cd_offset = out.len() as u32;
+        out.extend_from_slice(b"PK\x01\x02");
+        out.extend_from_slice(&20u16.to_le_bytes());
+        out.extend_from_slice(&20u16.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&0u32.to_le_bytes());
+        out.extend_from_slice(&0u32.to_le_bytes());
+        out.extend_from_slice(&(data.len() as u32).to_le_bytes());
+        out.extend_from_slice(&(data.len() as u32).to_le_bytes());
+        out.extend_from_slice(&(name.len() as u16).to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&0u32.to_le_bytes());
+        out.extend_from_slice(&local_off.to_le_bytes());
+        out.extend_from_slice(name);
+        let cd_size = (out.len() as u32) - cd_offset;
+        out.extend_from_slice(b"PK\x05\x06");
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&1u16.to_le_bytes());
+        out.extend_from_slice(&1u16.to_le_bytes());
+        out.extend_from_slice(&cd_size.to_le_bytes());
+        out.extend_from_slice(&cd_offset.to_le_bytes());
+        out.extend_from_slice(&(comment.len() as u16).to_le_bytes());
+        out.extend_from_slice(comment);
+        out
+    }
+
+    #[test]
+    fn docx_eocd_jump_extracts_from_central_directory() {
+        let xml = b"<w:document><w:body><w:p><w:r><w:t>Jumped from EOF</w:t></w:r></w:p></w:body></w:document>";
+        let zip_bytes = build_stored_zip("word/document.xml", xml, b"trailing comment");
+        let ExtractOutcome::Extracted(doc) = extract(Path::new("jump.docx"), &zip_bytes) else {
+            panic!("expected extraction");
+        };
+        assert_eq!(doc.pages[0], "Jumped from EOF");
+        // A cut-off trailing comment loses the exact EOCD match; extraction
+        // falls back to local headers without panicking.
+        let truncated = &zip_bytes[..zip_bytes.len() - 4];
+        assert!(matches!(
+            extract(Path::new("cut.docx"), truncated),
+            ExtractOutcome::Extracted(_)
+        ));
     }
 
     #[test]

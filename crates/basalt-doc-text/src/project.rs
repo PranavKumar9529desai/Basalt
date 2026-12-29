@@ -6,7 +6,8 @@
 use std::path::Path;
 
 use basalt_types::{
-    is_canvas_path, is_drawing_path, is_office_doc_path, is_pdf_path, LeafType, SearchAnchor,
+    is_canvas_path, is_drawing_path, is_office_doc_path, is_pdf_path, DocumentKind, LeafType,
+    SearchAnchor,
 };
 
 use crate::{extract, ExtractOutcome, SkipReason};
@@ -35,6 +36,18 @@ pub struct Extraction {
 
 /// Project any supported built-in leaf into verbatim `(SearchAnchor, text)` units.
 pub fn project(path: &Path, source: Source<'_>) -> Extraction {
+    project_with_kind(path, source, None)
+}
+
+/// Project with a pre-classified [`DocumentKind`]. When `kind` is `Some`, the
+/// body is not rescanned for drawing/kanban/calendar content markers; `None`
+/// preserves the legacy path + marker sniffing used by [`project`].
+pub fn project_with_kind(
+    path: &Path,
+    source: Source<'_>,
+    kind: impl Into<Option<DocumentKind>>,
+) -> Extraction {
+    let kind = kind.into();
     if is_pdf_path(path) || is_office_doc_path(path) {
         let kind = if is_pdf_path(path) {
             LeafType::Pdf
@@ -84,7 +97,7 @@ pub fn project(path: &Path, source: Source<'_>) -> Extraction {
         Source::Bytes(b) => std::str::from_utf8(b).unwrap_or(""),
     };
 
-    if is_canvas_path(path) {
+    if is_canvas_path(path) || kind == Some(DocumentKind::Canvas) {
         let anchors = basalt_canvas::extract_text_with_anchors(text);
         let units = anchors
             .into_iter()
@@ -106,10 +119,15 @@ pub fn project(path: &Path, source: Source<'_>) -> Extraction {
         };
     }
 
-    if is_drawing_path(path)
-        || text.contains("excalidraw-plugin: parsed")
-        || text.contains("tldraw-file: true")
-    {
+    let is_drawing = match kind {
+        Some(kind) => kind == DocumentKind::Drawing,
+        None => {
+            is_drawing_path(path)
+                || text.contains("excalidraw-plugin: parsed")
+                || text.contains("tldraw-file: true")
+        }
+    };
+    if is_drawing {
         let payload = basalt_drawing::parse_drawing_content(text);
         let units = payload
             .text_elements
@@ -129,12 +147,16 @@ pub fn project(path: &Path, source: Source<'_>) -> Extraction {
         };
     }
 
-    if path
-        .file_name()
-        .and_then(|n| n.to_str())
-        .is_some_and(|n| n.ends_with(".kanban.md"))
-        || text.contains("kanban-plugin: board")
-    {
+    let is_kanban = match kind {
+        Some(kind) => kind == DocumentKind::Kanban,
+        None => {
+            path.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.ends_with(".kanban.md"))
+                || text.contains("kanban-plugin: board")
+        }
+    };
+    if is_kanban {
         if let Ok(board) = basalt_kanban::parse_kanban(text) {
             let mut units = Vec::new();
             for (lane_idx, lane) in board.lanes.iter().enumerate() {
@@ -186,7 +208,10 @@ pub fn project(path: &Path, source: Source<'_>) -> Extraction {
         .collect();
 
     Extraction {
-        kind: LeafType::Markdown,
+        kind: match kind {
+            Some(DocumentKind::Calendar) => LeafType::Calendar,
+            _ => LeafType::Markdown,
+        },
         units,
         skip: None,
     }
@@ -223,6 +248,32 @@ mod tests {
             }
         );
         assert_eq!(res.units[0].text, "Card A");
+    }
+
+    #[test]
+    fn projects_preclassified_kind_without_rescanning_body_markers() {
+        let text = "---\nkanban-plugin: board\n---\n\nplain body line\n";
+        // Without a preclassified kind the body marker still wins.
+        let sniffed = project(Path::new("note.md"), Source::Text(text));
+        assert_eq!(sniffed.kind, LeafType::Kanban);
+        // With Markdown supplied, the full-body marker scan is skipped and
+        // the preclassified kind is honored verbatim.
+        let classified = project_with_kind(
+            Path::new("note.md"),
+            Source::Text(text),
+            Some(DocumentKind::Markdown),
+        );
+        assert_eq!(classified.kind, LeafType::Markdown);
+        assert!(classified
+            .units
+            .iter()
+            .any(|u| u.text.contains("plain body line")));
+        let calendar = project_with_kind(
+            Path::new("events.md"),
+            Source::Text("calendar line\n"),
+            Some(DocumentKind::Calendar),
+        );
+        assert_eq!(calendar.kind, LeafType::Calendar);
     }
 
     #[test]

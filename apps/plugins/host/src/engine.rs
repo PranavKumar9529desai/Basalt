@@ -6,8 +6,7 @@
 //! background timer and arms a fresh deadline before every guest call
 //! (runaway plugin → trap, contained to its task — ADR-046 threading).
 
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
 use std::time::Duration;
 
@@ -55,11 +54,65 @@ impl WasiView for PluginData {
 // it is `use`d into; it declares no functions, so its Host trait is empty.
 impl basalt::plugin::types::Host for PluginData {}
 
+struct EpochState {
+    active_calls: usize,
+    stopped: bool,
+}
+
+struct EpochShared {
+    state: Mutex<EpochState>,
+    condvar: Condvar,
+}
+
+/// Cloneable handle used to mark a guest call active so the epoch ticker only
+/// wakes while a guest is actually executing.
+#[derive(Clone)]
+pub(crate) struct EpochClock {
+    shared: Arc<EpochShared>,
+}
+
+/// RAII marker for one in-flight guest call.
+pub(crate) struct ActiveCallGuard {
+    shared: Arc<EpochShared>,
+}
+
+impl EpochClock {
+    pub(crate) fn enter(&self) -> ActiveCallGuard {
+        let mut state = self
+            .shared
+            .state
+            .lock()
+            .expect("epoch state mutex poisoned");
+        state.active_calls += 1;
+        if state.active_calls == 1 {
+            self.shared.condvar.notify_all();
+        }
+        drop(state);
+        ActiveCallGuard {
+            shared: Arc::clone(&self.shared),
+        }
+    }
+}
+
+impl Drop for ActiveCallGuard {
+    fn drop(&mut self) {
+        let mut state = self
+            .shared
+            .state
+            .lock()
+            .expect("epoch state mutex poisoned");
+        state.active_calls = state.active_calls.saturating_sub(1);
+        if state.active_calls == 0 {
+            self.shared.condvar.notify_all();
+        }
+    }
+}
+
 /// Shared engine + optional epoch-pulse thread.
 pub struct EngineHost {
     engine: Engine,
     epoch_thread: Option<thread::JoinHandle<()>>,
-    epoch_running: Arc<AtomicBool>,
+    epoch_clock: Option<EpochClock>,
     /// Ticks of grace before a guest call traps, when epoch interruption is on.
     /// `None` disables arming (and `increment_epoch` is then a no-op).
     epoch_deadline: Option<u64>,
@@ -69,9 +122,17 @@ pub struct EngineHost {
 
 impl Drop for EngineHost {
     fn drop(&mut self) {
-        // Stop the epoch pulse so the thread (and the engine it holds) is
-        // released instead of looping on the detached handle forever.
-        self.epoch_running.store(false, Ordering::Relaxed);
+        // Stop the epoch pulse and wake it immediately so vault switch/unload
+        // never waits for a full tick interval.
+        if let Some(clock) = &self.epoch_clock {
+            let mut state = clock
+                .shared
+                .state
+                .lock()
+                .expect("epoch state mutex poisoned");
+            state.stopped = true;
+            clock.shared.condvar.notify_all();
+        }
         if let Some(handle) = self.epoch_thread.take() {
             let _ = handle.join();
         }
@@ -91,6 +152,9 @@ impl EngineHost {
         if config.epoch_interruption {
             cfg.epoch_interruption(true);
         }
+        if config.max_wasm_memory_bytes > 0 {
+            cfg.memory_reservation(config.max_wasm_memory_bytes);
+        }
         if config.cache_enabled {
             if let Ok(cache) = wasmtime::Cache::from_file(config.cache_config_path.as_deref()) {
                 cfg.cache(Some(cache));
@@ -98,25 +162,52 @@ impl EngineHost {
         }
         let engine = Engine::new(&cfg).map_err(|e| PluginError::Engine(e.to_string()))?;
 
-        let epoch_running = Arc::new(AtomicBool::new(false));
         let mut epoch_thread = None;
+        let mut epoch_clock = None;
         if config.epoch_interruption {
-            epoch_running.store(true, Ordering::Relaxed);
-            let running = epoch_running.clone();
-            let engine = engine.clone();
-            let tick = Duration::from_millis(config.epoch_tick_ms);
+            let shared = Arc::new(EpochShared {
+                state: Mutex::new(EpochState {
+                    active_calls: 0,
+                    stopped: false,
+                }),
+                condvar: Condvar::new(),
+            });
+            let worker_shared = Arc::clone(&shared);
+            let engine_for_thread = engine.clone();
+            let tick = Duration::from_millis(config.epoch_tick_ms.max(1));
             epoch_thread = Some(thread::spawn(move || {
-                while running.load(Ordering::Relaxed) {
-                    engine.increment_epoch();
-                    thread::sleep(tick);
+                let mut state = worker_shared
+                    .state
+                    .lock()
+                    .expect("epoch state mutex poisoned");
+                while !state.stopped {
+                    if state.active_calls == 0 {
+                        state = worker_shared
+                            .condvar
+                            .wait(state)
+                            .expect("epoch state mutex poisoned");
+                        continue;
+                    }
+                    let (next, _) = worker_shared
+                        .condvar
+                        .wait_timeout(state, tick)
+                        .expect("epoch state mutex poisoned");
+                    state = next;
+                    if state.stopped {
+                        break;
+                    }
+                    if state.active_calls > 0 {
+                        engine_for_thread.increment_epoch();
+                    }
                 }
             }));
+            epoch_clock = Some(EpochClock { shared });
         }
 
         Ok(Self {
             engine,
             epoch_thread,
-            epoch_running,
+            epoch_clock,
             epoch_deadline: config
                 .epoch_interruption
                 .then_some(config.epoch_deadline_ticks),
@@ -142,6 +233,17 @@ impl EngineHost {
     /// (`None` when epoch interruption is disabled).
     pub fn epoch_ticks(&self) -> Option<u64> {
         self.epoch_deadline
+    }
+
+    /// Mark a guest call as active so the epoch ticker runs only while work is
+    /// in flight. Returns `None` when epoch interruption is disabled.
+    pub(crate) fn enter_active_call(&self) -> Option<ActiveCallGuard> {
+        self.epoch_clock.as_ref().map(EpochClock::enter)
+    }
+
+    /// Cloneable epoch clock handle for loaned guest calls.
+    pub(crate) fn epoch_clock(&self) -> Option<EpochClock> {
+        self.epoch_clock.clone()
     }
 
     pub fn store(
@@ -170,5 +272,23 @@ impl EngineHost {
             table: ResourceTable::default(),
             limiter,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn drop_is_prompt_with_idle_epoch_ticker() {
+        let config = PluginConfig::default();
+        let host = EngineHost::new(&config).expect("engine host");
+        let started = std::time::Instant::now();
+        drop(host);
+        assert!(
+            started.elapsed() < Duration::from_millis(5),
+            "idle epoch ticker must not stall Drop: {:?}",
+            started.elapsed()
+        );
     }
 }

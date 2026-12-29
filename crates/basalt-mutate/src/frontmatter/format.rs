@@ -26,6 +26,9 @@ pub(crate) fn detect_list_indent(existing_span_text: &str) -> String {
 /// Convert a UTF-16 code-unit offset from `parse_frontmatter` spans into a
 /// UTF-8 byte offset.
 pub(crate) fn utf16_to_byte(input: &str, utf16_offset: usize) -> usize {
+    if input.is_ascii() {
+        return utf16_offset.min(input.len());
+    }
     let mut u16_count = 0;
     for (byte_idx, ch) in input.char_indices() {
         if u16_count >= utf16_offset {

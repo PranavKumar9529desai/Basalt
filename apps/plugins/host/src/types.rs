@@ -306,6 +306,10 @@ pub struct PluginContext {
     /// against and confined to (T18). Empty = no path resolution (legacy
     /// passthrough for non-vault contexts / unit tests).
     pub vault_root: PathBuf,
+    /// Canonicalized `vault_root`, computed once when the context is built so
+    /// path confinement never calls `fs::canonicalize` on the root per call.
+    /// Empty only when `vault_root` is empty (or not yet canonicalizable).
+    pub real_vault_root: PathBuf,
     /// Registry adapter (commands, settings, status bar, notices).
     pub registry: std::sync::Arc<dyn RegistryAdapter>,
     /// Vault read/write port.

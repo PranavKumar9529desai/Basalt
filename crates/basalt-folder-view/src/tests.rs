@@ -857,3 +857,308 @@ fn slicing_a_full_evaluation_matches_per_page_evaluation() {
         assert_eq!(sliced, direct, "window ({offset}, {count})");
     }
 }
+
+#[derive(Clone)]
+struct OracleFile {
+    path: String,
+    kind: FolderViewEntryKind,
+    modified_ms: Option<f64>,
+    created_ms: Option<f64>,
+}
+
+fn oracle_file_name(path: &str) -> &str {
+    path.rsplit('/').next().unwrap_or(path)
+}
+
+fn oracle_hidden(name: &str) -> bool {
+    name.is_empty() || name.starts_with('.') || name == "node_modules"
+}
+
+fn oracle_extension(path: &str) -> Option<String> {
+    let name = oracle_file_name(path);
+    let (_, ext) = name.rsplit_once('.')?;
+    if ext.is_empty() || ext.len() == name.len() {
+        return None;
+    }
+    Some(ext.to_lowercase())
+}
+
+fn oracle_display_name(path: &str, kind: FolderViewEntryKind) -> String {
+    if kind == FolderViewEntryKind::Note && oracle_extension(path).as_deref() == Some("md") {
+        if let Some(stem) = basalt_types::stem_of(path) {
+            return stem.to_string();
+        }
+    }
+    oracle_file_name(path).to_string()
+}
+
+fn oracle_natural_name_cmp(a: &OracleFile, b: &OracleFile) -> std::cmp::Ordering {
+    basalt_vault::tree::natural_cmp(
+        &oracle_display_name(&a.path, a.kind),
+        &oracle_display_name(&b.path, b.kind),
+    )
+    .then_with(|| basalt_vault::tree::natural_cmp(&a.path, &b.path))
+}
+
+fn oracle_optional_ms(a: Option<f64>, b: Option<f64>, asc: bool) -> std::cmp::Ordering {
+    match (a, b) {
+        (None, None) => std::cmp::Ordering::Equal,
+        (None, Some(_)) => std::cmp::Ordering::Greater,
+        (Some(_), None) => std::cmp::Ordering::Less,
+        (Some(x), Some(y)) => {
+            let cmp = x.partial_cmp(&y).unwrap_or(std::cmp::Ordering::Equal);
+            if asc {
+                cmp
+            } else {
+                cmp.reverse()
+            }
+        }
+    }
+}
+
+fn oracle_kind_rank(kind: FolderViewEntryKind) -> u8 {
+    match kind {
+        FolderViewEntryKind::Folder => 0,
+        FolderViewEntryKind::Note => 1,
+        FolderViewEntryKind::Asset => 2,
+    }
+}
+
+fn oracle_sort(files: &mut [OracleFile], state: &FolderViewState) {
+    use std::cmp::Ordering;
+    if state.sort.field == FolderViewSortField::Manual {
+        let mut positions: HashMap<&str, usize> = HashMap::new();
+        for (index, key) in state.manual_order.iter().enumerate() {
+            positions.entry(key.as_str()).or_insert(index);
+        }
+        files.sort_by(|a, b| {
+            match (
+                positions.get(a.path.as_str()),
+                positions.get(b.path.as_str()),
+            ) {
+                (Some(l), Some(r)) => l.cmp(r),
+                (Some(_), None) => Ordering::Less,
+                (None, Some(_)) => Ordering::Greater,
+                (None, None) => oracle_natural_name_cmp(a, b),
+            }
+        });
+        return;
+    }
+    let asc = state.sort.direction == SortDirection::Asc;
+    files.sort_by(|a, b| {
+        let primary = match state.sort.field {
+            FolderViewSortField::Name => {
+                let cmp = oracle_natural_name_cmp(a, b);
+                if asc {
+                    cmp
+                } else {
+                    cmp.reverse()
+                }
+            }
+            FolderViewSortField::Modified => oracle_optional_ms(a.modified_ms, b.modified_ms, asc),
+            FolderViewSortField::Created => oracle_optional_ms(a.created_ms, b.created_ms, asc),
+            FolderViewSortField::Kind => {
+                let cmp = oracle_kind_rank(a.kind)
+                    .cmp(&oracle_kind_rank(b.kind))
+                    .then_with(|| {
+                        basalt_vault::tree::natural_cmp(
+                            oracle_extension(&a.path).as_deref().unwrap_or(""),
+                            oracle_extension(&b.path).as_deref().unwrap_or(""),
+                        )
+                    });
+                if asc {
+                    cmp
+                } else {
+                    cmp.reverse()
+                }
+            }
+            FolderViewSortField::Manual => unreachable!("manual handled above"),
+        };
+        if primary != Ordering::Equal {
+            return primary;
+        }
+        oracle_natural_name_cmp(a, b)
+    });
+}
+
+/// Independent full-collection oracle: gathers every immediate file and every
+/// descendant under `subdir`, sorts them exactly like Folder View documents,
+/// and returns `(child_count, preview_children)`.
+fn oracle_folder_card(vault: &Vault, subdir: &str, state: &FolderViewState) -> (u32, Vec<String>) {
+    let prefix = format!("{subdir}/");
+    let mut direct = Vec::new();
+    let mut descendants = Vec::new();
+    let mut child_dirs = std::collections::HashSet::new();
+    let mut push_file = |path: &str, kind: FolderViewEntryKind| {
+        let Some(rest) = path.strip_prefix(&prefix) else {
+            return;
+        };
+        let (modified_ms, created_ms) = match vault.get_timestamps(path) {
+            Some((m, c)) => (m.map(|v| v as f64 * 1000.0), c.map(|v| v as f64 * 1000.0)),
+            None => (None, None),
+        };
+        let file = OracleFile {
+            path: path.to_string(),
+            kind,
+            modified_ms,
+            created_ms,
+        };
+        if let Some((first, tail)) = rest.split_once('/') {
+            if !oracle_hidden(first) {
+                child_dirs.insert(first.to_string());
+            }
+            if tail.is_empty() || rest.split('/').any(oracle_hidden) {
+                return;
+            }
+            descendants.push(file);
+        } else {
+            if oracle_hidden(rest) {
+                return;
+            }
+            direct.push(file);
+        }
+    };
+    for (_id, path, _meta) in vault.notes() {
+        push_file(path, FolderViewEntryKind::Note);
+    }
+    for asset in vault.asset_index.iter() {
+        if vault.metadata(&asset.path).is_some() {
+            continue;
+        }
+        push_file(&asset.path, FolderViewEntryKind::Asset);
+    }
+
+    let child_count = (direct.len() + child_dirs.len()) as u32;
+    oracle_sort(&mut direct, state);
+    let mut preview: Vec<String> = direct
+        .iter()
+        .take(3)
+        .map(|file| file.path.clone())
+        .collect();
+    if preview.len() < 3 && !descendants.is_empty() {
+        descendants.sort_by(|a, b| {
+            oracle_optional_ms(a.modified_ms, b.modified_ms, false)
+                .then_with(|| oracle_natural_name_cmp(a, b))
+        });
+        let needed = 3 - preview.len();
+        preview.extend(descendants.into_iter().take(needed).map(|file| file.path));
+    }
+    (child_count, preview)
+}
+
+#[test]
+fn top3_preview_matches_full_sort_oracle_across_nested_ties_and_assets() {
+    let mut vault = Vault::new();
+    // Immediate files with tied timestamps, notes + assets, mixed extensions.
+    for (index, name) in [
+        "zeta.md",
+        "alpha.md",
+        "beta.md",
+        "Gamma.MD",
+        "delta.txt",
+        "pic.PNG",
+        "archive.tar.gz",
+    ]
+    .iter()
+    .enumerate()
+    {
+        if name.ends_with(".md") || name.ends_with(".MD") {
+            vault.add_note(&format!("root/docs/{name}"), "# note");
+        } else {
+            vault.upsert_asset(asset(&format!("root/docs/{name}"), 10 + index as u64));
+        }
+        // Deliberate ties: pairs share the same timestamp.
+        let secs = Some(100 + (index / 2) as u64 * 50);
+        vault.set_timestamps(&format!("root/docs/{name}"), secs, secs);
+    }
+    // Deeper descendants, including timestamp ties and missing timestamps.
+    vault.add_note("root/docs/deep/a.md", "# a");
+    vault.upsert_asset(asset("root/docs/deep/img.png", 11));
+    vault.add_note("root/docs/deep/more/b.md", "# b");
+    vault.add_note("root/docs/deep/more/c.md", "# c");
+    vault.set_timestamps("root/docs/deep/a.md", Some(300), Some(300));
+    vault.set_timestamps("root/docs/deep/img.png", Some(300), None);
+    vault.set_timestamps("root/docs/deep/more/c.md", Some(500), None);
+    // Hidden segments never participate.
+    vault.add_note("root/docs/.secret/hidden.md", "# hidden");
+    vault.add_note("root/docs/deep/.hidden/skip.md", "# skip");
+    // Sparse immediate folder: one immediate file, backfill from descendants.
+    vault.add_note("root/sparse/one.md", "# one");
+    vault.add_note("root/sparse/nested/two.md", "# two");
+    vault.upsert_asset(asset("root/sparse/nested/z.png", 9));
+    vault.set_timestamps("root/sparse/one.md", Some(10), None);
+    vault.set_timestamps("root/sparse/nested/two.md", Some(40), None);
+    vault.set_timestamps("root/sparse/nested/z.png", Some(40), None);
+
+    let states = vec![
+        FolderViewState::default(),
+        FolderViewState {
+            sort: FolderViewSort {
+                field: FolderViewSortField::Name,
+                direction: SortDirection::Desc,
+            },
+            ..Default::default()
+        },
+        state_with(FolderViewSortField::Modified, SortDirection::Asc),
+        state_with(FolderViewSortField::Modified, SortDirection::Desc),
+        state_with(FolderViewSortField::Created, SortDirection::Asc),
+        state_with(FolderViewSortField::Created, SortDirection::Desc),
+        state_with(FolderViewSortField::Kind, SortDirection::Asc),
+        state_with(FolderViewSortField::Kind, SortDirection::Desc),
+        FolderViewState {
+            sort: FolderViewSort {
+                field: FolderViewSortField::Manual,
+                direction: SortDirection::Asc,
+            },
+            manual_order: vec![
+                "root/docs/beta.md".to_string(),
+                "root/docs/pic.PNG".to_string(),
+                "root/docs/missing.md".to_string(),
+                "root/sparse/nested/two.md".to_string(),
+                "root/sparse/one.md".to_string(),
+            ],
+            ..Default::default()
+        },
+    ];
+
+    let folders = [
+        "root/docs",
+        "root/sparse",
+        "root/docs/deep",
+        "root/sparse/nested",
+    ];
+    for state in &states {
+        let mut sub_states = HashMap::new();
+        for folder in folders {
+            sub_states.insert(folder.to_string(), state.clone());
+        }
+        for target in ["root", "root/docs", "root/sparse"] {
+            let result = eval(
+                &vault,
+                target,
+                &FolderViewState::default(),
+                &sub_states,
+                None,
+                0,
+                usize::MAX,
+            );
+            for folder in result.items.iter().filter(|entry| entry.is_folder) {
+                let folder_state = sub_states.get(&folder.path).cloned().unwrap_or_default();
+                let (expected_count, expected_preview) =
+                    oracle_folder_card(&vault, &folder.path, &folder_state);
+                assert_eq!(
+                    folder.child_count,
+                    Some(expected_count),
+                    "child_count {} under {target} ({state:?})",
+                    folder.path
+                );
+                assert_eq!(
+                    folder.preview_children.as_deref(),
+                    Some(expected_preview.as_slice()),
+                    "preview {} under {target} ({state:?})",
+                    folder.path
+                );
+            }
+        }
+    }
+}
