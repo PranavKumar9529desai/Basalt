@@ -10,7 +10,7 @@
  * overriding on BOTH selectors, prefixed with a host-app selector for extra
  * specificity.
  *
- * We scope with `.basalt-drawing` (the wrapper div in ExcalidrawWrapper) so
+ * We scope with `.basalt-drawing` (the wrapper div in excalidrawMount.ts) so
  * both rules beat upstream, and map the accent-related variables to the
  * `--sat-excalidraw-*` tokens emitted by packages/theme (component.json →
  * globals.css). Chrome echoes the active theme accent — orange on dark

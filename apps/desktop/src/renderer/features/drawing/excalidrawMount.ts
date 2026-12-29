@@ -75,13 +75,7 @@ export function handleLinkOpen(
   const link = element.link;
   if (typeof link !== "string") return;
   const transclusion = parseTransclusionRef(link);
-  if (transclusion) {
-    const found = deps.findLinkTarget?.(transclusion.notePath, deps.sourcePath);
-    if (found?.type === "folder") deps.revealFolder?.(found.path);
-    else void deps.openNote?.(found?.path ?? transclusion.notePath);
-    return;
-  }
-  const target = notePathFromUri(link);
+  const target = transclusion ? transclusion.notePath : notePathFromUri(link);
   if (target === null) return;
   const found = deps.findLinkTarget?.(target, deps.sourcePath);
   if (found?.type === "folder") deps.revealFolder?.(found.path);

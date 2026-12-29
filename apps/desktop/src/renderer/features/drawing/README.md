@@ -11,7 +11,7 @@
    `"transparent"` as "clear the canvas, paint nothing" (`bootstrapCanvas` in
    upstream `renderer/helpers.ts` skips the fill).
 
-2. **The editor pane _is_ the canvas background.** `DrawingView` paints
+2. **The editor pane _is_ the canvas background.** The native drawing view (`view.ts`) paints
    `bg-[var(--sat-surface-1)]` behind the Excalidraw wrapper. Because the
    canvas is transparent, those tokens show through and _are_ the drawing
    surface. The tokens are theme-derived CSS custom properties, so:

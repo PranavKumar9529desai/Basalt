@@ -1,7 +1,7 @@
 /**
  * Boot-safe runtime entry (ADR-0150): pure drawing scene/color controller and
- * activation. Excalidraw, React views, export UI, and clipboard wiring stay
- * behind the lazy `index.ts` entry.
+ * activation. Excalidraw, the native drawing view, export UI, and clipboard
+ * wiring stay behind the lazy `index.ts` entry.
  */
 import type { BasaltViewDescriptor, ViewFactory } from "@workspace/app-api";
 import { LEAF_EXTENSIONS } from "@workspace/utils/pure";
@@ -63,6 +63,8 @@ export const drawingRuntimeDescriptor: DrawingRuntimeDescriptor = Object.freeze(
   activate: activateDrawingRuntime,
 });
 
+export const DEFAULT_DRAWING_IDLE_SHED_MS = 5 * 60_000;
+
 export const DRAWING_VIEW_DESCRIPTOR_META: Omit<
   BasaltViewDescriptor,
   "createView"
@@ -74,6 +76,7 @@ export const DRAWING_VIEW_DESCRIPTOR_META: Omit<
   extensions: [...LEAF_EXTENSIONS.drawing],
   dataMode: "text",
   canRename: true,
+  idleShedMs: DEFAULT_DRAWING_IDLE_SHED_MS,
 });
 
 export function createDrawingViewDescriptor(

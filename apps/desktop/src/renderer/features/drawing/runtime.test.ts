@@ -4,6 +4,7 @@ import {
   activateDrawingRuntime,
   createDrawingFeatureState,
   createDrawingViewDescriptor,
+  DEFAULT_DRAWING_IDLE_SHED_MS,
   DRAWING_VIEW_DESCRIPTOR_META,
   drawingRuntimeDescriptor,
   installDrawingFeatureState,
@@ -43,7 +44,9 @@ describe("drawing runtime activation", () => {
       placement: "both",
       dataMode: "text",
       canRename: true,
+      idleShedMs: DEFAULT_DRAWING_IDLE_SHED_MS,
     });
+    expect(DEFAULT_DRAWING_IDLE_SHED_MS).toBeGreaterThan(0);
     expect(DRAWING_VIEW_DESCRIPTOR_META.extensions).toEqual([
       ".excalidraw.md",
       ".drawing.md",

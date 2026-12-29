@@ -13,7 +13,7 @@ apps/desktop/src/renderer/
 ├── main.ts, index.html        # pure-TS entry; agent tools are dev/VITE_BENCH only
 ├── app-shell/                 # host/vault wiring + imperative chrome (no leaf views)
 │   ├── basaltHost.ts          # BasaltHost: app-lifetime owner (transport, events,
-│   │                          #   settings, commands/keymap, overlays, vendor root)
+│   │                          #   settings, commands/keymap, overlays)
 │   ├── hostVaultLoader.ts     # lazily loaded vault activation bundle
 │   ├── appRuntime.ts          # internal vault runtime wiring (AppRuntime implements
 │   │                          #   VaultRuntime/AppHub; getRegisteredAppRuntime)
@@ -23,8 +23,6 @@ apps/desktop/src/renderer/
 │   ├── hostChrome.ts, statusBarController.ts, windowControlsController.ts,
 │   │   hostSplash.ts, hudChrome.ts, vaultProfileController.ts
 │   ├── overlayHost.ts, nativeOverlays.ts, pluginOverlays.ts
-│   ├── vendorEscapeRoot.tsx, vendorViews.ts   # single lazy React escape root
-│   │                          #   for quarantined drawing vendor island only
 │   └── tti.ts                 # TTI instrumentation marks
 ├── shared/                    # cross-feature wiring + the headless hub
 │   ├── app/                   # App hub (ADR-0139 §2.6): App.ts / createApp.ts,
@@ -53,8 +51,8 @@ apps/desktop/src/renderer/
     │   ├── styles/workspace.css
     │   └── index.ts           # curated barrel (check-workspace-barrel-surface)
     ├── canvas/                # native Vanilla TS canvas engine
-    ├── drawing/               # sole quarantined React vendor island
-    │                          #   (@excalidraw/excalidraw + vendorUi.tsx)
+    ├── drawing/               # native BasaltView + sole lazy Excalidraw mount
+    │                          #   (excalidrawMount.ts via React.createElement)
     ├── editor/, vault/, search/, tags/, settings/, graph/, kanban/,
     ├── calendar/, tasks/, templates/, export/, assets/, plugins/, bases/,
     ├── folder-view/, bookmarks/, onboarding/
@@ -63,8 +61,8 @@ apps/desktop/src/renderer/
 ```
 
 `app-shell/` holds all host/vault wiring: `basaltHost.ts`, `appRuntime.ts`,
-`viewServices.ts`, `appViews.ts`, `registrations.ts`, `overlayHost.ts`,
-`nativeOverlays.ts`, `pluginOverlays.ts`, `vendorEscapeRoot.tsx`, and `tti.ts`.
+`viewServices.ts`, `registrations.ts`, `overlayHost.ts`,
+`nativeOverlays.ts`, `pluginOverlays.ts`, and `tti.ts`.
 `appRuntime.ts`/`viewServices.ts` retain internal names (`AppRuntime`,
 `getRegisteredAppRuntime`, `ViewServicesBundle`, `createViewServices`) as
 vault-scoped wiring passed to native view descriptors; they are not global

@@ -246,13 +246,16 @@ export function mountDrawingActionBanner(
   );
   element.append(text, dismiss.element);
 
+  const baseClass =
+    "flex shrink-0 items-center gap-3 border-b px-3 py-2 sat-type-compact text-[var(--sat-text-primary)]";
   const syncTone = () => {
     element.setAttribute("role", tone === "error" ? "alert" : "status");
     element.setAttribute("data-drawing-action-banner", tone);
-    element.className =
+    element.className = `${baseClass} ${
       tone === "error"
-        ? "flex shrink-0 items-center gap-3 border-b px-3 py-2 sat-type-compact text-[var(--sat-text-primary)] border-[var(--sat-state-danger)] bg-[color-mix(in_oklch,var(--sat-state-danger) 14%,var(--sat-surface-2))]"
-        : "flex shrink-0 items-center gap-3 border-b px-3 py-2 sat-type-compact text-[var(--sat-text-primary)] border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)]";
+        ? "border-[var(--sat-state-danger)] bg-[color-mix(in_oklch,var(--sat-state-danger) 14%,var(--sat-surface-2))]"
+        : "border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)]"
+    }`;
   };
   syncTone();
 

@@ -405,6 +405,7 @@ export function createNativeDrawingView(
     actionBannerHandle?.destroy();
     actionBannerHandle = null;
     actionBannerState = null;
+    textarea?.removeEventListener("input", handleTextareaInput);
     if (rootEl) {
       rootEl.remove();
       rootEl = null;

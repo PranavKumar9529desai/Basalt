@@ -395,7 +395,7 @@ export class DrawingDocumentSession {
   }> {
     const queries = this.options.queries;
     if (!queries) {
-      throw new Error("Drawing vendor view requires injected endpoint tables");
+      throw new Error("Drawing view requires injected endpoint tables");
     }
     const { payload, rev } = await queries
       .read_drawing_with_rev({ path: this.options.path })
@@ -416,7 +416,7 @@ export class DrawingDocumentSession {
     const queries = this.options.queries;
     if (!queries) {
       return Promise.reject(
-        new Error("Drawing vendor view requires injected endpoint tables"),
+        new Error("Drawing view requires injected endpoint tables"),
       );
     }
     return queries

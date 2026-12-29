@@ -6,9 +6,9 @@
 
 ## Naming
 
-First-party renderer code is `.ts` (no `.tsx`/`.jsx`); `.tsx` exists only in
-`features/canvas`, `features/drawing`, and `app-shell/vendorEscapeRoot.tsx`
-(`check-ui-contract.mjs` enforces this).
+First-party renderer code is pure `.ts` with zero `.tsx`/`.jsx`; React imports
+are confined strictly to `features/drawing/excalidrawMount.ts` using
+`React.createElement(Excalidraw, ...)` (`check-ui-contract.mjs` enforces this).
 
 ```ts
 // ✅ modules
@@ -89,8 +89,9 @@ view.mount(leaf.contentEl, ctx);
 //    selection and undo history
 ```
 
-Only quarantined React vendor islands (`features/canvas`, `features/drawing`)
-mount through the single lazy `app-shell/vendorEscapeRoot.tsx` root.
+All views including Canvas and Drawing are native imperative `BasaltView`s;
+`vendorEscapeRoot.tsx` is deleted, and `features/drawing/excalidrawMount.ts`
+is the sole lazy leaf-local `React.createElement(Excalidraw)` mount.
 
 The shell's gesture modules own frame-wide listeners per gesture through one
 `DisposableStore`; the `DragController` is the only drag pipeline (no
