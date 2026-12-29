@@ -1012,14 +1012,16 @@ describe("BasaltHost", () => {
     window.dispatchEvent(
       new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true }),
     );
-    // Synchronous flush happened inside the capture keydown listener.
+    // Synchronous flush happened inside the capture keydown listener; lazy chrome mounts right after.
     expect(runContributions).toHaveBeenCalledTimes(1);
     expect(schedulePreloads).toHaveBeenCalledTimes(1);
-    expect(
-      host.runtime!.workspace.leftRibbon.updateSlotEl.querySelector(
-        "[data-basalt-update-indicator]",
-      ),
-    ).not.toBeNull();
+    await vi.waitFor(() => {
+      expect(
+        host!.runtime!.workspace.leftRibbon.updateSlotEl.querySelector(
+          "[data-basalt-update-indicator]",
+        ),
+      ).not.toBeNull();
+    });
   });
 
   it("cancels pending Phase B cleanly on early dispose and switchVault", async () => {

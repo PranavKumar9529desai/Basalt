@@ -27,7 +27,7 @@ async function loadNoteToPickerCandidate() {
   return (await import("../features/search/lib/toPickerCandidate"))
     .toPickerCandidate;
 }
-import { VaultTreeIndex } from "../features/vault";
+import { createVaultTreeLinkKeyRules } from "../features/vault/runtime";
 import { openInSystem } from "../shared/actions/openEntry";
 import { repointPaths } from "../shared/actions/repointPaths";
 import {
@@ -152,8 +152,8 @@ export function createViewServices(
     wasm.registerLinkRulesInstaller((exports) => {
       try {
         tree.setLinkKeyRules(
-          VaultTreeIndex.createLinkKeyRules(
-            exports as Parameters<typeof VaultTreeIndex.createLinkKeyRules>[0],
+          createVaultTreeLinkKeyRules(
+            exports as Parameters<typeof createVaultTreeLinkKeyRules>[0],
           ),
         );
       } catch (err) {

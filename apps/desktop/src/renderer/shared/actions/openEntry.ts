@@ -9,7 +9,8 @@ import { isNotePath } from "@workspace/utils/pure";
 import { isFolderUri } from "@workspace/utils/pure";
 import type { EntryFacts, Route } from "@workspace/app-api";
 import { getAppRuntime } from "./appRuntimeRef";
-import { findVaultNode, type FlatTreeNode } from "../../features/vault";
+import { findVaultTreeNode as findVaultNode } from "../../features/vault/runtime";
+import type { FlatTreeNode } from "../../features/vault";
 import { getHostPresentation } from "../app/hostPresentation";
 
 function lookupTreeNode(

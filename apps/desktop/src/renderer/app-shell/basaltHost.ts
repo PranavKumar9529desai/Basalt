@@ -152,8 +152,15 @@ export class BasaltHost implements ActiveBasaltHost {
   private runContributionsOnce(mod: HostVaultModule): void {
     if (this.contributionsRan) return;
     this.contributionsRan = true;
-    const fn = this.runContributionsOverride ?? mod.runBootContributions;
-    fn(this.endpoints, { commands: this.commands, keymap: this.keymap, contributions: this.services.contributionHost });
+    const services = { commands: this.commands, keymap: this.keymap, contributions: this.services.contributionHost };
+    if (this.runContributionsOverride) {
+      this.runContributionsOverride(this.endpoints, services);
+      return;
+    }
+    void mod.loadBootContributionsModule().then((contribMod) => {
+      if (this.disposed) return;
+      contribMod.runBootContributions(this.endpoints, services);
+    });
   }
   private hasReturningVaultHint(): boolean { try { return typeof window !== "undefined" && window.localStorage?.getItem(LAST_VAULT_HINT_KEY) === "1"; } catch { return false; } }
   private setReturningVaultHint(hasVault: boolean): void { try { if (typeof window === "undefined") return; if (hasVault) window.localStorage?.setItem(LAST_VAULT_HINT_KEY, "1"); else window.localStorage?.removeItem(LAST_VAULT_HINT_KEY); } catch { /* ignore storage errors */ } }
@@ -457,15 +464,17 @@ export class BasaltHost implements ActiveBasaltHost {
       if (this.disposed || this.phaseBGeneration !== gen || this.activeRuntime !== runtime) return;
       this.runContributionsOnce(mod);
       runtime.runPhaseB();
-      this.chrome ??= mod.createHostChromeController();
-      this.chrome.mountActive({
-        runtime, frameEl, captionSlot, commands: this.commands, endpoints: this.endpoints,
-        overlayHost: this.overlayHost, updates: this.updates,
-        onSwitchVault: (path) => this.trySwitchVault(path),
-        onOpenRecovered: (path) => { void mod.openNote(path); },
-        statusBarSources: mod.createNativeStatusBarSources(this.services.presentation, () => this.activeRuntime?.app.presentation ?? null),
-        zoomSource: mod.createNativeZoomIndicatorSource(this.services.presentation),
-      });
+      const mountChrome = (chrome: HostChromeController) => {
+        if (this.disposed || this.phaseBGeneration !== gen || this.activeRuntime !== runtime) return;
+        chrome.mountActive({
+          runtime, frameEl, captionSlot, commands: this.commands, endpoints: this.endpoints, overlayHost: this.overlayHost, updates: this.updates,
+          onSwitchVault: (path) => this.trySwitchVault(path), onOpenRecovered: (path) => { void mod.openNote(path); },
+          statusBarSources: mod.createNativeStatusBarSources(this.services.presentation, () => this.activeRuntime?.app.presentation ?? null),
+          zoomSource: mod.createNativeZoomIndicatorSource(this.services.presentation),
+        });
+      };
+      if (this.chrome) mountChrome(this.chrome);
+      else void mod.loadHostChromeModule().then((m) => { if (!this.disposed) { this.chrome ??= m.createHostChromeController(); mountChrome(this.chrome); } });
       this.schedulePreloads();
     };
     this.schedulePhaseB(gen);

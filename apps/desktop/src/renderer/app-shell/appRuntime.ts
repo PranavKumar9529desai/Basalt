@@ -16,7 +16,6 @@ import { bindBasesHost } from "../features/bases/runtime";
 import { bindTaskContext } from "../features/tasks/runtime";
 import { getActiveNote } from "../shared/hooks/useActiveNote";
 import type { PreviewDeps } from "../features/search";
-import { mountNativeOverlays } from "./nativeOverlays";
 import type { VendorEscapeRootLoader } from "./vendorViews";
 import {
   DragController,
@@ -52,8 +51,6 @@ import {
 import { flushBeforeQuit } from "../shared/actions/quitFlush";
 import { startEditorContextSync } from "../shared/actions/activeEditor";
 import { pruneLeafHistories } from "../shared/actions/workspaceLeaves";
-import { bindWorkspaceRibbon } from "./bindWorkspaceRibbon";
-import { LeafHeaderHost } from "./leafHeaderHost";
 import { applyThemeBundlePayload } from "../shared/session/themeSync";
 import {
   createHostPresentation,
@@ -63,7 +60,7 @@ import { createWorkspaceCommandsPresentation, readWorkspaceSaveState, type Works
 import { registerAppViews } from "./registrations";
 import type { HostServices } from "./hostServices";
 import { OverlayHost } from "./overlayHost";
-import { attachVaultPluginHosts, type PluginOverlayController } from "./pluginOverlays";
+import type { PluginOverlayController } from "./pluginOverlays";
 import {
   createRegistryDefaultSnapshot,
   createVaultResetRegistry,
@@ -268,7 +265,6 @@ export function createAppRuntime(
     bootReady: Boolean(options.vaultPath),
   });
 
-  disposables.add(bindWorkspaceRibbon(workspace, app.events, activeCommands));
   const drag = new DragController(workspace);
   disposables.add(hostPresentation.bindSettingsClient(app.settings));
   const ownsOverlayHost = options.overlayHost === undefined;
@@ -390,16 +386,26 @@ export function createAppRuntime(
   const runPhaseB = (): void => {
     if (phaseBDone || disposed) return;
     phaseBDone = true;
-    const attached = attachVaultPluginHosts({
-      app, workspace, contributions: activeContributions,
-      overlayHost: activeOverlayHost, keymap: activeKeymap, disposables,
+    void Promise.all([
+      import("./bindWorkspaceRibbon"),
+      import("./leafHeaderHost"),
+      import("./pluginOverlays"),
+      import("./nativeOverlays"),
+    ]).then(([ribbonMod, leafHeaderMod, pluginMod, overlayMod]) => {
+      if (disposed) return;
+      disposables.add(ribbonMod.bindWorkspaceRibbon(workspace, app.events, activeCommands));
+      disposables.add(new leafHeaderMod.LeafHeaderHost({ app, workspace }));
+      const attached = pluginMod.attachVaultPluginHosts({
+        app, workspace, contributions: activeContributions,
+        overlayHost: activeOverlayHost, keymap: activeKeymap, disposables,
+      });
+      pluginUi = attached.pluginUi;
+      disposables.add(overlayMod.mountNativeOverlays({
+        app, services: viewServices.services, overlayHost: activeOverlayHost,
+        getPreviewDeps, keymap: activeKeymap, clipboard: activeClipboard,
+        vaultPath: options.vaultPath ?? null, hostPresentation,
+      }));
     });
-    pluginUi = attached.pluginUi;
-    disposables.add(mountNativeOverlays({
-      app, services: viewServices.services, overlayHost: activeOverlayHost,
-      getPreviewDeps, keymap: activeKeymap, clipboard: activeClipboard,
-      vaultPath: options.vaultPath ?? null, hostPresentation,
-    }));
   };
   if (options.boot) {
     wireVaultSessionFromBoot(
@@ -579,7 +585,6 @@ export function createAppRuntime(
   }
 
   setAppRuntime(runtime);
-  disposables.add(new LeafHeaderHost({ app, workspace }));
   stopEditorContextSync = startEditorContextSync();
   if (!options.deferPhaseB) runPhaseB();
   return runtime;

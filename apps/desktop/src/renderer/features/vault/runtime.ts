@@ -11,6 +11,10 @@ import {
   type VaultTreeSnapshot,
 } from "./lib/vaultTreeController";
 import { VaultTreeIndex, type TreeIndexDecodeResult } from "./lib/treeIndex";
+import { findVaultNode } from "./lib/findNode";
+
+export const createVaultTreeLinkKeyRules = VaultTreeIndex.createLinkKeyRules;
+export const findVaultTreeNode = findVaultNode;
 import { SORT_OPTIONS, type FlatTreeNode, type SortOption } from "./types";
 
 export {

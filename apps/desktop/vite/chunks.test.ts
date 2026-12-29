@@ -378,6 +378,8 @@ const chunkPolicy: ChunkGraphPolicy = {
     ["hostVaultLoader", "search"],
     ["hostVaultLoader", "tags"],
     ["hostVaultLoader", "bookmarks"],
+    ["hostVaultLoader", "vault"],
+    ["hostVaultLoader", "ui-sdk-core"],
     ["hostVaultLoader", "editor"],
     ["hostVaultLoader", "editor-controller"],
     ["hostVaultLoader", "codemirror-vendor"],

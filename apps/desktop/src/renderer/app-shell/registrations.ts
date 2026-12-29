@@ -23,14 +23,6 @@ import {
   openNote,
   renameEntry,
 } from "../shared/actions/workspaceActions";
-import { createAssetViewBasaltView } from "./views/AssetView.native";
-import { createFileExplorerBasaltView } from "./views/FileExplorerBasaltView";
-import { createEmptyTabBasaltView } from "./views/EmptyTabView.native";
-import { createRecentFilesBasaltView } from "./views/RecentFilesView.native";
-import {
-  createBacklinksBasaltView,
-  createOutgoingLinksBasaltView,
-} from "./views/LinkPanelBasaltViews";
 import { createLazyBasaltView } from "./lazyView";
 import { ttiMark } from "./tti";
 import {
@@ -100,40 +92,43 @@ export function createBuiltinViewDescriptors(
       placement: "both",
       side: "left",
       createView: () =>
-        createFileExplorerBasaltView({
-          presentation,
-          onOpenNode: (node, mode) => {
-            const targetPath =
-              node.kind === "folder" ? folderUriFor(node.path) : node.path;
-            return openNote(targetPath, { mode }).catch((err) => {
-              console.error("[open] failed:", err);
-              return null;
-            });
-          },
-          onOpenCreatedNote: (note) =>
-            openNote(note.path, {
-              renameOnOpen: note.renameOnOpen,
-              mode: note.mode,
-            }).catch((err) => {
-              console.error("[open] failed:", err);
-              return null;
-            }),
-          onPathsMoved: moveEntries,
-          onRenameNode: renameEntry,
-          onRequestDelete: (items) => {
-            presentation.vaultExplorer
-              .getState()
-              .requestDelete(
-                items.map((item) => item.path),
-                items.length > 1
-                  ? `${items.length} items`
-                  : (items[0]?.name ?? "item"),
-              );
-          },
-          isBookmarked: (path) =>
-            presentation.bookmarks.service.isPathBookmarked(path),
-          onToggleBookmark: (path, type) =>
-            presentation.bookmarks.service.toggleBookmarkPath(path, type),
+        createLazyBasaltView("file-explorer", async () => {
+          const mod = await import("./views/FileExplorerBasaltView");
+          return mod.createFileExplorerBasaltView({
+            presentation,
+            onOpenNode: (node, mode) => {
+              const targetPath =
+                node.kind === "folder" ? folderUriFor(node.path) : node.path;
+              return openNote(targetPath, { mode }).catch((err) => {
+                console.error("[open] failed:", err);
+                return null;
+              });
+            },
+            onOpenCreatedNote: (note) =>
+              openNote(note.path, {
+                renameOnOpen: note.renameOnOpen,
+                mode: note.mode,
+              }).catch((err) => {
+                console.error("[open] failed:", err);
+                return null;
+              }),
+            onPathsMoved: moveEntries,
+            onRenameNode: renameEntry,
+            onRequestDelete: (items) => {
+              presentation.vaultExplorer
+                .getState()
+                .requestDelete(
+                  items.map((item) => item.path),
+                  items.length > 1
+                    ? `${items.length} items`
+                    : (items[0]?.name ?? "item"),
+                );
+            },
+            isBookmarked: (path) =>
+              presentation.bookmarks.service.isPathBookmarked(path),
+            onToggleBookmark: (path, type) =>
+              presentation.bookmarks.service.toggleBookmarkPath(path, type),
+          });
         }),
     },
     {
@@ -176,10 +171,13 @@ export function createBuiltinViewDescriptors(
       placement: "both",
       side: "left",
       createView: () =>
-        createRecentFilesBasaltView({
-          onOpenNote: (path) => openNoteVoid(path),
-          openNote: (path) => openNoteVoid(path),
-          views: services.views,
+        createLazyBasaltView("recent-files", async () => {
+          const mod = await import("./views/RecentFilesView.native");
+          return mod.createRecentFilesBasaltView({
+            onOpenNote: (path) => openNoteVoid(path),
+            openNote: (path) => openNoteVoid(path),
+            views: services.views,
+          });
         }),
     },
     {
@@ -188,7 +186,11 @@ export function createBuiltinViewDescriptors(
       name: "Backlinks",
       placement: "both",
       side: "right",
-      createView: () => createBacklinksBasaltView(),
+      createView: () =>
+        createLazyBasaltView("backlinks", async () => {
+          const mod = await import("./views/LinkPanelBasaltViews");
+          return mod.createBacklinksBasaltView();
+        }),
     },
     {
       type: "outgoing-links",
@@ -196,7 +198,11 @@ export function createBuiltinViewDescriptors(
       name: "Outgoing links",
       placement: "both",
       side: "right",
-      createView: () => createOutgoingLinksBasaltView(),
+      createView: () =>
+        createLazyBasaltView("outgoing-links", async () => {
+          const mod = await import("./views/LinkPanelBasaltViews");
+          return mod.createOutgoingLinksBasaltView();
+        }),
     },
     {
       type: "tags",
@@ -217,7 +223,11 @@ export function createBuiltinViewDescriptors(
       placement: "pane",
       canRename: false,
       canToggleMode: false,
-      createView: () => createEmptyTabBasaltView(),
+      createView: () =>
+        createLazyBasaltView("empty", async () => {
+          const mod = await import("./views/EmptyTabView.native");
+          return mod.createEmptyTabBasaltView();
+        }),
     },
     {
       type: "settings",
@@ -303,19 +313,22 @@ export function createBuiltinViewDescriptors(
       canRename: false,
       canToggleMode: false,
       createView: () =>
-        createAssetViewBasaltView({
-          resolveAssetUrl: (path) => services.resolveAsset?.(path) ?? null,
-          openInSystem: services.openInSystem,
-          openLightbox: (items, index) => {
-            presentation.lightbox.getState().openLightbox(
-              items.map((item) => ({
-                url: item.url,
-                target: item.target,
-                title: item.title,
-              })),
-              index,
-            );
-          },
+        createLazyBasaltView("asset", async () => {
+          const mod = await import("./views/AssetView.native");
+          return mod.createAssetViewBasaltView({
+            resolveAssetUrl: (path) => services.resolveAsset?.(path) ?? null,
+            openInSystem: services.openInSystem,
+            openLightbox: (items, index) => {
+              presentation.lightbox.getState().openLightbox(
+                items.map((item) => ({
+                  url: item.url,
+                  target: item.target,
+                  title: item.title,
+                })),
+                index,
+              );
+            },
+          });
         }),
     },
     {
