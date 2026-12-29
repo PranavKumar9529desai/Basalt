@@ -29,58 +29,60 @@ fn alloc_frame(len: usize) -> Arc<[MaybeUninit<u8>]> {
     Arc::new_uninit_slice(len)
 }
 
-/// Borrow the uninitialized frame storage as a byte slice for the encode pass.
-/// Every byte is written before `assume_init` runs.
+/// Borrow the uninitialized frame storage for the encode pass without
+/// materializing `&mut [u8]` over uninitialized memory (which would be UB).
 #[inline]
-unsafe fn frame_bytes(frame: &mut Arc<[MaybeUninit<u8>]>) -> &mut [u8] {
-    let slice = Arc::get_mut(frame).expect("fresh wire frame is uniquely owned");
-    std::slice::from_raw_parts_mut(slice.as_mut_ptr() as *mut u8, slice.len())
+fn frame_bytes(frame: &mut Arc<[MaybeUninit<u8>]>) -> &mut [MaybeUninit<u8>] {
+    Arc::get_mut(frame).expect("fresh wire frame is uniquely owned")
 }
 
 #[inline]
 fn finish_frame(frame: Arc<[MaybeUninit<u8>]>, written: usize) -> Arc<[u8]> {
     assert_eq!(written, frame.len(), "wire frame length mismatch");
+    // SAFETY: every byte in `0..written == frame.len()` was initialized via
+    // sequential `write_bytes` calls (`MaybeUninit::write_copy_of_slice`).
     unsafe { frame.assume_init() }
 }
 
 #[inline]
-fn write_bytes(dst: &mut [u8], off: &mut usize, bytes: &[u8]) {
+fn write_bytes(dst: &mut [MaybeUninit<u8>], off: &mut usize, bytes: &[u8]) {
     let end = *off + bytes.len();
-    dst[*off..end].copy_from_slice(bytes);
+    dst[*off..end].write_copy_of_slice(bytes);
     *off = end;
 }
 
 #[inline]
-fn write_u32_le(dst: &mut [u8], off: &mut usize, value: u32) {
+fn write_u32_le(dst: &mut [MaybeUninit<u8>], off: &mut usize, value: u32) {
     write_bytes(dst, off, &value.to_le_bytes());
 }
 
 #[inline]
-fn write_u16_le(dst: &mut [u8], off: &mut usize, value: u16) {
+fn write_u16_le(dst: &mut [MaybeUninit<u8>], off: &mut usize, value: u16) {
     write_bytes(dst, off, &value.to_le_bytes());
 }
 
 #[inline]
-fn write_f32_le(dst: &mut [u8], off: &mut usize, value: f32) {
+fn write_f32_le(dst: &mut [MaybeUninit<u8>], off: &mut usize, value: f32) {
     write_bytes(dst, off, &value.to_le_bytes());
 }
 
 #[inline]
-fn write_u64_le(dst: &mut [u8], off: &mut usize, value: u64) {
+fn write_u64_le(dst: &mut [MaybeUninit<u8>], off: &mut usize, value: u64) {
     write_bytes(dst, off, &value.to_le_bytes());
 }
 
 #[cfg(target_endian = "little")]
 #[inline]
-fn write_f32_slice(dst: &mut [u8], off: &mut usize, values: &[f32]) {
+fn write_f32_slice(dst: &mut [MaybeUninit<u8>], off: &mut usize, values: &[f32]) {
     let len = std::mem::size_of_val(values);
+    // SAFETY: `f32` has no padding bytes and all bit patterns are valid `u8`.
     let bytes = unsafe { std::slice::from_raw_parts(values.as_ptr() as *const u8, len) };
     write_bytes(dst, off, bytes);
 }
 
 #[cfg(not(target_endian = "little"))]
 #[inline]
-fn write_f32_slice(dst: &mut [u8], off: &mut usize, values: &[f32]) {
+fn write_f32_slice(dst: &mut [MaybeUninit<u8>], off: &mut usize, values: &[f32]) {
     for &v in values {
         write_f32_le(dst, off, v);
     }
@@ -88,32 +90,34 @@ fn write_f32_slice(dst: &mut [u8], off: &mut usize, values: &[f32]) {
 
 #[cfg(target_endian = "little")]
 #[inline]
-fn write_u32_slice(dst: &mut [u8], off: &mut usize, values: &[u32]) {
+fn write_u32_slice(dst: &mut [MaybeUninit<u8>], off: &mut usize, values: &[u32]) {
     let len = std::mem::size_of_val(values);
+    // SAFETY: `u32` has no padding bytes and all bit patterns are valid `u8`.
     let bytes = unsafe { std::slice::from_raw_parts(values.as_ptr() as *const u8, len) };
     write_bytes(dst, off, bytes);
 }
 
 #[cfg(not(target_endian = "little"))]
 #[inline]
-fn write_u32_slice(dst: &mut [u8], off: &mut usize, values: &[u32]) {
+fn write_u32_slice(dst: &mut [MaybeUninit<u8>], off: &mut usize, values: &[u32]) {
     for &v in values {
         write_u32_le(dst, off, v);
     }
 }
 
-#[cfg(target_endian = "little")]
+/// Write `(u32, u32)` directed edges without assuming `#[repr(C)]` tuple layout.
 #[inline]
-fn write_edges(dst: &mut [u8], off: &mut usize, edges: &[(u32, u32)]) {
-    let len = std::mem::size_of_val(edges);
-    let bytes = unsafe { std::slice::from_raw_parts(edges.as_ptr() as *const u8, len) };
-    write_bytes(dst, off, bytes);
-}
-
-#[cfg(not(target_endian = "little"))]
-#[inline]
-fn write_edges(dst: &mut [u8], off: &mut usize, edges: &[(u32, u32)]) {
-    for &(u, v) in edges {
+fn write_edges(dst: &mut [MaybeUninit<u8>], off: &mut usize, edges: &[(u32, u32)]) {
+    let (chunks, remainder) = edges.as_chunks::<4>();
+    for chunk in chunks {
+        let mut out = [0u8; 32];
+        for (i, &(u, v)) in chunk.iter().enumerate() {
+            out[i * 8..i * 8 + 4].copy_from_slice(&u.to_le_bytes());
+            out[i * 8 + 4..i * 8 + 8].copy_from_slice(&v.to_le_bytes());
+        }
+        write_bytes(dst, off, &out);
+    }
+    for &(u, v) in remainder {
         write_u32_le(dst, off, u);
         write_u32_le(dst, off, v);
     }
@@ -129,7 +133,7 @@ struct OpenHeader {
     local_root_idx: i32,
 }
 
-fn write_open_header(dst: &mut [u8], off: &mut usize, header: &OpenHeader) {
+fn write_open_header(dst: &mut [MaybeUninit<u8>], off: &mut usize, header: &OpenHeader) {
     write_bytes(dst, off, OPEN_MAGIC);
     write_u32_le(dst, off, OPEN_VERSION);
     write_u32_le(dst, off, header.node_count);
@@ -159,7 +163,7 @@ pub(crate) fn encode_open_unchanged(
     let mut frame = alloc_frame(total);
     let mut written = 0usize;
     {
-        let dst = unsafe { frame_bytes(&mut frame) };
+        let dst = frame_bytes(&mut frame);
         write_open_header(
             dst,
             &mut written,
@@ -203,7 +207,7 @@ pub(crate) fn encode_open_full(
     let mut frame = alloc_frame(total);
     let mut written = 0usize;
     {
-        let dst = unsafe { frame_bytes(&mut frame) };
+        let dst = frame_bytes(&mut frame);
         let local_root_idx = filtered.local_root_idx.map_or(-1, |idx| idx as i32);
         write_open_header(
             dst,
@@ -248,7 +252,7 @@ pub(crate) fn encode_step_response(
     let mut frame = alloc_frame(total);
     let mut written = 0usize;
     {
-        let dst = unsafe { frame_bytes(&mut frame) };
+        let dst = frame_bytes(&mut frame);
         write_bytes(dst, &mut written, STEP_MAGIC);
         write_u32_le(dst, &mut written, node_count);
         write_f32_le(dst, &mut written, alpha);
