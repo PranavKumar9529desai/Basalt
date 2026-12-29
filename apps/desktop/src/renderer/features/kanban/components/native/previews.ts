@@ -39,11 +39,11 @@ export function createCardPreviewElement(
 
   const root = document.createElement("div");
   root.className = cx(
-    "rounded-lg border border-[var(--sat-layout-border)] px-2.5 py-2",
-    elevated ? "w-64 shadow-[var(--sat-shadow-lg)]" : "w-full",
-    done
-      ? "bg-[var(--sat-surface-2)]"
-      : "bg-[var(--sat-surface-1)]",
+    "rounded-[8px] border px-2.5 py-2",
+    elevated
+      ? "w-full border-[var(--sat-layout-border)] bg-[var(--sat-editor-popover-bg)] shadow-[var(--sat-shadow-lg)]"
+      : "w-full border-[var(--sat-layout-border-subtle)] bg-[var(--sat-surface-1)]",
+    done && !elevated && "opacity-75",
   );
 
   const row = document.createElement("div");
@@ -54,7 +54,7 @@ export function createCardPreviewElement(
   indicator.className = cx(
     "mt-0.5 flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-[4px] border",
     done
-      ? "border-transparent bg-[var(--sat-accent-fill)] text-[var(--sat-text-inverse)]"
+      ? "border-[var(--sat-layout-border)] bg-[var(--sat-wash-active)] text-[var(--sat-text-muted)]"
       : "border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)]",
   );
   if (done) {

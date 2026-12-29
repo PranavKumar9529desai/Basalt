@@ -122,8 +122,11 @@ export function mountKanbanView(
   reloadBtn.element.textContent = "Reload from disk";
   banner.append(bannerText, keepBtn.element, reloadBtn.element);
 
+  const boardRow = document.createElement("div");
+  boardRow.className = "flex min-h-0 flex-1";
   const boardWrap = document.createElement("div");
-  boardWrap.className = "min-h-0 flex-1";
+  boardWrap.className = "min-h-0 min-w-0 flex-1";
+  boardRow.appendChild(boardWrap);
 
   const archiveHandle: NativeArchiveHandle = mountNativeArchive({
     onRestore: (entryIndex) => {
@@ -135,11 +138,13 @@ export function mountKanbanView(
   });
 
   const settingsHandle: KanbanSettingsHandle = mountKanbanSettings(prefs, {
-    floating: true,
+    floating: false,
   });
   const settingsWrap = document.createElement("div");
-  settingsWrap.className = "absolute bottom-3 right-3 z-20";
+  settingsWrap.className =
+    "flex shrink-0 flex-col items-center bg-[var(--sat-surface-2)] px-1.5 pt-2.5";
   settingsWrap.appendChild(settingsHandle.element);
+  boardRow.appendChild(settingsWrap);
 
   const dnd = createKanbanDnd({
     board: null,
@@ -169,6 +174,7 @@ export function mountKanbanView(
     overLaneId: dnd.overLaneId.get(),
     overCardId: dnd.overCardId.get(),
     laneWidth: prefs.laneWidth.get(),
+    newCardPosition: prefs.newCardPosition.get(),
     hideDates: prefs.hideDates.get(),
     hideTags: prefs.hideTags.get(),
     freshLaneIndex,
@@ -244,9 +250,8 @@ export function mountKanbanView(
     if (key !== surfaceKey) {
       const children: HTMLElement[] = [];
       if (conflict) children.push(banner);
-      children.push(boardWrap);
+      children.push(boardRow);
       if (hasArchive) children.push(archiveHandle.element);
-      children.push(settingsWrap);
       setSurface(key, children);
     }
   };

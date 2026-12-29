@@ -10,9 +10,9 @@ import {
 import { mountInlineEditor, type InlineEditorHandle } from "./inlineEditor";
 
 const ADD_BUTTON_CLASS =
-  "flex h-8 w-full shrink-0 items-center justify-start gap-1 rounded-none px-3 sat-type-body font-normal text-[var(--sat-text-primary)] hover:bg-transparent";
+  "mt-1 flex h-8 w-full shrink-0 items-center justify-start gap-1.5 rounded-[8px] px-2.5 sat-type-compact font-normal text-[var(--sat-text-muted)] transition-colors hover:bg-[var(--sat-wash-hover)] hover:text-[var(--sat-text-primary)]";
 const ADD_INPUT_CLASS =
-  "h-8 w-full rounded-md border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] px-2 sat-type-body text-[var(--sat-text-primary)] outline-hidden placeholder:text-[var(--sat-text-secondary)] focus-visible:ring-0";
+  "h-8 w-full rounded-[8px] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] px-2.5 sat-type-body text-[var(--sat-text-primary)] outline-hidden placeholder:text-[var(--sat-text-muted)] focus-visible:ring-0";
 
 export interface NativeAddCardInputOptions {
   readonly onAdd: (title: string) => void;
@@ -41,7 +41,6 @@ export function mountNativeAddCardInput(
     onClick: () => startEdit(),
   });
   const plus = document.createElement("span");
-  plus.className = "text-[var(--sat-accent-primary)]";
   plus.textContent = "+";
   const label = document.createElement("span");
   label.textContent = "Add a card";

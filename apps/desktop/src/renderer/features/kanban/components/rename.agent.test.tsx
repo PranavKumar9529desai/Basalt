@@ -341,13 +341,64 @@ describe("kanban rename agent snapshot", () => {
     expect(onToggle).toHaveBeenCalledWith(0, 0);
   });
 
-  it("guards rename controls, inserts past the midpoint, and cleans up on unmount", () => {
+  it("guards rename controls, computes midpoint insertion on frozen rects, and cleans up on unmount", async () => {
     const board = makeDragBoard();
     const applyMutation = vi.fn();
     const dnd = createKanbanDnd({ board, applyMutation });
-    const preview = document.createElement("div");
-    document.body.appendChild(preview);
-    dnd.setPreviewElement(preview);
+
+    const boardEl = document.createElement("div");
+    boardEl.setAttribute("data-kanban-board", "");
+    boardEl.getBoundingClientRect = () =>
+      ({
+        x: 0,
+        y: 0,
+        width: 400,
+        height: 400,
+        top: 0,
+        right: 400,
+        bottom: 400,
+        left: 0,
+        toJSON: () => ({}),
+      }) as DOMRect;
+
+    const lane1 = document.createElement("section");
+    lane1.setAttribute("data-kanban-lane-id", "lane-1");
+    lane1.getBoundingClientRect = () =>
+      ({
+        x: 0,
+        y: 80,
+        width: 120,
+        height: 120,
+        top: 80,
+        right: 120,
+        bottom: 200,
+        left: 0,
+        toJSON: () => ({}),
+      }) as DOMRect;
+    const body1 = document.createElement("div");
+    body1.setAttribute("data-kanban-lane-body", "");
+    body1.getBoundingClientRect = lane1.getBoundingClientRect;
+
+    const overCard = document.createElement("div");
+    overCard.setAttribute("data-kanban-card-id", "card-1-0");
+    overCard.textContent = "Ship v0.1";
+    overCard.getBoundingClientRect = () =>
+      ({
+        x: 0,
+        y: 100,
+        width: 100,
+        height: 40,
+        top: 100,
+        right: 100,
+        bottom: 140,
+        left: 0,
+        toJSON: () => ({}),
+      }) as DOMRect;
+    body1.appendChild(overCard);
+    lane1.appendChild(body1);
+    boardEl.appendChild(lane1);
+    document.body.appendChild(boardEl);
+    dnd.setBoardElement(boardEl);
 
     const activator = document.createElement("div");
     const input = document.createElement("input");
@@ -365,26 +416,6 @@ describe("kanban rename agent snapshot", () => {
     );
     document.body.appendChild(activator);
 
-    const overCard = document.createElement("div");
-    overCard.setAttribute("data-kanban-card-id", "card-1-0");
-    overCard.textContent = "Ship v0.1";
-    overCard.getBoundingClientRect = () =>
-      ({
-        x: 0,
-        y: 100,
-        width: 100,
-        height: 40,
-        top: 100,
-        right: 100,
-        bottom: 140,
-        left: 0,
-        toJSON: () => ({}),
-      }) as DOMRect;
-    document.body.appendChild(overCard);
-
-    const originalElementsFromPoint = document.elementsFromPoint;
-    document.elementsFromPoint = () => [overCard];
-
     const down = { button: 0, clientX: 0, clientY: 0 };
     fireEvent.pointerDown(trigger, down);
     fireEvent.pointerMove(window, { clientX: 30, clientY: 30 });
@@ -398,25 +429,22 @@ describe("kanban rename agent snapshot", () => {
     // Past the over card's midpoint (120), short of its bottom edge (140).
     fireEvent.pointerMove(window, { clientX: 10, clientY: 130 });
     expect(dnd.activeId.get()).toBe("card-0-0");
-    expect(preview.style.width).toBe("0px");
-    expect(preview.style.transform).toBe("translate3d(10px, 130px, 0)");
-    expect(dnd.items.get().cards["lane-1"]).toEqual([
-      "card-1-0",
-      "card-0-0",
-    ]);
-    expect(document.body.style.userSelect).toBe("none");
+    const ghost = document.querySelector<HTMLElement>("[data-drag-ghost]");
+    expect(ghost?.parentElement).toBe(document.body);
+    expect(ghost?.style.transform).toBe("translate3d(10px, 130px, 0)");
+    expect(dnd.dropTarget.get()?.insertIndex).toBe(1);
+    expect(document.querySelector("[data-drag-shield]")).not.toBeNull();
+    // Items do not shuffle mid-drag (header counts stay truthful).
+    expect(dnd.items.get().cards["lane-1"]).toEqual(["card-1-0"]);
 
-    // Back above the midpoint: the card lands before the over card.
+    // Back above the midpoint past hysteresis: the card lands before the over card.
     fireEvent.pointerMove(window, { clientX: 10, clientY: 110 });
-    expect(dnd.items.get().cards["lane-1"]).toEqual([
-      "card-0-0",
-      "card-1-0",
-    ]);
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    expect(dnd.dropTarget.get()?.insertIndex).toBe(0);
 
     dnd.destroy();
-    document.elementsFromPoint = originalElementsFromPoint;
-    expect(document.body.style.userSelect).toBe("");
-    fireEvent.pointerMove(window, { clientX: 10, clientY: 10 });
-    expect(document.body.style.userSelect).toBe("");
+    expect(document.querySelector("[data-drag-ghost]")).toBeNull();
+    expect(document.querySelector("[data-drag-shield]")).toBeNull();
+    expect(document.querySelector("[data-drag-indicator]")).toBeNull();
   });
 });

@@ -1841,6 +1841,7 @@ const WORKSPACE_CORE_UI_ALLOWED = [
   /^@workspace\/ui\/components\/icons(?:\/|$)/,
   /^@workspace\/ui\/components\/brand(?:\/|$)/,
   /^@workspace\/ui\/components\/sash(?:\/|$)/,
+  /^@workspace\/ui\/lib\/dragGeometry$/,
 ];
 
 function isBannedWorkspaceCoreModule(source) {
@@ -1891,7 +1892,7 @@ const noReactInWorkspaceCore = {
           `workspace shell. features/workspace/{core,dnd,persistence} must ` +
           `stay React-free (ADR-0139); leaf UI lives in portal/ and React ` +
           `views. Allowed @workspace/ui subpaths: components/icons, ` +
-          `components/brand, components/sash. Type-only imports are exempt.`,
+          `components/brand, components/sash, lib/dragGeometry. Type-only imports are exempt.`,
       });
     };
 

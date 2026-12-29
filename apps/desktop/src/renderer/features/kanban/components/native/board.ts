@@ -3,6 +3,8 @@
  * hosts the lifted card menu, drag preview overlay and trailing add-lane
  * affordance.
  */
+import { prefersReducedMotion } from "@workspace/ui/lib/reducedMotion";
+import { ReflowPlayer, type ReflowStep } from "@workspace/ui/lib/reflowPlayer";
 import { DisposableStore } from "@workspace/utils/pure";
 import type { KanbanBoard } from "../../types";
 import { laneIndexFromId, type ActiveDrag, type Items } from "../../lib/dnd";
@@ -24,6 +26,7 @@ export interface NativeBoardOptions {
   readonly overLaneId: string | null;
   readonly overCardId: string | null;
   readonly laneWidth: number;
+  readonly newCardPosition?: "append" | "prepend";
   readonly hideDates: boolean;
   readonly hideTags: boolean;
   readonly freshLaneIndex: number | null;
@@ -57,31 +60,26 @@ export function mountNativeBoard(
 ): NativeBoardHandle {
   let current = initial;
   let lastFreshLaneIndex: number | null = null;
-  let previewKey = "";
   let boundDnd: KanbanDndController | null = null;
   const disposables = new DisposableStore();
   const laneHandles = new Map<string, NativeLaneHandle>();
+  const reflow = new ReflowPlayer(prefersReducedMotion());
+  let lastLaneOrder: string[] = [];
 
   const scrollEl = document.createElement("div");
   scrollEl.className =
-    "h-full min-h-0 overflow-x-auto overflow-y-hidden bg-[var(--sat-surface-1)]";
+    "h-full min-h-0 overflow-x-auto overflow-y-hidden bg-[var(--sat-surface-2)]";
   scrollEl.setAttribute("data-kanban-board", "");
 
   const strip = document.createElement("div");
-  strip.className =
-    "mx-auto flex h-full w-max justify-center border-l border-t border-[var(--sat-layout-border)]";
+  strip.className = "flex h-full min-w-full w-max items-stretch gap-2.5 px-3 py-2.5";
 
   const addLane: NativeAddLaneHandle = mountNativeAddLane({
     onAdd: (title) => current.onAddLane(title),
     laneWidth: initial.laneWidth,
   });
 
-  const previewEl = document.createElement("div");
-  previewEl.className = "pointer-events-none fixed left-0 top-0 z-50";
-  previewEl.setAttribute("aria-hidden", "true");
-  previewEl.hidden = true;
-
-  scrollEl.append(strip, previewEl);
+  scrollEl.append(strip);
 
   const cardMenu: NativeCardMenuHandle = mountNativeCardMenu({
     onArchive: (laneIndex, entryIndex) =>
@@ -103,46 +101,24 @@ export function mountNativeBoard(
     scrollEl.scrollLeft = scrollEl.scrollWidth;
   };
 
-  const renderPreview = (options: NativeBoardOptions) => {
-    const drag = options.activeDrag;
-    const key = drag
-      ? [
-          drag.kind,
-          options.activeId ?? "",
-          options.hideDates ? "1" : "0",
-          options.hideTags ? "1" : "0",
-        ].join("|")
-      : "";
-    if (!drag) {
-      if (previewKey !== "") {
-        previewKey = "";
-        previewEl.replaceChildren();
-      }
-      previewEl.hidden = true;
-      return;
-    }
-    if (key !== previewKey) {
-      previewKey = key;
-      previewEl.replaceChildren(
-        drag.kind === "card"
-          ? createCardPreviewElement({
-              card: drag.card,
-              hideDates: options.hideDates,
-              hideTags: options.hideTags,
-              elevated: true,
-            })
-          : createLanePreviewElement(drag.lane),
-      );
-    }
-    previewEl.hidden = false;
-  };
+  const renderGhost = (drag: ActiveDrag): HTMLElement =>
+    drag.kind === "card"
+      ? createCardPreviewElement({
+          card: drag.card,
+          hideDates: current.hideDates,
+          hideTags: current.hideTags,
+          elevated: true,
+        })
+      : createLanePreviewElement(drag.lane);
 
   const apply = (options: NativeBoardOptions) => {
     current = options;
     if (options.dnd !== boundDnd) {
-      boundDnd?.setPreviewElement(null);
+      boundDnd?.setBoardElement(null);
+      boundDnd?.setGhostRenderer(null);
       boundDnd = options.dnd;
-      boundDnd.setPreviewElement(previewEl);
+      boundDnd.setBoardElement(scrollEl);
+      boundDnd.setGhostRenderer(renderGhost);
     }
     if (options.activeDrag && cardMenu.isOpen) cardMenu.close();
 
@@ -170,6 +146,7 @@ export function mountNativeBoard(
         hideDates: options.hideDates,
         hideTags: options.hideTags,
         laneWidth: options.laneWidth,
+        newCardPosition: options.newCardPosition ?? "append",
         autoEdit: options.freshLaneIndex === laneIndex,
         onToggle: (li: number, ei: number) => current.onToggle(li, ei),
         onRename: (li: number, ei: number, title: string) =>
@@ -199,6 +176,19 @@ export function mountNativeBoard(
       handle.destroy();
     }
 
+    const nextLaneOrder = orderedLaneElements.map(
+      (el) => el.dataset.kanbanLaneId ?? "",
+    );
+    const shouldReflow =
+      lastLaneOrder.length > 0 &&
+      reflow.keysChanged(lastLaneOrder, nextLaneOrder);
+    const laneElements = new Map<string, HTMLElement>();
+    for (const [id, handle] of laneHandles) laneElements.set(id, handle.element);
+    reflow.setReducedMotion(prefersReducedMotion());
+    const before = shouldReflow
+      ? reflow.retarget(strip, laneElements, lastLaneOrder)
+      : null;
+
     let cursor = strip.firstChild;
     for (const element of orderedLaneElements) {
       if (element === cursor) {
@@ -215,7 +205,23 @@ export function mountNativeBoard(
       strip.appendChild(addLane.element);
     }
 
-    renderPreview(options);
+    if (before) {
+      const after = reflow.measure(strip, laneElements, nextLaneOrder);
+      const steps: ReflowStep[] = [];
+      for (const id of nextLaneOrder) {
+        const prevRect = before.rects.get(id);
+        const nextRect = after.rects.get(id);
+        const el = laneElements.get(id);
+        if (!prevRect || !nextRect || !el) continue;
+        const dx = prevRect.x - nextRect.x;
+        const dy = prevRect.y - nextRect.y;
+        if (Math.abs(dx) >= 1 || Math.abs(dy) >= 1) {
+          steps.push({ element: el, dx, dy });
+        }
+      }
+      if (steps.length > 0) reflow.play(steps);
+    }
+    lastLaneOrder = nextLaneOrder;
 
     if (
       options.freshLaneIndex !== null &&
@@ -244,14 +250,17 @@ export function mountNativeBoard(
     },
     scrollToEnd,
     destroy() {
+      reflow.dispose();
       cardMenu.destroy();
       for (const handle of laneHandles.values()) handle.destroy();
       laneHandles.clear();
       addLane.destroy();
-      if (boundDnd) boundDnd.setPreviewElement(null);
+      if (boundDnd) {
+        boundDnd.setBoardElement(null);
+        boundDnd.setGhostRenderer(null);
+      }
       boundDnd = null;
       disposables.dispose();
-      previewEl.remove();
       strip.remove();
       scrollEl.remove();
     },

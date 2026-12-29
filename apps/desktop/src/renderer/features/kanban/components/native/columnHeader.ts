@@ -23,7 +23,7 @@ const TITLE_BUTTON_CLASS =
 const TITLE_INPUT_CLASS =
   "h-7 min-w-0 flex-1 rounded-xs border-0 bg-transparent px-1 sat-type-body font-medium text-[var(--sat-text-primary)] outline-hidden focus-visible:ring-0";
 const MENU_BUTTON_CLASS =
-  "inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-xs text-[var(--sat-text-primary)] opacity-0 transition-opacity hover:bg-[var(--sat-surface-3)] group-hover:opacity-100 focus-visible:opacity-100";
+  "inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[var(--sat-text-muted)] opacity-0 transition-opacity hover:bg-[var(--sat-wash-hover)] hover:text-[var(--sat-text-primary)] group-hover:opacity-100 focus-visible:opacity-100";
 
 export interface NativeColumnHeaderOptions {
   readonly lane: LaneModel;
@@ -51,7 +51,7 @@ export function mountNativeColumnHeader(
 
   const header = document.createElement("div");
   header.className =
-    "flex h-9 shrink-0 items-center gap-1 border-b border-[var(--sat-layout-border)] px-2";
+    "flex h-8 shrink-0 items-center gap-1.5 px-1.5";
 
   const titleSlot = document.createElement("div");
   titleSlot.className = "flex h-7 min-w-0 flex-1 items-center";
@@ -73,7 +73,7 @@ export function mountNativeColumnHeader(
 
   const countChip = document.createElement("span");
   countChip.className =
-    "shrink-0 rounded-full bg-[var(--sat-surface-2)] px-1.5 py-0.5 sat-type-label tabular-nums text-[var(--sat-text-secondary)]";
+    "shrink-0 rounded-full bg-[var(--sat-wash-hover)] px-1.5 py-0.5 sat-type-label tabular-nums text-[var(--sat-text-muted)]";
 
   const menuBtn: VanillaControl<VanillaButtonOptions> = mountVanillaButton({
     type: "button",
@@ -82,9 +82,9 @@ export function mountNativeColumnHeader(
     attributes: { "aria-haspopup": "menu" },
     onClick: () => openLaneMenu(),
   });
-  appendIcon(menuBtn.element, "grip-vertical", {
+  appendIcon(menuBtn.element, "dots", {
     size: 14,
-    className: "h-4 w-4",
+    className: "h-3.5 w-3.5",
   });
 
   header.append(titleSlot, countChip, menuBtn.element);
@@ -178,7 +178,15 @@ export function mountNativeColumnHeader(
     current = options;
     titleText.textContent = options.lane.title;
     tooltip.update({ text: options.lane.title });
+    const count = cardCount(options.lane.entries);
+    const overWip =
+      options.lane.wip_limit != null &&
+      options.lane.wip_limit > 0 &&
+      count > options.lane.wip_limit;
     countChip.textContent = countText(options.lane);
+    countChip.className = overWip
+      ? "shrink-0 rounded-full bg-[var(--sat-state-warning)]/15 px-1.5 py-0.5 sat-type-label tabular-nums text-[var(--sat-state-warning)]"
+      : "shrink-0 rounded-full bg-[var(--sat-wash-hover)] px-1.5 py-0.5 sat-type-label tabular-nums text-[var(--sat-text-muted)]";
     menuBtn.update({
       ariaLabel: `Lane actions for "${options.lane.title}"`,
     });

@@ -155,14 +155,14 @@ export function mountNativeCard(
     if (!hideDates && card.metadata.date) {
       const date = document.createElement("span");
       date.className =
-        "rounded bg-[var(--sat-surface-2)] px-1 py-px sat-type-label text-[var(--sat-text-secondary)]";
+        "rounded-[4px] bg-[var(--sat-wash-hover)] px-1.5 py-px sat-type-label text-[var(--sat-text-muted)]";
       date.textContent = card.metadata.date;
       chipsEl.appendChild(date);
     }
     if (!hideDates && card.metadata.time) {
       const time = document.createElement("span");
       time.className =
-        "rounded bg-[var(--sat-surface-2)] px-1 py-px sat-type-label text-[var(--sat-text-secondary)]";
+        "rounded-[4px] bg-[var(--sat-wash-hover)] px-1.5 py-px sat-type-label text-[var(--sat-text-muted)]";
       time.textContent = card.metadata.time;
       chipsEl.appendChild(time);
     }
@@ -170,7 +170,7 @@ export function mountNativeCard(
       for (const tag of card.metadata.tags) {
         const tagEl = document.createElement("span");
         tagEl.className =
-          "rounded bg-[var(--sat-accent-fill)]/10 px-1 py-px sat-type-label text-[var(--sat-accent-primary)]";
+          "rounded-[4px] bg-[var(--sat-wash-hover)] px-1.5 py-px sat-type-label text-[var(--sat-text-secondary)]";
         tagEl.textContent = `#${tag}`;
         chipsEl.appendChild(tagEl);
       }
@@ -184,18 +184,18 @@ export function mountNativeCard(
     const cardTitle = displayTitle(card);
     root.setAttribute("data-kanban-card-id", options.id);
     root.className = cx(
-      "group/card cursor-grab rounded-lg border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] px-2.5 py-2 shadow-sm transition-[border-color,box-shadow,opacity] hover:border-[var(--sat-accent-fill)] hover:shadow-md active:cursor-grabbing",
-      done && "bg-[var(--sat-surface-2)]",
+      "group/card cursor-grab rounded-[8px] border border-[var(--sat-layout-border-subtle)] bg-[var(--sat-surface-1)] px-2.5 py-2 transition-[border-color,background-color,box-shadow,opacity] hover:border-[var(--sat-layout-border)] active:cursor-grabbing",
+      done && "opacity-75",
       options.isDragging && "opacity-40 saturate-50",
-      options.isOver && "ring-2 ring-inset ring-[var(--sat-accent-fill)]",
     );
+    checkbox.element.classList.toggle("opacity-60", done);
     checkbox.update({
       checked: done,
       ariaLabel: `${done ? "Mark incomplete" : "Mark complete"} "${cardTitle}"`,
     });
     titleSpan.className = cx(
       "min-w-0 break-words",
-      done && "line-through text-[var(--sat-text-secondary)]",
+      done && "line-through text-[var(--sat-text-muted)]",
     );
     titleSpan.textContent = cardTitle;
     lineCount.textContent = card.lines.length > 0 ? `+${card.lines.length}` : "";

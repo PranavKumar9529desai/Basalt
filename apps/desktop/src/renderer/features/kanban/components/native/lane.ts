@@ -3,6 +3,8 @@
  * card affordance. Cards resolve against the whole board so a drag can show
  * the dragged card inside another lane before the drop commits.
  */
+import { prefersReducedMotion } from "@workspace/ui/lib/reducedMotion";
+import { ReflowPlayer, type ReflowStep } from "@workspace/ui/lib/reflowPlayer";
 import { DisposableStore } from "@workspace/utils/pure";
 import type { KanbanBoard, Lane as LaneModel } from "../../types";
 import { laneIndexFromId, resolveLaneCards } from "../../lib/dnd";
@@ -25,6 +27,7 @@ export interface NativeLaneOptions {
   readonly hideDates: boolean;
   readonly hideTags: boolean;
   readonly laneWidth: number;
+  readonly newCardPosition?: "append" | "prepend";
   readonly autoEdit?: boolean;
   readonly onToggle: (laneIndex: number, entryIndex: number) => void;
   readonly onRename: (laneIndex: number, entryIndex: number, title: string) => void;
@@ -65,19 +68,21 @@ export function mountNativeLane(
   headerWrap.appendChild(headerHandle.element);
 
   const body = document.createElement("div");
-  body.className = "min-h-0 flex-1 overflow-y-auto p-2";
+  body.className = "min-h-0 flex-1 overflow-y-auto px-1 py-1";
+  body.setAttribute("data-kanban-lane-body", "");
   const cardsList = document.createElement("div");
   cardsList.className = "flex flex-col gap-1.5";
-  body.appendChild(cardsList);
-
   const addCard: NativeAddCardInputHandle = mountNativeAddCardInput({
     onAdd: (title) => current.onAddCard(title),
     laneTitle: initial.lane.title,
   });
+  body.append(cardsList, addCard.element);
 
-  section.append(headerWrap, body, addCard.element);
+  section.append(headerWrap, body);
 
   const cardHandles = new Map<string, NativeCardHandle>();
+  const reflow = new ReflowPlayer(prefersReducedMotion());
+  let lastCardOrder: string[] = [];
 
   const cardOptionsFor = (
     options: NativeLaneOptions,
@@ -112,9 +117,9 @@ export function mountNativeLane(
     section.setAttribute("data-kanban-lane-id", options.id);
     section.style.width = `${options.laneWidth}px`;
     section.className = cx(
-      "group flex h-full shrink-0 flex-col border-r border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)]",
+      "group flex h-full shrink-0 flex-col rounded-[10px] px-1 transition-colors",
       isDragging && "relative z-10 opacity-40",
-      isOver && "ring-2 ring-inset ring-[var(--sat-accent-fill)]",
+      isOver && "bg-[var(--sat-wash-hover)]",
     );
 
     headerHandle.update({
@@ -130,7 +135,26 @@ export function mountNativeLane(
       laneTitle: options.lane.title,
     });
 
+    if (options.newCardPosition === "prepend") {
+      if (body.firstChild !== addCard.element) {
+        body.insertBefore(addCard.element, cardsList);
+      }
+    } else if (body.lastChild !== addCard.element) {
+      body.appendChild(addCard.element);
+    }
+
     const ordered = resolveLaneCards(options.board, options.cardIds);
+    const nextCardOrder = ordered.map((item) => item.cid);
+    const shouldReflow =
+      lastCardOrder.length > 0 &&
+      reflow.keysChanged(lastCardOrder, nextCardOrder);
+    const prevElements = new Map<string, HTMLElement>();
+    for (const [cid, handle] of cardHandles) prevElements.set(cid, handle.element);
+    reflow.setReducedMotion(prefersReducedMotion());
+    const before = shouldReflow
+      ? reflow.retarget(cardsList, prevElements, lastCardOrder)
+      : null;
+
     const seen = new Set<string>();
     const orderedElements: HTMLElement[] = [];
     for (const resolved of ordered) {
@@ -158,6 +182,33 @@ export function mountNativeLane(
         cardsList.insertBefore(element, cursor);
       }
     }
+
+    if (before) {
+      const nextElements = new Map<string, HTMLElement>();
+      for (const [cid, handle] of cardHandles) {
+        nextElements.set(cid, handle.element);
+      }
+      const after = reflow.measure(cardsList, nextElements, nextCardOrder);
+      const steps: ReflowStep[] = [];
+      for (const cid of nextCardOrder) {
+        const el = nextElements.get(cid);
+        if (!el) continue;
+        const prevRect = before.rects.get(cid);
+        const nextRect = after.rects.get(cid);
+        if (!prevRect && nextRect) {
+          steps.push({ element: el, opacity: [0.55, 1] });
+          continue;
+        }
+        if (!prevRect || !nextRect) continue;
+        const dy = prevRect.y - nextRect.y;
+        const dx = prevRect.x - nextRect.x;
+        if (Math.abs(dy) >= 1 || Math.abs(dx) >= 1) {
+          steps.push({ element: el, dx, dy });
+        }
+      }
+      if (steps.length > 0) reflow.play(steps);
+    }
+    lastCardOrder = nextCardOrder;
   };
 
   apply(initial);
@@ -168,6 +219,7 @@ export function mountNativeLane(
       apply(next);
     },
     destroy() {
+      reflow.dispose();
       for (const handle of cardHandles.values()) handle.destroy();
       cardHandles.clear();
       headerHandle.destroy();

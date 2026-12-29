@@ -1,9 +1,12 @@
 /**
- * Imperative kanban pointer DnD (ports the former `useKanbanDnd` controller):
- * one gesture with a 5 px activation threshold, live id reordering and one
- * commit through the board mutation seam. The dragged original stays in the
- * layout while a fixed preview element follows the pointer.
+ * Imperative kanban pointer DnD controller over the shared `@workspace/ui`
+ * drag seam (`dragGeometry`, `dragOverlay`, `dragTarget`, `dragShield`).
+ * Ghost and insertion pill mount on `document.body` outside leaf containment;
+ * hit testing runs on frozen rects from `../lib/dndHitTest` with rAF
+ * coalescing and edge auto-scroll.
  */
+import { rectOf, validRect } from "@workspace/ui/lib/dragGeometry";
+import { createViewportDragOverlay } from "@workspace/ui/lib/dragOverlay";
 import {
   DisposableStore,
   batch,
@@ -15,38 +18,44 @@ import {
   buildItems,
   buildSnapshot,
   commitDrop,
-  findLaneOf,
-  insertCardInto,
   isLaneId,
   type ActiveDrag,
   type DragSnapshot,
   type Items,
 } from "../lib/dnd";
+import {
+  buildFinalItemsForDrop,
+  captureBoardSnapshot,
+  computeKanbanDropTarget,
+  type KanbanDropTarget,
+  type KanbanHitSnapshot,
+} from "../lib/dndHitTest";
+
+export type { KanbanDropTarget };
 
 const ACTIVATION_DISTANCE_PX = 5;
+const AUTO_SCROLL_EDGE_PX = 40;
+const AUTO_SCROLL_STEP_PX = 12;
 const INTERACTIVE_DRAG_GUARD =
   'input, textarea, select, [role="checkbox"], [aria-haspopup="menu"], [contenteditable="true"], [data-no-drag]';
 
-function arrayMove<T>(items: readonly T[], from: number, to: number): T[] {
-  const next = [...items];
-  const [moved] = next.splice(from, 1);
-  next.splice(to, 0, moved!);
-  return next;
-}
-
 interface PendingDrag {
   id: string;
+  pointerId: number;
   startX: number;
   startY: number;
   offsetX: number;
   offsetY: number;
   sourceWidth: number;
+  sourceEl: HTMLElement;
   activated: boolean;
 }
 
 export interface KanbanDndOptions {
   readonly board: KanbanBoard | null;
   readonly applyMutation: (mutate: (board: KanbanBoard) => KanbanBoard) => void;
+  readonly renderGhost?: (drag: ActiveDrag) => HTMLElement;
+  readonly overlayHost?: HTMLElement;
 }
 
 export interface KanbanDndController {
@@ -55,205 +64,283 @@ export interface KanbanDndController {
   readonly activeId: Signal<string | null>;
   readonly overLaneId: Signal<string | null>;
   readonly overCardId: Signal<string | null>;
-  setPreviewElement(element: HTMLElement | null): void;
+  readonly dropTarget: Signal<KanbanDropTarget | null>;
+  setBoardElement(element: HTMLElement | null): void;
+  setGhostRenderer(renderer: ((drag: ActiveDrag) => HTMLElement) | null): void;
   onItemPointerDown(id: string): (event: PointerEvent) => void;
   updateBoard(board: KanbanBoard | null): void;
   destroy(): void;
 }
 
+function defaultGhost(drag: ActiveDrag): HTMLElement {
+  const el = document.createElement("div");
+  el.textContent = drag.kind === "card" ? drag.card.title_raw : drag.lane.title;
+  return el;
+}
+
 export function createKanbanDnd(
   options: KanbanDndOptions,
 ): KanbanDndController {
+  const overlay = createViewportDragOverlay({ host: options.overlayHost });
   const items = signal<Items>(buildItems(options.board));
   const activeDrag = signal<ActiveDrag | null>(null);
   const activeId = signal<string | null>(null);
   const overLaneId = signal<string | null>(null);
   const overCardId = signal<string | null>(null);
+  const dropTarget = signal<KanbanDropTarget | null>(null);
 
   const dragStore = new DisposableStore();
   let board: KanbanBoard | null = options.board;
-  let previewEl: HTMLElement | null = null;
-  let previewPos: { x: number; y: number; width: number } | null = null;
+  let boardEl: HTMLElement | null = null;
+  let renderGhost: (drag: ActiveDrag) => HTMLElement =
+    options.renderGhost ?? defaultGhost;
   let pending: PendingDrag | null = null;
   let snapshot: DragSnapshot | null = null;
-  let overId: string | null = null;
+  let hitSnapshot: KanbanHitSnapshot | null = null;
+  let snapshotStale = false;
+  let currentTarget: KanbanDropTarget | null = null;
+  let frame = 0;
+  let framePending = false;
+  let autoScrollFrame = 0;
+  let latestMove: { x: number; y: number } | null = null;
+  let suppressTimer: ReturnType<typeof setTimeout> | null = null;
+  let clickCapture: ((event: Event) => void) | null = null;
   let destroyed = false;
 
-  const applyPreviewStyle = () => {
-    if (!previewEl || !previewPos) return;
-    previewEl.style.width = `${previewPos.width}px`;
-    previewEl.style.transform = `translate3d(${previewPos.x}px, ${previewPos.y}px, 0)`;
+  const clearClickSuppression = () => {
+    if (suppressTimer !== null) {
+      clearTimeout(suppressTimer);
+      suppressTimer = null;
+    }
+    if (clickCapture) {
+      window.removeEventListener("click", clickCapture, true);
+      clickCapture = null;
+    }
   };
 
-  const commitItems = (next: Items) => {
-    items.set(next);
+  const armClickSuppression = () => {
+    clearClickSuppression();
+    const swallow = (event: Event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      clearClickSuppression();
+    };
+    clickCapture = swallow;
+    window.addEventListener("click", swallow, true);
+    suppressTimer = setTimeout(clearClickSuppression, 0);
   };
 
-  const updateItems = (updater: (prev: Items) => Items) => {
-    items.set(updater(items.get()));
+  const cancelFrames = () => {
+    if (framePending && typeof cancelAnimationFrame === "function") {
+      cancelAnimationFrame(frame);
+    }
+    framePending = false;
+    frame = 0;
+    if (autoScrollFrame && typeof cancelAnimationFrame === "function") {
+      cancelAnimationFrame(autoScrollFrame);
+    }
+    autoScrollFrame = 0;
+    latestMove = null;
+  };
+
+  const ensureHitSnapshot = (): KanbanHitSnapshot => {
+    if (!hitSnapshot || snapshotStale) {
+      hitSnapshot = captureBoardSnapshot(boardEl);
+      snapshotStale = false;
+    }
+    return hitSnapshot;
+  };
+
+  const updateTargetAt = (x: number, y: number) => {
+    if (!pending) return;
+    const next = computeKanbanDropTarget(
+      ensureHitSnapshot(),
+      pending.id,
+      x,
+      y,
+      currentTarget,
+    );
+    currentTarget = next;
+    overlay.setIndicator(next ? next.indicatorRect : null, "vertical");
+    batch(() => {
+      dropTarget.set(next);
+      overLaneId.set(next?.laneId ?? null);
+      overCardId.set(null);
+    });
+  };
+
+  const processLatestMove = () => {
+    const move = latestMove;
+    if (!move || !pending || !pending.activated || destroyed) return;
+    overlay.moveGhost(move.x - pending.offsetX, move.y - pending.offsetY);
+    updateTargetAt(move.x, move.y);
+  };
+
+  const scheduleMove = (x: number, y: number) => {
+    latestMove = { x, y };
+    if (framePending) return;
+    if (typeof requestAnimationFrame !== "function") {
+      processLatestMove();
+      return;
+    }
+    framePending = true;
+    frame = requestAnimationFrame(() => {
+      framePending = false;
+      frame = 0;
+      processLatestMove();
+    });
+  };
+
+  const autoScrollTick = () => {
+    if (!pending || !pending.activated || !latestMove || destroyed) return;
+    let scrolled = false;
+    if (boardEl) {
+      const bRect = rectOf(boardEl);
+      if (validRect(bRect)) {
+        if (latestMove.x < bRect.x + AUTO_SCROLL_EDGE_PX) {
+          const prev = boardEl.scrollLeft;
+          boardEl.scrollLeft -= AUTO_SCROLL_STEP_PX;
+          if (boardEl.scrollLeft !== prev) scrolled = true;
+        } else if (
+          latestMove.x > bRect.x + bRect.width - AUTO_SCROLL_EDGE_PX
+        ) {
+          const prev = boardEl.scrollLeft;
+          boardEl.scrollLeft += AUTO_SCROLL_STEP_PX;
+          if (boardEl.scrollLeft !== prev) scrolled = true;
+        }
+      }
+    }
+    if (currentTarget?.kind === "card" && hitSnapshot) {
+      const lane = hitSnapshot.lanes.find(
+        (entry) => entry.id === currentTarget?.laneId,
+      );
+      const bodyEl = lane?.bodyEl;
+      if (bodyEl && lane && validRect(lane.bodyRect)) {
+        if (latestMove.y < lane.bodyRect.y + AUTO_SCROLL_EDGE_PX) {
+          const prev = bodyEl.scrollTop;
+          bodyEl.scrollTop -= AUTO_SCROLL_STEP_PX;
+          if (bodyEl.scrollTop !== prev) scrolled = true;
+        } else if (
+          latestMove.y >
+          lane.bodyRect.y + lane.bodyRect.height - AUTO_SCROLL_EDGE_PX
+        ) {
+          const prev = bodyEl.scrollTop;
+          bodyEl.scrollTop += AUTO_SCROLL_STEP_PX;
+          if (bodyEl.scrollTop !== prev) scrolled = true;
+        }
+      }
+    }
+    if (scrolled) {
+      snapshotStale = true;
+      updateTargetAt(latestMove.x, latestMove.y);
+    }
+    autoScrollFrame = requestAnimationFrame(autoScrollTick);
   };
 
   const endDrag = () => {
+    cancelFrames();
     dragStore.clear();
+    overlay.clear();
     pending = null;
     snapshot = null;
-    overId = null;
-    previewPos = null;
+    hitSnapshot = null;
+    snapshotStale = false;
+    currentTarget = null;
     batch(() => {
       activeDrag.set(null);
       activeId.set(null);
       overLaneId.set(null);
       overCardId.set(null);
+      dropTarget.set(null);
     });
-    commitItems(buildItems(board));
-    document.body.style.userSelect = "";
+    items.set(buildItems(board));
   };
 
-  const activateDrag = (gesture: PendingDrag, event: PointerEvent) => {
+  const pointerMatches = (gesture: PendingDrag, event: PointerEvent): boolean => {
+    if (typeof event.pointerId !== "number") return true;
+    if (gesture.pointerId === 0 || event.pointerId === 0) return true;
+    return event.pointerId === gesture.pointerId;
+  };
+
+  const activateDrag = (gesture: PendingDrag, event: PointerEvent): boolean => {
     const nextSnapshot = buildSnapshot(board);
     if (!nextSnapshot) return false;
-    snapshot = nextSnapshot;
-    commitItems(buildItems(board));
-    batch(() => {
-      activeId.set(gesture.id);
-      if (isLaneId(gesture.id)) {
-        const origin = nextSnapshot.lanes.get(gesture.id);
-        if (origin) {
-          activeDrag.set({
-            kind: "lane",
-            lane: origin.lane,
+    let drag: ActiveDrag | null = null;
+    if (isLaneId(gesture.id)) {
+      const origin = nextSnapshot.lanes.get(gesture.id);
+      if (origin) {
+        drag = { kind: "lane", lane: origin.lane, laneIndex: origin.laneIndex };
+      }
+    } else {
+      const origin = nextSnapshot.cards.get(gesture.id);
+      if (origin) {
+        const entry =
+          nextSnapshot.board.lanes[origin.laneIndex]?.entries[
+            origin.entryIndex
+          ];
+        if (entry && typeof entry !== "string") {
+          drag = {
+            kind: "card",
+            card: entry,
             laneIndex: origin.laneIndex,
-          });
-        }
-      } else {
-        const origin = nextSnapshot.cards.get(gesture.id);
-        if (origin) {
-          const entry =
-            nextSnapshot.board.lanes[origin.laneIndex]?.entries[
-              origin.entryIndex
-            ];
-          if (entry && typeof entry !== "string") {
-            activeDrag.set({
-              kind: "card",
-              card: entry,
-              laneIndex: origin.laneIndex,
-              entryIndex: origin.entryIndex,
-            });
-          }
+            entryIndex: origin.entryIndex,
+          };
         }
       }
+    }
+    if (!drag) return false;
+    snapshot = nextSnapshot;
+    items.set(buildItems(board));
+    hitSnapshot = captureBoardSnapshot(boardEl);
+    snapshotStale = false;
+    batch(() => {
+      activeId.set(gesture.id);
+      activeDrag.set(drag);
     });
-    previewPos = {
-      x: event.clientX - gesture.offsetX,
-      y: event.clientY - gesture.offsetY,
-      width: gesture.sourceWidth,
+    overlay.showGhost(
+      renderGhost(drag),
+      event.clientX - gesture.offsetX,
+      event.clientY - gesture.offsetY,
+      gesture.sourceWidth,
+    );
+    const invalidate = () => {
+      snapshotStale = true;
     };
-    applyPreviewStyle();
-    document.body.style.userSelect = "none";
+    dragStore.addEventListener(window, "scroll", invalidate, { capture: true });
+    dragStore.addEventListener(window, "resize", invalidate);
+    try {
+      gesture.sourceEl.setPointerCapture?.(gesture.pointerId);
+    } catch {
+      // Pointer capture is best-effort in jsdom / edge cases.
+    }
+    if (typeof requestAnimationFrame === "function") {
+      autoScrollFrame = requestAnimationFrame(autoScrollTick);
+    }
     return true;
   };
 
-  const dragOver = (
-    activeDragId: string,
-    clientX: number,
-    clientY: number,
-  ) => {
-    if (typeof document.elementsFromPoint !== "function") return;
-    const elements = document.elementsFromPoint(clientX, clientY);
-    let hitId: string | null = null;
-    let overRect: DOMRect | null = null;
-    for (const el of elements) {
-      if (!(el instanceof HTMLElement)) continue;
-      const cardEl = el.closest<HTMLElement>("[data-kanban-card-id]");
-      if (cardEl) {
-        hitId = cardEl.dataset.kanbanCardId ?? null;
-        overRect = cardEl.getBoundingClientRect();
-        break;
-      }
-      const laneEl = el.closest<HTMLElement>("[data-kanban-lane-id]");
-      if (laneEl) {
-        hitId = laneEl.dataset.kanbanLaneId ?? null;
-        overRect = laneEl.getBoundingClientRect();
-        break;
-      }
-    }
-    overId = hitId;
-    const prev = items.get();
-    const activeLaneId = findLaneOf(prev, activeDragId);
-    const nextOverCard =
-      hitId && hitId.startsWith("card-") && hitId !== activeDragId
-        ? hitId
-        : null;
-    overCardId.set(nextOverCard);
-    if (!hitId || hitId === activeDragId) {
-      overLaneId.set(activeLaneId);
-      return;
-    }
-    const laneOfOver = findLaneOf(prev, hitId);
-    overLaneId.set(laneOfOver);
-    if (!activeLaneId || !laneOfOver) return;
-
-    if (isLaneId(activeDragId)) {
-      const from = prev.lanes.indexOf(activeDragId);
-      const to = prev.lanes.indexOf(laneOfOver);
-      if (from === -1 || to === -1 || from === to) return;
-      updateItems((it) => ({ ...it, lanes: arrayMove(it.lanes, from, to) }));
-      return;
-    }
-    if (activeLaneId === laneOfOver) {
-      const lane = prev.cards[activeLaneId] ?? [];
-      const from = lane.indexOf(activeDragId);
-      const to = lane.indexOf(hitId);
-      if (from === -1 || to === -1 || from === to) return;
-      updateItems((it) => ({
-        ...it,
-        cards: {
-          ...it.cards,
-          [activeLaneId]: arrayMove(it.cards[activeLaneId] ?? [], from, to),
-        },
-      }));
-      return;
-    }
-    const below =
-      overRect !== null && clientY > overRect.top + overRect.height / 2;
-    updateItems((it) => ({
-      ...it,
-      cards: {
-        ...it.cards,
-        [activeLaneId]: (it.cards[activeLaneId] ?? []).filter(
-          (id) => id !== activeDragId,
-        ),
-        [laneOfOver]: insertCardInto(
-          it.cards[laneOfOver] ?? [],
-          activeDragId,
-          hitId,
-          below,
-        ),
-      },
-    }));
-  };
-
   const onItemPointerDown = (id: string) => (event: PointerEvent) => {
-    if (destroyed) return;
-    if (event.button !== 0 || pending) return;
+    if (destroyed || event.button !== 0 || pending) return;
     const eventTarget = event.target as Element | null;
     if (eventTarget?.closest(INTERACTIVE_DRAG_GUARD)) return;
     const target = event.currentTarget as HTMLElement | null;
     if (!target) return;
-    const rect = target.getBoundingClientRect();
+    const rect = rectOf(target);
     const gesture: PendingDrag = {
       id,
+      pointerId: typeof event.pointerId === "number" ? event.pointerId : 1,
       startX: event.clientX,
       startY: event.clientY,
-      offsetX: event.clientX - rect.left,
-      offsetY: event.clientY - rect.top,
+      offsetX: event.clientX - rect.x,
+      offsetY: event.clientY - rect.y,
       sourceWidth: rect.width,
+      sourceEl: target,
       activated: false,
     };
     pending = gesture;
 
     const onMove = (moveEvent: PointerEvent) => {
-      if (destroyed) return;
+      if (destroyed || !pointerMatches(gesture, moveEvent)) return;
       if (!gesture.activated) {
         const dx = moveEvent.clientX - gesture.startX;
         const dy = moveEvent.clientY - gesture.startY;
@@ -263,52 +350,66 @@ export function createKanbanDnd(
           return;
         }
         gesture.activated = true;
+        latestMove = { x: moveEvent.clientX, y: moveEvent.clientY };
+        updateTargetAt(moveEvent.clientX, moveEvent.clientY);
+        return;
       }
-      previewPos = {
-        x: moveEvent.clientX - gesture.offsetX,
-        y: moveEvent.clientY - gesture.offsetY,
-        width: gesture.sourceWidth,
-      };
-      applyPreviewStyle();
-      dragOver(gesture.id, moveEvent.clientX, moveEvent.clientY);
+      moveEvent.preventDefault?.();
+      scheduleMove(moveEvent.clientX, moveEvent.clientY);
     };
-    const onUp = () => {
-      if (destroyed) return;
+
+    const onUp = (upEvent: PointerEvent) => {
+      if (destroyed || !pointerMatches(gesture, upEvent)) return;
       const wasActivated = gesture.activated;
       const dropSnapshot = snapshot;
-      const dropOverId = overId;
       const liveItems = items.get();
       const dragId = gesture.id;
+      let finalTarget = currentTarget;
+      if (wasActivated) {
+        cancelFrames();
+        finalTarget = computeKanbanDropTarget(
+          ensureHitSnapshot(),
+          dragId,
+          upEvent.clientX,
+          upEvent.clientY,
+          currentTarget,
+        );
+      }
       endDrag();
       if (!wasActivated) return;
-      dragStore.addEventListener(
-        window,
-        "click",
-        (clickEvent) => {
-          clickEvent.preventDefault();
-          clickEvent.stopPropagation();
-        },
-        { capture: true, once: true },
-      );
-      if (dropSnapshot && dropOverId) {
-        commitDrop(dropSnapshot, liveItems, dragId, dropOverId, (mutate) => {
-          options.applyMutation(mutate);
-        });
+      armClickSuppression();
+      if (dropSnapshot && finalTarget) {
+        const resolved = buildFinalItemsForDrop(liveItems, dragId, finalTarget);
+        if (resolved) {
+          commitDrop(
+            dropSnapshot,
+            resolved.items,
+            dragId,
+            resolved.overId,
+            (mutate) => {
+              options.applyMutation(mutate);
+            },
+          );
+        }
       }
     };
+
     const onCancel = () => endDrag();
+    const onBlur = () => endDrag();
     const onKeyDown = (keyEvent: KeyboardEvent) => {
-      if (keyEvent.key === "Escape") endDrag();
+      if (keyEvent.key === "Escape") {
+        keyEvent.preventDefault();
+        keyEvent.stopPropagation();
+        endDrag();
+      }
     };
 
     dragStore.clear();
-    dragStore.add(() => {
-      document.body.style.userSelect = "";
-    });
     dragStore.addEventListener(window, "pointermove", onMove);
     dragStore.addEventListener(window, "pointerup", onUp);
     dragStore.addEventListener(window, "pointercancel", onCancel);
-    dragStore.addEventListener(window, "keydown", onKeyDown);
+    dragStore.addEventListener(window, "blur", onBlur);
+    dragStore.addEventListener(window, "keydown", onKeyDown, { capture: true });
   };
 
   return {
@@ -317,24 +418,28 @@ export function createKanbanDnd(
     activeId,
     overLaneId,
     overCardId,
-    setPreviewElement(element) {
-      previewEl = element;
-      applyPreviewStyle();
+    dropTarget,
+    setBoardElement(element) {
+      boardEl = element;
+    },
+    setGhostRenderer(renderer) {
+      renderGhost = renderer ?? defaultGhost;
     },
     onItemPointerDown,
     updateBoard(nextBoard) {
       if (destroyed) return;
       board = nextBoard;
       if (snapshot) return;
-      commitItems(buildItems(nextBoard));
+      items.set(buildItems(nextBoard));
     },
     destroy() {
       if (destroyed) return;
       destroyed = true;
       endDrag();
+      clearClickSuppression();
       dragStore.dispose();
-      previewEl = null;
-      document.body.style.userSelect = "";
+      overlay.destroy();
+      boardEl = null;
     },
   };
 }

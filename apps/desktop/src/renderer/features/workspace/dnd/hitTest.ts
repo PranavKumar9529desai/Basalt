@@ -6,6 +6,7 @@ import { WorkspaceTabs } from "../core/WorkspaceTabs";
 import {
   clamp,
   edgeWedgeSize,
+  insertAlong,
   normalizeRect,
   num,
   rectContains,
@@ -67,26 +68,6 @@ export function computeTabInsertIndex(
 ): TabInsertPosition {
   const rects = tabRects.map((r) => normalizeRect(r)).filter(validRect);
   return insertAlong(rects, pos, "x");
-}
-
-function insertAlong(
-  rects: readonly DropRect[],
-  pos: number,
-  axis: "x" | "y",
-): TabInsertPosition {
-  const start = (r: DropRect) => (axis === "x" ? r.x : r.y);
-  const size = (r: DropRect) => (axis === "x" ? r.width : r.height);
-  for (let i = 0; i < rects.length; i += 1) {
-    const rect = rects[i]!;
-    if (pos < start(rect) + size(rect) / 2) {
-      return { index: i, boundary: start(rect) };
-    }
-  }
-  const last = rects[rects.length - 1];
-  return {
-    index: rects.length,
-    boundary: last ? start(last) + size(last) : 0,
-  };
 }
 
 interface CollectedTabs {
