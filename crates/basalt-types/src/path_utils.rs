@@ -81,11 +81,11 @@ pub fn path_without_md(path: &str) -> &str {
 /// owns it.
 #[must_use]
 pub fn leaf_suffix(name: &str) -> &str {
-    let lower = name.to_ascii_lowercase();
-    if let Some(row) = asset_format::COMPOUND_FORMATS
-        .iter()
-        .find(|row| lower.ends_with(row.suffix))
-    {
+    if let Some(row) = asset_format::COMPOUND_FORMATS.iter().find(|row| {
+        name.len() >= row.suffix.len()
+            && name.as_bytes()[name.len() - row.suffix.len()..]
+                .eq_ignore_ascii_case(row.suffix.as_bytes())
+    }) {
         return &name[name.len() - row.suffix.len()..];
     }
     let ext = asset_format::extension_of(name);
@@ -175,7 +175,7 @@ pub fn is_base_path(path: &Path) -> bool {
 /// Markdown notes, canvas, drawing, and kanban (`.ics` files are plain assets again).
 #[inline]
 pub fn is_note_path(path: &Path) -> bool {
-    asset_format::capabilities_for_name(file_name_str(path)).in_graph
+    asset_format::capabilities_for_name(file_name_str(path)).in_graph()
 }
 
 /// True when the path has a `.pdf` extension (case-insensitive).
@@ -193,8 +193,8 @@ pub fn is_office_doc_path(path: &Path) -> bool {
     asset_format::lookup(asset_format::extension_of(file_name_str(path))).is_some_and(|row| {
         row.kind == asset_format::AssetKind::Document
             && row.leaf_kind.is_none()
-            && row.capabilities.in_fulltext
-            && !row.capabilities.in_graph
+            && row.capabilities.in_fulltext()
+            && !row.capabilities.in_graph()
     })
 }
 
@@ -203,7 +203,7 @@ pub fn is_office_doc_path(path: &Path) -> bool {
 /// indexed for full-text search but not "notes" in the vault graph.
 #[inline]
 pub fn is_searchable_path(path: &Path) -> bool {
-    asset_format::capabilities_for_name(file_name_str(path)).in_fulltext
+    asset_format::capabilities_for_name(file_name_str(path)).in_fulltext()
 }
 
 // ---------------------------------------------------------------------------

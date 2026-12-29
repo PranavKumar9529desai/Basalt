@@ -315,8 +315,8 @@ fn is_date_or_datetime(s: &str) -> bool {
 fn string_to_typed(s: &str) -> TypedValue {
     if let Some(target) = wikilink_target_owned(s) {
         TypedValue::Link {
-            name: target.clone(),
-            path: target,
+            name: Box::new(target.clone()),
+            path: Box::new(target),
         }
     } else if s.len() >= 11 && s.as_bytes()[10] == b'T' && is_iso_date_like(&s[..10]) {
         TypedValue::DateTime {

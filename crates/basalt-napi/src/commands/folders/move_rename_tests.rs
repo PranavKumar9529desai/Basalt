@@ -204,7 +204,7 @@ fn rename_non_folder_rekeys_asset_and_searchable_metadata() {
     assert!(!open.contains(&"paper.pdf".to_string()), "{open:?}");
     assert!(vault.asset_index.get("Renamed.base").is_some());
     assert_eq!(
-        vault.asset_index.get("Renamed.base").unwrap().file_name,
+        vault.asset_index.get("Renamed.base").unwrap().file_name(),
         "Renamed.base"
     );
     assert!(vault.asset_index.get("Projects.base").is_none());
@@ -251,7 +251,7 @@ fn rename_folder_rekeys_descendant_assets() {
         .asset_index
         .get("Docs/data.base")
         .expect("descendant asset rekeyed to the new folder");
-    assert_eq!(asset.file_name, "data.base");
+    assert_eq!(asset.file_name(), "data.base");
     assert!(vault.asset_index.get("Project/data.base").is_none());
     let tree: Vec<String> = vault
         .candidates(basalt_vault::VaultCandidateScope::Tree, &[])

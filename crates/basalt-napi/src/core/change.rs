@@ -187,10 +187,10 @@ fn build_batch(
         generation,
         revision,
         origin,
-        needs_tree_refresh: changes.iter().any(|change| change.structural),
+        needs_tree_refresh: changes.iter().any(VaultChange::structural),
         needs_link_refresh: changes
             .iter()
-            .any(|change| change.tags_changed || change.links_changed),
+            .any(|change| change.tags_changed() || change.links_changed()),
         changes,
         truncated,
     }
@@ -244,15 +244,7 @@ mod tests {
     use std::sync::mpsc;
 
     fn change(path: &str) -> VaultChange {
-        VaultChange {
-            path: path.to_string(),
-            old_path: None,
-            kind: VaultChangeKind::Modified,
-            mtime: None,
-            tags_changed: false,
-            links_changed: false,
-            structural: false,
-        }
+        VaultChange::new(path, VaultChangeKind::Modified)
     }
 
     #[test]

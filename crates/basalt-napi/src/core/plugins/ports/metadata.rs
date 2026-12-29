@@ -23,7 +23,7 @@ fn format_typed_value(tv: &TypedValue) -> String {
         TypedValue::Date { value } => value.clone(),
         TypedValue::DateTime { value } => value.clone(),
         TypedValue::Checkbox { value } => value.to_string(),
-        TypedValue::Link { name, .. } => name.clone(),
+        TypedValue::Link { name, .. } => name.as_ref().clone(),
         TypedValue::List { items } => items
             .iter()
             .map(format_typed_value)

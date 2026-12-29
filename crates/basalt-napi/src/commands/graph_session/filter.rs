@@ -271,10 +271,10 @@ fn compute_scale_inputs(nodes: &[GraphNodeMeta], adj: &CsrAdj) -> Vec<f32> {
                 continue;
             }
             let other = &nodes[neighbor];
-            if other.is_folder {
+            if other.is_folder() {
                 continue;
             }
-            if (node.is_folder || node.is_tag) && other.is_tag {
+            if (node.is_folder() || node.is_tag()) && other.is_tag() {
                 continue;
             }
             degree += 1;
@@ -286,19 +286,19 @@ fn compute_scale_inputs(nodes: &[GraphNodeMeta], adj: &CsrAdj) -> Vec<f32> {
 
 fn compute_node_flags(node: &GraphNodeMeta) -> u8 {
     let mut flags = 0u8;
-    if node.is_tag {
+    if node.is_tag() {
         flags |= NODE_FLAG_TAG;
     }
-    if node.is_folder {
+    if node.is_folder() {
         flags |= NODE_FLAG_FOLDER;
     }
-    if node.is_attachment {
+    if node.is_attachment() {
         flags |= NODE_FLAG_ATTACHMENT;
     }
-    if node.is_unresolved {
+    if node.is_unresolved() {
         flags |= NODE_FLAG_UNRESOLVED;
     }
-    let kind_bits = match node.leaf_kind {
+    let kind_bits = match node.leaf_kind() {
         None => 0u8,
         Some(DocumentKind::Markdown) => 1u8,
         Some(DocumentKind::Canvas) => 2u8,
@@ -326,19 +326,19 @@ fn compute_visible(
     let mut visible = Vec::with_capacity(n);
     if !need_lower {
         for (i, node) in snapshot.nodes.iter().enumerate() {
-            if !args.show_tags && node.is_tag {
+            if !args.show_tags && node.is_tag() {
                 continue;
             }
-            if !args.show_folders && node.is_folder {
+            if !args.show_folders && node.is_folder() {
                 continue;
             }
             if !args.show_orphans && adj.is_empty(i) {
                 continue;
             }
-            if !args.show_attach && node.is_attachment {
+            if !args.show_attach && node.is_attachment() {
                 continue;
             }
-            if args.hide_unresolved && node.is_unresolved {
+            if args.hide_unresolved && node.is_unresolved() {
                 continue;
             }
             visible.push(i);
@@ -354,26 +354,26 @@ fn compute_visible(
             &fields.path,
             &fields.stem,
             &fields.tags,
-            node.is_tag,
+            node.is_tag(),
             &tokens,
         );
         lowered.push(fields);
         if !passes {
             continue;
         }
-        if !args.show_tags && node.is_tag && tokens.tag_toks.is_empty() {
+        if !args.show_tags && node.is_tag() && tokens.tag_toks.is_empty() {
             continue;
         }
-        if !args.show_folders && node.is_folder {
+        if !args.show_folders && node.is_folder() {
             continue;
         }
         if !args.show_orphans && adj.is_empty(i) {
             continue;
         }
-        if !args.show_attach && node.is_attachment {
+        if !args.show_attach && node.is_attachment() {
             continue;
         }
-        if args.hide_unresolved && node.is_unresolved {
+        if args.hide_unresolved && node.is_unresolved() {
             continue;
         }
         visible.push(i);
@@ -652,7 +652,7 @@ pub(super) fn build_filtered_graph_with_csr(
         } else {
             compute_node_size(importance)
         };
-        let landmark = importance * if node.is_tag { 1.35 } else { 1.0 }
+        let landmark = importance * if node.is_tag() { 1.35 } else { 1.0 }
             + if is_local_root { 1000.0 } else { 0.0 };
         paths.push(node.path.clone());
         sizes.push(size);
@@ -660,7 +660,7 @@ pub(super) fn build_filtered_graph_with_csr(
         initial_times.push(snapshot.times.get(full_i).copied().unwrap_or(0));
         clusters.push(node.cluster);
         let color_idx = match (lowered.as_deref(), color_rules.is_empty()) {
-            (Some(l), false) => compute_color_group_index(&l[full_i], node.is_tag, &color_rules),
+            (Some(l), false) => compute_color_group_index(&l[full_i], node.is_tag(), &color_rules),
             _ => UNMATCHED_COLOR_GROUP,
         };
         color_group_indices.push(color_idx);
@@ -773,19 +773,19 @@ fn build_local_filtered_graph_scan(
             if !reach[i] {
                 continue;
             }
-            if !args.show_tags && node.is_tag {
+            if !args.show_tags && node.is_tag() {
                 continue;
             }
-            if !args.show_folders && node.is_folder {
+            if !args.show_folders && node.is_folder() {
                 continue;
             }
             if !args.show_orphans && degree[i] == 0 {
                 continue;
             }
-            if !args.show_attach && node.is_attachment {
+            if !args.show_attach && node.is_attachment() {
                 continue;
             }
-            if args.hide_unresolved && node.is_unresolved {
+            if args.hide_unresolved && node.is_unresolved() {
                 continue;
             }
             visible.push(i);
@@ -799,26 +799,26 @@ fn build_local_filtered_graph_scan(
                 &fields.path,
                 &fields.stem,
                 &fields.tags,
-                node.is_tag,
+                node.is_tag(),
                 &tokens,
             );
             lowered_vec.push(fields);
             if !passes || !reach[i] {
                 continue;
             }
-            if !args.show_tags && node.is_tag && tokens.tag_toks.is_empty() {
+            if !args.show_tags && node.is_tag() && tokens.tag_toks.is_empty() {
                 continue;
             }
-            if !args.show_folders && node.is_folder {
+            if !args.show_folders && node.is_folder() {
                 continue;
             }
             if !args.show_orphans && degree[i] == 0 {
                 continue;
             }
-            if !args.show_attach && node.is_attachment {
+            if !args.show_attach && node.is_attachment() {
                 continue;
             }
-            if args.hide_unresolved && node.is_unresolved {
+            if args.hide_unresolved && node.is_unresolved() {
                 continue;
             }
             visible.push(i);
@@ -848,7 +848,7 @@ fn build_local_filtered_graph_scan(
         if su >= 0 {
             let node = &snapshot.nodes[ui];
             let other = &snapshot.nodes[vi];
-            if !other.is_folder && !((node.is_folder || node.is_tag) && other.is_tag) {
+            if !other.is_folder() && !((node.is_folder() || node.is_tag()) && other.is_tag()) {
                 scale_inputs[su as usize] += 1.0;
             }
         }
@@ -856,7 +856,7 @@ fn build_local_filtered_graph_scan(
         if sv >= 0 {
             let node = &snapshot.nodes[vi];
             let other = &snapshot.nodes[ui];
-            if !other.is_folder && !((node.is_folder || node.is_tag) && other.is_tag) {
+            if !other.is_folder() && !((node.is_folder() || node.is_tag()) && other.is_tag()) {
                 scale_inputs[sv as usize] += 1.0;
             }
         }
@@ -884,7 +884,7 @@ fn build_local_filtered_graph_scan(
         } else {
             compute_node_size(importance)
         };
-        let landmark = importance * if node.is_tag { 1.35 } else { 1.0 }
+        let landmark = importance * if node.is_tag() { 1.35 } else { 1.0 }
             + if is_local_root { 1000.0 } else { 0.0 };
         paths.push(node.path.clone());
         sizes.push(size);
@@ -892,7 +892,7 @@ fn build_local_filtered_graph_scan(
         initial_times.push(snapshot.times.get(full_i).copied().unwrap_or(0));
         clusters.push(node.cluster);
         let color_idx = match (lowered.as_deref(), color_rules.is_empty()) {
-            (Some(l), false) => compute_color_group_index(&l[full_i], node.is_tag, &color_rules),
+            (Some(l), false) => compute_color_group_index(&l[full_i], node.is_tag(), &color_rules),
             _ => UNMATCHED_COLOR_GROUP,
         };
         color_group_indices.push(color_idx);

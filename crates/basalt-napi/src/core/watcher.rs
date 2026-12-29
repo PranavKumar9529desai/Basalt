@@ -468,69 +468,52 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
     let mut changes = Vec::new();
     for (note, delta) in prepared_notes.iter().zip(&note_deltas) {
         let (existed, tags_changed, links_changed) = *delta;
-        changes.push(basalt_types::VaultChange {
-            path: note.path.clone(),
-            old_path: None,
-            kind: if existed {
-                basalt_types::VaultChangeKind::Modified
-            } else {
-                basalt_types::VaultChangeKind::Created
-            },
-            mtime: note.mtime,
-            tags_changed,
-            links_changed,
-            structural: !existed || classified.needs_tree_refresh,
-        });
+        changes.push(
+            basalt_types::VaultChange::new(
+                note.path.clone(),
+                if existed {
+                    basalt_types::VaultChangeKind::Modified
+                } else {
+                    basalt_types::VaultChangeKind::Created
+                },
+            )
+            .with_mtime(note.mtime)
+            .with_flags(
+                tags_changed,
+                links_changed,
+                !existed || classified.needs_tree_refresh,
+            ),
+        );
     }
     for path in &classified.removals {
         if !live_removals.contains(path.as_str()) {
             continue;
         }
-        changes.push(basalt_types::VaultChange {
-            path: path.clone(),
-            old_path: None,
-            kind: basalt_types::VaultChangeKind::Removed,
-            mtime: None,
-            tags_changed: true,
-            links_changed: true,
-            structural: true,
-        });
+        changes.push(
+            basalt_types::VaultChange::new(path.clone(), basalt_types::VaultChangeKind::Removed)
+                .with_flags(true, true, true),
+        );
     }
     for (path, _) in &classified.asset_upserts {
-        changes.push(basalt_types::VaultChange {
-            path: path.clone(),
-            old_path: None,
-            kind: basalt_types::VaultChangeKind::Modified,
-            mtime: None,
-            tags_changed: false,
-            links_changed: false,
-            structural: false,
-        });
+        changes.push(basalt_types::VaultChange::new(
+            path.clone(),
+            basalt_types::VaultChangeKind::Modified,
+        ));
     }
     for dir in &classified.dir_upserts {
-        changes.push(basalt_types::VaultChange {
-            path: dir.clone(),
-            old_path: None,
-            kind: basalt_types::VaultChangeKind::Created,
-            mtime: None,
-            tags_changed: false,
-            links_changed: false,
-            structural: true,
-        });
+        changes.push(
+            basalt_types::VaultChange::new(dir.clone(), basalt_types::VaultChangeKind::Created)
+                .with_flags(false, false, true),
+        );
     }
     for path in &classified.asset_removals {
         if !live_asset_removals.contains(path.as_str()) {
             continue;
         }
-        changes.push(basalt_types::VaultChange {
-            path: path.clone(),
-            old_path: None,
-            kind: basalt_types::VaultChangeKind::Removed,
-            mtime: None,
-            tags_changed: false,
-            links_changed: false,
-            structural: true,
-        });
+        changes.push(
+            basalt_types::VaultChange::new(path.clone(), basalt_types::VaultChangeKind::Removed)
+                .with_flags(false, false, true),
+        );
     }
     ctx.change_publisher.record_external(changes);
 

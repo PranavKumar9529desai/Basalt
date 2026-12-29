@@ -547,7 +547,7 @@ impl Vault {
                 let asset = self
                     .asset_index
                     .resolve_asset(raw, source_dir)
-                    .map(|asset| asset.path.clone());
+                    .map(|asset| asset.path.to_string());
                 resolved_edges.insert(norm, (asset, false));
             }
         }

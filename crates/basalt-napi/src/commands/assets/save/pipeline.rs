@@ -114,8 +114,8 @@ pub(crate) fn save_attachment_impl(
             // a fresh copy (the watcher may have missed an external deletion).
             if vault_root.join(&existing.path).exists() {
                 return Ok(SaveAttachmentResult {
-                    path: existing.path.clone(),
-                    name: existing.file_name.clone(),
+                    path: existing.path.to_string(),
+                    name: existing.file_name().to_string(),
                 });
             }
         }
@@ -172,16 +172,15 @@ pub(crate) fn save_attachment_impl(
     if let Ok(session) = state.session() {
         let mut vault = session.vault.write();
         vault.upsert_asset(AssetInfo {
-            path: path.clone(),
-            file_name: final_name.clone(),
+            path: path.clone().into(),
             file_type: infer_file_type(&final_name),
-            mime_type: infer_mime_type(&final_name).to_string(),
+            mime_type: infer_mime_type(&final_name).to_string().into(),
             size_bytes: data.len() as u64,
-            content_hash,
+            content_hash: basalt_types::asset::content_hash_from_hex(&content_hash),
             width: None,
             height: None,
-            embeds_by: Vec::new(),
-            linked_by: Vec::new(),
+            embeds_by: Vec::new().into(),
+            linked_by: Vec::new().into(),
         });
 
         // Register the canonical embed path when a source note is provided.

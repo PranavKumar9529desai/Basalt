@@ -309,16 +309,15 @@ mod cache_tests {
 
     fn asset(path: &str) -> basalt_types::AssetInfo {
         basalt_types::AssetInfo {
-            path: path.to_string(),
-            file_name: path.rsplit('/').next().unwrap_or(path).to_string(),
+            path: path.into(),
             file_type: basalt_types::FileType::Image,
-            mime_type: "image/png".to_string(),
+            mime_type: "image/png".into(),
             size_bytes: 1,
-            content_hash: String::new(),
+            content_hash: None,
             width: None,
             height: None,
-            embeds_by: Vec::new(),
-            linked_by: Vec::new(),
+            embeds_by: Vec::new().into(),
+            linked_by: Vec::new().into(),
         }
     }
 

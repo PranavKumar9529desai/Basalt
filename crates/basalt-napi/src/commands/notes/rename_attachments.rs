@@ -60,14 +60,19 @@ pub(super) fn rename_attachments_for_note(
                     .any(|p| vault_relative_path(&vault_root, p) == old_note_rel)
             })
             .filter_map(|asset| {
-                let ext = extension_of(&asset.file_name);
+                let ext = extension_of(asset.file_name());
+                let md5 = asset
+                    .content_hash
+                    .as_ref()
+                    .map(basalt_types::asset::content_hash_to_hex)
+                    .unwrap_or_default();
                 let old_dir = resolve_at(
                     &settings,
                     &Request {
                         note_path: Some(&old_note_rel),
-                        original_name: &asset.file_name,
+                        original_name: asset.file_name(),
                         extension: ext,
-                        md5: &asset.content_hash,
+                        md5: &md5,
                     },
                     now,
                 )
@@ -77,15 +82,15 @@ pub(super) fn rename_attachments_for_note(
                     &settings,
                     &Request {
                         note_path: Some(&new_note_rel),
-                        original_name: &asset.file_name,
+                        original_name: asset.file_name(),
                         extension: ext,
-                        md5: &asset.content_hash,
+                        md5: &md5,
                     },
                     now,
                 )
                 .ok()?
                 .dir;
-                let parent = Path::new(&asset.path)
+                let parent = Path::new(asset.path.as_str())
                     .parent()
                     .and_then(|p| p.to_str())
                     .unwrap_or("")
@@ -104,8 +109,8 @@ pub(super) fn rename_attachments_for_note(
     let st = WriteState::from_session(&session);
     let mut moved: Vec<(String, String)> = Vec::new();
     for (asset, new_dir) in &candidates {
-        let old_abs = vault_root.join(&asset.path);
-        let new_abs = vault_root.join(new_dir).join(&asset.file_name);
+        let old_abs = vault_root.join(asset.path.as_str());
+        let new_abs = vault_root.join(new_dir).join(asset.file_name());
         let from_lock = session.note_write_lock(&old_abs);
         let to_lock = session.note_write_lock(&new_abs);
         let outcome = st.commit_rename(
@@ -114,10 +119,7 @@ pub(super) fn rename_attachments_for_note(
             RenameRequest::new(old_abs, new_abs).noun("attachment"),
         );
         if let Ok(outcome) = outcome {
-            moved.push((
-                asset.path.clone(),
-                outcome.to_relative_path,
-            ));
+            moved.push((asset.path.to_string(), outcome.to_relative_path));
         }
     }
 

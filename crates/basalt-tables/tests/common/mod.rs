@@ -6,7 +6,7 @@ pub fn row_str(v: &TypedValue) -> String {
         TypedValue::Text { value } => value.clone(),
         TypedValue::Number { value } => format!("{:?}", value),
         TypedValue::Checkbox { value } => format!("{}", value),
-        TypedValue::Link { name, .. } => name.clone(),
+        TypedValue::Link { name, .. } => name.as_ref().clone(),
         TypedValue::Null => "null".into(),
         TypedValue::Date { value } => value.clone(),
         TypedValue::DateTime { value } => value.clone(),

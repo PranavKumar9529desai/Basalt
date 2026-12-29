@@ -306,28 +306,28 @@ fn collect_vault_rows(
         }
     }
     for asset in vault.asset_index.iter() {
-        if note_paths.contains(&asset.path) {
+        if note_paths.contains(asset.path.as_str()) {
             continue;
         }
         let fp = asset_revision_key(vault, asset);
         match build_page_row_full(vault, &asset.path, None) {
             Ok(mut row) => {
                 if let Some(bl) = backlinks {
-                    if let Some(sources) = bl.get(&asset.path) {
+                    if let Some(sources) = bl.get(asset.path.as_str()) {
                         row.backlinks = sources.clone();
                     }
                 }
                 let leaf_kind =
                     basalt_vault::classify_document(std::path::Path::new(&asset.path), None);
                 collected.push(CollectedRow {
-                    row_id: asset.path.clone(),
+                    row_id: asset.path.to_string(),
                     row,
                     revision: fp,
                     leaf_kind,
                 });
             }
             Err(error) => errors.push(BaseRowError {
-                path: asset.path.clone(),
+                path: asset.path.to_string(),
                 message: error.to_string(),
             }),
         }
@@ -1531,21 +1531,21 @@ impl BaseQuerySession {
         }
 
         for asset in vault.asset_index.iter() {
-            if live_paths.contains(&asset.path) {
+            if live_paths.contains(asset.path.as_str()) {
                 continue;
             }
-            live_paths.insert(asset.path.clone());
+            live_paths.insert(asset.path.to_string());
             let rev = asset_revision_key(vault, asset);
-            if let Some(&idx) = self.row_index.get(&asset.path) {
+            if let Some(&idx) = self.row_index.get(asset.path.as_str()) {
                 if self.candidates[idx].revision == rev {
                     if reevaluate_existing {
                         if let Some(bl) = &backlinks {
                             self.candidates[idx].row.backlinks =
-                                bl.get(&asset.path).cloned().unwrap_or_default();
+                                bl.get(asset.path.as_str()).cloned().unwrap_or_default();
                         }
                         self.reevaluate_candidate_at(idx);
                     } else if let Some(bl) = &backlinks {
-                        let fresh = bl.get(&asset.path).cloned().unwrap_or_default();
+                        let fresh = bl.get(asset.path.as_str()).cloned().unwrap_or_default();
                         if self.refresh_candidate_backlinks(idx, &fresh) {
                             rebuilt += 1;
                         }
@@ -1556,7 +1556,7 @@ impl BaseQuerySession {
             match build_page_row_full(vault, &asset.path, None) {
                 Ok(mut row) => {
                     if let Some(bl) = &backlinks {
-                        if let Some(sources) = bl.get(&asset.path) {
+                        if let Some(sources) = bl.get(asset.path.as_str()) {
                             row.backlinks = sources.clone();
                         }
                     }
@@ -1568,7 +1568,7 @@ impl BaseQuerySession {
                         row,
                         rev,
                         leaf_kind,
-                        asset.path.clone(),
+                        asset.path.to_string(),
                     );
                     self.record_props(&cand.row);
                     self.upsert_candidate(cand);
@@ -1578,7 +1578,7 @@ impl BaseQuerySession {
                 Err(error) => {
                     self.errors.retain(|existing| existing.path != asset.path);
                     self.errors.push(BaseRowError {
-                        path: asset.path.clone(),
+                        path: asset.path.to_string(),
                         message: error.to_string(),
                     });
                 }
@@ -2419,16 +2419,15 @@ mod tests {
             "---\nstatus: todo\ntags: [work]\n---\n# Beta",
         );
         vault.upsert_asset(AssetInfo {
-            path: "assets/photo.png".to_string(),
-            file_name: "photo.png".to_string(),
+            path: "assets/photo.png".into(),
             file_type: FileType::Image,
-            mime_type: "image/png".to_string(),
+            mime_type: "image/png".into(),
             size_bytes: 10,
-            content_hash: "hash".to_string(),
+            content_hash: None,
             width: None,
             height: None,
-            embeds_by: Vec::new(),
-            linked_by: Vec::new(),
+            embeds_by: Vec::new().into(),
+            linked_by: Vec::new().into(),
         });
         vault
     }

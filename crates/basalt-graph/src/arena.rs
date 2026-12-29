@@ -1,33 +1,89 @@
 use hashbrown::{DefaultHashBuilder, HashTable};
 use serde::{Deserialize, Serialize};
-use std::hash::BuildHasher;
+use std::hash::{BuildHasher, Hash, Hasher};
+use std::num::NonZeroU32;
 
 /// Index of an interned string in a [`StringArena`].
 ///
 /// A newtype over `u32` so a raw integer can't accidentally be used where a
-/// node id is expected. `#[serde(transparent)]` keeps the wire/cache format as
-/// a plain JSON number, so the on-disk `VaultCache` layout is unchanged.
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Serialize, Deserialize,
-)]
-#[serde(transparent)]
-pub struct NodeId(pub u32);
+/// node id is expected. Backed by `NonZeroU32` (stored value + 1) so the
+/// all-ones `u32::MAX` sentinel stays unrepresentable and
+/// `size_of::<Option<NodeId>>() == 4`. Serializes as a plain JSON number,
+/// keeping the wire/cache shape identical.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct NodeId(NonZeroU32);
 
 impl NodeId {
-    pub const fn new(id: u32) -> Self {
-        NodeId(id)
+    /// Create a node id. `u32::MAX` is reserved as the layout sentinel and is
+    /// rejected cleanly with a panic (the arena can never hold that many ids).
+    #[inline]
+    #[must_use]
+    pub fn new(id: u32) -> Self {
+        Self::try_new(id).expect("NodeId overflow: u32::MAX is reserved")
+    }
+
+    /// Fallible constructor for callers handling malformed persisted ids.
+    #[inline]
+    #[must_use]
+    pub fn try_new(id: u32) -> Option<Self> {
+        NonZeroU32::new(id.wrapping_add(1)).map(Self)
+    }
+
+    /// Raw index as `u32`.
+    #[inline]
+    #[must_use]
+    pub const fn as_u32(self) -> u32 {
+        self.0.get() - 1
+    }
+
+    /// Raw index as `usize` for slice/map indexing.
+    #[inline]
+    #[must_use]
+    pub const fn index(self) -> usize {
+        self.as_u32() as usize
+    }
+}
+
+impl Default for NodeId {
+    fn default() -> Self {
+        Self::new(0)
     }
 }
 
 impl From<u32> for NodeId {
     fn from(id: u32) -> Self {
-        NodeId(id)
+        Self::new(id)
+    }
+}
+
+impl From<NodeId> for u32 {
+    fn from(id: NodeId) -> Self {
+        id.as_u32()
+    }
+}
+
+impl Hash for NodeId {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.as_u32().hash(state);
+    }
+}
+
+impl Serialize for NodeId {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_u32(self.as_u32())
+    }
+}
+
+impl<'de> Deserialize<'de> for NodeId {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let id = u32::deserialize(deserializer)?;
+        Self::try_new(id).ok_or_else(|| serde::de::Error::custom("NodeId u32::MAX is reserved"))
     }
 }
 
 impl std::fmt::Display for NodeId {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.0)
+        write!(f, "{}", self.as_u32())
     }
 }
 
@@ -100,7 +156,7 @@ impl StringArena {
     }
 
     pub fn get_string(&self, id: NodeId) -> Option<&String> {
-        self.id_to_string.get(id.0 as usize)
+        self.id_to_string.get(id.index())
     }
 
     pub fn len(&self) -> usize {
@@ -135,5 +191,19 @@ mod tests {
             serde_json::from_str(r#"{"id_to_string":["notes/a.md"]}"#).unwrap();
         assert_eq!(restored.get_id("notes/a.md"), Some(NodeId::new(0)));
         assert_eq!(restored.get_or_insert("notes/b.md"), NodeId::new(1));
+    }
+
+    #[test]
+    fn node_id_has_niche_and_keeps_wire_shape() {
+        assert_eq!(std::mem::size_of::<NodeId>(), 4);
+        assert_eq!(std::mem::size_of::<Option<NodeId>>(), 4);
+        assert_eq!(NodeId::new(0).as_u32(), 0);
+        assert_eq!(NodeId::new(1).index(), 1);
+        assert_eq!(NodeId::new(u32::MAX - 1).as_u32(), u32::MAX - 1);
+        assert_eq!(NodeId::try_new(u32::MAX), None);
+        assert!(std::panic::catch_unwind(|| NodeId::new(u32::MAX)).is_err());
+        assert_eq!(serde_json::to_string(&NodeId::new(7)).unwrap(), "7");
+        assert_eq!(serde_json::from_str::<NodeId>("7").unwrap(), NodeId::new(7));
+        assert!(serde_json::from_str::<NodeId>(&u32::MAX.to_string()).is_err());
     }
 }

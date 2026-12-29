@@ -5,7 +5,7 @@
 
 use basalt_search::SearchState;
 use basalt_types::GenerationToken;
-use basalt_vault::asset_index::compute_md5;
+use basalt_vault::asset_index::compute_md5_bytes;
 use basalt_vault::{watcher::VaultWatcher, Vault};
 use parking_lot::{Mutex, RwLock};
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -81,20 +81,20 @@ fn fnv1a_bytes_update(mut hash: u32, bytes: &[u8]) -> u32 {
 ///
 /// Uses an ASCII fast path and a zero-heap streaming UTF-16 pass with stack
 /// `[u16; 64]` head/tail ring buffers.
-pub(crate) fn saved_text_fingerprint(text: &str) -> String {
+pub(crate) fn saved_text_fingerprint_parts(text: &str) -> (u32, u32, u32) {
     if text.is_ascii() {
         let bytes = text.as_bytes();
-        let length = bytes.len();
+        let length = bytes.len() as u32;
         let full = fnv1a_bytes_update(FNV_OFFSET, bytes);
-        let sample = if length <= 128 {
+        let sample = if bytes.len() <= 128 {
             full
         } else {
-            let mid = length / 2 - 32;
+            let mid = bytes.len() / 2 - 32;
             let h = fnv1a_bytes_update(FNV_OFFSET, &bytes[..64]);
             let h = fnv1a_bytes_update(h, &bytes[mid..mid + 64]);
-            fnv1a_bytes_update(h, &bytes[length - 64..])
+            fnv1a_bytes_update(h, &bytes[bytes.len() - 64..])
         };
-        return format!("{length}:{full:x}:{sample:x}");
+        return (length, full, sample);
     }
 
     let mut full = FNV_OFFSET;
@@ -126,25 +126,53 @@ pub(crate) fn saved_text_fingerprint(text: &str) -> String {
         }
         h
     };
+    (length as u32, full, sample)
+}
+
+#[inline]
+pub(crate) fn format_fingerprint((length, full, sample): (u32, u32, u32)) -> String {
     format!("{length}:{full:x}:{sample:x}")
+}
+
+pub(crate) fn saved_text_fingerprint(text: &str) -> String {
+    format_fingerprint(saved_text_fingerprint_parts(text))
+}
+
+#[inline]
+pub(crate) fn md5_hex(rev: &[u8; 16]) -> String {
+    basalt_types::asset::content_hash_to_hex(rev)
+}
+
+#[inline]
+pub(crate) fn md5_from_hex(hex: &str) -> [u8; 16] {
+    basalt_types::asset::content_hash_from_hex(hex).expect("valid 32-character MD5 hex digest")
 }
 
 /// One cached note body with the metadata derived while the bytes were in
 /// hand, so cache hits return `rev` and `fingerprint` without rehashing.
+/// Both fields stay inline: no per-note heap strings are retained.
 #[derive(Debug, Clone)]
 pub(crate) struct CachedNote {
     pub(crate) content: Arc<str>,
-    pub(crate) rev: String,
-    pub(crate) fingerprint: String,
+    pub(crate) rev: [u8; 16],
+    pub(crate) fingerprint: (u32, u32, u32),
 }
 
 impl CachedNote {
     pub(crate) fn new(content: &str) -> Self {
         Self {
             content: Arc::from(content),
-            rev: compute_md5(content.as_bytes()),
-            fingerprint: saved_text_fingerprint(content),
+            rev: compute_md5_bytes(content.as_bytes()),
+            fingerprint: saved_text_fingerprint_parts(content),
         }
+    }
+
+    pub(crate) fn rev_hex(&self) -> String {
+        md5_hex(&self.rev)
+    }
+
+    pub(crate) fn fingerprint_string(&self) -> String {
+        format_fingerprint(self.fingerprint)
     }
 }
 

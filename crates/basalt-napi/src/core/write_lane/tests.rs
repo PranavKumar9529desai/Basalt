@@ -273,10 +273,13 @@ fn batch_commit_refreshes_cache_bumps_once_and_notifies_committed_paths() {
     let cached = session
         .get_cached_note_entry("a.md")
         .expect("cached metadata");
-    assert_eq!(cached.rev, compute_md5(b"fresh a\n"));
+    assert_eq!(
+        cached.rev,
+        basalt_vault::asset_index::compute_md5_bytes(b"fresh a\n")
+    );
     assert_eq!(
         cached.fingerprint,
-        crate::core::session::saved_text_fingerprint("fresh a\n")
+        crate::core::session::saved_text_fingerprint_parts("fresh a\n")
     );
     assert_eq!(
         session.get_cached_note("big.md"),

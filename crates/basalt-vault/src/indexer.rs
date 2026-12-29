@@ -158,19 +158,18 @@ fn build_asset_info_from_meta(
     let path = VaultPath::from_fs_path(vault_root, abs_path)
         .ok()?
         .into_inner();
-    let file_name = abs_path.file_name().and_then(|n| n.to_str())?.to_string();
-
     Some(AssetInfo {
-        path,
-        file_name,
+        path: path.into(),
         file_type: infer_file_type(&abs_path.to_string_lossy()),
-        mime_type: infer_mime_type(&abs_path.to_string_lossy()).to_string(),
+        mime_type: infer_mime_type(&abs_path.to_string_lossy())
+            .to_string()
+            .into(),
         size_bytes: meta.len(),
-        content_hash: String::new(),
+        content_hash: None,
         width: None,
         height: None,
-        embeds_by: Vec::new(),
-        linked_by: Vec::new(),
+        embeds_by: Vec::new().into(),
+        linked_by: Vec::new().into(),
     })
 }
 
@@ -815,8 +814,8 @@ pub fn apply_incremental_updates(
     let stale_assets: Vec<String> = vault
         .asset_index
         .iter()
-        .filter(|asset| !new_mtimes.contains_key(&asset.path))
-        .map(|asset| asset.path.clone())
+        .filter(|asset| !new_mtimes.contains_key(asset.path.as_str()))
+        .map(|asset| asset.path.to_string())
         .collect();
     for asset_path in stale_assets {
         vault.remove_asset(&asset_path);
@@ -851,8 +850,8 @@ pub fn apply_incremental_updates_exact(
     let stale_assets: Vec<String> = vault
         .asset_index
         .iter()
-        .filter(|asset| !disk_stamps.contains_key(&asset.path))
-        .map(|asset| asset.path.clone())
+        .filter(|asset| !disk_stamps.contains_key(asset.path.as_str()))
+        .map(|asset| asset.path.to_string())
         .collect();
     for asset_path in stale_assets {
         vault.remove_asset(&asset_path);
@@ -904,8 +903,8 @@ pub fn reconcile_assets(
     let mut removed: Vec<String> = vault
         .asset_index
         .iter()
-        .filter(|asset| !disk_files.contains(&asset.path))
-        .map(|asset| asset.path.clone())
+        .filter(|asset| !disk_files.contains(asset.path.as_str()))
+        .map(|asset| asset.path.to_string())
         .collect();
     removed.sort_unstable();
     for path in &removed {
@@ -1526,11 +1525,11 @@ mod tests {
         let info = build_asset_info_with(&photo, &temp_dir, &|_, _| true)
             .expect("dataless asset must still produce AssetInfo");
         assert_eq!(info.path, "attachments/photo.png");
-        assert_eq!(info.file_name, "photo.png");
+        assert_eq!(info.file_name(), "photo.png");
         assert_eq!(info.file_type, basalt_types::FileType::Image);
         assert_eq!(info.mime_type, "image/png");
         assert_eq!(info.size_bytes, payload.len() as u64);
-        assert!(info.content_hash.is_empty());
+        assert!(info.content_hash.is_none());
         assert!(info.width.is_none());
         assert!(info.height.is_none());
         assert!(info.embeds_by.is_empty());
@@ -1546,7 +1545,7 @@ mod tests {
                 .expect("dataless guard must inspect metadata without opening file");
             assert_eq!(locked_info.path, "attachments/locked.png");
             assert_eq!(locked_info.size_bytes, payload.len() as u64);
-            assert!(locked_info.content_hash.is_empty());
+            assert!(locked_info.content_hash.is_none());
             fs::set_permissions(&locked, fs::Permissions::from_mode(0o644)).unwrap();
         }
 
@@ -1567,7 +1566,7 @@ mod tests {
         let dataless_info = build_asset_info_with(&dangling, &temp_dir, &|_, _| true)
             .expect("dataless symlink metadata should preserve lightweight AssetInfo");
         assert_eq!(dataless_info.path, "broken.png");
-        assert!(dataless_info.content_hash.is_empty());
+        assert!(dataless_info.content_hash.is_none());
 
         // When not flagged dataless, symlinks still resolve target metadata (None if dangling).
         assert!(build_asset_info_with(&dangling, &temp_dir, &|_, _| false).is_none());
@@ -1792,7 +1791,7 @@ mod tests {
             .get("attachments/evicted_photo.png")
             .expect("evicted asset must remain in asset_index");
         assert_eq!(evicted_asset.size_bytes, evicted_photo.len() as u64);
-        assert!(evicted_asset.content_hash.is_empty());
+        assert!(evicted_asset.content_hash.is_none());
         assert_eq!(evicted_asset.embeds_by, vec!["local.md"]);
 
         let tree = crate::build_flat_tree(&vault, &temp_dir);
@@ -1854,7 +1853,7 @@ mod tests {
             .asset_index
             .get("attachments/evicted_new.png")
             .expect("evicted_new.png must be indexed");
-        assert!(asset.content_hash.is_empty());
+        assert!(asset.content_hash.is_none());
         assert_eq!(asset.size_bytes, asset_bytes.len() as u64);
 
         fs::remove_dir_all(&temp_dir).unwrap();

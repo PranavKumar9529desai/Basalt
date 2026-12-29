@@ -78,13 +78,14 @@ pub(crate) fn task_columns() -> Vec<QueryColumn> {
 pub(crate) fn task_to_row(task: &TaskData, path: &str, today: NaiveDate) -> Vec<TypedValue> {
     vec![
         TypedValue::Link {
-            name: path
-                .rsplit('/')
-                .next()
-                .unwrap_or(path)
-                .trim_end_matches(".md")
-                .to_string(),
-            path: path.to_string(),
+            name: Box::new(
+                path.rsplit('/')
+                    .next()
+                    .unwrap_or(path)
+                    .trim_end_matches(".md")
+                    .to_string(),
+            ),
+            path: Box::new(path.to_string()),
         },
         TypedValue::Text {
             value: task.description.clone(),

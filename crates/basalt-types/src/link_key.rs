@@ -13,6 +13,8 @@
 //! linking note itself. Sources that know where a link was written pass that
 //! path in; source-less callers keep the bare-key behaviour.
 
+use std::borrow::Cow;
+
 use unicode_normalization::UnicodeNormalization;
 
 use crate::path_utils::stem_of;
@@ -80,13 +82,24 @@ pub struct LinkKey {
 
 /// Canonical text form shared by link targets and the keys files publish:
 /// NFC, NBSP as a plain space, trimmed. Case is preserved.
+///
+/// ASCII input is already canonical (no NFC composition or NBSP possible), so
+/// it borrows the trimmed slice with zero heap allocation.
 #[must_use]
-pub fn canonical_link_text(raw: &str) -> String {
-    let nfc: String = raw
+pub fn canonical_link_text(raw: &str) -> Cow<'_, str> {
+    if raw.is_ascii() {
+        return Cow::Borrowed(raw.trim());
+    }
+    let normalized: String = raw
         .nfc()
         .map(|ch| if ch == '\u{a0}' { ' ' } else { ch })
         .collect();
-    nfc.trim().to_string()
+    let trimmed = normalized.trim();
+    if trimmed.len() == normalized.len() {
+        Cow::Owned(normalized)
+    } else {
+        Cow::Owned(trimmed.to_string())
+    }
 }
 
 /// What a normalized link path selects.
@@ -130,7 +143,8 @@ pub fn link_lookup(raw: &str, source_path: Option<&str>) -> LinkLookup {
 /// the source folder's spelling; matching lowercases the result.
 #[must_use]
 pub fn relative_path_from(source_path: &str, target: &str) -> String {
-    let source = canonical_link_text(&source_path.replace('\\', "/"));
+    let source_slash = source_path.replace('\\', "/");
+    let source = canonical_link_text(&source_slash);
     let mut segments: Vec<&str> = source.split('/').filter(|part| !part.is_empty()).collect();
     segments.pop();
     for part in target.split('/') {
@@ -165,7 +179,7 @@ pub fn normalize_link_target(raw: &str) -> String {
 #[must_use]
 pub fn canonical_link_target(raw: &str) -> String {
     let target = wikilink_target(raw);
-    canonical_link_text(&target.replace('\\', "/"))
+    canonical_link_text(&target.replace('\\', "/")).into_owned()
 }
 
 /// Every spelling `link_keys` accepts for `path`, best rank first, deduped.
@@ -183,7 +197,8 @@ pub fn link_keys(path: &str, is_folder: bool) -> Vec<LinkKey> {
 /// callers (vault-wide claim building) reuse one allocation per scan.
 pub fn link_keys_into(path: &str, is_folder: bool, out: &mut Vec<LinkKey>) {
     out.clear();
-    let normalized = canonical_link_text(&path.replace('\\', "/"));
+    let path_slash = path.replace('\\', "/");
+    let normalized = canonical_link_text(&path_slash);
     let path = normalized.trim_matches('/');
     if path.is_empty() {
         return;

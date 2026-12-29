@@ -39,7 +39,7 @@ fn assert_total(result: &QueryResult, expected: usize) {
 
 fn first_row_path(row: &[TypedValue]) -> String {
     match &row[0] {
-        TypedValue::Link { path, .. } => path.clone(),
+        TypedValue::Link { path, .. } => path.as_ref().clone(),
         _ => String::new(),
     }
 }

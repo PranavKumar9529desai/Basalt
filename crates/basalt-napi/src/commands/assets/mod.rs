@@ -79,7 +79,7 @@ pub fn get_orphaned_attachments(
         .orphans_after_removing_notes(&note_paths)
         .into_iter()
         .filter(|asset| {
-            !deleting_exact.contains(&asset.path)
+            !deleting_exact.contains(asset.path.as_str())
                 && !deleting_prefixes
                     .iter()
                     .any(|prefix| asset.path.starts_with(prefix))

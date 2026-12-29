@@ -366,8 +366,8 @@ impl<'a> Cursor<'a> {
                 b => return Err(FrontmatterDecodeError::InvalidTag(b)),
             },
             TAG_LINK => TypedValue::Link {
-                name: self.string(pool)?,
-                path: self.string(pool)?,
+                name: Box::new(self.string(pool)?),
+                path: Box::new(self.string(pool)?),
             },
             TAG_LIST => {
                 let count = self.u32()? as usize;
@@ -496,8 +496,8 @@ mod blob_tests {
             (
                 "link".into(),
                 TypedValue::Link {
-                    name: "Note".into(),
-                    path: "Note.md".into(),
+                    name: Box::new("Note".to_string()),
+                    path: Box::new("Note.md".to_string()),
                 },
             ),
             (

@@ -151,7 +151,7 @@ fn moving_a_base_updates_the_asset_index_and_stays_out_of_the_note_cache() {
                     .collect::<Vec<_>>()
             )
         });
-    assert_eq!(moved.file_name, "Untitled.base");
+    assert_eq!(moved.file_name(), "Untitled.base");
     assert!(vault.asset_index.get("Untitled.base").is_none());
     assert!(vault.metadata("archive/Untitled.base").is_none());
 }

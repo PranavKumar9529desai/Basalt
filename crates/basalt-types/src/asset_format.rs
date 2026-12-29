@@ -89,46 +89,94 @@ impl Surface {
 }
 
 /// Which vault surfaces a format participates in (ADR-0129).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct VaultCapabilities {
-    /// Enters the note graph.
-    pub in_graph: bool,
-    /// Appears in the quick switcher / open-file suggestions.
-    pub in_switcher: bool,
-    /// Appears in `[[` link completion.
-    pub in_link_suggest: bool,
-    /// Receives full-text indexing.
-    pub in_fulltext: bool,
-}
+///
+/// Packed into one byte of bitflags; the four booleans are exposed as
+/// accessors so `AssetFormat` rows stay compact.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct VaultCapabilities(u8);
 
 impl VaultCapabilities {
-    pub const NONE: Self = Self {
-        in_graph: false,
-        in_switcher: false,
-        in_link_suggest: false,
-        in_fulltext: false,
-    };
+    const IN_GRAPH: u8 = 1 << 0;
+    const IN_SWITCHER: u8 = 1 << 1;
+    const IN_LINK_SUGGEST: u8 = 1 << 2;
+    const IN_FULLTEXT: u8 = 1 << 3;
+
+    pub const NONE: Self = Self(0);
     /// Graph notes: markdown-family and leaf documents.
-    pub const NOTE: Self = Self {
-        in_graph: true,
-        in_switcher: true,
-        in_link_suggest: true,
-        in_fulltext: true,
-    };
+    pub const NOTE: Self =
+        Self(Self::IN_GRAPH | Self::IN_SWITCHER | Self::IN_LINK_SUGGEST | Self::IN_FULLTEXT);
     /// `.base`: openable and linkable, never graphed or full-text indexed.
-    pub const BASE: Self = Self {
-        in_graph: false,
-        in_switcher: true,
-        in_link_suggest: true,
-        in_fulltext: false,
-    };
+    pub const BASE: Self = Self(Self::IN_SWITCHER | Self::IN_LINK_SUGGEST);
     /// PDFs and Office documents: switcher + full-text, not graph or links.
-    pub const SWITCHER_FULLTEXT: Self = Self {
-        in_graph: false,
-        in_switcher: true,
-        in_link_suggest: false,
-        in_fulltext: true,
-    };
+    pub const SWITCHER_FULLTEXT: Self = Self(Self::IN_SWITCHER | Self::IN_FULLTEXT);
+
+    #[must_use]
+    pub const fn new(
+        in_graph: bool,
+        in_switcher: bool,
+        in_link_suggest: bool,
+        in_fulltext: bool,
+    ) -> Self {
+        let mut bits = 0;
+        if in_graph {
+            bits |= Self::IN_GRAPH;
+        }
+        if in_switcher {
+            bits |= Self::IN_SWITCHER;
+        }
+        if in_link_suggest {
+            bits |= Self::IN_LINK_SUGGEST;
+        }
+        if in_fulltext {
+            bits |= Self::IN_FULLTEXT;
+        }
+        Self(bits)
+    }
+
+    /// Raw bitflags (lower four bits).
+    #[must_use]
+    pub const fn bits(self) -> u8 {
+        self.0
+    }
+
+    /// Enters the note graph.
+    #[must_use]
+    pub const fn in_graph(self) -> bool {
+        self.0 & Self::IN_GRAPH != 0
+    }
+    /// Appears in the quick switcher / open-file suggestions.
+    #[must_use]
+    pub const fn in_switcher(self) -> bool {
+        self.0 & Self::IN_SWITCHER != 0
+    }
+    /// Appears in `[[` link completion.
+    #[must_use]
+    pub const fn in_link_suggest(self) -> bool {
+        self.0 & Self::IN_LINK_SUGGEST != 0
+    }
+    /// Receives full-text indexing.
+    #[must_use]
+    pub const fn in_fulltext(self) -> bool {
+        self.0 & Self::IN_FULLTEXT != 0
+    }
+
+    #[must_use]
+    pub const fn with_in_switcher(self, enabled: bool) -> Self {
+        if enabled {
+            Self(self.0 | Self::IN_SWITCHER)
+        } else {
+            Self(self.0 & !Self::IN_SWITCHER)
+        }
+    }
+
+    #[must_use]
+    pub const fn with_in_link_suggest(self, enabled: bool) -> Self {
+        if enabled {
+            Self(self.0 | Self::IN_LINK_SUGGEST)
+        } else {
+            Self(self.0 & !Self::IN_LINK_SUGGEST)
+        }
+    }
 }
 
 /// The leaf group that owns an extension — the frontend `LEAF_EXTENSIONS` keys.
@@ -805,11 +853,11 @@ impl ResolvedVaultFormat {
 pub fn resolve_vault_format(name: &str) -> Option<ResolvedVaultFormat> {
     let base = name.rsplit(['/', '\\']).next().unwrap_or(name);
     if !base.is_empty() {
-        let lower = base.to_ascii_lowercase();
-        if let Some(row) = COMPOUND_FORMATS
-            .iter()
-            .find(|row| lower.ends_with(row.suffix))
-        {
+        if let Some(row) = COMPOUND_FORMATS.iter().find(|row| {
+            base.len() >= row.suffix.len()
+                && base.as_bytes()[base.len() - row.suffix.len()..]
+                    .eq_ignore_ascii_case(row.suffix.as_bytes())
+        }) {
             return Some(ResolvedVaultFormat::Compound(row));
         }
     }
@@ -853,6 +901,14 @@ pub const OBSIDIAN_EXTENSIONS: &[&str] = &[
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn vault_capabilities_stay_in_one_byte() {
+        assert_eq!(std::mem::size_of::<VaultCapabilities>(), 1);
+        assert_eq!(VaultCapabilities::NOTE.bits(), 0b1111);
+        assert_eq!(VaultCapabilities::BASE.bits(), 0b0110);
+        assert_eq!(VaultCapabilities::SWITCHER_FULLTEXT.bits(), 0b1010);
+    }
 
     #[test]
     fn table_is_sorted_and_unique() {
@@ -1007,12 +1063,7 @@ mod tests {
     #[test]
     fn capability_resolution_for_leaf_and_asset_formats() {
         let caps = |name: &str| capabilities_for_name(name);
-        let note = VaultCapabilities {
-            in_graph: true,
-            in_switcher: true,
-            in_link_suggest: true,
-            in_fulltext: true,
-        };
+        let note = VaultCapabilities::new(true, true, true, true);
         for name in [
             "note.md",
             "note.markdown",
@@ -1028,20 +1079,10 @@ mod tests {
         }
         assert_eq!(
             caps("Projects.base"),
-            VaultCapabilities {
-                in_graph: false,
-                in_switcher: true,
-                in_link_suggest: true,
-                in_fulltext: false,
-            },
+            VaultCapabilities::new(false, true, true, false),
             ".base is switcher/link-suggest only, never graph or fulltext"
         );
-        let switcher_fulltext = VaultCapabilities {
-            in_graph: false,
-            in_switcher: true,
-            in_link_suggest: false,
-            in_fulltext: true,
-        };
+        let switcher_fulltext = VaultCapabilities::new(false, true, false, true);
         assert_eq!(caps("paper.pdf"), switcher_fulltext);
         assert_eq!(caps("letter.docx"), switcher_fulltext);
         assert_eq!(caps("slides.pptx"), switcher_fulltext);

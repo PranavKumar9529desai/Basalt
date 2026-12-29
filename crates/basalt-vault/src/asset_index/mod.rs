@@ -3,7 +3,7 @@ mod hash;
 mod info;
 
 pub use file_type::{infer_file_type, infer_file_type_by_ext, infer_mime_type};
-pub use hash::compute_md5;
+pub use hash::{compute_md5, compute_md5_bytes};
 pub use info::AssetAuditReport;
 
 use serde::{Deserialize, Serialize};
@@ -85,7 +85,7 @@ impl NoteInterner {
         if let Some(&id) = self.ids.get(path) {
             return id;
         }
-        let id = NodeId(self.paths.len() as u32);
+        let id = NodeId::new(self.paths.len() as u32);
         let arc: Arc<str> = Arc::from(path);
         self.paths.push(Arc::clone(&arc));
         self.ids.insert(arc, id);
@@ -97,7 +97,7 @@ impl NoteInterner {
     }
 
     fn path(&self, id: NodeId) -> Option<&str> {
-        self.paths.get(id.0 as usize).map(Arc::as_ref)
+        self.paths.get(id.index()).map(Arc::as_ref)
     }
 
     fn clear(&mut self) {
@@ -118,7 +118,7 @@ fn is_pending_asset_target(target: &str, kind: RefKind) -> bool {
         return kind == RefKind::Embeds && !target.chars().any(char::is_whitespace);
     }
     match asset_format::lookup(ext) {
-        Some(row) => !row.capabilities.in_fulltext && !row.capabilities.in_graph,
+        Some(row) => !row.capabilities.in_fulltext() && !row.capabilities.in_graph(),
         // Unknown extensions are indexed as assets by basalt-vault, so keep
         // them eligible for pending resolution (dot-extension disambiguates
         // them from plain note links).
@@ -126,20 +126,56 @@ fn is_pending_asset_target(target: &str, kind: RefKind) -> bool {
     }
 }
 
-fn insert_sorted_string(vec: &mut Vec<String>, value: &str) -> bool {
-    match vec.binary_search_by(|item| item.as_str().cmp(value)) {
+trait SortedStringVec {
+    fn as_slice(&self) -> &[String];
+    fn insert_string(&mut self, pos: usize, value: String);
+    fn remove_string(&mut self, pos: usize);
+}
+
+impl SortedStringVec for Vec<String> {
+    fn as_slice(&self) -> &[String] {
+        self
+    }
+    fn insert_string(&mut self, pos: usize, value: String) {
+        self.insert(pos, value);
+    }
+    fn remove_string(&mut self, pos: usize) {
+        self.remove(pos);
+    }
+}
+
+impl SortedStringVec for basalt_types::ThinVec<String> {
+    fn as_slice(&self) -> &[String] {
+        self
+    }
+    fn insert_string(&mut self, pos: usize, value: String) {
+        self.insert(pos, value);
+    }
+    fn remove_string(&mut self, pos: usize) {
+        self.remove(pos);
+    }
+}
+
+fn insert_sorted_string(vec: &mut impl SortedStringVec, value: &str) -> bool {
+    match vec
+        .as_slice()
+        .binary_search_by(|item| item.as_str().cmp(value))
+    {
         Ok(_) => false,
         Err(pos) => {
-            vec.insert(pos, value.to_owned());
+            vec.insert_string(pos, value.to_owned());
             true
         }
     }
 }
 
-fn remove_sorted_string(vec: &mut Vec<String>, value: &str) -> bool {
-    match vec.binary_search_by(|item| item.as_str().cmp(value)) {
+fn remove_sorted_string(vec: &mut impl SortedStringVec, value: &str) -> bool {
+    match vec
+        .as_slice()
+        .binary_search_by(|item| item.as_str().cmp(value))
+    {
         Ok(pos) => {
-            vec.remove(pos);
+            vec.remove_string(pos);
             true
         }
         Err(_) => false,
@@ -200,6 +236,27 @@ fn pending_keys(target: &str) -> Vec<String> {
     keys
 }
 
+mod hash_lookup_serde {
+    use basalt_types::asset::content_hash_to_hex;
+    use serde::ser::SerializeMap;
+    use serde::Serializer;
+    use std::collections::HashMap;
+
+    pub fn serialize<S>(
+        map: &HashMap<[u8; 16], Vec<String>>,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        let mut out = serializer.serialize_map(Some(map.len()))?;
+        for (hash, candidates) in map {
+            out.serialize_entry(&content_hash_to_hex(hash), candidates)?;
+        }
+        out.end()
+    }
+}
+
 /// In-memory index of every non-markdown file in the vault.
 ///
 /// Built during the vault walk (`indexer.rs`) and kept up-to-date by
@@ -216,7 +273,8 @@ pub struct AssetIndex {
     /// Lowercase stem -> candidates (canonical paths), sorted by length then path.
     stem_lookup: HashMap<String, Vec<String>>,
     /// MD5 content hash -> candidates (canonical paths), sorted by length then path.
-    hash_lookup: HashMap<String, Vec<String>>,
+    #[serde(with = "hash_lookup_serde")]
+    hash_lookup: HashMap<[u8; 16], Vec<String>>,
     revision: u64,
     /// Set by [`AssetIndex::rebuild_relationships`]. Warm boot hydrates notes
     /// from redb while this index starts empty, so without a replay every
@@ -318,8 +376,9 @@ impl AssetIndex {
         self.hash_lookup.clear();
         for (path, info) in &self.assets {
             let path_lower = path.to_ascii_lowercase();
-            let name_lower = info.file_name.to_ascii_lowercase();
-            let stem = stem_lower(&info.file_name).unwrap_or_default();
+            let file_name = info.file_name();
+            let name_lower = file_name.to_ascii_lowercase();
+            let stem = stem_lower(file_name).unwrap_or_default();
             self.path_lookup.insert(path_lower, path.clone());
             insert_candidate(
                 self.name_lookup.entry(name_lower).or_default(),
@@ -328,13 +387,8 @@ impl AssetIndex {
             if !stem.is_empty() {
                 insert_candidate(self.stem_lookup.entry(stem).or_default(), path.clone());
             }
-            if !info.content_hash.is_empty() {
-                insert_candidate(
-                    self.hash_lookup
-                        .entry(info.content_hash.clone())
-                        .or_default(),
-                    path.clone(),
-                );
+            if let Some(hash) = info.content_hash {
+                insert_candidate(self.hash_lookup.entry(hash).or_default(), path.clone());
             }
         }
     }
@@ -354,12 +408,12 @@ impl AssetIndex {
         info.linked_by.sort_unstable();
         info.linked_by.dedup();
 
-        let path = info.path.clone();
+        let path = info.path.to_string();
         let path_lower = path.to_ascii_lowercase();
-        let name_lower = info.file_name.to_ascii_lowercase();
-        let stem = stem_lower(&info.file_name).unwrap_or_default();
-        let content_hash = info.content_hash.clone();
-        let file_name = info.file_name.clone();
+        let name_lower = info.file_name().to_ascii_lowercase();
+        let stem = stem_lower(info.file_name()).unwrap_or_default();
+        let content_hash = info.content_hash;
+        let file_name = info.file_name().to_string();
         // `path` is the key, so an identical row is a no-op for observers.
         let changed = self.assets.get(&path) != Some(&info);
         let previous_refs = self
@@ -369,8 +423,8 @@ impl AssetIndex {
             .unwrap_or_default();
 
         if let Some(old) = self.assets.get(&path) {
-            let old_name_lower = old.file_name.to_ascii_lowercase();
-            let old_stem = stem_lower(&old.file_name).unwrap_or_default();
+            let old_name_lower = old.file_name().to_ascii_lowercase();
+            let old_stem = stem_lower(old.file_name()).unwrap_or_default();
             if old_name_lower != name_lower {
                 if let Some(c) = self.name_lookup.get_mut(&old_name_lower) {
                     remove_candidate(c, &path);
@@ -387,11 +441,13 @@ impl AssetIndex {
                     }
                 }
             }
-            if old.content_hash != content_hash && !old.content_hash.is_empty() {
-                if let Some(c) = self.hash_lookup.get_mut(&old.content_hash) {
-                    remove_candidate(c, &path);
-                    if c.is_empty() {
-                        self.hash_lookup.remove(&old.content_hash);
+            if let Some(old_hash) = old.content_hash {
+                if old.content_hash != content_hash {
+                    if let Some(c) = self.hash_lookup.get_mut(&old_hash) {
+                        remove_candidate(c, &path);
+                        if c.is_empty() {
+                            self.hash_lookup.remove(&old_hash);
+                        }
                     }
                 }
             }
@@ -405,11 +461,8 @@ impl AssetIndex {
         if !stem.is_empty() {
             insert_candidate(self.stem_lookup.entry(stem).or_default(), path.clone());
         }
-        if !content_hash.is_empty() {
-            insert_candidate(
-                self.hash_lookup.entry(content_hash).or_default(),
-                path.clone(),
-            );
+        if let Some(hash) = content_hash {
+            insert_candidate(self.hash_lookup.entry(hash).or_default(), path.clone());
         }
 
         // Preserve reverse references across the row replacement (the
@@ -547,7 +600,7 @@ impl AssetIndex {
                 for target in targets {
                     let resolved = self
                         .resolve_asset(&target, source_dir)
-                        .map(|asset| asset.path.clone());
+                        .map(|asset| asset.path.to_string());
                     let Some(resolved_path) = resolved else {
                         continue;
                     };
@@ -576,25 +629,25 @@ impl AssetIndex {
         let removed = self.assets.remove(path);
         if let Some(info) = &removed {
             self.path_lookup.remove(&path.to_ascii_lowercase());
-            let name_lower = info.file_name.to_ascii_lowercase();
+            let name_lower = info.file_name().to_ascii_lowercase();
             if let Some(c) = self.name_lookup.get_mut(&name_lower) {
                 remove_candidate(c, path);
                 if c.is_empty() {
                     self.name_lookup.remove(&name_lower);
                 }
             }
-            let stem = stem_lower(&info.file_name).unwrap_or_default();
+            let stem = stem_lower(info.file_name()).unwrap_or_default();
             if let Some(c) = self.stem_lookup.get_mut(&stem) {
                 remove_candidate(c, path);
                 if c.is_empty() {
                     self.stem_lookup.remove(&stem);
                 }
             }
-            if !info.content_hash.is_empty() {
-                if let Some(c) = self.hash_lookup.get_mut(&info.content_hash) {
+            if let Some(hash) = info.content_hash {
+                if let Some(c) = self.hash_lookup.get_mut(&hash) {
                     remove_candidate(c, path);
                     if c.is_empty() {
-                        self.hash_lookup.remove(&info.content_hash);
+                        self.hash_lookup.remove(&hash);
                     }
                 }
             }
@@ -652,11 +705,9 @@ impl AssetIndex {
     /// (`""` = vault root). Candidates are ordered by path length then path, so
     /// the shallowest duplicate wins, deterministically.
     pub fn find_by_hash_in_dir(&self, hash: &str, dir: &str) -> Option<&AssetInfo> {
-        if hash.is_empty() {
-            return None;
-        }
+        let hash = basalt_types::asset::content_hash_from_hex(hash)?;
         let want = dir.trim_matches('/');
-        self.hash_lookup.get(hash)?.iter().find_map(|path| {
+        self.hash_lookup.get(&hash)?.iter().find_map(|path| {
             let parent = Path::new(path)
                 .parent()
                 .and_then(|p| p.to_str())
@@ -687,7 +738,7 @@ impl AssetIndex {
         for target in &raw {
             match self
                 .resolve_asset(target, source_dir)
-                .map(|asset| asset.path.clone())
+                .map(|asset| asset.path.to_string())
             {
                 Some(asset_path) => {
                     insert_sorted_string(&mut new_resolved, &asset_path);
@@ -819,7 +870,10 @@ impl AssetIndex {
         // Snapshot the current (sorted) lists, then re-derive every edge
         // through the by-note index and compare. Sorting also makes the
         // outcome deterministic (note metadata iteration order is not).
-        let before: HashMap<String, (Vec<String>, Vec<String>)> = self
+        let before: HashMap<
+            String,
+            (basalt_types::ThinVec<String>, basalt_types::ThinVec<String>),
+        > = self
             .assets
             .iter()
             .map(|(path, asset)| {
@@ -957,7 +1011,7 @@ impl AssetIndex {
     /// Build a consistency audit report.
     pub fn audit(&self) -> AssetAuditReport {
         let mut orphan_count = 0;
-        let mut hash_groups: HashMap<&str, Vec<&str>> = HashMap::new();
+        let mut hash_groups: HashMap<[u8; 16], Vec<&str>> = HashMap::new();
 
         for asset in self.assets.values() {
             // Orphan: no embeds and no links
@@ -965,11 +1019,11 @@ impl AssetIndex {
                 orphan_count += 1;
             }
             // Duplicate tracking: group by content_hash
-            if !asset.content_hash.is_empty() {
+            if let Some(hash) = asset.content_hash {
                 hash_groups
-                    .entry(asset.content_hash.as_str())
+                    .entry(hash)
                     .or_default()
-                    .push(&asset.path);
+                    .push(asset.path.as_str());
             }
         }
 

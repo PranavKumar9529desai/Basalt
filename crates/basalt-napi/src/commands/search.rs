@@ -241,16 +241,15 @@ mod tests {
 
     fn asset(path: &str) -> AssetInfo {
         AssetInfo {
-            path: path.to_string(),
-            file_name: path.rsplit('/').next().unwrap_or(path).to_string(),
+            path: path.into(),
             file_type: FileType::Other,
-            mime_type: "application/octet-stream".to_string(),
+            mime_type: "application/octet-stream".into(),
             size_bytes: 0,
-            content_hash: String::new(),
+            content_hash: None,
             width: None,
             height: None,
-            embeds_by: Vec::new(),
-            linked_by: Vec::new(),
+            embeds_by: Vec::new().into(),
+            linked_by: Vec::new().into(),
         }
     }
 

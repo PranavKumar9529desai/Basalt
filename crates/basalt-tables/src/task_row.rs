@@ -432,7 +432,9 @@ fn section_value(task: &TaskData, path: &str) -> TypedValue {
         }
     }
     value.insert("embed".to_string(), TypedValue::Checkbox { value: false });
-    TypedValue::Object { value }
+    TypedValue::Object {
+        value: Box::new(value),
+    }
 }
 
 /// Task keys used for projection analysis; task fields are synthesized, but

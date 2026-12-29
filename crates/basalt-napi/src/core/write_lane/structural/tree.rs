@@ -93,7 +93,7 @@ fn snapshot_tree(
             .asset_index
             .iter()
             .filter(|asset| asset.path.as_str() == from_rel || asset.path.starts_with(&prefix))
-            .map(|asset| asset.path.clone())
+            .map(|asset| asset.path.to_string())
             .collect();
         (docs, assets)
     };
@@ -447,19 +447,14 @@ impl WriteState {
                 .asset_index
                 .iter()
                 .filter(|asset| asset.path.as_str() == from_rel || asset.path.starts_with(&prefix))
-                .map(|asset| asset.path.clone())
+                .map(|asset| asset.path.to_string())
                 .collect();
             for old_asset in asset_paths {
                 let Some(new_asset) = map_descendant(&old_asset, from_rel, to_rel) else {
                     continue;
                 };
                 if let Some(mut info) = vault.asset_index.remove(&old_asset) {
-                    info.file_name = new_asset
-                        .rsplit('/')
-                        .next()
-                        .unwrap_or(&new_asset)
-                        .to_string();
-                    info.path = new_asset.clone();
+                    info.path = new_asset.clone().into();
                     vault.upsert_asset(info);
                     moved_asset_pairs.push((old_asset, new_asset));
                 }
@@ -514,10 +509,9 @@ impl WriteState {
                 }
             }
             for (_, new_asset) in &moved_asset_pairs {
-                let stamp = asset_stamps
-                    .get(new_asset)
-                    .copied()
-                    .unwrap_or_else(|| basalt_vault::indexer::file_stamp(&rel_to_abs(new_asset, vault_root)));
+                let stamp = asset_stamps.get(new_asset).copied().unwrap_or_else(|| {
+                    basalt_vault::indexer::file_stamp(&rel_to_abs(new_asset, vault_root))
+                });
                 if let Err(error) = db.set_stamp(new_asset, stamp) {
                     eprintln!("[vault-db] folder rename asset stamp failed: {error}");
                 }

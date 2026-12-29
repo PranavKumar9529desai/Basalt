@@ -274,8 +274,8 @@ mod tests {
         assert_eq!(
             m.entries[0].value,
             TypedValue::Link {
-                name: "Other Note".into(),
-                path: "Other Note".into(),
+                name: Box::new("Other Note".to_string()),
+                path: Box::new("Other Note".to_string()),
             }
         );
     }
@@ -364,12 +364,8 @@ mod tests {
     use proptest::prelude::*;
 
     fn word() -> impl Strategy<Value = String> {
-        (97u8..123, prop::collection::vec(97u8..123, 0..8usize)).prop_map(|(first, rest)| {
-            std::iter::once(first)
-                .chain(rest)
-                .map(char::from)
-                .collect()
-        })
+        (97u8..123, prop::collection::vec(97u8..123, 0..8usize))
+            .prop_map(|(first, rest)| std::iter::once(first).chain(rest).map(char::from).collect())
     }
 
     /// One generated scalar value as (YAML text, typed expectation). Text

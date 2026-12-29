@@ -63,8 +63,8 @@ fn supports_all_seven_property_types_and_roundtrips_through_parser() {
         (
             "link_prop",
             TypedValue::Link {
-                name: "Project Alpha".to_string(),
-                path: "Project Alpha".to_string(),
+                name: Box::new("Project Alpha".to_string()),
+                path: Box::new("Project Alpha".to_string()),
             },
         ),
         (

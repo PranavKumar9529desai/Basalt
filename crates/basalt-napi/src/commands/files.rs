@@ -7,12 +7,13 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use basalt_vault::asset_index::compute_md5;
+use basalt_vault::asset_index::{compute_md5, compute_md5_bytes};
 use serde::Serialize;
 
 use crate::app_state::AppState;
 use crate::core::session::{
-    saved_text_fingerprint, CachedNote, VaultSession, BODY_CACHE_MAX_NOTE_BYTES,
+    format_fingerprint, md5_hex, saved_text_fingerprint, saved_text_fingerprint_parts, CachedNote,
+    VaultSession, BODY_CACHE_MAX_NOTE_BYTES,
 };
 use crate::error::{AppError, AppResult};
 
@@ -320,7 +321,7 @@ pub fn open_note_with_rev(
     if let Some(cached) = session.get_cached_note_entry(&rel_key) {
         return Ok(OpenNoteResult {
             content: cached.content.to_string(),
-            rev: cached.rev,
+            rev: cached.rev_hex(),
         });
     }
 
@@ -330,7 +331,7 @@ pub fn open_note_with_rev(
     let note = session.cache_note(rel_key, &content);
     Ok(OpenNoteResult {
         content,
-        rev: note.rev,
+        rev: note.rev_hex(),
     })
 }
 
@@ -345,22 +346,28 @@ fn read_bundle_from_disk(
         std::fs::read(abs).map_err(|e| AppError::Io(format!("failed to read file: {e}")))?;
     let content = std::str::from_utf8(&bytes)
         .map_err(|e| AppError::Io(format!("failed to read file: {e}")))?;
-    let rev = compute_md5(&bytes);
-    let fingerprint = saved_text_fingerprint(content);
+    let rev = compute_md5_bytes(&bytes);
+    let fingerprint = saved_text_fingerprint_parts(content);
+    let rev_hex = md5_hex(&rev);
+    let fingerprint_string = format_fingerprint(fingerprint);
     if content.len() > BODY_CACHE_MAX_NOTE_BYTES {
         session.invalidate_cached_note(rel_key);
-        return Ok((rev, fingerprint, BinaryBodyBytes::from(bytes)));
+        return Ok((rev_hex, fingerprint_string, BinaryBodyBytes::from(bytes)));
     }
     let content_arc: Arc<str> = Arc::from(content);
     session.cache_cached_note(
         rel_key.to_string(),
         CachedNote {
             content: Arc::clone(&content_arc),
-            rev: rev.clone(),
-            fingerprint: fingerprint.clone(),
+            rev,
+            fingerprint,
         },
     );
-    Ok((rev, fingerprint, BinaryBodyBytes::from(content_arc)))
+    Ok((
+        rev_hex,
+        fingerprint_string,
+        BinaryBodyBytes::from(content_arc),
+    ))
 }
 
 /// Read note metadata (`rev` + saved-text fingerprint + Moka-cached per-file
@@ -387,8 +394,8 @@ pub fn open_note_bundle(
         let (rev, fingerprint, body) = if let Some(cached) = session.get_cached_note_entry(&rel_key)
         {
             (
-                cached.rev,
-                cached.fingerprint,
+                cached.rev_hex(),
+                cached.fingerprint_string(),
                 BinaryBodyBytes::from(cached.content),
             )
         } else {
@@ -825,8 +832,8 @@ mod tests {
             "cached.md".to_string(),
             crate::core::session::CachedNote {
                 content: Arc::from("cached body"),
-                rev: "precomputed-rev".to_string(),
-                fingerprint: "precomputed-fp".to_string(),
+                rev: [0xab; 16],
+                fingerprint: (3, 0xaa, 0xbb),
             },
         );
         let opened = open_note_with_rev(
@@ -837,7 +844,7 @@ mod tests {
         )
         .expect("cached open_note_with_rev");
         assert_eq!(opened.content, "cached body");
-        assert_eq!(opened.rev, "precomputed-rev");
+        assert_eq!(opened.rev, md5_hex(&[0xab; 16]));
     }
 
     #[test]
@@ -1304,8 +1311,8 @@ mod tests {
             "cached.md".to_string(),
             crate::core::session::CachedNote {
                 content: Arc::from("cached body"),
-                rev: "cached-rev".to_string(),
-                fingerprint: "cached-fp".to_string(),
+                rev: [0xcd; 16],
+                fingerprint: (3, 0xcc, 0xdd),
             },
         );
 
@@ -1316,8 +1323,8 @@ mod tests {
             },
         )
         .expect("cached open_note_bundle");
-        assert_eq!(meta.rev, "cached-rev");
-        assert_eq!(meta.fingerprint, "cached-fp");
+        assert_eq!(meta.rev, md5_hex(&[0xcd; 16]));
+        assert_eq!(meta.fingerprint, format_fingerprint((3, 0xcc, 0xdd)));
         assert_eq!(body.as_ref(), b"cached body");
 
         // Invalidation drops the cached metadata; the next open recomputes

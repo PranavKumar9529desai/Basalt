@@ -578,7 +578,7 @@ fn tree_rename_commits_descendant_tail_workspace_and_notify() {
             .asset_index
             .get("Docs/data.base")
             .expect("descendant asset rekeyed");
-        assert_eq!(asset.file_name, "data.base");
+        assert_eq!(asset.file_name(), "data.base");
     }
     assert_eq!(
         search_paths(&session, "uniquetreetoken"),

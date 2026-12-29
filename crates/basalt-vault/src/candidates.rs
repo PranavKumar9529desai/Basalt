@@ -38,9 +38,9 @@ impl VaultCandidateScope {
     fn includes(self, capabilities: VaultCapabilities, plugin_match: bool) -> bool {
         match self {
             Self::Tree => true,
-            Self::OpenFile => capabilities.in_switcher || plugin_match,
-            Self::InsertLink => capabilities.in_link_suggest,
-            Self::FullTextSearch => capabilities.in_fulltext,
+            Self::OpenFile => capabilities.in_switcher() || plugin_match,
+            Self::InsertLink => capabilities.in_link_suggest(),
+            Self::FullTextSearch => capabilities.in_fulltext(),
         }
     }
 }
@@ -137,12 +137,11 @@ impl Vault {
         for (id, path, meta) in self.notes() {
             let capabilities = capabilities_for_name(path);
             let open_match =
-                capabilities.in_switcher || plugin_extension_matches(path, plugin_extensions);
-            if !(open_match || capabilities.in_link_suggest) {
+                capabilities.in_switcher() || plugin_extension_matches(path, plugin_extensions);
+            if !(open_match || capabilities.in_link_suggest()) {
                 continue;
             }
-            let mut effective = capabilities;
-            effective.in_switcher = open_match;
+            let effective = capabilities.with_in_switcher(open_match);
             if !visit(path, effective, meta.leaf_kind, self.note_backlinks(id)) {
                 return;
             }
@@ -154,12 +153,11 @@ impl Vault {
             }
             let capabilities = capabilities_for_name(path);
             let open_match =
-                capabilities.in_switcher || plugin_extension_matches(path, plugin_extensions);
-            if !(open_match || capabilities.in_link_suggest) {
+                capabilities.in_switcher() || plugin_extension_matches(path, plugin_extensions);
+            if !(open_match || capabilities.in_link_suggest()) {
                 continue;
             }
-            let mut effective = capabilities;
-            effective.in_switcher = open_match;
+            let effective = capabilities.with_in_switcher(open_match);
             if !visit(path, effective, None, 0) {
                 return;
             }
@@ -185,16 +183,15 @@ mod tests {
 
     fn asset(path: &str) -> AssetInfo {
         AssetInfo {
-            path: path.to_string(),
-            file_name: path.rsplit('/').next().unwrap_or(path).to_string(),
+            path: path.into(),
             file_type: FileType::Other,
-            mime_type: "application/octet-stream".to_string(),
+            mime_type: "application/octet-stream".into(),
             size_bytes: 0,
-            content_hash: String::new(),
+            content_hash: None,
             width: None,
             height: None,
-            embeds_by: Vec::new(),
-            linked_by: Vec::new(),
+            embeds_by: Vec::new().into(),
+            linked_by: Vec::new().into(),
         }
     }
 
@@ -308,7 +305,7 @@ mod tests {
             .expect("marker-note is an open-file candidate");
         assert_eq!(board.leaf_kind, Some(DocumentKind::Kanban));
         assert!(board.is_note);
-        assert!(board.capabilities.in_graph);
+        assert!(board.capabilities.in_graph());
 
         let base = candidates
             .iter()
@@ -316,8 +313,8 @@ mod tests {
             .expect(".base is an open-file candidate");
         assert!(!base.is_note);
         assert_eq!(base.leaf_kind, None);
-        assert!(base.capabilities.in_switcher && base.capabilities.in_link_suggest);
-        assert!(!base.capabilities.in_graph && !base.capabilities.in_fulltext);
+        assert!(base.capabilities.in_switcher() && base.capabilities.in_link_suggest());
+        assert!(!base.capabilities.in_graph() && !base.capabilities.in_fulltext());
     }
 
     #[test]

@@ -167,8 +167,8 @@ fn inline_field_values_render_as_plain_reparse_tokens() {
         "a.md",
         "Key",
         &set_op(TypedValue::Link {
-            name: "Home".to_string(),
-            path: "Home".to_string(),
+            name: Box::new("Home".to_string()),
+            path: Box::new("Home".to_string()),
         }),
     )
     .unwrap();
@@ -176,8 +176,8 @@ fn inline_field_values_render_as_plain_reparse_tokens() {
     assert_eq!(
         link.new_value,
         Some(TypedValue::Link {
-            name: "Home".to_string(),
-            path: "Home".to_string()
+            name: Box::new("Home".to_string()),
+            path: Box::new("Home".to_string())
         })
     );
 
@@ -186,8 +186,8 @@ fn inline_field_values_render_as_plain_reparse_tokens() {
         "a.md",
         "Key",
         &set_op(TypedValue::Link {
-            name: "Alias".to_string(),
-            path: "Home".to_string(),
+            name: Box::new("Alias".to_string()),
+            path: Box::new("Home".to_string()),
         }),
     )
     .unwrap();
@@ -195,8 +195,8 @@ fn inline_field_values_render_as_plain_reparse_tokens() {
     assert_eq!(
         alias.new_value,
         Some(TypedValue::Link {
-            name: "Alias".to_string(),
-            path: "Home".to_string()
+            name: Box::new("Alias".to_string()),
+            path: Box::new("Home".to_string())
         })
     );
 

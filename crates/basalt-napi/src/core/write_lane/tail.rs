@@ -235,8 +235,8 @@ fn refresh_body_cache(st: &WriteState, writes: &[PreparedWrite]) {
                 write.relative_path.clone(),
                 crate::core::session::CachedNote {
                     content: std::sync::Arc::from(write.content.as_str()),
-                    rev: write.rev.clone(),
-                    fingerprint: crate::core::session::saved_text_fingerprint(&write.content),
+                    rev: crate::core::session::md5_from_hex(&write.rev),
+                    fingerprint: crate::core::session::saved_text_fingerprint_parts(&write.content),
                 },
             );
         } else {

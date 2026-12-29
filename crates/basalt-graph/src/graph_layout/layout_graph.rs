@@ -39,17 +39,17 @@ impl LayoutGraph {
             .map(|(_, targets)| targets.len())
             .sum();
         let mut edges = Vec::with_capacity(edge_capacity);
-        let max_id = ids.last().map_or(0, |id| id.0 as usize);
+        let max_id = ids.last().map_or(0, |id| id.as_u32() as usize);
 
         if !ids.is_empty() && max_id < ids.len().saturating_mul(4) {
             let mut remap = vec![u32::MAX; max_id + 1];
             for (dense_id, id) in ids.iter().enumerate() {
-                remap[id.0 as usize] = dense_id as u32;
+                remap[id.as_u32() as usize] = dense_id as u32;
             }
             for (src, targets) in g.iter_forward_links() {
-                let u = remap[src.0 as usize];
+                let u = remap[src.as_u32() as usize];
                 for target in targets {
-                    let Some(&v) = remap.get(target.0 as usize) else {
+                    let Some(&v) = remap.get(target.as_u32() as usize) else {
                         continue;
                     };
                     if v != u32::MAX {

@@ -296,7 +296,7 @@ impl Value {
                 }
             }
             Value::Duration(duration) => TypedValue::Duration {
-                value: basalt_types::DurationValue {
+                value: Box::new(basalt_types::DurationValue {
                     years: duration.years,
                     months: duration.months,
                     weeks: duration.weeks,
@@ -305,20 +305,22 @@ impl Value {
                     minutes: duration.minutes,
                     seconds: duration.seconds,
                     milliseconds: duration.milliseconds,
-                },
+                }),
             },
             Value::Link(link) => TypedValue::Link {
-                name: link.display.clone().unwrap_or_else(|| link.path.clone()),
-                path: link.path.clone(),
+                name: Box::new(link.display.clone().unwrap_or_else(|| link.path.clone())),
+                path: Box::new(link.path.clone()),
             },
             Value::List(items) => TypedValue::List {
                 items: items.iter().map(Value::to_typed).collect(),
             },
             Value::Object(entries) => TypedValue::Object {
-                value: entries
-                    .iter()
-                    .map(|(key, value)| (key.clone(), value.to_typed()))
-                    .collect(),
+                value: Box::new(
+                    entries
+                        .iter()
+                        .map(|(key, value)| (key.clone(), value.to_typed()))
+                        .collect(),
+                ),
             },
             Value::Function(_) => TypedValue::Text {
                 value: "<function>".to_string(),
@@ -340,11 +342,11 @@ impl Value {
                 }
             }
             TypedValue::Link { name, path } => Value::Link(LinkValue {
-                path: path.clone(),
+                path: path.as_ref().clone(),
                 display: if name == path {
                     None
                 } else {
-                    Some(name.clone())
+                    Some(name.as_ref().clone())
                 },
                 subpath: None,
                 embed: false,

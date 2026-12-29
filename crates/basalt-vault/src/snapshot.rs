@@ -10,7 +10,7 @@ use std::path::Path;
 
 use basalt_graph::NodeId;
 use basalt_types::DocumentKind;
-use serde::Serialize;
+use serde::{Serialize, Serializer};
 
 use crate::links::LinkClaims;
 use crate::{FlatTreeNode, NodeKind, Vault};
@@ -49,30 +49,146 @@ pub enum GraphSnapshotError {
     Serialize(String),
 }
 
-#[derive(Serialize)]
+const FLAG_TAG: u8 = 1 << 0;
+const FLAG_FOLDER: u8 = 1 << 1;
+const FLAG_ATTACHMENT: u8 = 1 << 2;
+const FLAG_UNRESOLVED: u8 = 1 << 3;
+const LEAF_KIND_SHIFT: u8 = 4;
+const LEAF_KIND_MASK: u8 = 0b111 << LEAF_KIND_SHIFT;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GraphNodeMeta {
     /// Vault-relative path — the node's stable id on the frontend.
     pub path: String,
     /// Frontmatter/in-body tags, used for filters and color groups.
     pub tags: Vec<String>,
-    /// True for non-`.md` files (images, PDFs, …) shown/toggled as attachments.
-    pub is_attachment: bool,
-    /// True for tag-tree nodes (e.g. `project/alpha`); styled/filtered
-    /// separately from notes.
-    pub is_tag: bool,
-    /// True for folder nodes — rendered as distinct shapes in the graph,
-    /// click reveals in File Explorer.
-    pub is_folder: bool,
-    /// True for unresolved wikilinks (ghost/redlink notes that do not exist on disk).
-    pub is_unresolved: bool,
+    /// Packed booleans + leaf kind: bit 0 tag, bit 1 folder, bit 2 attachment,
+    /// bit 3 unresolved, bits 4..6 leaf-kind code (0 = none).
+    flags: u8,
     /// Connected-component id (union-find over the snapshot graph); lets the
     /// frontend auto-color clusters without re-deriving topology on the client.
     pub cluster: u32,
+}
+
+impl GraphNodeMeta {
+    #[must_use]
+    pub fn new(path: String, tags: Vec<String>, cluster: u32, flags: u8) -> Self {
+        Self {
+            path,
+            tags,
+            flags,
+            cluster,
+        }
+    }
+
+    /// Pack the boolean/small-enum set into one byte using the same bit layout
+    /// as the binary graph snapshot flags column.
+    #[must_use]
+    pub const fn pack_flags(
+        is_attachment: bool,
+        is_tag: bool,
+        is_folder: bool,
+        is_unresolved: bool,
+        leaf_kind: Option<DocumentKind>,
+    ) -> u8 {
+        let mut flags = 0u8;
+        if is_attachment {
+            flags |= FLAG_ATTACHMENT;
+        }
+        if is_tag {
+            flags |= FLAG_TAG;
+        }
+        if is_folder {
+            flags |= FLAG_FOLDER;
+        }
+        if is_unresolved {
+            flags |= FLAG_UNRESOLVED;
+        }
+        let kind_bits = match leaf_kind {
+            None => 0u8,
+            Some(DocumentKind::Markdown) => 1u8,
+            Some(DocumentKind::Drawing) => 2u8,
+            Some(DocumentKind::Canvas) => 3u8,
+            Some(DocumentKind::Kanban) => 4u8,
+            Some(DocumentKind::Calendar) => 5u8,
+        };
+        flags | (kind_bits << LEAF_KIND_SHIFT)
+    }
+
+    /// Packed flags byte, matching the binary snapshot flags column.
+    #[must_use]
+    pub const fn flags(&self) -> u8 {
+        self.flags
+    }
+
+    /// True for non-`.md` files (images, PDFs, …) shown/toggled as attachments.
+    #[must_use]
+    pub const fn is_attachment(&self) -> bool {
+        self.flags & FLAG_ATTACHMENT != 0
+    }
+
+    /// True for tag-tree nodes (e.g. `project/alpha`); styled/filtered
+    /// separately from notes.
+    #[must_use]
+    pub const fn is_tag(&self) -> bool {
+        self.flags & FLAG_TAG != 0
+    }
+
+    /// True for folder nodes — rendered as distinct shapes in the graph,
+    /// click reveals in File Explorer.
+    #[must_use]
+    pub const fn is_folder(&self) -> bool {
+        self.flags & FLAG_FOLDER != 0
+    }
+
+    /// True for unresolved wikilinks (ghost/redlink notes that do not exist on disk).
+    #[must_use]
+    pub const fn is_unresolved(&self) -> bool {
+        self.flags & FLAG_UNRESOLVED != 0
+    }
+
     /// "kanban"`. Absent for tag nodes and unclassified paths — the frontend
-    /// resolves those through the backend instead of guessing. Skipped when
-    /// `None` so the 25k-node JSON stays compact.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub leaf_kind: Option<DocumentKind>,
+    /// resolves those through the backend instead of guessing.
+    #[must_use]
+    pub const fn leaf_kind(&self) -> Option<DocumentKind> {
+        match (self.flags & LEAF_KIND_MASK) >> LEAF_KIND_SHIFT {
+            0 => None,
+            1 => Some(DocumentKind::Markdown),
+            2 => Some(DocumentKind::Drawing),
+            3 => Some(DocumentKind::Canvas),
+            4 => Some(DocumentKind::Kanban),
+            5 => Some(DocumentKind::Calendar),
+            _ => None,
+        }
+    }
+}
+
+impl Serialize for GraphNodeMeta {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        #[derive(Serialize)]
+        struct GraphNodeMetaRef<'a> {
+            path: &'a str,
+            tags: &'a [String],
+            is_attachment: bool,
+            is_tag: bool,
+            is_folder: bool,
+            is_unresolved: bool,
+            cluster: u32,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            leaf_kind: Option<DocumentKind>,
+        }
+        GraphNodeMetaRef {
+            path: &self.path,
+            tags: &self.tags,
+            is_attachment: self.is_attachment(),
+            is_tag: self.is_tag(),
+            is_folder: self.is_folder(),
+            is_unresolved: self.is_unresolved(),
+            cluster: self.cluster,
+            leaf_kind: self.leaf_kind(),
+        }
+        .serialize(serializer)
+    }
 }
 
 #[derive(Serialize)]
@@ -175,16 +291,12 @@ pub fn build_graph_snapshot(
             .and_then(|seconds| u32::try_from(seconds).ok())
             .unwrap_or(0);
         times.push(time);
-        nodes.push(GraphNodeMeta {
-            path: rel.clone(),
+        nodes.push(GraphNodeMeta::new(
+            rel.clone(),
             tags,
-            is_attachment: !p.ends_with(".md"),
-            is_tag: false,
-            is_folder: false,
-            is_unresolved: false,
-            cluster: 0,
-            leaf_kind,
-        });
+            0,
+            GraphNodeMeta::pack_flags(!p.ends_with(".md"), false, false, false, leaf_kind),
+        ));
         dense.insert(id, i as u32);
     }
 
@@ -206,16 +318,12 @@ pub fn build_graph_snapshot(
     let mut folder_dense: HashMap<String, u32> = HashMap::new();
     for (fi, fp) in folder_paths.iter().enumerate() {
         let idx = (folder_start_idx + fi) as u32;
-        nodes.push(GraphNodeMeta {
-            path: fp.clone(),
-            tags: vec![],
-            is_attachment: false,
-            is_tag: false,
-            is_folder: true,
-            is_unresolved: false,
-            cluster: 0,
-            leaf_kind: None,
-        });
+        nodes.push(GraphNodeMeta::new(
+            fp.clone(),
+            vec![],
+            0,
+            GraphNodeMeta::pack_flags(false, false, true, false, None),
+        ));
         folder_dense.insert(fp.clone(), idx);
         times.push(0);
     }
@@ -248,16 +356,12 @@ pub fn build_graph_snapshot(
     for (tag_str, tag_id) in tag_nodes {
         let idx = nodes.len() as u32;
         dense.insert(tag_id, idx);
-        nodes.push(GraphNodeMeta {
-            path: tag_str.trim_start_matches('#').to_string(),
-            tags: vec![],
-            is_attachment: false,
-            is_tag: true,
-            is_folder: false,
-            is_unresolved: false,
-            cluster: 0,
-            leaf_kind: None,
-        });
+        nodes.push(GraphNodeMeta::new(
+            tag_str.trim_start_matches('#').to_string(),
+            vec![],
+            0,
+            GraphNodeMeta::pack_flags(false, true, false, false, None),
+        ));
         times.push(0);
     }
     let mut pair_counts: FastHashMap<u64, u32> = FastHashMap::default();
@@ -304,16 +408,12 @@ pub fn build_graph_snapshot(
                             } else {
                                 let unres_idx = nodes.len() as u32;
                                 unresolved_dense.insert(key, unres_idx);
-                                nodes.push(GraphNodeMeta {
-                                    path: clean.to_string(),
-                                    tags: vec![],
-                                    is_attachment: false,
-                                    is_tag: false,
-                                    is_folder: false,
-                                    is_unresolved: true,
-                                    cluster: 0,
-                                    leaf_kind: None,
-                                });
+                                nodes.push(GraphNodeMeta::new(
+                                    clean.to_string(),
+                                    vec![],
+                                    0,
+                                    GraphNodeMeta::pack_flags(false, false, false, true, None),
+                                ));
                                 times.push(0);
                                 Some(unres_idx)
                             }
@@ -330,7 +430,7 @@ pub fn build_graph_snapshot(
                 // Obsidian's tag nodes are flat: a nested tag is linked from
                 // notes only, never from its parent tag. Drop the synthesized
                 // parent→child tag edges so the shape matches.
-                if nodes[u as usize].is_tag && nodes[v as usize].is_tag {
+                if nodes[u as usize].is_tag() && nodes[v as usize].is_tag() {
                     continue;
                 }
                 let key = (u as u64) << 32 | (v as u64);
@@ -609,18 +709,18 @@ fn compute_scale_inputs(
                 continue;
             }
             let other = &nodes[j];
-            if other.is_folder {
+            if other.is_folder() {
                 // Folder hierarchy edges are Basalt-only.
                 continue;
             }
-            if node.is_folder {
+            if node.is_folder() {
                 // Folder importance: direct note children.
-                if !other.is_tag {
+                if !other.is_tag() {
                     d += 1;
                 }
-            } else if node.is_tag {
+            } else if node.is_tag() {
                 // Tag importance: notes carrying the tag (no tag→tag edges).
-                if !other.is_tag {
+                if !other.is_tag() {
                     d += 1;
                 }
             } else {
@@ -638,29 +738,7 @@ fn encode_flags_and_clusters(nodes: &[GraphNodeMeta]) -> (Vec<u8>, Vec<u32>) {
     let mut flags = Vec::with_capacity(nodes.len());
     let mut clusters = Vec::with_capacity(nodes.len());
     for node in nodes {
-        let mut f = 0u8;
-        if node.is_tag {
-            f |= 1 << 0;
-        }
-        if node.is_folder {
-            f |= 1 << 1;
-        }
-        if node.is_attachment {
-            f |= 1 << 2;
-        }
-        if node.is_unresolved {
-            f |= 1 << 3;
-        }
-        let lk = match node.leaf_kind {
-            None => 0u8,
-            Some(DocumentKind::Markdown) => 1u8,
-            Some(DocumentKind::Drawing) => 2u8,
-            Some(DocumentKind::Canvas) => 3u8,
-            Some(DocumentKind::Kanban) => 4u8,
-            Some(DocumentKind::Calendar) => 5u8,
-        };
-        f |= lk << 4;
-        flags.push(f);
+        flags.push(node.flags);
         clusters.push(node.cluster);
     }
     (flags, clusters)
@@ -876,7 +954,7 @@ mod tests {
         let folder_paths: HashSet<&str> = snapshot
             .nodes
             .iter()
-            .filter(|node| node.is_folder)
+            .filter(|node| node.is_folder())
             .map(|node| node.path.as_str())
             .collect();
 
@@ -929,7 +1007,7 @@ mod tests {
         let tag_paths: Vec<&str> = snapshot
             .nodes
             .iter()
-            .filter(|node| node.is_tag)
+            .filter(|node| node.is_tag())
             .map(|node| node.path.as_str())
             .collect();
         assert_eq!(tag_paths, ["alpha", "beta/sub", "zeta"]);
@@ -939,8 +1017,8 @@ mod tests {
         );
         // Obsidian's tag nodes are flat: no parent→child tag edge may remain.
         for pair in snapshot.edges.as_chunks::<2>().0 {
-            let a_tag = snapshot.nodes[pair[0] as usize].is_tag;
-            let b_tag = snapshot.nodes[pair[1] as usize].is_tag;
+            let a_tag = snapshot.nodes[pair[0] as usize].is_tag();
+            let b_tag = snapshot.nodes[pair[1] as usize].is_tag();
             assert!(!(a_tag && b_tag), "tag→tag edge survived: {pair:?}");
         }
     }
@@ -996,7 +1074,7 @@ mod tests {
         let mut seen = false;
         let mut previous = "";
         for node in &snapshot.nodes {
-            if !node.is_folder {
+            if !node.is_folder() {
                 continue;
             }
             if seen && previous > node.path.as_str() {
@@ -1022,7 +1100,7 @@ mod tests {
         let note_paths: HashSet<&str> = snapshot
             .nodes
             .iter()
-            .filter(|node| !node.is_folder && !node.is_tag && !node.is_unresolved)
+            .filter(|node| !node.is_folder() && !node.is_tag() && !node.is_unresolved())
             .map(|node| node.path.as_str())
             .collect();
         assert_eq!(note_paths, HashSet::from(["present.md"]));
@@ -1052,26 +1130,24 @@ mod tests {
         let snap = GraphSnapshot {
             node_count: 2,
             nodes: vec![
-                GraphNodeMeta {
-                    path: "a.md".to_string(),
-                    tags: vec!["tag1".to_string()],
-                    is_attachment: false,
-                    is_tag: false,
-                    is_folder: false,
-                    is_unresolved: false,
-                    cluster: 0,
-                    leaf_kind: Some(DocumentKind::Markdown),
-                },
-                GraphNodeMeta {
-                    path: "folder".to_string(),
-                    tags: vec!["tag1".to_string(), "tag2".to_string()],
-                    is_attachment: false,
-                    is_tag: false,
-                    is_folder: true,
-                    is_unresolved: false,
-                    cluster: 0,
-                    leaf_kind: None,
-                },
+                GraphNodeMeta::new(
+                    "a.md".to_string(),
+                    vec!["tag1".to_string()],
+                    0,
+                    GraphNodeMeta::pack_flags(
+                        false,
+                        false,
+                        false,
+                        false,
+                        Some(DocumentKind::Markdown),
+                    ),
+                ),
+                GraphNodeMeta::new(
+                    "folder".to_string(),
+                    vec!["tag1".to_string(), "tag2".to_string()],
+                    0,
+                    GraphNodeMeta::pack_flags(false, false, true, false, None),
+                ),
             ],
             times: vec![1_700_000_000, 0],
             edges: vec![0, 1],
@@ -1115,7 +1191,7 @@ mod tests {
         let snap = build_graph_snapshot(&vault, dir.path(), &tree).unwrap();
         // 2 real notes + 1 unresolved node = 3 nodes
         assert_eq!(snap.node_count, 3);
-        let unres = snap.nodes.iter().find(|n| n.is_unresolved).unwrap();
+        let unres = snap.nodes.iter().find(|n| n.is_unresolved()).unwrap();
         assert_eq!(unres.path, "UnresolvedStub");
 
         // a.md and b.md have no shared real edges, so their clusters MUST be distinct!
@@ -1195,7 +1271,7 @@ mod tests {
         snapshot
             .nodes
             .iter()
-            .filter(|node| node.is_unresolved)
+            .filter(|node| node.is_unresolved())
             .map(|node| node.path.as_str())
             .collect()
     }

@@ -17,23 +17,22 @@ fn build_index() -> (AssetIndex, String, String) {
     for i in 0..ASSET_COUNT {
         let dir = format!("_attachments/note-{:04}", i % 5_000);
         let file_name = format!("image-{i}.png");
-        // Distinct 8-hex hashes, so no bucket holds more than one candidate.
-        let content_hash = format!("{:08x}", (i as u32).wrapping_mul(2_654_435_761));
+        // Distinct 32-hex MD5-shaped hashes, so no bucket holds more than one candidate.
+        let content_hash = format!("{:032x}", (i as u32).wrapping_mul(2_654_435_761));
         if i == ASSET_COUNT / 2 {
             probe_hash = content_hash.clone();
             probe_dir = dir.clone();
         }
         index.upsert(AssetInfo {
-            path: format!("{dir}/{file_name}"),
-            file_name,
+            path: format!("{dir}/{file_name}").into(),
             file_type: FileType::Image,
-            mime_type: "image/png".to_string(),
+            mime_type: "image/png".into(),
             size_bytes: 1024,
-            content_hash,
+            content_hash: basalt_types::asset::content_hash_from_hex(&content_hash),
             width: None,
             height: None,
-            embeds_by: Vec::new(),
-            linked_by: Vec::new(),
+            embeds_by: Vec::new().into(),
+            linked_by: Vec::new().into(),
         });
     }
     (index, probe_hash, probe_dir)
@@ -56,8 +55,8 @@ fn bench_asset_lookup(c: &mut Criterion) {
     group.bench_function("linear_scan", |b| {
         b.iter(|| {
             black_box(index.iter().any(|asset| {
-                asset.content_hash == *hash
-                    && Path::new(&asset.path)
+                asset.content_hash == basalt_types::asset::content_hash_from_hex(&hash)
+                    && Path::new(asset.path.as_str())
                         .parent()
                         .and_then(|p| p.to_str())
                         .map(|p| p == dir)

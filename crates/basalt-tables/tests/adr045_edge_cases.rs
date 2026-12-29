@@ -58,8 +58,8 @@ fn test_edge_case_1_heterogeneous_sort_tiering() {
             value: "zebra".into(),
         },
         TypedValue::Link {
-            name: "A".into(),
-            path: "A".into(),
+            name: Box::new("A".to_string()),
+            path: Box::new("A".to_string()),
         },
         TypedValue::List {
             items: vec![TypedValue::Number { value: 1.0 }],

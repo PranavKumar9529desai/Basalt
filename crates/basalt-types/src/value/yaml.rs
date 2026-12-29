@@ -19,8 +19,8 @@ pub fn yaml_to_typed(val: &serde_yaml_ng::Value) -> TypedValue {
         serde_yaml_ng::Value::String(s) => {
             if let Some(target) = wikilink_target_owned(s) {
                 TypedValue::Link {
-                    name: target.clone(),
-                    path: target,
+                    name: Box::new(target.clone()),
+                    path: Box::new(target),
                 }
             } else if is_iso_datetime_string(s) {
                 TypedValue::DateTime { value: s.clone() }
@@ -72,7 +72,10 @@ pub fn inline_str_to_typed(s: &str) -> TypedValue {
         }
     }
     if let Some((name, target)) = wikilink_alias_and_target_owned(trimmed) {
-        return TypedValue::Link { name, path: target };
+        return TypedValue::Link {
+            name: Box::new(name),
+            path: Box::new(target),
+        };
     }
     if is_iso_datetime_string(trimmed) {
         return TypedValue::DateTime {

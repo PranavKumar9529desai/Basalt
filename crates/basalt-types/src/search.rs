@@ -42,7 +42,7 @@ pub enum SearchAnchor {
     Element { id: String },
     Card { id: String },
     Lane { id: String },
-    Custom { leaf: String, id: String },
+    Custom { leaf: Box<String>, id: Box<String> },
 }
 
 /// A highlighted range within a line's text.
@@ -178,5 +178,31 @@ mod tests {
         let json = serde_json::to_string(&match_item).expect("json serialize");
         assert!(json.contains("\"leafKind\":\"drawing\""));
         assert!(!json.contains("leaf_kind"));
+    }
+
+    #[test]
+    fn search_anchor_stays_within_compact_budget() {
+        assert!(
+            std::mem::size_of::<SearchAnchor>() <= 32,
+            "SearchAnchor is {} bytes",
+            std::mem::size_of::<SearchAnchor>()
+        );
+    }
+
+    #[test]
+    fn custom_search_anchor_keeps_wire_shape() {
+        let anchor = SearchAnchor::Custom {
+            leaf: Box::new("plugin".to_string()),
+            id: Box::new("item-1".to_string()),
+        };
+        assert_eq!(
+            serde_json::to_string(&anchor).unwrap(),
+            r#"{"kind":"custom","leaf":"plugin","id":"item-1"}"#
+        );
+        let line = SearchAnchor::Line { line: 7 };
+        assert_eq!(
+            serde_json::to_string(&line).unwrap(),
+            r#"{"kind":"line","line":7}"#
+        );
     }
 }

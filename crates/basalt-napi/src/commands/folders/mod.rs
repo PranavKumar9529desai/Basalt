@@ -418,8 +418,10 @@ pub fn finalize_delete_paths(
                     .asset_index
                     .all()
                     .into_iter()
-                    .filter(|asset| asset.path == target.rel_path || asset.path.starts_with(&prefix))
-                    .map(|asset| asset.path)
+                    .filter(|asset| {
+                        asset.path.as_str() == target.rel_path || asset.path.starts_with(&prefix)
+                    })
+                    .map(|asset| asset.path.to_string())
                     .collect();
                 for path in assets {
                     vault.remove_asset(&path);
@@ -567,18 +569,21 @@ mod tests {
         ));
         session.vault.write().add_note("folder/note.md", "# Note");
         session.vault.write().add_note("keep.md", "# Keep");
-        session.vault.write().asset_index.upsert(basalt_types::AssetInfo {
-            path: "folder/pic.png".to_string(),
-            file_name: "pic.png".to_string(),
-            file_type: basalt_types::FileType::Image,
-            mime_type: "image/png".to_string(),
-            size_bytes: 4,
-            content_hash: String::new(),
-            width: None,
-            height: None,
-            embeds_by: Vec::new(),
-            linked_by: Vec::new(),
-        });
+        session
+            .vault
+            .write()
+            .asset_index
+            .upsert(basalt_types::AssetInfo {
+                path: "folder/pic.png".into(),
+                file_type: basalt_types::FileType::Image,
+                mime_type: "image/png".into(),
+                size_bytes: 4,
+                content_hash: None,
+                width: None,
+                height: None,
+                embeds_by: Vec::new().into(),
+                linked_by: Vec::new().into(),
+            });
         let db = crate::core::workspace::WorkspaceDb::open_or_create(
             &vault_root.join(".basalt/workspace.redb"),
         )

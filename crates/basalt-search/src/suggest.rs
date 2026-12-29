@@ -110,10 +110,7 @@ impl SuggestEntry {
             .to_string();
         let is_folder = kind == SuggestKind::Folder;
         let capabilities = if is_folder {
-            VaultCapabilities {
-                in_link_suggest: true,
-                ..VaultCapabilities::NONE
-            }
+            VaultCapabilities::NONE.with_in_link_suggest(true)
         } else {
             basalt_types::asset_format::capabilities_for_name(&normalized)
         };
@@ -209,9 +206,9 @@ impl IndexedEntry {
     fn allowed(&self, mode: SuggestMode) -> bool {
         match mode {
             SuggestMode::OpenFile => {
-                self.kind != SuggestKind::Folder && self.capabilities.in_switcher
+                self.kind != SuggestKind::Folder && self.capabilities.in_switcher()
             }
-            SuggestMode::InsertLink => self.capabilities.in_link_suggest,
+            SuggestMode::InsertLink => self.capabilities.in_link_suggest(),
         }
     }
 }
@@ -340,10 +337,7 @@ impl ArenaBuilder {
             kind: SuggestKind::Folder,
             backlinks: 0,
             leaf_kind: None,
-            capabilities: VaultCapabilities {
-                in_link_suggest: true,
-                ..VaultCapabilities::NONE
-            },
+            capabilities: VaultCapabilities::NONE.with_in_link_suggest(true),
             ambiguous: false,
         });
     }
@@ -395,7 +389,7 @@ impl SuggestIndex {
                     return false;
                 }
                 seen += 1;
-                let kind = if capabilities.in_graph {
+                let kind = if capabilities.in_graph() {
                     SuggestKind::Note
                 } else {
                     SuggestKind::Asset

@@ -78,7 +78,9 @@ impl GroupKey {
             TypedValue::Date { value } => GroupKey::Date(value.clone()),
             TypedValue::DateTime { value } => GroupKey::Date(value.clone()),
             TypedValue::Checkbox { value } => GroupKey::Checkbox(*value),
-            TypedValue::Link { name, path } => GroupKey::Link(name.clone(), path.clone()),
+            TypedValue::Link { name, path } => {
+                GroupKey::Link(name.as_ref().clone(), path.as_ref().clone())
+            }
             TypedValue::List { items } => {
                 GroupKey::List(items.iter().map(GroupKey::from_typed).collect())
             }

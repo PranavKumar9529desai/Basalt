@@ -542,7 +542,7 @@ pub fn start_fused_indexing(
                     .asset_index
                     .iter()
                     .filter(|a| !on_disk.contains(a.path.as_str()))
-                    .map(|a| a.path.clone())
+                    .map(|a| a.path.to_string())
                     .collect();
                 for path in stale_assets {
                     vault_guard.remove_asset(&path);
@@ -912,15 +912,13 @@ pub fn start_background_mtime_sync(
                 {
                     let state = crate::get_state();
                     crate::app_state::republish_tree_cache(state, &vault_path);
-                    change_publisher.record_external(vec![basalt_types::VaultChange {
-                        path: String::new(),
-                        old_path: None,
-                        kind: basalt_types::VaultChangeKind::Modified,
-                        mtime: None,
-                        tags_changed: false,
-                        links_changed: false,
-                        structural: true,
-                    }]);
+                    change_publisher.record_external(vec![
+                        basalt_types::VaultChange::new(
+                            String::new(),
+                            basalt_types::VaultChangeKind::Modified,
+                        )
+                        .with_flags(false, false, true),
+                    ]);
                 }
                 return;
             }
@@ -1133,15 +1131,13 @@ pub fn start_background_mtime_sync(
                 let state = crate::get_state();
                 crate::app_state::republish_tree_cache(state, &vault_path);
                 if dirs_changed {
-                    change_publisher.record_external(vec![basalt_types::VaultChange {
-                        path: String::new(),
-                        old_path: None,
-                        kind: basalt_types::VaultChangeKind::Modified,
-                        mtime: None,
-                        tags_changed: false,
-                        links_changed: false,
-                        structural: true,
-                    }]);
+                    change_publisher.record_external(vec![
+                        basalt_types::VaultChange::new(
+                            String::new(),
+                            basalt_types::VaultChangeKind::Modified,
+                        )
+                        .with_flags(false, false, true),
+                    ]);
                 }
             }
 

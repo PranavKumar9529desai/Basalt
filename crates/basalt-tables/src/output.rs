@@ -144,8 +144,8 @@ pub(crate) fn execute_task_rows(
 fn task_cells(page: &PageRow, group: Option<TypedValue>) -> Vec<TypedValue> {
     let mut cells = vec![
         TypedValue::Link {
-            name: page.name().to_string(),
-            path: page.path.clone(),
+            name: Box::new(page.name().to_string()),
+            path: Box::new(page.path.clone()),
         },
         page.frontmatter
             .iter()
@@ -165,7 +165,7 @@ fn key_text(key: &TypedValue) -> String {
         TypedValue::Number { value } => format!("{value}"),
         TypedValue::Checkbox { value } => value.to_string(),
         TypedValue::Date { value } | TypedValue::DateTime { value } => value.clone(),
-        TypedValue::Link { name, .. } => name.clone(),
+        TypedValue::Link { name, .. } => name.as_ref().clone(),
         TypedValue::List { items } => items.len().to_string(),
         TypedValue::Duration { value } => value.to_text(),
         TypedValue::Object { value } => value
@@ -188,8 +188,8 @@ fn key_text(key: &TypedValue) -> String {
 /// Construct a link-typed value for the given name and path.
 fn link_row(name: &str, path: &str) -> Vec<TypedValue> {
     vec![TypedValue::Link {
-        name: name.to_string(),
-        path: path.to_string(),
+        name: Box::new(name.to_string()),
+        path: Box::new(path.to_string()),
     }]
 }
 

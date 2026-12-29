@@ -22,7 +22,10 @@ use basalt_types::asset_format::{
 fn caps_literal(caps: VaultCapabilities) -> String {
     format!(
         "{{ inGraph: {}, inSwitcher: {}, inLinkSuggest: {}, inFulltext: {} }}",
-        caps.in_graph, caps.in_switcher, caps.in_link_suggest, caps.in_fulltext
+        caps.in_graph(),
+        caps.in_switcher(),
+        caps.in_link_suggest(),
+        caps.in_fulltext()
     )
 }
 
@@ -156,19 +159,19 @@ fn generated_source() -> String {
     out.push_str("];\n\n");
 
     // IN_GRAPH_SUFFIXES: every suffix whose row enters the graph — the
-    // generated basis for `isNotePath` (Rust: `capabilities.in_graph`).
+    // generated basis for `isNotePath` (Rust: `capabilities.in_graph()`).
     out.push_str(
         "/** Suffixes whose format row is in-graph, longest-first (compounds first). */\n",
     );
     out.push_str("export const IN_GRAPH_SUFFIXES: readonly string[] = [\n");
     for row in COMPOUND_FORMATS {
-        if row.capabilities.in_graph {
+        if row.capabilities.in_graph() {
             let _ = writeln!(out, "  \"{}\",", row.suffix);
         }
     }
     let mut graph_singles: Vec<&str> = ASSET_FORMATS
         .iter()
-        .filter(|row| row.capabilities.in_graph)
+        .filter(|row| row.capabilities.in_graph())
         .map(|row| row.ext)
         .collect();
     graph_singles.sort_by(|a, b| b.len().cmp(&a.len()).then_with(|| a.cmp(b)));
@@ -186,8 +189,8 @@ fn generated_source() -> String {
     for row in ASSET_FORMATS {
         if row.kind == AssetKind::Document
             && row.leaf_kind.is_none()
-            && row.capabilities.in_fulltext
-            && !row.capabilities.in_graph
+            && row.capabilities.in_fulltext()
+            && !row.capabilities.in_graph()
         {
             let _ = writeln!(out, "  \"{}\",", row.ext);
         }

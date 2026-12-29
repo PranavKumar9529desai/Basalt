@@ -1,24 +1,20 @@
 use super::*;
 use basalt_types::FileType;
 
+const SAMPLE_HASH: [u8; 16] = [0xab; 16];
+const SAME_HASH: [u8; 16] = [0x12; 16];
+
 fn sample_asset(rel: &str) -> AssetInfo {
-    let path = Path::new(rel);
-    let file_name = path
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("")
-        .to_string();
     AssetInfo {
-        path: rel.to_string(),
-        file_name,
+        path: rel.into(),
         file_type: infer_file_type(rel),
-        mime_type: infer_mime_type(rel).to_string(),
+        mime_type: infer_mime_type(rel).to_string().into(),
         size_bytes: 1024,
-        content_hash: "abc123".to_string(),
+        content_hash: Some(SAMPLE_HASH),
         width: None,
         height: None,
-        embeds_by: Vec::new(),
-        linked_by: Vec::new(),
+        embeds_by: Vec::new().into(),
+        linked_by: Vec::new().into(),
     }
 }
 
@@ -286,18 +282,18 @@ fn test_audit_report() {
     idx.upsert(sample_asset("orphan.png")); // orphan
     idx.upsert({
         let mut a = sample_asset("dup1.png");
-        a.content_hash = "same_hash".into();
+        a.content_hash = Some(SAME_HASH);
         a
     });
     idx.upsert({
         let mut a = sample_asset("dup2.png");
-        a.content_hash = "same_hash".into();
+        a.content_hash = Some(SAME_HASH);
         a
     });
     // Not an orphan (has embeds)
     idx.upsert({
         let mut a = sample_asset("linked.png");
-        a.embeds_by = vec!["note.md".into()];
+        a.embeds_by = vec!["note.md".into()].into();
         a
     });
 
@@ -367,7 +363,7 @@ fn orphans_after_removing_notes_returns_only_newly_orphaned_assets() {
     let only_a: Vec<String> = idx
         .orphans_after_removing_notes(&["a.md".into()])
         .into_iter()
-        .map(|a| a.path)
+        .map(|a| a.path.to_string())
         .collect();
     assert_eq!(only_a, vec!["exclusive.png", "linked.pdf"]);
 
@@ -375,7 +371,7 @@ fn orphans_after_removing_notes_returns_only_newly_orphaned_assets() {
     let both: Vec<String> = idx
         .orphans_after_removing_notes(&["a.md".into(), "b.md".into()])
         .into_iter()
-        .map(|a| a.path)
+        .map(|a| a.path.to_string())
         .collect();
     assert_eq!(both, vec!["exclusive.png", "linked.pdf", "shared.png"]);
 
@@ -400,7 +396,7 @@ fn test_all_sorted_by_rel_path() {
     idx.upsert(sample_asset("z.png"));
     idx.upsert(sample_asset("a.png"));
     idx.upsert(sample_asset("m.png"));
-    let paths: Vec<String> = idx.all().into_iter().map(|a| a.path).collect();
+    let paths: Vec<String> = idx.all().into_iter().map(|a| a.path.to_string()).collect();
     assert_eq!(
         paths,
         vec![
@@ -480,52 +476,66 @@ fn test_asset_index_deserialization_rebuilds_indices() {
 fn test_find_by_hash_in_dir_matches_vault_root() {
     let mut idx = AssetIndex::new();
     let mut root_asset = sample_asset("photo.png");
-    root_asset.content_hash = "h-root".into();
+    root_asset.content_hash = Some([0x11; 16]);
     idx.upsert(root_asset);
 
+    let hash = basalt_types::asset::content_hash_to_hex(&[0x11; 16]);
     assert_eq!(
-        idx.find_by_hash_in_dir("h-root", "").unwrap().path,
+        idx.find_by_hash_in_dir(&hash, "").unwrap().path,
         "photo.png"
     );
-    assert!(idx.find_by_hash_in_dir("h-root", "_attachments").is_none());
+    assert!(idx.find_by_hash_in_dir(&hash, "_attachments").is_none());
 }
 
 #[test]
 fn test_upsert_new_hash_moves_candidate() {
     let mut idx = AssetIndex::new();
     let mut a = sample_asset("_attachments/a.png");
-    a.content_hash = "old".into();
+    a.content_hash = Some([0x01; 16]);
     idx.upsert(a.clone());
 
+    let old_hash = basalt_types::asset::content_hash_to_hex(&[0x01; 16]);
+    let new_hash = basalt_types::asset::content_hash_to_hex(&[0x02; 16]);
+    assert!(idx.find_by_hash_in_dir(&old_hash, "_attachments").is_some());
+
     let mut updated = a;
-    updated.content_hash = "new".into();
+    updated.content_hash = Some([0x02; 16]);
     idx.upsert(updated);
+    assert!(idx.find_by_hash_in_dir(&old_hash, "_attachments").is_none());
+    assert!(idx.find_by_hash_in_dir(&new_hash, "_attachments").is_some());
+
+    let mut cleared = idx.get("_attachments/a.png").unwrap().clone();
+    cleared.content_hash = None;
+    idx.upsert(cleared);
+    assert!(idx.find_by_hash_in_dir(&new_hash, "_attachments").is_none());
 }
 
 #[test]
 fn test_remove_clears_hash_bucket() {
     let mut idx = AssetIndex::new();
     let mut a = sample_asset("_attachments/a.png");
-    a.content_hash = "h".into();
+    a.content_hash = Some([0x77; 16]);
     idx.upsert(a);
 
+    let hash = basalt_types::asset::content_hash_to_hex(&[0x77; 16]);
     assert!(idx.remove("_attachments/a.png").is_some());
-    assert!(idx.find_by_hash_in_dir("h", "_attachments").is_none());
+    assert!(idx.find_by_hash_in_dir(&hash, "_attachments").is_none());
 }
 
 #[test]
 fn test_hash_lookup_survives_bincode_round_trip() {
     let mut idx = AssetIndex::new();
     let mut a = sample_asset("_attachments/a.png");
-    a.content_hash = "h".into();
+    a.content_hash = Some([0x77; 16]);
     idx.upsert(a);
 
     let bytes = bincode::serialize(&idx).unwrap();
     let restored: AssetIndex = bincode::deserialize(&bytes).unwrap();
 
+    let hash = basalt_types::asset::content_hash_to_hex(&[0x77; 16]);
     assert_eq!(
         restored
-            .find_by_hash_in_dir("h", "_attachments")
+            .find_by_hash_in_dir(&hash, "_attachments")
             .unwrap()
             .path,
         "_attachments/a.png"

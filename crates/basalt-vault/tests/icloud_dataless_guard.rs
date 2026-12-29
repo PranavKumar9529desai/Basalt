@@ -40,7 +40,7 @@ fn public_indexing_surface_handles_local_files_with_dataless_guard_enabled() {
     let asset = build_asset_info(&asset_path, root).expect("asset info");
     assert_eq!(asset.path, "attachments/pic.png");
     assert_eq!(asset.size_bytes, 9);
-    assert!(asset.content_hash.is_empty());
+    assert!(asset.content_hash.is_none());
 
     let batch = prepare_note_batch(&["local.md".to_string()], root);
     assert_eq!(batch.notes.len(), 1);

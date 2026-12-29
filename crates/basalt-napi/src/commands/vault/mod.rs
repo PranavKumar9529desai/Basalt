@@ -75,8 +75,8 @@ pub fn reindex_vault(state: &AppState) -> AppResult<()> {
                 let stale_assets: Vec<String> = vault_guard
                     .asset_index
                     .iter()
-                    .filter(|a| !on_disk.contains(&a.path))
-                    .map(|a| a.path.clone())
+                    .filter(|a| !on_disk.contains(a.path.as_str()))
+                    .map(|a| a.path.to_string())
                     .collect();
                 for path in &stale_assets {
                     vault_guard.remove_asset(path);

@@ -241,15 +241,8 @@ impl Vault {
     pub fn upsert_asset(&mut self, info: basalt_types::AssetInfo) {
         let path = info.path.clone();
         self.asset_index.upsert(info);
-        self.change_sink.emit(VaultChange {
-            path,
-            old_path: None,
-            kind: VaultChangeKind::Modified,
-            mtime: None,
-            tags_changed: false,
-            links_changed: false,
-            structural: false,
-        });
+        self.change_sink
+            .emit(VaultChange::new(path, VaultChangeKind::Modified));
     }
 
     pub fn remove_asset(&mut self, path: &str) {
@@ -259,15 +252,8 @@ impl Vault {
             return;
         }
         self.asset_index.remove(path);
-        self.change_sink.emit(VaultChange {
-            path: path.to_string(),
-            old_path: None,
-            kind: VaultChangeKind::Removed,
-            mtime: None,
-            tags_changed: false,
-            links_changed: false,
-            structural: false,
-        });
+        self.change_sink
+            .emit(VaultChange::new(path, VaultChangeKind::Removed));
     }
     pub fn add_note_metadata(&mut self, path: &str, meta: FileMetadata) {
         self.tags_clean = false;
@@ -302,19 +288,18 @@ impl Vault {
         }
         let old_path = self.pending_replacements.remove(path);
         let structural = structure_changed || old_path.is_some();
-        self.change_sink.emit(VaultChange {
-            path: path.to_string(),
-            old_path,
-            kind: if existed {
-                VaultChangeKind::Modified
-            } else {
-                VaultChangeKind::Created
-            },
-            mtime: None,
-            tags_changed,
-            links_changed,
-            structural,
-        });
+        self.change_sink.emit(
+            VaultChange::new(
+                path,
+                if existed {
+                    VaultChangeKind::Modified
+                } else {
+                    VaultChangeKind::Created
+                },
+            )
+            .with_old_path(old_path)
+            .with_flags(tags_changed, links_changed, structural),
+        );
     }
 
     /// Replay asset relationships from the persisted note metadata.
@@ -330,15 +315,8 @@ impl Vault {
             .filter_map(|(&id, meta)| self.arena.get_string(id).map(|path| (path.as_str(), meta)))
             .collect();
         self.asset_index.rebuild_relationships(&notes);
-        self.change_sink.emit(VaultChange {
-            path: String::new(),
-            old_path: None,
-            kind: VaultChangeKind::Metadata,
-            mtime: None,
-            tags_changed: false,
-            links_changed: false,
-            structural: false,
-        });
+        self.change_sink
+            .emit(VaultChange::new(String::new(), VaultChangeKind::Metadata));
     }
 
     pub fn add_note(&mut self, path: &str, content: &str) {
@@ -388,15 +366,8 @@ impl Vault {
         self.tag_index.remove_note(&tags, id);
         self.bump_structure_revision();
         self.link_revision = self.link_revision.wrapping_add(1);
-        self.change_sink.emit(VaultChange {
-            path: path.to_string(),
-            old_path: None,
-            kind: VaultChangeKind::Removed,
-            mtime: None,
-            tags_changed: true,
-            links_changed: true,
-            structural: true,
-        });
+        self.change_sink
+            .emit(VaultChange::new(path, VaultChangeKind::Removed).with_flags(true, true, true));
     }
 
     pub fn get_timestamps(&self, path: &str) -> Option<(Option<u64>, Option<u64>)> {
@@ -419,15 +390,8 @@ impl Vault {
             // Timestamp-only change: the tree payload refresh needs to see it,
             // but the candidate set (and thus the suggest cache) is unchanged.
             self.tree_revision = self.tree_revision.wrapping_add(1);
-            self.change_sink.emit(VaultChange {
-                path: path.to_string(),
-                old_path: None,
-                kind: VaultChangeKind::Metadata,
-                mtime,
-                tags_changed: false,
-                links_changed: false,
-                structural: false,
-            });
+            self.change_sink
+                .emit(VaultChange::new(path, VaultChangeKind::Metadata).with_mtime(mtime));
         }
     }
 
@@ -527,15 +491,10 @@ impl Vault {
         self.graph.prune_orphan_tags();
         self.tags_clean = true;
         self.link_revision = self.link_revision.wrapping_add(1);
-        self.change_sink.emit(VaultChange {
-            path: String::new(),
-            old_path: None,
-            kind: VaultChangeKind::Metadata,
-            mtime: None,
-            tags_changed: true,
-            links_changed: false,
-            structural: false,
-        });
+        self.change_sink.emit(
+            VaultChange::new(String::new(), VaultChangeKind::Metadata)
+                .with_flags(true, false, false),
+        );
     }
 
     /// All cached document paths — the real files parsed into the graph.
@@ -742,9 +701,9 @@ mod tests {
 
         let changes = changes.lock().unwrap();
         assert_eq!(changes.len(), 3, "create, edit, remove each notify once");
-        assert_eq!(changes[0].kind, basalt_types::VaultChangeKind::Created);
-        assert_eq!(changes[1].kind, basalt_types::VaultChangeKind::Modified);
-        assert_eq!(changes[2].kind, basalt_types::VaultChangeKind::Removed);
+        assert_eq!(changes[0].kind(), basalt_types::VaultChangeKind::Created);
+        assert_eq!(changes[1].kind(), basalt_types::VaultChangeKind::Modified);
+        assert_eq!(changes[2].kind(), basalt_types::VaultChangeKind::Removed);
         assert_eq!(changes[0].path, "a.md");
     }
 
@@ -765,7 +724,7 @@ mod tests {
         let changes = changes.lock().unwrap();
         assert_eq!(changes.len(), 1);
         assert_eq!(changes[0].old_path.as_deref(), Some("old.md"));
-        assert!(changes[0].structural);
+        assert!(changes[0].structural());
     }
 
     #[test]
@@ -784,9 +743,9 @@ mod tests {
 
         let changes = changes.lock().unwrap();
         assert_eq!(changes.len(), 2);
-        assert!(!changes[1].tags_changed);
-        assert!(!changes[1].links_changed);
-        assert!(!changes[1].structural);
+        assert!(!changes[1].tags_changed());
+        assert!(!changes[1].links_changed());
+        assert!(!changes[1].structural());
     }
 
     #[test]
@@ -934,15 +893,14 @@ mod tests {
 
         vault.asset_index.upsert(basalt_types::AssetInfo {
             path: "image.png".into(),
-            file_name: "image.png".into(),
             file_type: basalt_types::FileType::Image,
             mime_type: "image/png".into(),
             size_bytes: 0,
-            content_hash: String::new(),
+            content_hash: None,
             width: None,
             height: None,
-            embeds_by: Vec::new(),
-            linked_by: Vec::new(),
+            embeds_by: Vec::new().into(),
+            linked_by: Vec::new().into(),
         });
         assert_ne!(
             vault.graph_revision().asset_revision,
@@ -997,15 +955,14 @@ mod tests {
         vault.add_note("a.md", "![[photo.png]]");
         vault.asset_index.upsert(basalt_types::AssetInfo {
             path: "photo.png".into(),
-            file_name: "photo.png".into(),
             file_type: basalt_types::FileType::Image,
             mime_type: "image/png".into(),
             size_bytes: 3,
-            content_hash: String::new(),
+            content_hash: None,
             width: None,
             height: None,
-            embeds_by: Vec::new(),
-            linked_by: Vec::new(),
+            embeds_by: Vec::new().into(),
+            linked_by: Vec::new().into(),
         });
         let revision_before = vault.graph_revision();
         let asset_revision_before = vault.asset_index.revision();
@@ -1065,15 +1022,14 @@ mod tests {
 
         vault.upsert_asset(basalt_types::AssetInfo {
             path: "photo.png".into(),
-            file_name: "photo.png".into(),
             file_type: basalt_types::FileType::Image,
             mime_type: "image/png".into(),
             size_bytes: 3,
-            content_hash: String::new(),
+            content_hash: None,
             width: None,
             height: None,
-            embeds_by: Vec::new(),
-            linked_by: Vec::new(),
+            embeds_by: Vec::new().into(),
+            linked_by: Vec::new().into(),
         });
         assert_eq!(
             vault.asset_index.get("photo.png").unwrap().embeds_by,

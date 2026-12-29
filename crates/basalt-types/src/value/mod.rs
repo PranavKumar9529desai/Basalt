@@ -36,8 +36,8 @@ pub enum TypedValue {
         value: bool,
     },
     Link {
-        name: String,
-        path: String,
+        name: Box<String>,
+        path: Box<String>,
     },
     List {
         items: Vec<TypedValue>,
@@ -45,11 +45,11 @@ pub enum TypedValue {
     /// A Luxon-style calendar duration. Kept in written units so calendar
     /// arithmetic (a date plus one month) stays exact.
     Duration {
-        value: DurationValue,
+        value: Box<DurationValue>,
     },
     /// A DataView object literal / `meta()` result.
     Object {
-        value: BTreeMap<String, TypedValue>,
+        value: Box<BTreeMap<String, TypedValue>>,
     },
     Null,
 }
@@ -255,8 +255,8 @@ mod tests {
         assert_eq!(
             yaml_to_typed(&link),
             TypedValue::Link {
-                name: "Other Note".to_string(),
-                path: "Other Note".to_string(),
+                name: Box::new("Other Note".to_string()),
+                path: Box::new("Other Note".to_string()),
             }
         );
     }
@@ -267,8 +267,8 @@ mod tests {
         assert_eq!(
             yaml_to_typed(&with_alias),
             TypedValue::Link {
-                name: "Note".to_string(),
-                path: "Note".to_string(),
+                name: Box::new("Note".to_string()),
+                path: Box::new("Note".to_string()),
             }
         );
         let with_heading = serde_yaml_ng::Value::String("[[Note#Section]]".to_string());
@@ -339,8 +339,8 @@ mod tests {
             ),
             (
                 TypedValue::Link {
-                    name: "Note".to_string(),
-                    path: "Note".to_string(),
+                    name: Box::new("Note".to_string()),
+                    path: Box::new("Note".to_string()),
                 },
                 r#"{"type":"link","name":"Note","path":"Note"}"#,
             ),
@@ -371,16 +371,95 @@ mod tests {
         assert_eq!(
             inline_str_to_typed("[[Home|Alias]]"),
             TypedValue::Link {
-                name: "Alias".to_string(),
-                path: "Home".to_string(),
+                name: Box::new("Alias".to_string()),
+                path: Box::new("Home".to_string()),
             }
         );
         assert_eq!(
             inline_str_to_typed("[[Home]]"),
             TypedValue::Link {
-                name: "Home".to_string(),
-                path: "Home".to_string(),
+                name: Box::new("Home".to_string()),
+                path: Box::new("Home".to_string()),
             }
         );
+    }
+
+    #[test]
+    fn layout_stays_within_compact_budget() {
+        assert!(
+            std::mem::size_of::<TypedValue>() <= 32,
+            "TypedValue is {} bytes",
+            std::mem::size_of::<TypedValue>()
+        );
+    }
+
+    #[test]
+    fn boxing_preserves_bincode_and_json_wire_shape() {
+        #[derive(Serialize)]
+        #[serde(tag = "type", rename_all = "snake_case")]
+        enum Unboxed {
+            Text { value: String },
+            Link { name: String, path: String },
+            Duration { value: DurationValue },
+            Object { value: BTreeMap<String, TypedValue> },
+        }
+
+        let cases = vec![
+            (
+                TypedValue::Text {
+                    value: "hi".to_string(),
+                },
+                Unboxed::Text {
+                    value: "hi".to_string(),
+                },
+            ),
+            (
+                TypedValue::Link {
+                    name: Box::new("Note".to_string()),
+                    path: Box::new("Note.md".to_string()),
+                },
+                Unboxed::Link {
+                    name: "Note".to_string(),
+                    path: "Note.md".to_string(),
+                },
+            ),
+            (
+                TypedValue::Duration {
+                    value: Box::new(DurationValue {
+                        days: 2.0,
+                        hours: 3.0,
+                        ..DurationValue::default()
+                    }),
+                },
+                Unboxed::Duration {
+                    value: DurationValue {
+                        days: 2.0,
+                        hours: 3.0,
+                        ..DurationValue::default()
+                    },
+                },
+            ),
+            (
+                TypedValue::Object {
+                    value: Box::new(BTreeMap::from([(
+                        "k".to_string(),
+                        TypedValue::Number { value: 1.5 },
+                    )])),
+                },
+                Unboxed::Object {
+                    value: BTreeMap::from([("k".to_string(), TypedValue::Number { value: 1.5 })]),
+                },
+            ),
+        ];
+        for (boxed, unboxed) in cases {
+            assert_eq!(
+                bincode::serialize(&boxed).unwrap(),
+                bincode::serialize(&unboxed).unwrap()
+            );
+            let json = serde_json::to_string(&boxed).unwrap();
+            assert_eq!(json, serde_json::to_string(&unboxed).unwrap());
+            let round_trip: TypedValue = serde_json::from_str(&json).unwrap();
+            assert_eq!(round_trip, boxed);
+        }
     }
 }

@@ -924,46 +924,48 @@ fn fast_path_filtering_matches_lowered_query_path() {
     use basalt_vault::{GraphNodeMeta, GraphSnapshot};
 
     let nodes = vec![
-        GraphNodeMeta {
-            path: "Notes/Alpha.md".into(),
-            tags: vec!["work".into()],
-            is_tag: false,
-            is_folder: false,
-            is_attachment: false,
-            is_unresolved: false,
-            leaf_kind: Some(basalt_types::DocumentKind::Markdown),
-            cluster: 0,
-        },
-        GraphNodeMeta {
-            path: "Notes/Beta.md".into(),
-            tags: vec!["home".into()],
-            is_tag: false,
-            is_folder: false,
-            is_attachment: false,
-            is_unresolved: false,
-            leaf_kind: Some(basalt_types::DocumentKind::Markdown),
-            cluster: 0,
-        },
-        GraphNodeMeta {
-            path: "work".into(),
-            tags: vec![],
-            is_tag: true,
-            is_folder: false,
-            is_attachment: false,
-            is_unresolved: false,
-            leaf_kind: None,
-            cluster: 0,
-        },
-        GraphNodeMeta {
-            path: "Orphan.md".into(),
-            tags: vec![],
-            is_tag: false,
-            is_folder: false,
-            is_attachment: false,
-            is_unresolved: false,
-            leaf_kind: Some(basalt_types::DocumentKind::Markdown),
-            cluster: 0,
-        },
+        GraphNodeMeta::new(
+            "Notes/Alpha.md".into(),
+            vec!["work".into()],
+            0,
+            GraphNodeMeta::pack_flags(
+                false,
+                false,
+                false,
+                false,
+                Some(basalt_types::DocumentKind::Markdown),
+            ),
+        ),
+        GraphNodeMeta::new(
+            "Notes/Beta.md".into(),
+            vec!["home".into()],
+            0,
+            GraphNodeMeta::pack_flags(
+                false,
+                false,
+                false,
+                false,
+                Some(basalt_types::DocumentKind::Markdown),
+            ),
+        ),
+        GraphNodeMeta::new(
+            "work".into(),
+            vec![],
+            0,
+            GraphNodeMeta::pack_flags(false, true, false, false, None),
+        ),
+        GraphNodeMeta::new(
+            "Orphan.md".into(),
+            vec![],
+            0,
+            GraphNodeMeta::pack_flags(
+                false,
+                false,
+                false,
+                false,
+                Some(basalt_types::DocumentKind::Markdown),
+            ),
+        ),
     ];
     let snap = GraphSnapshot {
         node_count: nodes.len() as u32,
@@ -1071,19 +1073,23 @@ async fn bench_synthetic_25k_graph_session_open() {
     let n = 25_000usize;
     let e_count = 180_000usize;
     let nodes: Vec<GraphNodeMeta> = (0..n)
-        .map(|i| GraphNodeMeta {
-            path: format!("notes/folder_{}/note_{i}.md", i % 50),
-            tags: if i % 4 == 0 {
-                vec![format!("tag{}", i % 20)]
-            } else {
-                Vec::new()
-            },
-            is_tag: i % 100 == 0,
-            is_folder: false,
-            is_attachment: false,
-            is_unresolved: i % 50 == 0,
-            leaf_kind: Some(basalt_types::DocumentKind::Markdown),
-            cluster: 0,
+        .map(|i| {
+            GraphNodeMeta::new(
+                format!("notes/folder_{}/note_{i}.md", i % 50),
+                if i % 4 == 0 {
+                    vec![format!("tag{}", i % 20)]
+                } else {
+                    Vec::new()
+                },
+                0,
+                GraphNodeMeta::pack_flags(
+                    false,
+                    i % 100 == 0,
+                    false,
+                    i % 50 == 0,
+                    Some(basalt_types::DocumentKind::Markdown),
+                ),
+            )
         })
         .collect();
     let mut edges = Vec::with_capacity(e_count * 2);
@@ -1290,56 +1296,60 @@ fn local_scan_filter_matches_csr_path_byte_for_byte() {
     use basalt_vault::{GraphNodeMeta, GraphSnapshot};
 
     let nodes = vec![
-        GraphNodeMeta {
-            path: "root.md".into(),
-            tags: vec!["work".into()],
-            is_tag: false,
-            is_folder: false,
-            is_attachment: false,
-            is_unresolved: false,
-            leaf_kind: Some(basalt_types::DocumentKind::Markdown),
-            cluster: 0,
-        },
-        GraphNodeMeta {
-            path: "out.md".into(),
-            tags: vec![],
-            is_tag: false,
-            is_folder: false,
-            is_attachment: false,
-            is_unresolved: false,
-            leaf_kind: Some(basalt_types::DocumentKind::Markdown),
-            cluster: 0,
-        },
-        GraphNodeMeta {
-            path: "in.md".into(),
-            tags: vec![],
-            is_tag: false,
-            is_folder: false,
-            is_attachment: false,
-            is_unresolved: false,
-            leaf_kind: Some(basalt_types::DocumentKind::Markdown),
-            cluster: 0,
-        },
-        GraphNodeMeta {
-            path: "late.md".into(),
-            tags: vec![],
-            is_tag: false,
-            is_folder: false,
-            is_attachment: false,
-            is_unresolved: false,
-            leaf_kind: Some(basalt_types::DocumentKind::Markdown),
-            cluster: 0,
-        },
-        GraphNodeMeta {
-            path: "work".into(),
-            tags: vec![],
-            is_tag: true,
-            is_folder: false,
-            is_attachment: false,
-            is_unresolved: false,
-            leaf_kind: None,
-            cluster: 0,
-        },
+        GraphNodeMeta::new(
+            "root.md".into(),
+            vec!["work".into()],
+            0,
+            GraphNodeMeta::pack_flags(
+                false,
+                false,
+                false,
+                false,
+                Some(basalt_types::DocumentKind::Markdown),
+            ),
+        ),
+        GraphNodeMeta::new(
+            "out.md".into(),
+            vec![],
+            0,
+            GraphNodeMeta::pack_flags(
+                false,
+                false,
+                false,
+                false,
+                Some(basalt_types::DocumentKind::Markdown),
+            ),
+        ),
+        GraphNodeMeta::new(
+            "in.md".into(),
+            vec![],
+            0,
+            GraphNodeMeta::pack_flags(
+                false,
+                false,
+                false,
+                false,
+                Some(basalt_types::DocumentKind::Markdown),
+            ),
+        ),
+        GraphNodeMeta::new(
+            "late.md".into(),
+            vec![],
+            0,
+            GraphNodeMeta::pack_flags(
+                false,
+                false,
+                false,
+                false,
+                Some(basalt_types::DocumentKind::Markdown),
+            ),
+        ),
+        GraphNodeMeta::new(
+            "work".into(),
+            vec![],
+            0,
+            GraphNodeMeta::pack_flags(false, true, false, false, None),
+        ),
     ];
     let snap = GraphSnapshot {
         node_count: nodes.len() as u32,

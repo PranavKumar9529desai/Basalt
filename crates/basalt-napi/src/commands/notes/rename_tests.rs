@@ -143,16 +143,15 @@ fn rename_with_note_moves_attachments_and_rewrites_embeds() {
         .write()
         .asset_index
         .upsert(AssetInfo {
-            path: attach_rel.clone(),
-            file_name: "logo.png".into(),
+            path: attach_rel.clone().into(),
             file_type: basalt_types::FileType::Image,
             mime_type: "image/png".into(),
             size_bytes: 4,
-            content_hash: "test123".into(),
+            content_hash: None,
             width: None,
             height: None,
-            embeds_by: vec!["b.md".into()],
-            linked_by: vec![],
+            embeds_by: vec!["b.md".into()].into(),
+            linked_by: vec![].into(),
         });
 
     // Note C references the asset via ![[embed_target]].
@@ -534,15 +533,14 @@ fn rename_note_preserves_colliding_attachment_and_skips_relocation() {
         .asset_index
         .upsert(AssetInfo {
             path: "_attachments/b/logo.png".into(),
-            file_name: "logo.png".into(),
             file_type: basalt_types::FileType::Image,
             mime_type: "image/png".into(),
             size_bytes: 3,
-            content_hash: "test123".into(),
+            content_hash: None,
             width: None,
             height: None,
-            embeds_by: vec!["b.md".into()],
-            linked_by: vec![],
+            embeds_by: vec!["b.md".into()].into(),
+            linked_by: vec![].into(),
         });
     let mut settings: HashMap<String, serde_json::Value> = HashMap::new();
     settings.insert(

@@ -157,7 +157,7 @@ mod tests {
     #[test]
     fn ancestors_count_recursively_and_leaves_count_directly() {
         let mut index = TagIndex::default();
-        index.add_note(&[key("a/b/c")], NodeId(1));
+        index.add_note(&[key("a/b/c")], NodeId::new(1));
         let counts: Vec<(&str, u64, u64)> = index.counts().collect();
         assert_eq!(counts, vec![("a", 0, 1), ("a/b", 0, 1), ("a/b/c", 1, 1)]);
     }
@@ -165,44 +165,47 @@ mod tests {
     #[test]
     fn removing_the_last_holder_prunes_the_branch() {
         let mut index = TagIndex::default();
-        index.add_note(&[key("a/b")], NodeId(1));
-        index.add_note(&[key("a/b")], NodeId(2));
+        index.add_note(&[key("a/b")], NodeId::new(1));
+        index.add_note(&[key("a/b")], NodeId::new(2));
         assert_eq!(index.notes("a/b").len(), 2);
 
-        index.remove_note(&[key("a/b")], NodeId(1));
-        assert_eq!(index.notes("a/b"), &[NodeId(2)]);
+        index.remove_note(&[key("a/b")], NodeId::new(1));
+        assert_eq!(index.notes("a/b"), &[NodeId::new(2)]);
         assert_eq!(
             index.counts().collect::<Vec<_>>(),
             vec![("a", 0, 1), ("a/b", 1, 1)]
         );
 
-        index.remove_note(&[key("a/b")], NodeId(2));
+        index.remove_note(&[key("a/b")], NodeId::new(2));
         assert_eq!(index.counts().count(), 0, "empty nodes are pruned");
     }
 
     #[test]
     fn subtree_notes_unions_the_key_and_every_descendant() {
         let mut index = TagIndex::default();
-        index.add_note(&[key("a"), key("a/b")], NodeId(1));
-        index.add_note(&[key("a/b/c")], NodeId(2));
-        index.add_note(&[key("other")], NodeId(3));
+        index.add_note(&[key("a"), key("a/b")], NodeId::new(1));
+        index.add_note(&[key("a/b/c")], NodeId::new(2));
+        index.add_note(&[key("other")], NodeId::new(3));
 
-        assert_eq!(index.subtree_notes("a"), vec![NodeId(1), NodeId(2)]);
+        assert_eq!(
+            index.subtree_notes("a"),
+            vec![NodeId::new(1), NodeId::new(2)]
+        );
         assert_eq!(
             index.subtree_notes("a/b"),
-            vec![NodeId(1), NodeId(2)],
+            vec![NodeId::new(1), NodeId::new(2)],
             "a note carrying both parent and child is listed once"
         );
-        assert_eq!(index.subtree_notes("a/b/c"), vec![NodeId(2)]);
+        assert_eq!(index.subtree_notes("a/b/c"), vec![NodeId::new(2)]);
         assert!(index.subtree_notes("missing").is_empty());
     }
 
     #[test]
     fn prefix_prefers_the_most_used_key() {
         let mut index = TagIndex::default();
-        index.add_note(&[key("mainframe/test")], NodeId(1));
-        index.add_note(&[key("mainframe")], NodeId(2));
-        index.add_note(&[key("mainframe")], NodeId(3));
+        index.add_note(&[key("mainframe/test")], NodeId::new(1));
+        index.add_note(&[key("mainframe")], NodeId::new(2));
+        index.add_note(&[key("mainframe")], NodeId::new(3));
         assert_eq!(
             index.prefix("mainframe", 10),
             vec![("mainframe", 3), ("mainframe/test", 1)]
@@ -213,13 +216,16 @@ mod tests {
     #[test]
     fn notes_stay_sorted_for_out_of_order_ids_and_dedupe() {
         let mut index = TagIndex::default();
-        index.add_note(&[key("shared")], NodeId(3));
-        index.add_note(&[key("shared")], NodeId(1));
-        index.add_note(&[key("shared")], NodeId(3));
-        index.add_note(&[key("shared")], NodeId(2));
-        assert_eq!(index.notes("shared"), &[NodeId(1), NodeId(2), NodeId(3)]);
-        index.remove_note(&[key("shared")], NodeId(2));
-        assert_eq!(index.notes("shared"), &[NodeId(1), NodeId(3)]);
+        index.add_note(&[key("shared")], NodeId::new(3));
+        index.add_note(&[key("shared")], NodeId::new(1));
+        index.add_note(&[key("shared")], NodeId::new(3));
+        index.add_note(&[key("shared")], NodeId::new(2));
+        assert_eq!(
+            index.notes("shared"),
+            &[NodeId::new(1), NodeId::new(2), NodeId::new(3)]
+        );
+        index.remove_note(&[key("shared")], NodeId::new(2));
+        assert_eq!(index.notes("shared"), &[NodeId::new(1), NodeId::new(3)]);
     }
 
     #[test]
@@ -245,14 +251,14 @@ mod tests {
         assert_eq!(keys.len(), 1, "one canonical key per note");
 
         let mut index = TagIndex::default();
-        index.add_note(&keys, NodeId(1));
+        index.add_note(&keys, NodeId::new(1));
         assert_eq!(
             index.counts().collect::<Vec<_>>(),
             vec![("idea", 1, 1)],
             "direct counts the note, not the spelling"
         );
 
-        index.remove_note(&keys, NodeId(1));
+        index.remove_note(&keys, NodeId::new(1));
         assert_eq!(index.counts().count(), 0, "remove clears the same key");
     }
 }

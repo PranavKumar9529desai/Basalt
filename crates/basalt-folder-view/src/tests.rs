@@ -6,18 +6,16 @@ use basalt_vault::Vault;
 use super::*;
 
 fn asset(path: &str, size: u64) -> AssetInfo {
-    let file_name = path.rsplit('/').next().unwrap_or(path).to_string();
     AssetInfo {
-        path: path.to_string(),
-        file_name,
+        path: path.into(),
         file_type: FileType::Other,
-        mime_type: "application/octet-stream".to_string(),
+        mime_type: "application/octet-stream".into(),
         size_bytes: size,
-        content_hash: format!("hash-{path}"),
+        content_hash: None,
         width: None,
         height: None,
-        embeds_by: Vec::new(),
-        linked_by: Vec::new(),
+        embeds_by: Vec::new().into(),
+        linked_by: Vec::new().into(),
     }
 }
 

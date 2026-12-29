@@ -487,12 +487,7 @@ impl WriteState {
                 vault.remove_note(&from_rel);
                 vault.remove_asset(&from_rel);
                 if let Some(mut info) = old_info {
-                    info.path = to_rel.clone();
-                    info.file_name = to_abs
-                        .file_name()
-                        .and_then(|name| name.to_str())
-                        .unwrap_or(&to_rel)
-                        .to_string();
+                    info.path = to_rel.clone().into();
                     vault.upsert_asset(info);
                 } else if let Some(info) = fallback_asset_info {
                     vault.upsert_asset(info);
