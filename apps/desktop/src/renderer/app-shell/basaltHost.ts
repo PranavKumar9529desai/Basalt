@@ -26,7 +26,6 @@ import type { CreateVaultDialogController, SplashMutableState } from "./hostSpla
 import { startThemeSync } from "../shared/session/themeSync";
 import { executeHostVaultSwitch, type BasaltHostOptions, type BasaltHostState, type VaultSwitchSnapshot } from "./hostSwitch";
 import { OverlayHost, shouldDeferEscapeToNestedSdkPopup } from "./overlayHost";
-import type { VendorEscapeRoot } from "./vendorEscapeRoot";
 import { ttiMark } from "./tti";
 
 type HostVaultModule = typeof import("./hostVaultLoader");
@@ -41,8 +40,8 @@ const LAST_VAULT_HINT_KEY = "basalt:last-vault-hint";
  * Owns transport + endpoints, event bus, settings overlay with per-key
  * signals, factory command/keybinding/scope instances, lazy WASM runtime,
  * `HostDevBridge`, clipboard, file-drag, global keydown listener, theme sync,
- * `OverlayHost`, switch/quit flush barrier, and the lazily loaded vendor
- * escape root. First-party chrome, views, and overlays are native DOM.
+ * `OverlayHost`, and switch/quit flush barrier. First-party chrome, views, and
+ * overlays are native DOM.
  */
 export class BasaltHost implements ActiveBasaltHost {
   readonly store = new DisposableStore();
@@ -77,11 +76,9 @@ export class BasaltHost implements ActiveBasaltHost {
   private readonly switchTimeoutMs: number; private readonly quitTimeoutMs: number;
   private readonly reloadWindow: () => void; private readonly resetLayout: () => Promise<void>;
   private readonly runContributionsOverride?: (endpoints: EndpointTables, services?: HostContributionServices) => void;
-  private readonly loadVendorEscapeRoot: (containerEl: HTMLElement) => Promise<VendorEscapeRoot>;
   private readonly schedulePreloads: () => void; private readonly writeReport: NonNullable<BasaltHostOptions["writeReport"]>;
   private vaultMod: HostVaultModule | null = null; private vaultModPromise: Promise<HostVaultModule> | null = null;
-  private vaultBridgesWired = false; private vendorRootEl: HTMLDivElement | null = null;
-  private vendorEscapeRoot: VendorEscapeRoot | null = null; private vendorEscapePromise: Promise<VendorEscapeRoot> | null = null;
+  private vaultBridgesWired = false;
 
   private activeRuntime: AppRuntime | null = null;
   private workspaceFrameEl: HTMLDivElement | null = null;
@@ -115,7 +112,6 @@ export class BasaltHost implements ActiveBasaltHost {
     this.quitTimeoutMs = options.quitTimeoutMs ?? DEFAULT_QUIT_TIMEOUT_MS;
     this.reloadWindow = options.reloadWindow ?? (() => window.location.reload());
     this.resetLayout = options.resetLayout ?? resetWorkspaceLayout;
-    this.loadVendorEscapeRoot = options.loadVendorEscapeRoot ?? (async (containerEl) => (await import("./vendorEscapeRoot")).createVendorEscapeRoot({ rootEl: containerEl }));
     this.runContributionsOverride = options.runContributions;
     this.schedulePreloads = options.schedulePreloads ?? scheduleDeferredPreloads;
     this.writeReport = options.writeReport ?? ((payload) => import("../shared/benchmarks/tti/report").then((m) => m.writeTtiReport(payload)));
@@ -375,7 +371,6 @@ export class BasaltHost implements ActiveBasaltHost {
     this.createVaultDialog?.close();
     this.chrome?.disposeSplash();
     if (this.splashState) this.splashState.isCreateOpen = false;
-    this.disposeVendorRoot();
     this.workspaceFrameEl?.remove();
     this.workspaceFrameEl = null;
     this.workspaceCaptionSlotEl = null;
@@ -385,39 +380,6 @@ export class BasaltHost implements ActiveBasaltHost {
     this.settings.dispose();
     this.store.dispose();
     this.events.clear();
-  }
-
-  private async ensureVendorEscapeRoot(): Promise<VendorEscapeRoot> {
-    if (this.vendorEscapeRoot) return this.vendorEscapeRoot;
-    if (!this.vendorEscapePromise) {
-      if (!this.vendorRootEl) {
-        const el = document.createElement("div");
-        el.setAttribute("data-basalt-vendor-escape-root", "");
-        el.style.display = "contents";
-        this.vendorRootEl = el;
-        (this.rootEl ?? document.body).appendChild(el);
-      }
-      const container = this.vendorRootEl;
-      this.vendorEscapePromise = this.loadVendorEscapeRoot(container).then(
-        (root) => {
-          if (this.disposed) {
-            root.dispose();
-            return root;
-          }
-          this.vendorEscapeRoot = root;
-          return root;
-        },
-      );
-    }
-    return this.vendorEscapePromise;
-  }
-
-  private disposeVendorRoot(): void {
-    this.vendorEscapeRoot?.dispose();
-    this.vendorEscapeRoot = null;
-    this.vendorEscapePromise = null;
-    this.vendorRootEl?.remove();
-    this.vendorRootEl = null;
   }
 
   private cancelPendingPhaseB(): void {
@@ -452,7 +414,6 @@ export class BasaltHost implements ActiveBasaltHost {
       directTransport: this.directTransport, hostEndpoints: this.endpoints,
       hostEvents: this.events, hostSettings: this.settings, hostServices: this.services,
       updates: this.updates, overlayHost: this.overlayHost,
-      getEscapeRoot: () => this.ensureVendorEscapeRoot(),
       listen: this.listen, vaultPath, initialSettings: this.settings.getAll(),
       boot, manageQuitListener: false, deferPhaseB: true,
     });

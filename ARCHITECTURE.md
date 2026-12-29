@@ -82,8 +82,8 @@ settings service (app layer + replaceable active-vault overlay; optimistic set/
 rollback), command and keybinding factory instances + scopes + single keydown
 listener, appearance/theme/zoom/window-chrome controller, host overlay/notice/
 recovery state, clipboard + file-DnD services, lazy WASM runtime, boot failure
-screen, persistent transition overlay, `HostDevBridge`, and the single lazy
-React escape root.
+screen, persistent transition overlay, and `HostDevBridge`. There is no React
+escape root (`vendorEscapeRoot.tsx` is deleted).
 
 - **Vault-lifetime `VaultRuntime` / `AppHub`** owns: vault client/session/tree,
 versioned columnar `VaultTreeIndex`, `DocumentAuthority`, `ViewStateRegistry`,
@@ -99,11 +99,13 @@ shell chrome (`hostChrome.ts`, `statusBarController.ts`,
 `vaultProfileController.ts`, `windowControlsController.ts`, `hudChrome.ts`),
 imperative `OverlayHost` with reset handlers, native plugin overlay hosts
 (`pluginOverlays.ts`), `ViewHost`, native `BasaltView` surfaces, lazy
-`hostVaultLoader.ts`, and `vendorEscapeRoot.tsx` (quarantined Excalidraw
-vendor islands only). Stage 4 deleted `LegacyViewBridge`, `reactEscapeRoot.tsx`,
-`@workspace/views`, `@fullcalendar/react`, and all first-party React/Zustand so
-`main.ts` -> `BasaltHost` and all first-party views run 100% pure imperative
-TypeScript. G2 `basalt/no-module-mutable-singleton` enforces no module-level
+`hostVaultLoader.ts`, and all views including Canvas and Drawing as native
+imperative `BasaltView`s; `features/drawing/excalidrawMount.ts` is the sole lazy
+leaf-local `React.createElement(Excalidraw)` adapter (zero JSX /
+`@vitejs/plugin-react`). Stage 4 deleted `LegacyViewBridge`,
+`reactEscapeRoot.tsx`, `vendorEscapeRoot.tsx`, `@workspace/views`,
+`@fullcalendar/react`, and all first-party React/Zustand so `main.ts` ->
+`BasaltHost` and all first-party views run 100% pure imperative TypeScript. G2 `basalt/no-module-mutable-singleton` enforces no module-level
 mutable state outside a host/vault owner across non-test
 `apps/desktop/src/renderer/{app-shell,shared,features}/**` source and
 `packages/{app-api,utils,platform,commands,keybindings,icons,ui}/src` (single
@@ -208,14 +210,16 @@ app-shell/                       main.ts · BasaltHost/VaultRuntime · imperativ
   `onHide` suspend/resume; dispose on leaf close/type change. Passive view-state
   providers registered through `ViewMountContext` are harvested only by
   `ViewStateRegistry`.
-- **React escape root & overlay host:** one host-owned lazy portal root
-  (`app-shell/vendorEscapeRoot.tsx`) serves only the quarantined React vendor
-  island (`features/drawing`); `features/canvas` is native Vanilla TS; stable per-leaf host elements
-  survive reparent/hide. `OverlayHost` is purely imperative and lazy
-  (`nativeOverlays.ts`), owns the modal/picker/notice stack, and hoists
-  modal/picker/conflict-banner/context-menu UI out of leaf containment.
-  `LegacyViewBridge`, `reactEscapeRoot.tsx`, and the React overlay bridge are
-  deleted (`check-ui-contract.mjs`).
+- **Drawing mount & overlay host:** `vendorEscapeRoot.tsx` is deleted; all
+  views including Canvas and Drawing are native imperative `BasaltView`s.
+  `features/drawing/excalidrawMount.ts` is the sole lazy leaf-local
+  `React.createElement(Excalidraw)` adapter (zero JSX / `@vitejs/plugin-react`);
+  stable per-leaf host elements survive reparent/hide. `OverlayHost` is purely
+  imperative and lazy (`nativeOverlays.ts`), owns the modal/picker/notice stack,
+  and hoists modal/picker/conflict-banner/context-menu UI out of leaf
+  containment. `LegacyViewBridge`, `reactEscapeRoot.tsx`,
+  `vendorEscapeRoot.tsx`, and the React overlay bridge are deleted
+  (`check-ui-contract.mjs`).
 - **Commands/keybindings:** `BasaltHost` exposes factory-created typed instances
   via `AppHub`; core contributions register once on host; vault/plugin
   contributions register through a vault-scoped registry and dispose/reload on
@@ -233,10 +237,12 @@ app-shell/                       main.ts · BasaltHost/VaultRuntime · imperativ
   DOM binding helpers in `@workspace/ui` and `@ui-sdk/core` `vanilla-primitive/`
   controls. No SolidJS, no second signal implementation, no Zustand. Local
   state stays local to the view.
-- React is quarantined to `app-shell/vendorEscapeRoot.tsx` for the sole React
-  vendor island (`features/drawing`); zero first-party React remains
+- React is confined to `features/drawing/excalidrawMount.ts`, the sole lazy
+  leaf-local `React.createElement(Excalidraw)` adapter (zero JSX /
+  `@vitejs/plugin-react`); zero first-party React remains
   (`check-ui-contract.mjs`). Calendar runs natively on `@fullcalendar/core`;
-  Canvas runs natively in Vanilla TS; Excalidraw stays lazy.
+  Canvas and Drawing are native imperative `BasaltView`s; Excalidraw stays
+  lazy.
 - `vanilla-primitive/` expands only with one isolated private-renderer adapter,
   fixed attribute merge/class/style composition, documented dialog cleanup and
   segmented item update contract, and `.agent.test.ts` parity for every adapter.
@@ -349,7 +355,7 @@ Active final gates in `bun run lint` / `package.json`:
 - `scripts/checks/check-suppressions.mjs` + `scripts/checks/suppressions.ledger.json` (reasoned suppressions, shrink-only ratchet, file-level disables banned in runtime layers)
 - `scripts/checks/check-rust-write-lane.mjs` (raw `std::fs` note mutation ban outside lane/choke)
 - `scripts/checks/check-settings-contract.mjs` (static schema/defaults/keys integrity + conditional Rust clean-diff), `check:settings-schema`, `check:settings-migration` (TS + Rust schema & no-loss migration tests in `check:types`/`check:release`)
-- `scripts/checks/check-ui-contract.mjs` (deleted legacy modules absent, `InputClearButton` importer allowlist, reduced-motion & floating-surface checks, `.tsx`/`.jsx` banned under first-party `packages/ui/src` and renderer outside exact vendor islands, React/JSX import ban across `apps/desktop/src` outside `features/drawing` and `app-shell/vendorEscapeRoot.tsx`, removed legacy service-locator/bridge symbol ban, `scheduler` in banned React imports)
+- `scripts/checks/check-ui-contract.mjs` (deleted legacy modules absent including `vendorEscapeRoot.tsx`, `InputClearButton` importer allowlist, reduced-motion & floating-surface checks, `.tsx`/`.jsx` banned under first-party `packages/ui/src` and across all renderer source (zero JSX files), React import allowlisted strictly to `features/drawing/excalidrawMount.ts`, removed legacy service-locator/bridge symbol ban, `scheduler` in banned React imports)
 - `scripts/checks/check-package-dependencies.mjs` (first-party packages and desktop manifest free of banned React/Zustand/router/legacy-views deps and removed React exports)
 - `scripts/checks/check-runtime-globals.mjs` (`window.__basalt*` / `globalThis.__basalt*` confinement: allowlist is `shared/dev/hostDevBridge.ts` (the bridge), the one-shot `__basaltStart` early-IPC handoff in `index.html`, `main.ts`, and `shared/benchmarks/tti/marks.ts`, and the dev-only graph parity harness `features/graph/parity/harness.ts`)
 - `scripts/checks/check-workspace-css-contract.mjs` + `scripts/checks/check-workspace-barrel-surface.mjs` (workspace containment/CSS and 38-export curated barrel gates)
@@ -361,8 +367,9 @@ Deleted across Stages 1–4: TanStack Router/route tree/`main.tsx`/`AppShell`/
 service-locator stores and accessors, `WorkingCopyRegistry`, editor dirty
 sets/save timers, `markTabDirty`, `pendingFileViewStates`, noteIO flights,
 module-global caches, `LeafPortalHost`, `@workspace/views`, `LegacyViewBridge`,
-`reactEscapeRoot.tsx`, React `OverlayHost` bridge, `@fullcalendar/react`,
-first-party Zustand/React, and all legacy dual-write/duplicate snapshot fields.
+`reactEscapeRoot.tsx`, `vendorEscapeRoot.tsx`, React `OverlayHost` bridge,
+`@fullcalendar/react`, JSX/`@vitejs/plugin-react`, first-party Zustand/React,
+and all legacy dual-write/duplicate snapshot fields.
 Retained internal vault-wiring files/symbols: `app-shell/appRuntime.ts`
 (`AppRuntime`, `getRegisteredAppRuntime`), `app-shell/viewServices.ts`
 (`ViewServicesBundle`, `createViewServices`), and the explicitly passed
@@ -382,7 +389,7 @@ persistence owners require an ADR.
 | Vault read / mutation / save | Rust command + write lane / generated endpoint / `DocumentAuthority` + shared hook pattern |
 | New IPC endpoint | Rust manifest/handler + codegen; never a separate transport or hand-maintained table |
 | Open/create/switch vault | `BasaltHost` switch barrier + `VaultRuntime` construction; no route/bootstrap session |
-| New view or pane surface | `ViewDescriptor` with native `BasaltView` + explicit registration; vendor islands only via `vendorEscapeRoot.tsx` |
+| New view or pane surface | `ViewDescriptor` with native `BasaltView` + explicit registration; all views including Canvas/Drawing are native; Excalidraw only via lazy leaf-local `features/drawing/excalidrawMount.ts` (zero JSX) |
 | New user action | `commands.json` + `commandDeclaration` + host/vault-scoped `ContributionHost` |
 | New UI control | `packages/ui/src/components/ui/vanilla-primitive/` adapter (+ `.agent.test.ts`); no React adapters |
 | New shared hook/action | `shared/` existing concern pattern; pure contracts in `@workspace/app-api` |

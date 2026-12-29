@@ -101,20 +101,6 @@ describe("renderer bundler engine", () => {
     expect(installed("vite").name).toBe("vite");
     expect(major("vite")).toBe(8);
   });
-
-  it("uses the React plugin generation built for Vite 8", () => {
-    expect(major("@vitejs/plugin-react")).toBe(6);
-    const pluginReact = require("@vitejs/plugin-react") as {
-      reactCompilerPreset?: unknown;
-    };
-    expect(typeof pluginReact.reactCompilerPreset).toBe("function");
-  });
-
-  it("installs the Babel bridge the compiler preset needs", () => {
-    expect(installed("@rolldown/plugin-babel").name).toBe(
-      "@rolldown/plugin-babel",
-    );
-  });
 });
 
 describe("manual chunk boundaries", () => {
@@ -245,20 +231,6 @@ describe("renderer production config", () => {
     expect(output?.minify).toEqual({
       compress: { dropConsole: true, dropDebugger: true },
     });
-  });
-
-  it("registers the React Compiler through the preset", async () => {
-    const config = await productionConfig();
-    const bridge = await namedPlugin(config, "@rolldown/plugin-babel");
-    expect(bridge).toBeDefined();
-    // The preset declares the compiler runtime as an optimizer include; the
-    // bridge collects it from the preset in its `config` hook.
-    const wired = bridge as unknown as {
-      config?: () => { optimizeDeps?: { include?: string[] } };
-    };
-    expect(wired.config?.().optimizeDeps?.include).toContain(
-      "react/compiler-runtime",
-    );
   });
 
   it("leaves dev/bench registration out of stock production", async () => {

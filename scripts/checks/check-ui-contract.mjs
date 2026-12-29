@@ -14,9 +14,9 @@
  *    module (`PromptHeader`), so a new search field cannot clone the clear
  *    affordance instead of using `SearchInput`.
  * 3. Stage 4 final contract: first-party source imports no React/React DOM/
- *    scheduler/@ui-sdk/react (only the vendor islands and single host escape
- *    root are exempt), no first-party .tsx/.jsx or JSX outside those vertices,
- *    and legacy view bridge/service-locator names stay absent.
+ *    scheduler/@ui-sdk/react (only `features/drawing/excalidrawMount.ts` is
+ *    exempt), zero first-party .tsx/.jsx or JSX anywhere, and legacy view
+ *    bridge/service-locator names stay absent.
  *
  *   node scripts/checks/check-ui-contract.mjs [--root <dir>]
  */
@@ -49,6 +49,7 @@ export const DELETED_MODULES = [
   "apps/desktop/src/renderer/app-shell/legacyViewBridge.ts",
   "apps/desktop/src/renderer/app-shell/legacyViewBridge.test.ts",
   "apps/desktop/src/renderer/app-shell/reactEscapeRoot.tsx",
+  "apps/desktop/src/renderer/app-shell/vendorEscapeRoot.tsx",
   "apps/desktop/src/renderer/features/folder-view/components/native/folderBreadcrumbs.ts",
   "apps/desktop/src/renderer/features/folder-view/components/native/folderHistoryControls.ts",
   "apps/desktop/src/renderer/features/bases/components/native/segmented.ts",
@@ -213,12 +214,10 @@ function isTestPath(rel) {
   return /\.(?:test|spec)\.[cm]?[jt]sx?$/.test(rel);
 }
 
-function isVendorOrEscapeRoot(rel) {
-  return (
-    rel.startsWith("apps/desktop/src/renderer/features/drawing/") ||
-    rel === "apps/desktop/src/renderer/app-shell/vendorEscapeRoot.tsx"
-  );
-}
+/** The sole renderer module allowed to import React (Excalidraw.createElement). */
+const REACT_IMPORT_ALLOWLIST = new Set([
+  "apps/desktop/src/renderer/features/drawing/excalidrawMount.ts",
+]);
 
 function parseSource(file) {
   const source = readFileSync(file, "utf8");
@@ -272,7 +271,7 @@ function walkRepoSource(root, relativeRoot, out) {
   }
 }
 
-/** Stage 4 final gate: no .tsx/.jsx files under first-party packages/ui or renderer outside the exact vendor islands. */
+/** Stage 4 final gate: zero .tsx/.jsx under renderer; no non-test JSX under packages/ui. */
 export function checkFirstPartyFileTypes(root) {
   const problems = [];
   const files = [];
@@ -282,15 +281,18 @@ export function checkFirstPartyFileTypes(root) {
     const ext = path.extname(file);
     if (ext !== ".tsx" && ext !== ".jsx") continue;
     const rel = path.relative(root, file).split(path.sep).join("/");
-    if (isTestPath(rel) || isVendorOrEscapeRoot(rel)) continue;
+    const renderer = rel.startsWith("apps/desktop/src/renderer/");
+    if (!renderer && isTestPath(rel)) continue;
     problems.push(
-      `FIRST_PARTY_TSX: ${rel} is a .tsx/.jsx module outside the vendor islands / escape root; first-party UI is vanilla TypeScript/DOM`,
+      renderer
+        ? `FIRST_PARTY_TSX: ${rel} is a .tsx/.jsx module; renderer source has zero JSX files and is pure TypeScript/DOM`
+        : `FIRST_PARTY_TSX: ${rel} is a .tsx/.jsx module; first-party UI is vanilla TypeScript/DOM`,
     );
   }
   return problems;
 }
 
-/** Stage 4 final gate: no first-party React imports or JSX outside vendor islands + escape root. */
+/** Stage 4 final gate: React imports only in excalidrawMount.ts; zero JSX anywhere. */
 export function checkFirstPartyReact(root) {
   const problems = [];
   const files = [];
@@ -299,15 +301,16 @@ export function checkFirstPartyReact(root) {
   for (const file of files) {
     if (!/\.(?:[cm]?[jt]sx?)$/.test(file)) continue;
     const rel = path.relative(root, file).split(path.sep).join("/");
-    if (isTestPath(rel) || isVendorOrEscapeRoot(rel)) continue;
     const sourceFile = parseSource(file);
-    const specifiers = [];
-    collectModuleSpecifiers(sourceFile, specifiers);
-    for (const specifier of specifiers) {
-      if (!REACT_IMPORT_RE.test(specifier)) continue;
-      problems.push(
-        `FIRST_PARTY_REACT: ${rel} imports forbidden React/vendor module "${specifier}" (React is allowed only in features/drawing and app-shell/vendorEscapeRoot.tsx)`,
-      );
+    if (!REACT_IMPORT_ALLOWLIST.has(rel)) {
+      const specifiers = [];
+      collectModuleSpecifiers(sourceFile, specifiers);
+      for (const specifier of specifiers) {
+        if (!REACT_IMPORT_RE.test(specifier)) continue;
+        problems.push(
+          `FIRST_PARTY_REACT: ${rel} imports forbidden React/vendor module "${specifier}" (React is allowed only in apps/desktop/src/renderer/features/drawing/excalidrawMount.ts)`,
+        );
+      }
     }
     let hasJsx = false;
     const visit = (node) => {
@@ -324,7 +327,7 @@ export function checkFirstPartyReact(root) {
     visit(sourceFile);
     if (hasJsx) {
       problems.push(
-        `FIRST_PARTY_JSX: ${rel} contains JSX outside the vendor islands / escape root`,
+        `FIRST_PARTY_JSX: ${rel} contains JSX; first-party source has zero JSX (Excalidraw mounts via React.createElement in excalidrawMount.ts)`,
       );
     }
   }

@@ -3,7 +3,6 @@ import type { BootResult } from "../features/vault";
 import type { IngressListen } from "../shared/app/eventIngress";
 import type { WasmExportsLoader } from "../shared/session/wasmService";
 import type { HostContributionServices } from "./contributions";
-import type { VendorEscapeRoot } from "./vendorEscapeRoot";
 
 export type BasaltHostState =
   | "booting"
@@ -31,9 +30,6 @@ export interface BasaltHostOptions {
   readonly wasmLoader?: WasmExportsLoader<unknown>;
   readonly reloadWindow?: () => void;
   readonly resetLayout?: () => Promise<void>;
-  readonly loadVendorEscapeRoot?: (
-    containerEl: HTMLElement,
-  ) => Promise<VendorEscapeRoot>;
   readonly runContributions?: (
     endpoints: EndpointTables,
     services?: HostContributionServices,

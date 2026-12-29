@@ -7,9 +7,6 @@ import { createVaultPresentation } from "../shared/app/vaultPresentation";
 const builtinOptions = {
   services: {} as EditorViewServices,
   presentation: createVaultPresentation(),
-  getEscapeRoot: async () => {
-    throw new Error("vendor escape root not used");
-  },
 };
 
 describe("New tab chrome", () => {

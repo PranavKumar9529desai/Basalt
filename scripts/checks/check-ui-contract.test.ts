@@ -105,6 +105,19 @@ describe("check-ui-contract", () => {
   });
 
 
+  it("fails when the deleted vendor escape root reappears", () => {
+    const root = freshRoot();
+    writeFixture(
+      root,
+      "apps/desktop/src/renderer/app-shell/vendorEscapeRoot.tsx",
+      "export const Root = () => null;\n",
+    );
+    const result = run(root);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("DELETED_MODULE_STILL_EXISTS");
+    expect(result.stderr).toContain("vendorEscapeRoot.tsx");
+  });
+
   it("fails when a deleted legacy bridge module reappears", () => {
     const root = freshRoot();
     writeFixture(
@@ -159,7 +172,7 @@ describe("check-ui-contract", () => {
     expect(pkgResult.stderr).toContain("FIRST_PARTY_REACT");
   });
 
-  it("fails when .tsx or .jsx modules exist under packages/ui or non-island renderer source", () => {
+  it("fails when any .tsx/.jsx module exists under renderer or packages/ui", () => {
     const uiRoot = freshRoot();
     writeFixture(uiRoot, "packages/ui/src/components/Legacy.tsx", "export const Legacy = () => null;\n");
     const uiResult = run(uiRoot);
@@ -179,6 +192,28 @@ describe("check-ui-contract", () => {
     const jsxResult = run(jsxRoot);
     expect(jsxResult.status).toBe(1);
     expect(jsxResult.stderr).toContain("FIRST_PARTY_TSX");
+
+    const drawingRoot = freshRoot();
+    writeFixture(
+      drawingRoot,
+      "apps/desktop/src/renderer/features/drawing/components/DrawingView.tsx",
+      "export const View = () => null;\n",
+    );
+    const drawingResult = run(drawingRoot);
+    expect(drawingResult.status).toBe(1);
+    expect(drawingResult.stderr).toContain("FIRST_PARTY_TSX");
+    expect(drawingResult.stderr).toContain("DrawingView.tsx");
+
+    const testRoot = freshRoot();
+    writeFixture(
+      testRoot,
+      "apps/desktop/src/renderer/features/drawing/DrawingView.test.tsx",
+      "export const t = 1;\n",
+    );
+    const testResult = run(testRoot);
+    expect(testResult.status).toBe(1);
+    expect(testResult.stderr).toContain("FIRST_PARTY_TSX");
+    expect(testResult.stderr).toContain("DrawingView.test.tsx");
   });
 
   it("fails when main, core, or preload imports React or scheduler", () => {
@@ -206,21 +241,35 @@ describe("check-ui-contract", () => {
     expect(schedulerResult.stderr).toContain("scheduler");
   });
 
-  it("allows React/JSX only in the vendor islands and host escape root", () => {
+  it("allows React imports only in features/drawing/excalidrawMount.ts with zero JSX files", () => {
     const root = freshRoot();
-    for (const [rel, source] of [
-      [
-        "apps/desktop/src/renderer/features/drawing/components/DrawingView.tsx",
-        'import { useState } from "react";\nexport const View = () => <div />;\n',
-      ],
-      [
-        "apps/desktop/src/renderer/app-shell/vendorEscapeRoot.tsx",
-        'import { useState } from "react";\nexport const Root = () => <div />;\n',
-      ],
-    ]) {
-      writeFixture(root, rel, source);
-    }
+    writeFixture(
+      root,
+      "apps/desktop/src/renderer/features/drawing/excalidrawMount.ts",
+      'import React from "react";\nexport const mount = () => React.createElement("div");\n',
+    );
     expect(run(root).status).toBe(0);
+
+    const siblingRoot = freshRoot();
+    writeFixture(
+      siblingRoot,
+      "apps/desktop/src/renderer/features/drawing/lib/other.ts",
+      'import { useState } from "react";\nexport const useOther = useState;\n',
+    );
+    const siblingResult = run(siblingRoot);
+    expect(siblingResult.status).toBe(1);
+    expect(siblingResult.stderr).toContain("FIRST_PARTY_REACT");
+    expect(siblingResult.stderr).toContain("features/drawing/lib/other.ts");
+
+    const escapeRoot = freshRoot();
+    writeFixture(
+      escapeRoot,
+      "apps/desktop/src/renderer/app-shell/vendorEscapeRoot.tsx",
+      'import { useState } from "react";\nexport const Root = () => <div />;\n',
+    );
+    const escapeResult = run(escapeRoot);
+    expect(escapeResult.status).toBe(1);
+    expect(escapeResult.stderr).toContain("DELETED_MODULE_STILL_EXISTS");
   });
 
   it("rejects React and TSX under features/canvas now that canvas is native", () => {

@@ -1,8 +1,6 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import babel from "@rolldown/plugin-babel";
 import tailwindcss from "@tailwindcss/vite";
-import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 import wasm from "vite-plugin-wasm";
 import { chunkGroups } from "./vite/manualChunks.ts";
@@ -19,12 +17,6 @@ const devPort = Number(process.env.PORT ?? 1425);
 // resolves a relative `root` against process.cwd(), which differs between
 // `--cwd apps/desktop` scripts and repo-root invocations).
 const rendererRoot = fileURLToPath(new URL("./src/renderer", import.meta.url));
-// Only the quarantined Excalidraw island and its host escape root use React
-// or JSX; scoping both plugins prevents Babel from parsing pure Vanilla TS.
-const REACT_ISLAND_INCLUDE = [
-  /features[\\/]drawing[\\/].*\.[jt]sx?$/,
-  /app-shell[\\/]vendorEscapeRoot\.tsx$/,
-];
 // Vite 8 does not set NODE_ENV for `vite build`; derive production from the
 // config environment so the dev-only commit tap and bench commands cannot be
 // registered in a stock release bundle.
@@ -55,15 +47,6 @@ export default defineConfig(async ({ command, mode }) => {
 
       resolveTailwindSources(),
       tailwindcss(),
-      // @vitejs/plugin-react v6 handles Fast Refresh with Oxc and removed its
-      // inline `babel` option. The compiler stays active through the exported
-      // preset on the Babel bridge.
-      react({ include: REACT_ISLAND_INCLUDE }),
-      babel({
-        include: REACT_ISLAND_INCLUDE,
-        presets: [reactCompilerPreset()],
-        exclude: [/node_modules/, /vite-cache/],
-      }),
       wasm(),
     ],
     worker: { format: "es" as const },
@@ -86,9 +69,10 @@ export default defineConfig(async ({ command, mode }) => {
         : undefined,
     },
 
-    // Pre-bundle React for the quarantined Excalidraw vendor island
-    // and the single host escape root, plus the pure styling utility deps
-    // shared by `packages/ui`, so lazy vendor discovery never triggers a
+    // Pre-bundle React for the lazy Excalidraw vendor island
+    // (`features/drawing/excalidrawMount.ts` is the sole leaf-local
+    // `React.createElement(Excalidraw)` mount), plus the pure styling utility
+    // deps shared by `packages/ui`, so lazy vendor discovery never triggers a
     // mid-session re-optimize mixing optimizer generations. First-party UI
     // primitives go through `@ui-sdk/core` (vanilla, no `@ui-sdk/react`).
     optimizeDeps: {

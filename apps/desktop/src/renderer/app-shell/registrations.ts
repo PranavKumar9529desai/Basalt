@@ -25,12 +25,8 @@ import {
 } from "../shared/actions/workspaceActions";
 import { createLazyBasaltView } from "./lazyView";
 import { ttiMark } from "./tti";
-import {
-  createVendorViewDescriptors,
-  type VendorEscapeRootLoader,
-} from "./vendorViews";
 import { createCanvasViewDescriptor } from "../features/canvas/runtime";
-import type { VendorContextHostServices } from "./vendorContext";
+import { createDrawingViewDescriptor } from "../features/drawing/runtime";
 import type { OverlayHost } from "./overlayHost";
 
 export interface BuiltinViewRegistryOptions {
@@ -38,7 +34,6 @@ export interface BuiltinViewRegistryOptions {
   readonly pickerServices?: PickerServices;
   readonly keymap?: KeybindingService;
   readonly contributions?: ContributionHost;
-  readonly getEscapeRoot: VendorEscapeRootLoader;
   readonly overlayHost?: OverlayHost;
   readonly presentation: VaultPresentation;
   readonly hostPresentation?: HostPresentation;
@@ -51,7 +46,7 @@ const openNoteVoid = (path: string, line?: number): void => {
 export function createBuiltinViewDescriptors(
   options: BuiltinViewRegistryOptions,
 ): BasaltViewDescriptor[] {
-  const { services, pickerServices, keymap, contributions, getEscapeRoot, overlayHost, presentation } = options;
+  const { services, pickerServices, keymap, contributions, presentation } = options;
   let editorCommandsLoaded = false;
   const ensureEditorCommands = async (): Promise<void> => {
     if (editorCommandsLoaded || !contributions) return;
@@ -405,7 +400,7 @@ export function createBuiltinViewDescriptors(
     },
   );
 
-  const hostServices: VendorContextHostServices = {
+  const hostServices = {
     openNote: services.openNote,
     findLinkTarget: services.findLinkTarget,
     revealFolder: services.revealFolder,
@@ -426,11 +421,12 @@ export function createBuiltinViewDescriptors(
         return mod.createNativeCanvasView(hostServices);
       }),
     ),
-    ...createVendorViewDescriptors({
-      getEscapeRoot,
-      overlayHost,
-      hostServices,
-    }),
+    createDrawingViewDescriptor(() =>
+      createLazyBasaltView("drawing", async () => {
+        const mod = await import("../features/drawing");
+        return mod.createNativeDrawingView(hostServices);
+      }),
+    ),
   );
 
   return descriptors;

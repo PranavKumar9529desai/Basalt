@@ -16,7 +16,6 @@ import { bindBasesHost } from "../features/bases/runtime";
 import { bindTaskContext } from "../features/tasks/runtime";
 import { getActiveNote } from "../shared/hooks/useActiveNote";
 import type { PreviewDeps } from "../features/search";
-import type { VendorEscapeRootLoader } from "./vendorViews";
 import {
   DragController,
   Workspace,
@@ -117,7 +116,6 @@ export interface CreateAppRuntimeOptions {
   hostWasm?: WasmRuntimeService<unknown>;
   updates?: HostUpdateController;
   overlayHost?: OverlayHost;
-  getEscapeRoot?: VendorEscapeRootLoader;
   listen?: IngressListen;
   initialSettings?: Record<string, unknown>;
   /**
@@ -344,20 +342,12 @@ export function createAppRuntime(
   disposables.add(() => hostPresentation.communityRoster.set(null));
   disposables.add(installSettingsAppearanceEffects(hostPresentation));
 
-  const getEscapeRoot: VendorEscapeRootLoader =
-    options.getEscapeRoot ??
-    (() =>
-      Promise.reject(
-        new Error("Vendor escape root is owned by BasaltHost and was not provided."),
-      ));
-
   disposables.add(
     registerAppViews(app, {
       services: viewServices.services,
       pickerServices: viewServices.pickerServices,
       keymap: activeKeymap,
       contributions: activeContributions,
-      getEscapeRoot,
       overlayHost: activeOverlayHost,
       presentation: app.presentation, hostPresentation,
     }),

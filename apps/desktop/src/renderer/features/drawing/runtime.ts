@@ -3,6 +3,8 @@
  * activation. Excalidraw, React views, export UI, and clipboard wiring stay
  * behind the lazy `index.ts` entry.
  */
+import type { BasaltViewDescriptor, ViewFactory } from "@workspace/app-api";
+import { LEAF_EXTENSIONS } from "@workspace/utils/pure";
 import {
   createDrawingRuntimeController,
   type DrawingRuntimeController,
@@ -60,3 +62,22 @@ export const drawingRuntimeDescriptor: DrawingRuntimeDescriptor = Object.freeze(
   name: "drawing",
   activate: activateDrawingRuntime,
 });
+
+export const DRAWING_VIEW_DESCRIPTOR_META: Omit<
+  BasaltViewDescriptor,
+  "createView"
+> = Object.freeze({
+  type: "drawing",
+  glyph: "excalidraw",
+  name: "Drawing",
+  placement: "both",
+  extensions: [...LEAF_EXTENSIONS.drawing],
+  dataMode: "text",
+  canRename: true,
+});
+
+export function createDrawingViewDescriptor(
+  createView: ViewFactory,
+): BasaltViewDescriptor {
+  return { ...DRAWING_VIEW_DESCRIPTOR_META, createView };
+}

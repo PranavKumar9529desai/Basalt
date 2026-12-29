@@ -61,7 +61,7 @@ does not export its colour helpers. The exporter's own filter then recovers the
 exact token colour (verified round-trip; near-black surfaces saturate to
 `#121212`, Excalidraw's own design ceiling — visually identical).
 
-## Theme prop reactivity (`ExcalidrawWrapper`)
+## Theme prop reactivity (`view.ts` + `excalidrawMount.ts`)
 
 Excalidraw's `theme` prop (grid colour, element dark-filtering, chrome class)
 tracks Basalt's `data-theme-mode` attribute (the first-class `dark|light` signal
@@ -115,7 +115,7 @@ Excalidraw's own filter.
 - Excalidraw's detached per-element **cache canvases**
   (`generateElementCanvas` — used for static rects/arrows/freedraw/bound
   text). They have NO `.excalidraw` ancestor, so the wrapper
-  (`ExcalidrawWrapper.tsx`) syncs a global `darkSurface` flag during its
+  mount (`excalidrawMount.ts`) syncs a global `darkSurface` flag during its
   render pass — before Excalidraw's subtree paints. Cache canvases
   regenerate whenever the theme flips, so the flag is toggle-safe. This is
   what fixes the muted-statically-shapes / correct-active-element split.
@@ -141,8 +141,8 @@ remains 0.18.1.
 test) and the `filter: none` rule — then verify dark strokes, images, and
 SVG/PNG export. That upgrade also replaces `scrollToContent` with
 `setViewport`, `exportToSvg`/`exportToBlob` with `exportScene`, and renames
-the `excalidrawAPI` prop to `onExcalidrawAPI`, so `DrawingView.tsx`,
-`ExcalidrawWrapper.tsx`, and `lib/export.ts` migrate with it.
+the `excalidrawAPI` prop to `onExcalidrawAPI`, so `excalidrawMount.ts`,
+`view.ts`, and `lib/export.ts` migrate with it.
 
 Known limitation: dark-mode **export** (PNG via `exportToBlob`) still mixes raw
 images with the theme filter (#8365) — out of scope for this module.
@@ -194,19 +194,19 @@ companion for Excalifont) is 209 of them.
   theme-independent value. Legacy files carrying `#ffffff` are loaded
   transparent too.
 
-## Vendor quarantine & agent coverage limits
+## Native view & agent coverage limits
 
-Drawing runs as a lazy React vendor island (`@excalidraw/excalidraw`) mounted
-behind a native `BasaltView` adapter in the single host React escape root
-(`VENDOR_AGENT_COVERAGE_LIMITS` in `shared/components/VendorViewProps.ts`).
+Drawing is a native imperative `BasaltView` (`view.ts`) with a native DOM shell,
+`drawingChrome.ts` controls over `@workspace/ui` vanilla primitives, and an
+imperative transclusion overlay (`transclusion/transclusionLayer.ts`).
+`excalidrawMount.ts` is the sole leaf-local `React.createElement(Excalidraw)`
+adapter, lazily loaded with the feature chunk.
 
-- **Covered agent surfaces:** none inside the Drawing vendor island. Host-owned
-  shell chrome outside the island (tabs, ribbon, status bar, host overlays)
-  remains agent-legible through vanilla primitives.
-- **Uncovered island controls:** `DrawingHeaderActions` dropdown actions (mode
-  toggle, export SVG/PNG, zoom to fit, load library URL), conflict/action
-  banners, and raw Markdown textarea mode render plain HTML through
-  `lib/vendorUi.tsx` with zero `@ui-sdk/core` descriptors.
-- **Uncovered upstream internals:** Excalidraw's internal toolbar, style
-  inspector, library drawer, and HTML canvas drawing surface/pointer gestures
-  are upstream React-only UI without `@ui-sdk/core` agent descriptors.
+- **Covered agent surfaces:** the Drawing settings menu (mode toggle, zoom to
+  fit, export SVG/PNG, load library URL), conflict/action banner buttons, and
+  transclusion frame open buttons expose `@ui-sdk/core` descriptors through the
+  vanilla primitive mounts.
+- **Uncovered surfaces:** the raw Markdown textarea is a native text control;
+  upstream Excalidraw's internal toolbar, style inspector, library drawer, and
+  HTML canvas drawing surface/pointer gestures are React-only UI without
+  `@ui-sdk/core` agent descriptors.

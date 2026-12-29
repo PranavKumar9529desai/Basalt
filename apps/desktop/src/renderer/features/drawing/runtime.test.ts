@@ -1,8 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { SceneSnapshot } from "./lib/scene";
 import {
   activateDrawingRuntime,
   createDrawingFeatureState,
+  createDrawingViewDescriptor,
+  DRAWING_VIEW_DESCRIPTOR_META,
   drawingRuntimeDescriptor,
   installDrawingFeatureState,
   type DrawingRuntimeController,
@@ -31,6 +33,41 @@ describe("drawing runtime activation", () => {
     expect(runtime.controller.mapColorForDarkCanvas("transparent")).toBeNull();
     expect(runtime.controller.darkModePreInvert("#0d0e12")).toMatch(/^#[0-9a-f]{6}$/);
     runtime.dispose();
+  });
+
+  it("describes the native drawing view with a lazy view factory", async () => {
+    expect(DRAWING_VIEW_DESCRIPTOR_META).toMatchObject({
+      type: "drawing",
+      glyph: "excalidraw",
+      name: "Drawing",
+      placement: "both",
+      dataMode: "text",
+      canRename: true,
+    });
+    expect(DRAWING_VIEW_DESCRIPTOR_META.extensions).toEqual([
+      ".excalidraw.md",
+      ".drawing.md",
+      ".excalidraw",
+    ]);
+    const inner = {
+      type: "drawing",
+      mount: () => {},
+      dispose: () => {},
+    };
+    const { createLazyBasaltView } = await import("../../app-shell/lazyView");
+    const load = vi.fn(async () => inner);
+    const descriptor = createDrawingViewDescriptor((_ctx) =>
+      createLazyBasaltView("drawing", load),
+    );
+    expect(descriptor).toMatchObject(DRAWING_VIEW_DESCRIPTOR_META);
+    const view = descriptor.createView!({} as never);
+    expect(view.type).toBe("drawing");
+    expect(load).not.toHaveBeenCalled();
+    view.mount({} as HTMLElement, {} as never);
+    await Promise.resolve();
+    expect(load).toHaveBeenCalledTimes(1);
+    view.onShow?.();
+    view.dispose();
   });
 
   it("resets/disposes drawing interaction state and isolates the installed owner", () => {

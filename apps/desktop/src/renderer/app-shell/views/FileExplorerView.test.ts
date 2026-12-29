@@ -235,9 +235,6 @@ describe("createFileExplorerBasaltView on ViewHost", () => {
     const h = makeHarness();
     const descriptor = createBuiltinViewDescriptors({
       services: {} as never,
-      getEscapeRoot: async () => {
-        throw new Error("unused");
-      },
       presentation: h.presentation,
     }).find((candidate) => candidate.type === "file-explorer");
     expect(descriptor).toBeDefined();

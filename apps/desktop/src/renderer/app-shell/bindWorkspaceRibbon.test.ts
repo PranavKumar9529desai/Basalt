@@ -1,3 +1,5 @@
+// @vitest-environment jsdom
+import "@workspace/ui/test/setup";
 import { EventBus } from "@workspace/app-api";
 import { createCommandService } from "@workspace/commands/pure";
 import { describe, expect, it } from "vitest";

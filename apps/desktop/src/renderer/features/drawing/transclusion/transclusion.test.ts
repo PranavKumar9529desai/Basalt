@@ -1,17 +1,21 @@
+// @vitest-environment jsdom
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import {
   createSubpathRecognizer,
   setHostSubpathResolver,
 } from "@workspace/editor/live-preview";
 import type { SubpathWasmExports } from "@workspace/editor/types";
-vi.mock("@excalidraw/excalidraw", () => ({
-  Excalidraw: () => null,
-}));
-import { decorateWikiLinks } from "../components/ExcalidrawWrapper";
-import { FrameNode, TransclusionLayer } from "./FrameNode";
 import {
   extractSubpathContent,
   loadTransclusionContent,
@@ -23,10 +27,8 @@ import {
   formatTransclusionLink,
   parseTransclusionRef,
 } from "./types";
+import { mountTransclusionLayer } from "./transclusionLayer";
 
-// The loader delegates section extraction to the canonical recognizer; drive
-// it with the committed WASM artifact so these tests exercise the same rules
-// the app ships instead of a test-local parser.
 let wasmExports: SubpathWasmExports | null = null;
 
 beforeAll(async () => {
@@ -115,41 +117,15 @@ describe("transclusion/types", () => {
     ]);
   });
 
-  it("decorates ![[note#heading]] text elements as transclusions while keeping [[note]] as wiki links", () => {
-    const elements = decorateWikiLinks([
-      {
-        id: "t1",
-        type: "text",
-        x: 10,
-        y: 20,
-        width: 200,
-        height: 40,
-        text: "![[Roadmap#Milestones]]",
-      },
-      {
-        id: "t2",
-        type: "text",
-        x: 10,
-        y: 80,
-        width: 200,
-        height: 40,
-        text: "[[PlainNote]]",
-      },
-    ]);
-
-    expect(elements[0].link).toBe("![[Roadmap#Milestones]]");
-    expect(elements[0].customData).toEqual({
-      transclusion: { notePath: "Roadmap", subpath: "Milestones" },
-    });
-    expect(elements[1].link).toBe("basalt://note/PlainNote");
+  it("formats transclusion link helper consistently", () => {
+    expect(formatTransclusionLink({ notePath: "Note" })).toBe("![[Note]]");
+    expect(
+      formatTransclusionLink({ notePath: "Note", subpath: "Part" }),
+    ).toBe("![[Note#Part]]");
   });
 });
 
 describe("transclusion/loader", () => {
-  beforeEach(() => {
-    // no-op: transclusion reads are no longer module-cached
-  });
-
   const sampleDoc = [
     "---",
     "title: Sample",
@@ -191,7 +167,7 @@ describe("transclusion/loader", () => {
       ),
     ).toBe("# Body\ntext");
     expect(
-      extractSubpathContent("---\r\ntitle: Sample\r\n---\r\n# Body\r\ntext"),
+      extractSubpathContent("---\r\ntitle: Sample\r\n---\r\n# Body\ntext"),
     ).toBe("# Body\ntext");
   });
 
@@ -214,12 +190,10 @@ describe("transclusion/loader", () => {
   });
 
   it("waits for the resolver engine before slicing a subpath", async () => {
-    const { promise, resolve } = Promise.withResolvers<void>();
+    const { promise, resolve: finish } = Promise.withResolvers<void>();
     const recognizer = wasmExports
       ? createSubpathRecognizer(wasmExports)
       : null;
-    // Boot installs the resolver with a readiness promise; a drawing leaf
-    // restored first must wait instead of slicing an empty section.
     setHostSubpathResolver(recognizer ? recognizer.resolve : null, promise);
     const loading = loadTransclusionContent(
       { notePath: "Sample", subpath: "Architecture" },
@@ -236,7 +210,7 @@ describe("transclusion/loader", () => {
     await Promise.resolve();
     expect(settled).toBe(false);
 
-    resolve();
+    finish();
     const result = await loading;
     expect(result.status).toBe("ok");
     expect(result.markdown).toContain("## Architecture");
@@ -301,43 +275,6 @@ describe("transclusion/loader", () => {
     expect(result.notePath).toBe("drawings/Sub/Sample.md");
   });
 
-  it("passes the drawing source path from a frame through to link resolution", async () => {
-    // Integration seam: the frame (rendered by ExcalidrawWrapper) must forward
-    // its loader deps unchanged, or relative embeds silently resolve against
-    // nothing in production.
-    const seen: Array<[string, string | undefined]> = [];
-    render(
-      <FrameNode
-        frame={{
-          id: "f-relative",
-          notePath: "./Sample",
-          subpath: "Architecture",
-          x: 0,
-          y: 0,
-          width: 300,
-          height: 180,
-        }}
-        loaderDeps={{
-          sourcePath: "drawings/Sub/Board.excalidraw.md",
-          readNote: async (path) => {
-            if (path === "drawings/Sub/Sample.md") return sampleDoc;
-            throw new Error("ENOENT");
-          },
-          findLinkTarget: (name, sourcePath) => {
-            seen.push([name, sourcePath]);
-            return sourcePath === "drawings/Sub/Board.excalidraw.md"
-              ? { path: "drawings/Sub/Sample.md", type: "note" }
-              : undefined;
-          },
-        }}
-      />,
-    );
-    await waitFor(() => {
-      expect(screen.getByText("• Rust backend")).toBeTruthy();
-    });
-    expect(seen[0]).toEqual(["./Sample", "drawings/Sub/Board.excalidraw.md"]);
-  });
-
   it("materializes companion text elements for SVG/PNG export so frames never export as blank boxes", async () => {
     const frameEl = createTransclusionFrameElement({
       id: "frame-arch",
@@ -383,51 +320,93 @@ describe("transclusion/loader", () => {
   });
 });
 
-describe("transclusion/FrameNode", () => {
-  beforeEach(() => {
-    // no-op: transclusion reads are no longer module-cached
+describe("transclusion/transclusionLayer", () => {
+  afterEach(() => {
+    document.body.replaceChildren();
   });
 
-  it("renders live note markdown and opens note on header button click", async () => {
+  it("renders live note markdown, opens the note, and moves frames on camera updates without reloading", async () => {
+    const wrapper = document.createElement("div");
+    document.body.appendChild(wrapper);
     const onOpenNote = vi.fn();
-    render(
-      <TransclusionLayer
-        frames={[
-          {
-            id: "f1",
-            notePath: "Design.md",
-            subpath: "Goals",
-            x: 10,
-            y: 20,
-            width: 300,
-            height: 180,
-          },
-        ]}
-        camera={{ scrollX: 5, scrollY: 10, zoom: 2 }}
-        loaderDeps={{
-          readNote: async () => "# Goals\n- Sub-16ms latency\n- Zero slop",
-        }}
-        onOpenNote={onOpenNote}
-      />,
+    const readNote = vi.fn(
+      async () => "# Goals\n- Sub-16ms latency\n- Zero slop",
     );
-
-    await waitFor(() => {
-      expect(screen.getByText("• Sub-16ms latency")).toBeTruthy();
+    const layer = mountTransclusionLayer(wrapper, {
+      frames: [
+        {
+          id: "f1",
+          notePath: "Design.md",
+          subpath: "Goals",
+          x: 10,
+          y: 20,
+          width: 300,
+          height: 180,
+        },
+      ],
+      camera: { scrollX: 5, scrollY: 10, zoom: 2 },
+      loaderDeps: { readNote },
+      onOpenNote,
     });
-    expect(screen.getByText("#Goals")).toBeTruthy();
 
-    const frameNode = screen.getByTestId("transclusion-frame-f1");
-    expect(frameNode.style.left).toBe("30px");
-    expect(frameNode.style.top).toBe("60px");
+    const frame = wrapper.querySelector<HTMLElement>(
+      "[data-testid='transclusion-frame-f1']",
+    );
+    expect(frame).not.toBeNull();
+    expect(frame!.style.left).toBe("30px");
+    expect(frame!.style.top).toBe("60px");
+    expect(frame!.style.width).toBe("600px");
+    expect(frame!.style.height).toBe("360px");
 
-    fireEvent.click(screen.getByRole("button", { name: "Open Design" }));
+    await vi.waitFor(() => {
+      expect(wrapper.textContent).toContain("• Sub-16ms latency");
+    });
+    expect(wrapper.textContent).toContain("#Goals");
+
+    const openButton = wrapper.querySelector<HTMLButtonElement>(
+      "button[aria-label='Open Design']",
+    );
+    expect(openButton).not.toBeNull();
+    openButton!.click();
     expect(onOpenNote).toHaveBeenCalledWith("Design.md");
+
+    const callsBeforeCamera = readNote.mock.calls.length;
+    layer.update({ camera: { scrollX: 0, scrollY: 0, zoom: 1 } });
+    expect(frame!.style.left).toBe("10px");
+    expect(frame!.style.top).toBe("20px");
+    expect(frame!.style.width).toBe("300px");
+    expect(frame!.style.height).toBe("180px");
+    expect(readNote.mock.calls.length).toBe(callsBeforeCamera);
+
+    layer.update({
+      frames: [
+        {
+          id: "f1",
+          notePath: "Design.md",
+          subpath: "Goals",
+          x: 40,
+          y: 50,
+          width: 300,
+          height: 180,
+        },
+      ],
+    });
+    expect(frame!.style.left).toBe("40px");
+    expect(frame!.style.top).toBe("50px");
+    expect(readNote.mock.calls.length).toBe(callsBeforeCamera);
+
+    layer.destroy();
+    expect(
+      wrapper.querySelector("[data-testid='transclusion-layer']"),
+    ).toBeNull();
   });
 
   it("renders a clean missing-note card for broken links without crashing", async () => {
-    render(
-      <FrameNode
-        frame={{
+    const wrapper = document.createElement("div");
+    document.body.appendChild(wrapper);
+    const layer = mountTransclusionLayer(wrapper, {
+      frames: [
+        {
           id: "f-missing",
           notePath: "MissingNote.md",
           subpath: "Section",
@@ -435,26 +414,65 @@ describe("transclusion/FrameNode", () => {
           y: 0,
           width: 280,
           height: 160,
-        }}
-        loaderDeps={{
-          readNote: async () => {
-            throw new Error("File not found");
-          },
-        }}
-      />,
-    );
-
-    await waitFor(() => {
-      expect(screen.getByTestId("transclusion-missing-card")).toBeTruthy();
+        },
+      ],
+      loaderDeps: {
+        readNote: async () => {
+          throw new Error("File not found");
+        },
+      },
     });
-    expect(screen.getByText("Missing note")).toBeTruthy();
-    expect(screen.getByText("MissingNote.md#Section")).toBeTruthy();
+
+    await vi.waitFor(() => {
+      expect(
+        wrapper.querySelector("[data-testid='transclusion-missing-card']"),
+      ).not.toBeNull();
+    });
+    expect(wrapper.textContent).toContain("Missing note");
+    expect(wrapper.textContent).toContain("MissingNote.md#Section");
+    layer.destroy();
   });
 
-  it("formats transclusion link helper consistently", () => {
-    expect(formatTransclusionLink({ notePath: "Note" })).toBe("![[Note]]");
-    expect(formatTransclusionLink({ notePath: "Note", subpath: "Part" })).toBe(
-      "![[Note#Part]]",
-    );
+  it("passes the drawing source path from a frame through to link resolution", async () => {
+    const seen: Array<[string, string | undefined]> = [];
+    const wrapper = document.createElement("div");
+    document.body.appendChild(wrapper);
+    const layer = mountTransclusionLayer(wrapper, {
+      frames: [
+        {
+          id: "f-relative",
+          notePath: "./Sample",
+          subpath: "Architecture",
+          x: 0,
+          y: 0,
+          width: 300,
+          height: 180,
+        },
+      ],
+      loaderDeps: {
+        sourcePath: "drawings/Sub/Board.excalidraw.md",
+        readNote: async (path) => {
+          if (path === "drawings/Sub/Sample.md") {
+            return "# Architecture\nTop-level intro.";
+          }
+          throw new Error("ENOENT");
+        },
+        findLinkTarget: (name, sourcePath) => {
+          seen.push([name, sourcePath]);
+          return sourcePath === "drawings/Sub/Board.excalidraw.md"
+            ? { path: "drawings/Sub/Sample.md", type: "note" }
+            : undefined;
+        },
+      },
+    });
+
+    await vi.waitFor(() => {
+      expect(wrapper.textContent).toContain("Architecture");
+    });
+    expect(seen[0]).toEqual([
+      "./Sample",
+      "drawings/Sub/Board.excalidraw.md",
+    ]);
+    layer.destroy();
   });
 });

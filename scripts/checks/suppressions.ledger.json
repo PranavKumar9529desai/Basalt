@@ -1,6 +1,5 @@
 {
   "apps/desktop/src/core/addon.ts": 1,
-  "apps/desktop/src/renderer/features/drawing/components/DrawingPreview.tsx": 1,
   "packages/editor/src/block-widgets/contract.ts": 1,
   "packages/editor/src/input/paste-cleaner.ts": 4,
   "packages/editor/src/insert/engine.ts": 1

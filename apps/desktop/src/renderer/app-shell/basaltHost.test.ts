@@ -8,7 +8,6 @@ import { useVaultSwitchStore } from "../shared/session/vaultSwitch";
 import type { BootResult } from "../features/vault";
 import type { AppUpdateSnapshot } from "@workspace/platform";
 import { BasaltHost, type BasaltHostState } from "./basaltHost";
-import type { VendorEscapeRoot } from "./vendorEscapeRoot";
 
 function makeBoot(overrides: Partial<BootResult> = {}): BootResult {
   return {
@@ -53,27 +52,6 @@ function makeBoot(overrides: Partial<BootResult> = {}): BootResult {
   };
 }
 
-function createMockEscapeRoot() {
-  let disposed = false;
-  const root: VendorEscapeRoot = {
-    rootEl: document.createElement("div"),
-    overlayEl: document.createElement("div"),
-    mountLeaf: vi.fn(() => document.createElement("div")),
-    updateLeaf: vi.fn(),
-    setLeafVisible: vi.fn(),
-    unmountLeaf: vi.fn(),
-    getLeafHostEl: vi.fn(() => null),
-    getMountedLeafIds: vi.fn(() => []),
-    dispose() {
-      disposed = true;
-    },
-  };
-  return {
-    isDisposed: () => disposed,
-    load: vi.fn(async (_containerEl: HTMLElement) => root),
-  };
-}
-
 function createRootEl(): HTMLDivElement {
   const el = document.createElement("div");
   el.id = "root";
@@ -110,14 +88,12 @@ describe("BasaltHost", () => {
   });
 
   it("boots into Splash with no VaultRuntime when vault_path is null", async () => {
-    const escape = createMockEscapeRoot();
     transport.setResult("boot", makeBoot({ vault_path: null, status: "no_vault" }));
     const states: BasaltHostState[] = [];
     host = new BasaltHost({
       rootEl,
       transport,
       listen: transport.listen,
-      loadVendorEscapeRoot: escape.load,
       runContributions: vi.fn(),
       schedulePreloads: vi.fn(),
       writeReport: vi.fn(),
@@ -130,7 +106,6 @@ describe("BasaltHost", () => {
     expect(states).toContain("splash");
     expect(host.runtime).toBeNull();
     expect(getAppRuntime()).toBeNull();
-    expect(escape.load).not.toHaveBeenCalled();
     await vi.waitFor(() => {
       expect(rootEl.querySelector("[data-basalt-vault-splash]")).not.toBeNull();
     });
@@ -138,7 +113,6 @@ describe("BasaltHost", () => {
   });
 
   it("consumes and deletes the one-shot earlyIpc handoff and boots Active", async () => {
-    const escape = createMockEscapeRoot();
     const bootPayload = makeBoot({ vault_path: "/vaults/early" });
     const treeBytes = [
       {
@@ -161,7 +135,6 @@ describe("BasaltHost", () => {
       rootEl,
       transport,
       listen: transport.listen,
-      loadVendorEscapeRoot: escape.load,
       runContributions: vi.fn(),
       schedulePreloads: vi.fn(),
       writeReport: vi.fn(),
@@ -179,7 +152,6 @@ describe("BasaltHost", () => {
   });
 
   it("enters BootError and renders imperative recovery actions when boot throws", async () => {
-    const escape = createMockEscapeRoot();
     const reloadWindow = vi.fn();
     const resetLayout = vi.fn(async () => {});
     transport.setResult("boot", () => {
@@ -190,7 +162,6 @@ describe("BasaltHost", () => {
       rootEl,
       transport,
       listen: transport.listen,
-      loadVendorEscapeRoot: escape.load,
       runContributions: vi.fn(),
       reloadWindow,
       resetLayout,
@@ -201,7 +172,6 @@ describe("BasaltHost", () => {
     await expect(host.boot()).rejects.toThrow("corrupt workspace snapshot");
     expect(host.state.get()).toBe("boot-error");
     expect(host.overlayHost.isBootErrorVisible).toBe(true);
-    expect(escape.load).not.toHaveBeenCalled();
 
     const resetBtn = await vi.waitFor(() => {
       const btn = rootEl.querySelector<HTMLButtonElement>(
@@ -218,7 +188,6 @@ describe("BasaltHost", () => {
   });
 
   it("switches vaults in order, replaces vault settings overlay, and keeps host services alive", async () => {
-    const escape = createMockEscapeRoot();
     transport.setResult(
       "boot",
       makeBoot({
@@ -241,7 +210,6 @@ describe("BasaltHost", () => {
       rootEl,
       transport,
       listen: transport.listen,
-      loadVendorEscapeRoot: escape.load,
       runContributions: vi.fn(),
       schedulePreloads: vi.fn(),
       writeReport: vi.fn(),
@@ -322,13 +290,11 @@ describe("BasaltHost", () => {
   });
 
   it("aborts switch with actionable error when documents stay dirty after retry", async () => {
-    const escape = createMockEscapeRoot();
     transport.setResult("boot", makeBoot({ vault_path: "/vaults/a" }));
     host = new BasaltHost({
       rootEl,
       transport,
       listen: transport.listen,
-      loadVendorEscapeRoot: escape.load,
       runContributions: vi.fn(),
       schedulePreloads: vi.fn(),
       writeReport: vi.fn(),
@@ -353,13 +319,11 @@ describe("BasaltHost", () => {
   });
 
   it("aborts switch on flush timeout while keeping the active runtime intact", async () => {
-    const escape = createMockEscapeRoot();
     transport.setResult("boot", makeBoot({ vault_path: "/vaults/a" }));
     host = new BasaltHost({
       rootEl,
       transport,
       listen: transport.listen,
-      loadVendorEscapeRoot: escape.load,
       runContributions: vi.fn(),
       schedulePreloads: vi.fn(),
       writeReport: vi.fn(),
@@ -379,14 +343,12 @@ describe("BasaltHost", () => {
   });
 
   it("blocks requestClose when flush fails and restores active state when flush succeeds", async () => {
-    const escape = createMockEscapeRoot();
     transport.setResult("boot", makeBoot({ vault_path: "/vaults/a" }));
     transport.setResult("flush_and_close", undefined);
     host = new BasaltHost({
       rootEl,
       transport,
       listen: transport.listen,
-      loadVendorEscapeRoot: escape.load,
       runContributions: vi.fn(),
       schedulePreloads: vi.fn(),
       writeReport: vi.fn(),
@@ -408,33 +370,25 @@ describe("BasaltHost", () => {
   });
 
   it("disposes cleanly and clears the active host reference", async () => {
-    const escape = createMockEscapeRoot();
     transport.setResult("boot", makeBoot({ vault_path: "/vaults/a" }));
     host = new BasaltHost({
       rootEl,
       transport,
       listen: transport.listen,
-      loadVendorEscapeRoot: escape.load,
       runContributions: vi.fn(),
       schedulePreloads: vi.fn(),
       writeReport: vi.fn(),
     });
     await host.boot();
     expect(getActiveBasaltHost()).toBe(host);
-    await (
-      host as unknown as { ensureVendorEscapeRoot(): Promise<VendorEscapeRoot> }
-    ).ensureVendorEscapeRoot();
 
     host.dispose();
     expect(getActiveBasaltHost()).toBeNull();
     expect(getAppRuntime()).toBeNull();
-    expect(escape.isDisposed()).toBe(true);
     host = null;
   });
 
   it("owns isolated per-host services, resets drag/context/scopes on switch, and gates dev globals", async () => {
-    const escapeA = createMockEscapeRoot();
-    const escapeB = createMockEscapeRoot();
     const transportA = createFakeTransport();
     const transportB = createFakeTransport();
     transportA.setResult("boot", makeBoot({ vault_path: "/vaults/a" }));
@@ -446,7 +400,6 @@ describe("BasaltHost", () => {
       rootEl,
       transport: transportA,
       listen: transportA.listen,
-      loadVendorEscapeRoot: escapeA.load,
       runContributions: vi.fn(),
       schedulePreloads: vi.fn(),
       writeReport: vi.fn(),
@@ -456,7 +409,6 @@ describe("BasaltHost", () => {
       rootEl: document.createElement("div"),
       transport: transportB,
       listen: transportB.listen,
-      loadVendorEscapeRoot: escapeB.load,
       runContributions: vi.fn(),
       schedulePreloads: vi.fn(),
       writeReport: vi.fn(),
@@ -512,7 +464,6 @@ describe("BasaltHost", () => {
   });
 
   it("keeps the active runtime, transport generation, and events usable when set_vault fails", async () => {
-    const escape = createMockEscapeRoot();
     transport.setResult("boot", makeBoot({ vault_path: "/vaults/a" }));
     transport.setResult("set_vault", () => {
       throw new Error("vault database busy");
@@ -523,7 +474,6 @@ describe("BasaltHost", () => {
         rootEl,
         transport,
         listen: transport.listen,
-        loadVendorEscapeRoot: escape.load,
         runContributions: vi.fn(),
         schedulePreloads: vi.fn(),
         writeReport: vi.fn(),
@@ -557,7 +507,6 @@ describe("BasaltHost", () => {
   });
 
   it("mounts Splash instead of leaving a blank screen when switchVault fails without an active runtime", async () => {
-    const escape = createMockEscapeRoot();
     transport.setResult("boot", makeBoot({ vault_path: null, status: "no_vault" }));
     transport.setResult("set_vault", () => {
       throw new Error("missing vault");
@@ -568,7 +517,6 @@ describe("BasaltHost", () => {
         rootEl,
         transport,
         listen: transport.listen,
-        loadVendorEscapeRoot: escape.load,
         runContributions: vi.fn(),
         schedulePreloads: vi.fn(),
         writeReport: vi.fn(),
@@ -588,13 +536,11 @@ describe("BasaltHost", () => {
   });
 
   it("closes the active vault through clear_vault after a clean flush and returns to Splash", async () => {
-    const escape = createMockEscapeRoot();
     transport.setResult("boot", makeBoot({ vault_path: "/vaults/a" }));
     host = new BasaltHost({
       rootEl,
       transport,
       listen: transport.listen,
-      loadVendorEscapeRoot: escape.load,
       runContributions: vi.fn(),
       schedulePreloads: vi.fn(),
       writeReport: vi.fn(),
@@ -640,13 +586,11 @@ describe("BasaltHost", () => {
   });
 
   it("keeps the active vault clean and usable when clear_vault fails", async () => {
-    const escape = createMockEscapeRoot();
     transport.setResult("boot", makeBoot({ vault_path: "/vaults/a" }));
     host = new BasaltHost({
       rootEl,
       transport,
       listen: transport.listen,
-      loadVendorEscapeRoot: escape.load,
       runContributions: vi.fn(),
       schedulePreloads: vi.fn(),
       writeReport: vi.fn(),
@@ -672,13 +616,11 @@ describe("BasaltHost", () => {
   });
 
   it("does not call clear_vault when the close flush barrier fails", async () => {
-    const escape = createMockEscapeRoot();
     transport.setResult("boot", makeBoot({ vault_path: "/vaults/a" }));
     host = new BasaltHost({
       rootEl,
       transport,
       listen: transport.listen,
-      loadVendorEscapeRoot: escape.load,
       runContributions: vi.fn(),
       schedulePreloads: vi.fn(),
       writeReport: vi.fn(),
@@ -697,7 +639,6 @@ describe("BasaltHost", () => {
   });
 
   it("routes createNewVault through the guarded switch barrier and overlay/scope reset", async () => {
-    const escape = createMockEscapeRoot();
     transport.setResult("boot", makeBoot({ vault_path: "/vaults/a" }));
     transport.setResult(
       "create_new_vault",
@@ -710,7 +651,6 @@ describe("BasaltHost", () => {
         rootEl,
         transport,
         listen: transport.listen,
-        loadVendorEscapeRoot: escape.load,
         runContributions: vi.fn(),
         schedulePreloads: vi.fn(),
         writeReport: vi.fn(),
@@ -751,7 +691,6 @@ describe("BasaltHost", () => {
   });
 
   it("owns host-lifetime update state across vault switches, syncs autoCheckUpdates, and runs app:check-for-updates", async () => {
-    const escape = createMockEscapeRoot();
     const updateSnapshot = (
       overrides: Partial<AppUpdateSnapshot> = {},
     ): AppUpdateSnapshot => ({
@@ -804,7 +743,6 @@ describe("BasaltHost", () => {
       rootEl,
       transport,
       listen: transport.listen,
-      loadVendorEscapeRoot: escape.load,
       runContributions: vi.fn(),
       schedulePreloads: vi.fn(),
       writeReport: vi.fn(),
@@ -888,13 +826,11 @@ describe("BasaltHost", () => {
     });
     try {
       window.localStorage.removeItem("basalt:last-vault-hint");
-      const escape = createMockEscapeRoot();
       transport.setResult("boot", makeBoot({ vault_path: null, status: "no_vault" }));
       host = new BasaltHost({
         rootEl,
         transport,
         listen: transport.listen,
-        loadVendorEscapeRoot: escape.load,
         runContributions: vi.fn(),
         schedulePreloads: vi.fn(),
         writeReport: vi.fn(),
@@ -925,7 +861,6 @@ describe("BasaltHost", () => {
         rootEl,
         transport,
         listen: transport.listen,
-        loadVendorEscapeRoot: escape.load,
         runContributions: vi.fn(),
         schedulePreloads: vi.fn(),
         writeReport: vi.fn(),
@@ -950,7 +885,6 @@ describe("BasaltHost", () => {
   });
 
   it("splits vault boot into synchronous Phase A and post-paint Phase B", async () => {
-    const escape = createMockEscapeRoot();
     const runContributions = vi.fn();
     const schedulePreloads = vi.fn();
     transport.setResult("boot", makeBoot({ vault_path: "/vaults/two-phase" }));
@@ -958,7 +892,6 @@ describe("BasaltHost", () => {
       rootEl,
       transport,
       listen: transport.listen,
-      loadVendorEscapeRoot: escape.load,
       runContributions,
       schedulePreloads,
       writeReport: vi.fn(),
@@ -992,7 +925,6 @@ describe("BasaltHost", () => {
   });
 
   it("flushes pending Phase B synchronously on early keydown", async () => {
-    const escape = createMockEscapeRoot();
     const runContributions = vi.fn();
     const schedulePreloads = vi.fn();
     transport.setResult("boot", makeBoot({ vault_path: "/vaults/keydown" }));
@@ -1000,7 +932,6 @@ describe("BasaltHost", () => {
       rootEl,
       transport,
       listen: transport.listen,
-      loadVendorEscapeRoot: escape.load,
       runContributions,
       schedulePreloads,
       writeReport: vi.fn(),
@@ -1025,7 +956,6 @@ describe("BasaltHost", () => {
   });
 
   it("cancels pending Phase B cleanly on early dispose and switchVault", async () => {
-    const escape = createMockEscapeRoot();
     const runContributions = vi.fn();
     const schedulePreloads = vi.fn();
     transport.setResult("boot", makeBoot({ vault_path: "/vaults/a" }));
@@ -1035,7 +965,6 @@ describe("BasaltHost", () => {
       rootEl,
       transport,
       listen: transport.listen,
-      loadVendorEscapeRoot: escape.load,
       runContributions,
       schedulePreloads,
       writeReport: vi.fn(),
@@ -1061,7 +990,6 @@ describe("BasaltHost", () => {
       rootEl,
       transport,
       listen: transport.listen,
-      loadVendorEscapeRoot: escape.load,
       runContributions: runContributions2,
       schedulePreloads: schedulePreloads2,
       writeReport: vi.fn(),

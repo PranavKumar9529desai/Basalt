@@ -458,9 +458,6 @@ describe("createApp", () => {
     const dispose = registerAppViews(app, {
       services: {} as EditorViewServices,
       presentation: app.presentation,
-      getEscapeRoot: async () => {
-        throw new Error("vendor escape root not used");
-      },
     });
 
     const builtins: Array<{
@@ -481,7 +478,7 @@ describe("createApp", () => {
       { type: "markdown", glyph: "file-text", navigation: true },
       { type: "graph", glyph: "git-fork", navigation: true },
       { type: "canvas", glyph: "layout-dashboard", navigation: true },
-      { type: "drawing", glyph: "pencil", navigation: true },
+      { type: "drawing", glyph: "excalidraw", navigation: true },
       { type: "asset", glyph: "photo", navigation: true },
       { type: "folder", glyph: "folder", navigation: true },
       { type: "base", glyph: "table", navigation: true },
