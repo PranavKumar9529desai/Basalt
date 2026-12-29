@@ -232,11 +232,7 @@ fn count_active_communities(graph: &CsrGraph, labels: &[u32], num_comms: usize) 
     has_edge.into_iter().filter(|&flag| flag).count()
 }
 
-fn build_coarse_graph(
-    graph: &CsrGraph,
-    labels: &[u32],
-    num_comms: usize,
-) -> Option<CsrGraph> {
+fn build_coarse_graph(graph: &CsrGraph, labels: &[u32], num_comms: usize) -> Option<CsrGraph> {
     let mut members: Vec<Vec<usize>> = vec![Vec::new(); num_comms];
     for (node, &comm) in labels.iter().enumerate() {
         if graph.degree[node] > 0.0 {

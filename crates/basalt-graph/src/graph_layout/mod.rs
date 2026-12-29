@@ -15,6 +15,7 @@
 //! cache-thrash bound at 25k nodes. The `theta` opening criterion matches the
 //! primary Obsidian kernel (`.9`); the previous coarser `2.0` diverged from it.
 
+mod classic;
 mod collision;
 mod community;
 mod force_atlas2;
@@ -23,6 +24,7 @@ mod layout_graph;
 #[cfg(not(target_arch = "wasm32"))]
 mod morton;
 mod multilevel;
+mod par_util;
 mod params;
 #[cfg(test)]
 mod phase1_tests;
@@ -32,10 +34,10 @@ mod seed;
 mod tests;
 
 pub use community::{detect_communities, CommunityResult};
-pub use force_graph::{ForceGraph, LayoutMode};
 #[cfg(not(target_arch = "wasm32"))]
 pub use force_graph::StepTimings;
+pub use force_graph::{ForceGraph, LayoutMode};
+pub use layout_graph::LayoutGraph;
 #[cfg(test)]
 pub(crate) use multilevel::compute_multilevel_positions;
-pub use layout_graph::LayoutGraph;
 pub use params::GraphParams;

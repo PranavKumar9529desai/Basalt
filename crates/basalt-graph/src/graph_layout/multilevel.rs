@@ -12,13 +12,13 @@
 //!    `[hypothesis]`.
 
 use super::force_atlas2::{
-    accumulate_swing_traction, compute_forces_into, integrate_fa2, next_global_speed, rebuild_tree,
-    softened_weight, CsrGraph, Fa2Coeffs, FA2_THETA,
+    compute_forces_and_swing, integrate_fa2, next_global_speed, rebuild_tree, softened_weight,
+    CsrGraph, Fa2Coeffs, FA2_THETA,
 };
 use super::layout_graph::LayoutGraph;
-use super::seed::Lcg;
 use super::params::GraphParams;
 use super::quadtree::QuadTree;
+use super::seed::Lcg;
 
 const COARSE_STOP_NODES: usize = 80;
 const COARSE_STOP_RATIO: f32 = 0.80;
@@ -39,31 +39,80 @@ struct Level {
     mass: Vec<f32>,
 }
 
-/// Compute deterministic multilevel initial positions for `layout`.
+/// Compute deterministic multilevel initial positions for `layout` (interleaved
+/// `[x0, y0, ...]`).
+#[cfg(test)]
 pub(crate) fn compute_multilevel_positions(layout: &LayoutGraph, params: &GraphParams) -> Vec<f32> {
+    let mut tree = QuadTree::with_capacity(layout.node_count);
+    compute_multilevel_positions_with_tree(layout, params, &mut tree)
+}
+
+/// Compute deterministic multilevel initial positions, reusing `tree`'s
+/// scratch buffers (also used for the live simulation).
+#[cfg(test)]
+pub(crate) fn compute_multilevel_positions_with_tree(
+    layout: &LayoutGraph,
+    params: &GraphParams,
+    tree: &mut QuadTree,
+) -> Vec<f32> {
+    let (px, py) = compute_multilevel_positions_soa(layout, params, tree);
+    interleave(&px, &py)
+}
+
+/// SoA entry point used by the seed-aware `ForceGraph` constructors.
+pub(crate) fn compute_multilevel_positions_soa(
+    layout: &LayoutGraph,
+    params: &GraphParams,
+    tree: &mut QuadTree,
+) -> (Vec<f32>, Vec<f32>) {
     let n = layout.node_count;
-    let mut out = vec![0.0f32; n * 2];
+    let mut out_x = vec![0.0f32; n];
+    let mut out_y = vec![0.0f32; n];
     if n == 0 {
-        return out;
+        return (out_x, out_y);
     }
 
     let (conn_ids, orphans) = split_connected_and_orphans(n, &layout.degree);
     if conn_ids.is_empty() {
-        place_sunflower(&mut out, &orphans, params.center, 70.0);
-        return out;
+        place_sunflower_soa(&mut out_x, &mut out_y, &orphans, params.center, 70.0);
+        return (out_x, out_y);
     }
 
-    let conn_pos = layout_connected_multilevel(layout, &conn_ids, params);
+    let (conn_x, conn_y) = layout_connected_multilevel(layout, &conn_ids, params, tree);
     for (ci, &orig) in conn_ids.iter().enumerate() {
-        out[orig * 2] = conn_pos[ci * 2];
-        out[orig * 2 + 1] = conn_pos[ci * 2 + 1];
+        out_x[orig] = conn_x[ci];
+        out_y[orig] = conn_y[ci];
     }
 
     if !orphans.is_empty() {
-        let p95_r = core_p95_radius(&conn_pos, params.center);
-        place_orphan_halo(&mut out, &orphans, params.center, p95_r);
+        let p95_r = core_p95_radius_soa(&conn_x, &conn_y, params.center);
+        place_orphan_halo_soa(&mut out_x, &mut out_y, &orphans, params.center, p95_r);
+    }
+    (out_x, out_y)
+}
+
+/// Interleave SoA coordinate vectors into `[x0, y0, ...]`.
+#[cfg(test)]
+pub(crate) fn interleave(px: &[f32], py: &[f32]) -> Vec<f32> {
+    let n = px.len().min(py.len());
+    let mut out = vec![0.0f32; n * 2];
+    for i in 0..n {
+        out[i * 2] = px[i];
+        out[i * 2 + 1] = py[i];
     }
     out
+}
+
+/// Split interleaved `[x0, y0, ...]` into SoA coordinate vectors.
+pub(crate) fn split_soa(flat: &[f32], n: usize) -> (Vec<f32>, Vec<f32>) {
+    let count = (flat.len() / 2).min(n);
+    let mut px = vec![0.0f32; n];
+    let mut py = vec![0.0f32; n];
+    for i in 0..count {
+        px[i] = flat[i * 2];
+        py[i] = flat[i * 2 + 1];
+    }
+    (px, py)
 }
 
 fn split_connected_and_orphans(n: usize, degree: &[u32]) -> (Vec<usize>, Vec<usize>) {
@@ -83,7 +132,8 @@ fn layout_connected_multilevel(
     layout: &LayoutGraph,
     conn_ids: &[usize],
     params: &GraphParams,
-) -> Vec<f32> {
+    tree: &mut QuadTree,
+) -> (Vec<f32>, Vec<f32>) {
     let conn_n = conn_ids.len();
     let mut remap = vec![u32::MAX; layout.node_count];
     for (ci, &orig) in conn_ids.iter().enumerate() {
@@ -128,7 +178,7 @@ fn layout_connected_multilevel(
         weights = coarse.weights;
     }
 
-    uncoarsen_and_refine(&levels, params)
+    uncoarsen_and_refine(&levels, params, tree)
 }
 
 fn collect_undirected_edges(edges: &[(u32, u32)], remap: &[u32]) -> Vec<(u32, u32)> {
@@ -223,36 +273,45 @@ fn build_coarse_edges(n: usize, csr: &CsrGraph, parent: &[u32]) -> Vec<(u32, u32
     out
 }
 
-fn uncoarsen_and_refine(levels: &[Level], params: &GraphParams) -> Vec<f32> {
+fn uncoarsen_and_refine(
+    levels: &[Level],
+    params: &GraphParams,
+    tree: &mut QuadTree,
+) -> (Vec<f32>, Vec<f32>) {
     let Some(coarsest) = levels.last() else {
-        return Vec::new();
+        return (Vec::new(), Vec::new());
     };
     let mut rng = Lcg::new(0x9E37_79B9);
-    let mut pos = vec![0.0f32; coarsest.n * 2];
+    let mut pos_x = vec![0.0f32; coarsest.n];
+    let mut pos_y = vec![0.0f32; coarsest.n];
     let ids: Vec<usize> = (0..coarsest.n).collect();
-    place_sunflower(&mut pos, &ids, params.center, params.spring_length * 0.45);
+    place_sunflower_soa(
+        &mut pos_x,
+        &mut pos_y,
+        &ids,
+        params.center,
+        params.spring_length * 0.45,
+    );
 
-    let max_n = levels[0].n;
-    let mut tree = QuadTree::with_capacity(max_n);
-    let mut force = Vec::with_capacity(max_n * 2);
-
-    refine_level(coarsest, &mut pos, &mut tree, &mut force, params, 64);
+    refine_level(coarsest, &mut pos_x, &mut pos_y, tree, params, 64);
 
     for li in (0..levels.len().saturating_sub(1)).rev() {
         let level = &levels[li];
         let jitter = (params.spring_length * 0.12).max(12.0);
-        let mut fine_pos = vec![0.0f32; level.n * 2];
+        let mut fine_x = vec![0.0f32; level.n];
+        let mut fine_y = vec![0.0f32; level.n];
         for i in 0..level.n {
             let p = level.parent[i] as usize;
-            fine_pos[i * 2] = pos[p * 2] + rng.next_signed() * jitter;
-            fine_pos[i * 2 + 1] = pos[p * 2 + 1] + rng.next_signed() * jitter;
+            fine_x[i] = pos_x[p] + rng.next_signed() * jitter;
+            fine_y[i] = pos_y[p] + rng.next_signed() * jitter;
         }
         let steps = refinement_steps_for(level.n);
-        refine_level(level, &mut fine_pos, &mut tree, &mut force, params, steps);
-        pos = fine_pos;
+        refine_level(level, &mut fine_x, &mut fine_y, tree, params, steps);
+        pos_x = fine_x;
+        pos_y = fine_y;
     }
 
-    pos
+    (pos_x, pos_y)
 }
 
 fn refinement_steps_for(n: usize) -> usize {
@@ -269,9 +328,9 @@ fn refinement_steps_for(n: usize) -> usize {
 
 fn refine_level(
     level: &Level,
-    pos: &mut [f32],
+    pos_x: &mut [f32],
+    pos_y: &mut [f32],
     tree: &mut QuadTree,
-    force: &mut Vec<f32>,
     params: &GraphParams,
     steps: usize,
 ) {
@@ -279,42 +338,60 @@ fn refine_level(
     if n < 2 || steps == 0 {
         return;
     }
-    force.resize(n * 2, 0.0);
     let coeffs = Fa2Coeffs::from_params(params);
-    let mut prev = vec![0.0f32; n * 2];
-    let mut vel = vec![0.0f32; n * 2];
+    let mut prev_fx = vec![0.0f32; n];
+    let mut prev_fy = vec![0.0f32; n];
+    let mut fx = vec![0.0f32; n];
+    let mut fy = vec![0.0f32; n];
+    let mut vx = vec![0.0f32; n];
+    let mut vy = vec![0.0f32; n];
     let boost = vec![1.0f32; n];
     let mut global_speed = 1.0f32;
 
     for _ in 0..steps {
-        rebuild_tree(tree, pos, &level.mass, FA2_THETA);
-        compute_forces_into(tree, &level.csr, pos, &level.mass, coeffs, force);
-        let (swing, tract) = accumulate_swing_traction(n, &level.mass, force, &prev);
+        rebuild_tree(tree, pos_x, pos_y, &level.mass, FA2_THETA);
+        let (swing, tract) = compute_forces_and_swing(
+            tree,
+            &level.csr,
+            pos_x,
+            pos_y,
+            &level.mass,
+            &prev_fx,
+            &prev_fy,
+            coeffs,
+            &mut fx,
+            &mut fy,
+        );
         global_speed = next_global_speed(global_speed, swing, tract);
         let _ = integrate_fa2(
-            pos,
-            &mut vel,
-            force,
-            &prev,
+            pos_x,
+            pos_y,
+            &mut vx,
+            &mut vy,
+            &fx,
+            &fy,
+            &prev_fx,
+            &prev_fy,
             &boost,
             global_speed,
             coeffs,
             None,
             1.0,
         );
-        prev.copy_from_slice(force);
+        std::mem::swap(&mut prev_fx, &mut fx);
+        std::mem::swap(&mut prev_fy, &mut fy);
     }
 }
 
-fn core_p95_radius(pos: &[f32], center: [f32; 2]) -> f32 {
-    let n = pos.len() / 2;
+fn core_p95_radius_soa(px: &[f32], py: &[f32], center: [f32; 2]) -> f32 {
+    let n = px.len().min(py.len());
     if n == 0 {
         return 100.0;
     }
     let mut radii: Vec<f32> = (0..n)
         .map(|i| {
-            let dx = pos[i * 2] - center[0];
-            let dy = pos[i * 2 + 1] - center[1];
+            let dx = px[i] - center[0];
+            let dy = py[i] - center[1];
             (dx * dx + dy * dy).sqrt()
         })
         .collect();
@@ -323,16 +400,28 @@ fn core_p95_radius(pos: &[f32], center: [f32; 2]) -> f32 {
     radii[idx.min(radii.len() - 1)].max(120.0)
 }
 
-fn place_sunflower(out: &mut [f32], ids: &[usize], center: [f32; 2], scale: f32) {
+fn place_sunflower_soa(
+    out_x: &mut [f32],
+    out_y: &mut [f32],
+    ids: &[usize],
+    center: [f32; 2],
+    scale: f32,
+) {
     for (k, &id) in ids.iter().enumerate() {
         let r = scale * (k as f32 + 0.5).sqrt();
         let angle = k as f32 * GOLDEN_ANGLE;
-        out[id * 2] = center[0] + r * angle.cos();
-        out[id * 2 + 1] = center[1] + r * angle.sin();
+        out_x[id] = center[0] + r * angle.cos();
+        out_y[id] = center[1] + r * angle.sin();
     }
 }
 
-fn place_orphan_halo(out: &mut [f32], orphans: &[usize], center: [f32; 2], p95_r: f32) {
+fn place_orphan_halo_soa(
+    out_x: &mut [f32],
+    out_y: &mut [f32],
+    orphans: &[usize],
+    center: [f32; 2],
+    p95_r: f32,
+) {
     let inner = p95_r * 1.15;
     let ring_step = 48.0_f32;
     let count = orphans.len();
@@ -340,7 +429,7 @@ fn place_orphan_halo(out: &mut [f32], orphans: &[usize], center: [f32; 2], p95_r
         let t = k as f32 / count.max(1) as f32;
         let r = inner + ring_step * (t * (count as f32 * 0.08).max(1.0)).sqrt();
         let angle = k as f32 * GOLDEN_ANGLE;
-        out[id * 2] = center[0] + r * angle.cos();
-        out[id * 2 + 1] = center[1] + r * angle.sin();
+        out_x[id] = center[0] + r * angle.cos();
+        out_y[id] = center[1] + r * angle.sin();
     }
 }

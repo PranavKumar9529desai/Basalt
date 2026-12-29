@@ -236,7 +236,12 @@ fn path_index(decoded: &DecodedOpen, target: &str) -> usize {
 #[tokio::test]
 async fn open_global_graph_decodes_flags_sizes_landmarks_times_and_bidir_edges() {
     let (_dir, state, _src) = make_test_state();
-    add_note(&state, "a.md", "#proj\n[[b]]\n[[missing]]\n[[c]]\n[[d]]\n[[e]]\n[[f]]\n[[g]]", 100);
+    add_note(
+        &state,
+        "a.md",
+        "#proj\n[[b]]\n[[missing]]\n[[c]]\n[[d]]\n[[e]]\n[[f]]\n[[g]]",
+        100,
+    );
     add_note(&state, "b.md", "[[a]]", 200);
     add_note(&state, "c.md", "", 210);
     add_note(&state, "d.md", "", 220);
@@ -445,7 +450,10 @@ async fn incremental_edit_preserves_survivors_and_seeds_new_nodes_correctly() {
     let linked = path_index(&second, "linked.md");
     let (ax, ay) = old_pos["a.md"];
     let dist = (second.positions[linked * 2] - ax).hypot(second.positions[linked * 2 + 1] - ay);
-    assert!(dist <= 16.0, "connected node should seed near neighbor, got {dist}");
+    assert!(
+        dist <= 16.0,
+        "connected node should seed near neighbor, got {dist}"
+    );
 
     let unlinked = path_index(&second, "unlinked.md");
     let r = second.positions[unlinked * 2].hypot(second.positions[unlinked * 2 + 1]);
@@ -516,8 +524,14 @@ async fn step_pin_unpin_and_respawn_seed_restoration() {
     let restored = decode_open(&graph_session_open(&state, respawn).await.expect("respawn"));
     let ra = path_index(&restored, "a.md");
     let rb = path_index(&restored, "b.md");
-    assert_eq!((restored.positions[ra * 2], restored.positions[ra * 2 + 1]), (11.0, 22.0));
-    assert_eq!((restored.positions[rb * 2], restored.positions[rb * 2 + 1]), (33.0, 44.0));
+    assert_eq!(
+        (restored.positions[ra * 2], restored.positions[ra * 2 + 1]),
+        (11.0, 22.0)
+    );
+    assert_eq!(
+        (restored.positions[rb * 2], restored.positions[rb * 2 + 1]),
+        (33.0, 44.0)
+    );
 }
 
 #[tokio::test]
@@ -535,7 +549,10 @@ async fn session_cap_evicts_oldest_idle_close_and_rejects_stale_token() {
         let session = state.session().expect("session");
         let cache = session.graph_sessions.lock();
         assert_eq!(cache.len(), MAX_GRAPH_SESSIONS);
-        assert!(!cache.contains("sess-0"), "oldest idle session must be evicted");
+        assert!(
+            !cache.contains("sess-0"),
+            "oldest idle session must be evicted"
+        );
         assert!(cache.contains(&format!("sess-{MAX_GRAPH_SESSIONS}")));
     }
 
@@ -555,7 +572,9 @@ async fn session_cap_evicts_oldest_idle_close_and_rejects_stale_token() {
     .expect("double close"));
 
     source.bump();
-    assert!(graph_session_open(&state, default_open("stale")).await.is_err());
+    assert!(graph_session_open(&state, default_open("stale"))
+        .await
+        .is_err());
     assert!(graph_session_step(
         &state,
         GraphSessionStepArgs {
@@ -583,11 +602,21 @@ async fn layout_mode_auto_classic_clustered_and_edge_importance_order() {
     let (_dir, state, _src) = make_test_state();
     // Two tight clusters linked by a single bridge edge, with bidirectional links
     // so both unique edges and reverse-duplicate edges are emitted.
-    add_note(&state, "c1/a.md", "[[c1/b]]\n[[c1/c]]\n[[c1/d]]\n[[c2/a]]", 10);
+    add_note(
+        &state,
+        "c1/a.md",
+        "[[c1/b]]\n[[c1/c]]\n[[c1/d]]\n[[c2/a]]",
+        10,
+    );
     add_note(&state, "c1/b.md", "[[c1/a]]\n[[c1/c]]\n[[c1/d]]", 20);
     add_note(&state, "c1/c.md", "[[c1/a]]\n[[c1/b]]\n[[c1/d]]", 30);
     add_note(&state, "c1/d.md", "[[c1/a]]\n[[c1/b]]\n[[c1/c]]", 40);
-    add_note(&state, "c2/a.md", "[[c2/b]]\n[[c2/c]]\n[[c2/d]]\n[[c1/a]]", 50);
+    add_note(
+        &state,
+        "c2/a.md",
+        "[[c2/b]]\n[[c2/c]]\n[[c2/d]]\n[[c1/a]]",
+        50,
+    );
     add_note(&state, "c2/b.md", "[[c2/a]]\n[[c2/c]]\n[[c2/d]]", 60);
     add_note(&state, "c2/c.md", "[[c2/a]]\n[[c2/b]]\n[[c2/d]]", 70);
     add_note(&state, "c2/d.md", "[[c2/a]]\n[[c2/b]]\n[[c2/c]]", 80);
@@ -601,17 +630,25 @@ async fn layout_mode_auto_classic_clustered_and_edge_importance_order() {
     {
         let session = state.session().expect("session");
         let cache = session.graph_sessions.lock();
-        let entry = cache.entries.iter().find(|e| e.session_id == "lm").expect("entry");
-        assert_eq!(entry.last_effective_mode, LayoutMode::Classic);
+        let entry = cache.find_entry("lm").expect("entry");
+        let state = entry.state.lock();
+        assert_eq!(state.last_effective_mode, LayoutMode::Classic);
     }
 
     // 2. Explicit Classic returns unchanged=false when switching from Auto (config_hash differs).
     let mut classic_args = default_open("lm");
     classic_args.show_tags = false;
     classic_args.layout_mode = GraphLayoutMode::Classic;
-    let d_classic = decode_open(&graph_session_open(&state, classic_args).await.expect("classic"));
+    let d_classic = decode_open(
+        &graph_session_open(&state, classic_args)
+            .await
+            .expect("classic"),
+    );
     assert!(!d_classic.unchanged);
-    assert_eq!(d_classic.positions, d_auto.positions, "Auto on small graph matches Classic");
+    assert_eq!(
+        d_classic.positions, d_auto.positions,
+        "Auto on small graph matches Classic"
+    );
 
     // 3. Switching Classic -> Clustered populates Louvain clusters and re-seeds cleanly.
     let mut clustered_args = default_open("lm");
@@ -636,8 +673,9 @@ async fn layout_mode_auto_classic_clustered_and_edge_importance_order() {
     {
         let session = state.session().expect("session");
         let cache = session.graph_sessions.lock();
-        let entry = cache.entries.iter().find(|e| e.session_id == "lm").expect("entry");
-        assert_eq!(entry.last_effective_mode, LayoutMode::Clustered);
+        let entry = cache.find_entry("lm").expect("entry");
+        let state = entry.state.lock();
+        assert_eq!(state.last_effective_mode, LayoutMode::Clustered);
     }
 
     // 4. Verify importance-ordered edge packing: all non-duplicate edges precede
@@ -666,7 +704,10 @@ async fn layout_mode_auto_classic_clustered_and_edge_importance_order() {
         );
         prev_score = score;
     }
-    assert!(seen_dup, "expected at least one reverse duplicate edge in fixture");
+    assert!(
+        seen_dup,
+        "expected at least one reverse duplicate edge in fixture"
+    );
 }
 
 #[tokio::test]
@@ -678,18 +719,32 @@ async fn clustered_mode_uses_force_atlas2_and_auto_switches_above_5k() {
     let mut args = default_open("fa2");
     args.show_tags = false;
     args.layout_mode = GraphLayoutMode::Clustered;
-    let _ = graph_session_open(&state, args).await.expect("cluster open");
+    let _ = graph_session_open(&state, args)
+        .await
+        .expect("cluster open");
     {
         let session = state.session().expect("session");
         let cache = session.graph_sessions.lock();
-        let entry = cache.entries.iter().find(|e| e.session_id == "fa2").expect("entry");
-        let sim = &entry.sim;
-        assert_eq!(sim.mode(), LayoutMode::Clustered);
+        let entry = cache.find_entry("fa2").expect("entry");
+        let state = entry.state.lock();
+        assert_eq!(state.sim.mode(), LayoutMode::Clustered);
     }
-    assert_eq!(resolve_layout_mode(GraphLayoutMode::Auto, 5_000), LayoutMode::Classic);
-    assert_eq!(resolve_layout_mode(GraphLayoutMode::Auto, 5_001), LayoutMode::Clustered);
-    assert_eq!(resolve_layout_mode(GraphLayoutMode::Classic, 25_000), LayoutMode::Classic);
-    assert_eq!(resolve_layout_mode(GraphLayoutMode::Clustered, 10), LayoutMode::Clustered);
+    assert_eq!(
+        resolve_layout_mode(GraphLayoutMode::Auto, 5_000),
+        LayoutMode::Classic
+    );
+    assert_eq!(
+        resolve_layout_mode(GraphLayoutMode::Auto, 5_001),
+        LayoutMode::Clustered
+    );
+    assert_eq!(
+        resolve_layout_mode(GraphLayoutMode::Classic, 25_000),
+        LayoutMode::Classic
+    );
+    assert_eq!(
+        resolve_layout_mode(GraphLayoutMode::Clustered, 10),
+        LayoutMode::Clustered
+    );
 }
 
 #[tokio::test]
@@ -736,14 +791,21 @@ async fn clustered_session_settles_freezes_and_wakes_on_pin() {
     for _ in 0..10 {
         let d = step(&|_| {});
         assert!(d.settled);
-        assert_eq!(d.positions, frozen.positions, "settled session must not move");
+        assert_eq!(
+            d.positions, frozen.positions,
+            "settled session must not move"
+        );
     }
 
     // Dragging wakes the physics; releasing it settles and freezes again.
     let px = frozen.positions[0] + 250.0;
     let py = frozen.positions[1];
     let woken = step(&|args| {
-        args.pin = Some(GraphPinArgs { index: 0, x: px, y: py });
+        args.pin = Some(GraphPinArgs {
+            index: 0,
+            x: px,
+            y: py,
+        });
         args.alpha_target = Some(0.3);
     });
     assert!(!woken.settled, "pin must wake ForceAtlas2");
@@ -784,7 +846,9 @@ async fn snapshot_cache_hits_on_filter_toggle_and_invalidates_on_revision_bump()
     // Toggle filter flags through graph_session_open: snapshot cache must stay the exact same Arc.
     let mut args = default_open("snap-cache");
     args.show_orphans = false;
-    let _ = graph_session_open(&state, args).await.expect("open no orphans");
+    let _ = graph_session_open(&state, args)
+        .await
+        .expect("open no orphans");
     let (snap2, rev2) = build_snapshot(&session, &state.cached_tree).expect("snap2");
     assert_eq!(rev1, rev2);
     assert!(
@@ -815,7 +879,11 @@ async fn community_cache_reused_across_color_group_and_force_changes() {
     let mut args1 = default_open("comm-1");
     args1.show_tags = false;
     args1.layout_mode = GraphLayoutMode::Clustered;
-    let d1 = decode_open(&graph_session_open(&state, args1.clone()).await.expect("open1"));
+    let d1 = decode_open(
+        &graph_session_open(&state, args1.clone())
+            .await
+            .expect("open1"),
+    );
 
     let session = state.session().expect("session");
     let cached_ptr_1 = {
@@ -834,7 +902,11 @@ async fn community_cache_reused_across_color_group_and_force_changes() {
     let d2 = decode_open(&graph_session_open(&state, args2).await.expect("open2"));
     let cached_ptr_2 = {
         let guard = session.graph_community_cache.lock();
-        assert_eq!(guard.len(), 1, "color/force changes must share topology key");
+        assert_eq!(
+            guard.len(),
+            1,
+            "color/force changes must share topology key"
+        );
         Arc::clone(&guard[0].1)
     };
     assert!(Arc::ptr_eq(&cached_ptr_1, &cached_ptr_2));
@@ -1096,4 +1168,289 @@ async fn vault_session_cancel_clears_open_graph_sessions() {
     session.cancel();
     assert_eq!(session.graph_sessions.lock().len(), 0);
     assert!(!session.graph_sessions.lock().contains("cancel-me"));
+}
+
+#[tokio::test]
+async fn clustered_incremental_refresh_skips_multilevel_and_isolates_mode_buffers() {
+    let (_dir, state, _src) = make_test_state();
+    for i in 0..12 {
+        let next = (i + 1) % 12;
+        add_note(
+            &state,
+            &format!("n{i:02}.md"),
+            &format!("[[n{next:02}]]"),
+            10 + i as u64,
+        );
+    }
+    let mut open = default_open("cluster-inc");
+    open.show_tags = false;
+    open.layout_mode = GraphLayoutMode::Clustered;
+    let first = decode_open(
+        &graph_session_open(&state, open.clone())
+            .await
+            .expect("open"),
+    );
+    let first_entry = {
+        let session = state.session().expect("session");
+        let cache = session.graph_sessions.lock();
+        cache.find_entry("cluster-inc").expect("entry")
+    };
+    {
+        let st = first_entry.state.lock();
+        assert_eq!(st.sim.mode(), LayoutMode::Clustered);
+        assert!(
+            st.sim.classic_buffer_bytes() == 0,
+            "Clustered session must not allocate Classic-only buffers"
+        );
+        assert!(
+            st.sim.clustered_buffer_bytes() > 0,
+            "Clustered session should report its own buffers"
+        );
+        assert!(!st.sim.used_incremental_seed());
+    }
+
+    // Step a few times so positions settle, then add a linked note.
+    let mut last = None;
+    for _ in 0..4 {
+        let bytes = graph_session_step(
+            &state,
+            GraphSessionStepArgs {
+                session_id: "cluster-inc".into(),
+                pin: None,
+                unpin: None,
+                alpha_target: None,
+                forces: None,
+                reheat: None,
+            },
+        )
+        .await
+        .expect("step");
+        last = Some(decode_step(&bytes));
+    }
+    let stepped = last.expect("stepped");
+    let old_pos: Vec<(String, f32, f32)> = first
+        .paths
+        .iter()
+        .enumerate()
+        .map(|(i, p)| {
+            (
+                p.clone(),
+                stepped.positions[i * 2],
+                stepped.positions[i * 2 + 1],
+            )
+        })
+        .collect();
+
+    add_note(&state, "added.md", "[[n00]]", 100);
+    let second = decode_open(
+        &graph_session_open(&state, open)
+            .await
+            .expect("clustered incremental reopen"),
+    );
+    let second_entry = {
+        let session = state.session().expect("session");
+        let cache = session.graph_sessions.lock();
+        cache.find_entry("cluster-inc").expect("entry")
+    };
+    {
+        let st = second_entry.state.lock();
+        assert_eq!(st.sim.mode(), LayoutMode::Clustered);
+        assert!(
+            st.sim.used_incremental_seed(),
+            "Clustered refresh with surviving seeds must skip multilevel layout"
+        );
+        assert_eq!(st.sim.classic_buffer_bytes(), 0);
+    }
+    for (path, x, y) in old_pos {
+        let idx = path_index(&second, &path);
+        assert_eq!(second.positions[idx * 2], x);
+        assert_eq!(second.positions[idx * 2 + 1], y);
+    }
+}
+
+#[tokio::test]
+async fn classic_incremental_refresh_does_not_allocate_clustered_buffers() {
+    let (_dir, state, _src) = make_test_state();
+    add_note(&state, "a.md", "[[b]]", 10);
+    add_note(&state, "b.md", "", 20);
+    let _ = graph_session_open(&state, default_open("classic-mem"))
+        .await
+        .expect("open");
+    let session = state.session().expect("session");
+    let cache = session.graph_sessions.lock();
+    let entry = cache.find_entry("classic-mem").expect("entry");
+    let st = entry.state.lock();
+    assert_eq!(st.sim.mode(), LayoutMode::Classic);
+    assert_eq!(st.sim.clustered_buffer_bytes(), 0);
+    assert!(st.sim.classic_buffer_bytes() > 0);
+}
+
+#[test]
+fn local_scan_filter_matches_csr_path_byte_for_byte() {
+    use basalt_vault::{GraphNodeMeta, GraphSnapshot};
+
+    let nodes = vec![
+        GraphNodeMeta {
+            path: "root.md".into(),
+            tags: vec!["work".into()],
+            is_tag: false,
+            is_folder: false,
+            is_attachment: false,
+            is_unresolved: false,
+            leaf_kind: Some(basalt_types::DocumentKind::Markdown),
+            cluster: 0,
+        },
+        GraphNodeMeta {
+            path: "out.md".into(),
+            tags: vec![],
+            is_tag: false,
+            is_folder: false,
+            is_attachment: false,
+            is_unresolved: false,
+            leaf_kind: Some(basalt_types::DocumentKind::Markdown),
+            cluster: 0,
+        },
+        GraphNodeMeta {
+            path: "in.md".into(),
+            tags: vec![],
+            is_tag: false,
+            is_folder: false,
+            is_attachment: false,
+            is_unresolved: false,
+            leaf_kind: Some(basalt_types::DocumentKind::Markdown),
+            cluster: 0,
+        },
+        GraphNodeMeta {
+            path: "late.md".into(),
+            tags: vec![],
+            is_tag: false,
+            is_folder: false,
+            is_attachment: false,
+            is_unresolved: false,
+            leaf_kind: Some(basalt_types::DocumentKind::Markdown),
+            cluster: 0,
+        },
+        GraphNodeMeta {
+            path: "work".into(),
+            tags: vec![],
+            is_tag: true,
+            is_folder: false,
+            is_attachment: false,
+            is_unresolved: false,
+            leaf_kind: None,
+            cluster: 0,
+        },
+    ];
+    let snap = GraphSnapshot {
+        node_count: nodes.len() as u32,
+        nodes,
+        edges: vec![0, 1, 0, 4, 2, 0, 1, 3],
+        edge_weights: vec![1.0; 4],
+        times: vec![1, 2, 3, 4, 5],
+    };
+    for (forelinks, backlinks, interlinks) in [
+        (true, true, true),
+        (true, false, false),
+        (false, true, true),
+    ] {
+        let mut args = default_open("local-scan");
+        args.local = true;
+        args.local_root = Some("root.md".into());
+        args.local_depth = 1;
+        args.local_forelinks = forelinks;
+        args.local_backlinks = backlinks;
+        args.local_interlinks = interlinks;
+        args.show_tags = true;
+        let scanned = filter::build_filtered_graph(&snap, &args);
+        let csr = filter::build_filtered_graph_with_csr(&snap, &args);
+        assert_eq!(scanned.paths, csr.paths);
+        assert_eq!(scanned.directed_edges, csr.directed_edges);
+        assert_eq!(scanned.edge_flags, csr.edge_flags);
+        assert_eq!(scanned.sim_edges, csr.sim_edges);
+        assert_eq!(scanned.sim_degrees, csr.sim_degrees);
+        assert_eq!(scanned.sizes, csr.sizes);
+        assert_eq!(scanned.landmark_scores, csr.landmark_scores);
+        assert_eq!(scanned.reveal_times, csr.reveal_times);
+        assert_eq!(scanned.color_group_indices, csr.color_group_indices);
+        assert_eq!(scanned.node_flags, csr.node_flags);
+        assert_eq!(scanned.local_root_idx, csr.local_root_idx);
+    }
+}
+
+#[test]
+fn step_and_unchanged_open_frames_match_canonical_le_bytes() {
+    let positions = [1.5f32, -2.25, 3.0, 4.5];
+    let frame = wire::encode_step_response(2, 0.5, true, &positions);
+    let mut expected = Vec::new();
+    expected.extend_from_slice(b"BGST");
+    expected.extend_from_slice(&2u32.to_le_bytes());
+    expected.extend_from_slice(&0.5f32.to_le_bytes());
+    expected.extend_from_slice(&[1u8, 0, 0, 0]);
+    for v in positions {
+        expected.extend_from_slice(&v.to_le_bytes());
+    }
+    assert_eq!(&frame[..], expected.as_slice());
+
+    let frame = wire::encode_open_unchanged(0x0102_0304_0506_0708, 0.75, false, -1, &positions);
+    let mut expected = Vec::new();
+    expected.extend_from_slice(b"BGS1");
+    expected.extend_from_slice(&super::wire::OPEN_VERSION.to_le_bytes());
+    expected.extend_from_slice(&2u32.to_le_bytes());
+    expected.extend_from_slice(&0u32.to_le_bytes());
+    expected.extend_from_slice(&0x0102_0304_0506_0708u64.to_le_bytes());
+    expected.extend_from_slice(&0.75f32.to_le_bytes());
+    expected.extend_from_slice(&[0u8, 1]);
+    expected.extend_from_slice(&0u16.to_le_bytes());
+    expected.extend_from_slice(&(-1i32).to_le_bytes());
+    for v in positions {
+        expected.extend_from_slice(&v.to_le_bytes());
+    }
+    assert_eq!(&frame[..], expected.as_slice());
+}
+
+#[tokio::test]
+async fn stepping_one_graph_pane_does_not_block_another() {
+    let (_dir, state, _src) = make_test_state();
+    add_note(&state, "a.md", "[[b]]", 10);
+    add_note(&state, "b.md", "", 20);
+    let _ = graph_session_open(&state, default_open("pane-a"))
+        .await
+        .expect("open a");
+    let _ = graph_session_open(&state, default_open("pane-b"))
+        .await
+        .expect("open b");
+    let session = state.session().expect("session");
+    let entry_a = {
+        let cache = session.graph_sessions.lock();
+        cache.find_entry("pane-a").expect("entry a")
+    };
+    let guard = entry_a.state.lock();
+    // pane-b must step while pane-a's per-session lock is held.
+    let stepped = step_graph_session_sync(
+        session.clone(),
+        GraphSessionStepArgs {
+            session_id: "pane-b".into(),
+            pin: None,
+            unpin: None,
+            alpha_target: None,
+            forces: None,
+            reheat: None,
+        },
+    )
+    .expect("pane b step");
+    assert_eq!(decode_step(&stepped).node_count, 2);
+    drop(guard);
+    let stepped_a = step_graph_session_sync(
+        session.clone(),
+        GraphSessionStepArgs {
+            session_id: "pane-a".into(),
+            pin: None,
+            unpin: None,
+            alpha_target: None,
+            forces: None,
+            reheat: None,
+        },
+    )
+    .expect("pane a step");
+    assert_eq!(decode_step(&stepped_a).node_count, 2);
 }

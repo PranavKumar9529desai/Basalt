@@ -1,5 +1,5 @@
 use crate::arena::StringArena;
-use crate::graph_layout::{ForceGraph, GraphParams, LayoutGraph};
+use crate::graph_layout::{ForceGraph, GraphParams, LayoutGraph, LayoutMode};
 use basalt_types::FileMetadata;
 
 fn synthetic_graph(n: usize, links_per_node: usize) -> crate::graph::NoteGraph {
@@ -428,4 +428,22 @@ fn layout_shape_stats_are_finite_and_bounded() {
     assert!(p95 > mean && p95 < 1_200.0, "p95 edge {p95}");
     assert!(max < 2_000.0, "max edge {max}");
     assert!(rg > 550.0 && rg < 1_200.0, "radius of gyration {rg}");
+}
+
+#[test]
+fn clustered_mode_skips_classic_buffers_and_reports_lower_session_ram() {
+    let g = synthetic_graph(5_000, 3);
+    let lg = LayoutGraph::from_note_graph(&g);
+    let classic = ForceGraph::new(&lg, GraphParams::default());
+    let clustered = ForceGraph::new_with_mode(&lg, GraphParams::default(), LayoutMode::Clustered);
+    assert_eq!(clustered.classic_buffer_bytes(), 0);
+    assert_eq!(classic.clustered_buffer_bytes(), 0);
+    assert!(classic.classic_buffer_bytes() > 0);
+    assert!(clustered.clustered_buffer_bytes() > 0);
+    assert!(
+        clustered.clustered_buffer_bytes() < classic.classic_buffer_bytes(),
+        "clustered buffers {} should be lighter than classic-only buffers {}",
+        clustered.clustered_buffer_bytes(),
+        classic.classic_buffer_bytes()
+    );
 }

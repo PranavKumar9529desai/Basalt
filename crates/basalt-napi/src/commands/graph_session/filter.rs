@@ -87,7 +87,8 @@ pub(crate) fn node_matches_query(
         return false;
     }
     if is_tag {
-        if tokens.tag_toks.is_empty() && tokens.path_toks.is_empty() && tokens.text_toks.is_empty() {
+        if tokens.tag_toks.is_empty() && tokens.path_toks.is_empty() && tokens.text_toks.is_empty()
+        {
             return true;
         }
         return !tokens.tag_toks.is_empty()
@@ -349,8 +350,13 @@ fn compute_visible(
     let mut lowered = Vec::with_capacity(n);
     for (i, node) in snapshot.nodes.iter().enumerate() {
         let fields = lower_node_fields(node);
-        let passes =
-            node_matches_query(&fields.path, &fields.stem, &fields.tags, node.is_tag, &tokens);
+        let passes = node_matches_query(
+            &fields.path,
+            &fields.stem,
+            &fields.tags,
+            node.is_tag,
+            &tokens,
+        );
         lowered.push(fields);
         if !passes {
             continue;
@@ -586,8 +592,26 @@ fn edge_importance(filtered: &FilteredGraph, u: u32, v: u32, use_clusters: bool)
     score
 }
 
+/// Upper bound on local BFS depth for the edge-scan fast path (skips building
+/// full 25k-node CSRs for small local graphs).
+const LOCAL_SCAN_MAX_DEPTH: u32 = 8;
+
 /// Filter, remap, size, score, and deduplicate a vault `GraphSnapshot` for a graph session.
 pub(crate) fn build_filtered_graph(
+    snapshot: &GraphSnapshot,
+    args: &GraphSessionOpenArgs,
+) -> FilteredGraph {
+    if args.local && args.local_depth <= LOCAL_SCAN_MAX_DEPTH {
+        if let Some(root_path) = args.local_root.as_deref() {
+            if let Some(root_idx) = snapshot.nodes.iter().position(|n| n.path == root_path) {
+                return build_local_filtered_graph_scan(snapshot, args, root_idx);
+            }
+        }
+    }
+    build_filtered_graph_with_csr(snapshot, args)
+}
+
+pub(super) fn build_filtered_graph_with_csr(
     snapshot: &GraphSnapshot,
     args: &GraphSessionOpenArgs,
 ) -> FilteredGraph {
@@ -652,6 +676,237 @@ pub(crate) fn build_filtered_graph(
     );
     let reveal_times = compute_reveal_times(&initial_times, &subset.directed_edges);
 
+    FilteredGraph {
+        paths,
+        sizes,
+        landmark_scores,
+        reveal_times,
+        clusters,
+        color_group_indices,
+        node_flags,
+        directed_edges: subset.directed_edges,
+        edge_flags: subset.edge_flags,
+        sim_edges: subset.sim_edges,
+        sim_degrees: subset.sim_degrees,
+        local_root_idx,
+    }
+}
+
+/// Edge-scan BFS for local graphs: avoids materializing full forward/backward
+/// or undirected CSRs over every node in a large vault.
+fn local_bfs_scan(
+    snapshot: &GraphSnapshot,
+    root: usize,
+    depth: u32,
+    forelinks: bool,
+    backlinks: bool,
+) -> Vec<bool> {
+    let n = snapshot.nodes.len();
+    let mut visited = vec![false; n];
+    if root >= n {
+        return visited;
+    }
+    visited[root] = true;
+    let mut frontier = vec![root];
+    let mut frontier_flag = vec![false; n];
+    frontier_flag[root] = true;
+    for _ in 0..depth {
+        let mut next = Vec::new();
+        for &[fu, fv] in snapshot.edges.as_chunks::<2>().0 {
+            let ui = fu as usize;
+            let vi = fv as usize;
+            if ui >= n || vi >= n {
+                continue;
+            }
+            if forelinks && frontier_flag[ui] && !visited[vi] {
+                visited[vi] = true;
+                next.push(vi);
+            }
+            if backlinks && frontier_flag[vi] && !visited[ui] {
+                visited[ui] = true;
+                next.push(ui);
+            }
+        }
+        for &u in &frontier {
+            frontier_flag[u] = false;
+        }
+        if next.is_empty() {
+            break;
+        }
+        for &u in &next {
+            frontier_flag[u] = true;
+        }
+        frontier = next;
+    }
+    visited
+}
+
+fn build_local_filtered_graph_scan(
+    snapshot: &GraphSnapshot,
+    args: &GraphSessionOpenArgs,
+    root_idx: usize,
+) -> FilteredGraph {
+    let full_n = snapshot.nodes.len();
+    let reach = local_bfs_scan(
+        snapshot,
+        root_idx,
+        args.local_depth,
+        args.local_forelinks,
+        args.local_backlinks,
+    );
+    let mut degree = vec![0u32; full_n];
+    for &[fu, fv] in snapshot.edges.as_chunks::<2>().0 {
+        let ui = fu as usize;
+        let vi = fv as usize;
+        if ui >= full_n || vi >= full_n {
+            continue;
+        }
+        degree[ui] += 1;
+        degree[vi] += 1;
+    }
+
+    let need_lower = !args.query.trim().is_empty() || !args.color_groups.is_empty();
+    let mut visible = Vec::new();
+    let mut lowered: Option<Vec<LoweredNode>> = None;
+    if !need_lower {
+        for (i, node) in snapshot.nodes.iter().enumerate() {
+            if !reach[i] {
+                continue;
+            }
+            if !args.show_tags && node.is_tag {
+                continue;
+            }
+            if !args.show_folders && node.is_folder {
+                continue;
+            }
+            if !args.show_orphans && degree[i] == 0 {
+                continue;
+            }
+            if !args.show_attach && node.is_attachment {
+                continue;
+            }
+            if args.hide_unresolved && node.is_unresolved {
+                continue;
+            }
+            visible.push(i);
+        }
+    } else {
+        let tokens = parse_query(&args.query);
+        let mut lowered_vec = Vec::with_capacity(full_n);
+        for (i, node) in snapshot.nodes.iter().enumerate() {
+            let fields = lower_node_fields(node);
+            let passes = node_matches_query(
+                &fields.path,
+                &fields.stem,
+                &fields.tags,
+                node.is_tag,
+                &tokens,
+            );
+            lowered_vec.push(fields);
+            if !passes || !reach[i] {
+                continue;
+            }
+            if !args.show_tags && node.is_tag && tokens.tag_toks.is_empty() {
+                continue;
+            }
+            if !args.show_folders && node.is_folder {
+                continue;
+            }
+            if !args.show_orphans && degree[i] == 0 {
+                continue;
+            }
+            if !args.show_attach && node.is_attachment {
+                continue;
+            }
+            if args.hide_unresolved && node.is_unresolved {
+                continue;
+            }
+            visible.push(i);
+        }
+        lowered = Some(lowered_vec);
+    }
+
+    let color_rules = if args.color_groups.is_empty() {
+        Vec::new()
+    } else {
+        parse_color_rules(&args.color_groups)
+    };
+
+    let mut full_to_sub = vec![-1i32; full_n];
+    for (sub_i, &full_i) in visible.iter().enumerate() {
+        full_to_sub[full_i] = sub_i as i32;
+    }
+    let sub_n = visible.len();
+    let mut scale_inputs = vec![0.0f32; sub_n];
+    for &[fu, fv] in snapshot.edges.as_chunks::<2>().0 {
+        let ui = fu as usize;
+        let vi = fv as usize;
+        if ui >= full_n || vi >= full_n {
+            continue;
+        }
+        let su = full_to_sub[ui];
+        if su >= 0 {
+            let node = &snapshot.nodes[ui];
+            let other = &snapshot.nodes[vi];
+            if !other.is_folder && !((node.is_folder || node.is_tag) && other.is_tag) {
+                scale_inputs[su as usize] += 1.0;
+            }
+        }
+        let sv = full_to_sub[vi];
+        if sv >= 0 {
+            let node = &snapshot.nodes[vi];
+            let other = &snapshot.nodes[ui];
+            if !other.is_folder && !((node.is_folder || node.is_tag) && other.is_tag) {
+                scale_inputs[sv as usize] += 1.0;
+            }
+        }
+    }
+
+    let mut paths = Vec::with_capacity(sub_n);
+    let mut sizes = Vec::with_capacity(sub_n);
+    let mut landmark_scores = Vec::with_capacity(sub_n);
+    let mut initial_times = Vec::with_capacity(sub_n);
+    let mut clusters = Vec::with_capacity(sub_n);
+    let mut color_group_indices = Vec::with_capacity(sub_n);
+    let mut node_flags = Vec::with_capacity(sub_n);
+    let mut local_root_idx = None;
+    let local_root_full = Some(root_idx);
+
+    for (sub_i, &full_i) in visible.iter().enumerate() {
+        let node = &snapshot.nodes[full_i];
+        let is_local_root = local_root_full == Some(full_i);
+        if is_local_root {
+            local_root_idx = Some(sub_i as u32);
+        }
+        let importance = scale_inputs[sub_i];
+        let size = if is_local_root {
+            compute_node_size(99.0)
+        } else {
+            compute_node_size(importance)
+        };
+        let landmark = importance * if node.is_tag { 1.35 } else { 1.0 }
+            + if is_local_root { 1000.0 } else { 0.0 };
+        paths.push(node.path.clone());
+        sizes.push(size);
+        landmark_scores.push(landmark);
+        initial_times.push(snapshot.times.get(full_i).copied().unwrap_or(0));
+        clusters.push(node.cluster);
+        let color_idx = match (lowered.as_deref(), color_rules.is_empty()) {
+            (Some(l), false) => compute_color_group_index(&l[full_i], node.is_tag, &color_rules),
+            _ => UNMATCHED_COLOR_GROUP,
+        };
+        color_group_indices.push(color_idx);
+        node_flags.push(compute_node_flags(node));
+    }
+
+    let subset = build_subset_edges(
+        &snapshot.edges,
+        &full_to_sub,
+        &node_flags,
+        local_root_full,
+        args.local_interlinks,
+    );
+    let reveal_times = compute_reveal_times(&initial_times, &subset.directed_edges);
     FilteredGraph {
         paths,
         sizes,

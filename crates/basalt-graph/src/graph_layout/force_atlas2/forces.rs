@@ -1,16 +1,18 @@
 //! ForceAtlas2 force kernels: CSR adjacency, Barnes-Hut repulsion, LinLog
-//! attraction, and swing/traction bookkeeping.
+//! attraction, and fused swing/traction bookkeeping.
 
 use crate::graph_layout::params::GraphParams;
 use crate::graph_layout::quadtree::QuadTree;
 
+#[cfg(not(target_arch = "wasm32"))]
+use crate::graph_layout::par_util::SendPtr;
+
 use super::{
-    JITTER_TOLERANCE, MAX_GLOBAL_SPEED, MAX_SPEED_RISE, MIN_GLOBAL_SPEED, PARALLEL_CHUNK_NODES,
-    PARALLEL_THRESHOLD,
+    JITTER_TOLERANCE, MAX_GLOBAL_SPEED, MAX_SPEED_RISE, MIN_GLOBAL_SPEED, PARALLEL_THRESHOLD,
 };
 
 #[cfg(not(target_arch = "wasm32"))]
-const FORCE_CHUNK_NODES: usize = 256;
+const FORCE_CHUNK_NODES: usize = 64;
 
 /// Immutable compressed-sparse-row undirected adjacency list.
 pub(crate) struct CsrGraph {
@@ -52,6 +54,36 @@ impl CsrGraph {
         let start = self.offsets[node] as usize;
         let end = self.offsets[node + 1] as usize;
         &self.neighbors[start..end]
+    }
+
+    pub(crate) fn buffer_bytes(&self) -> usize {
+        (self.offsets.capacity() + self.neighbors.capacity()) * std::mem::size_of::<u32>()
+    }
+
+    /// Reorder rows and relabel neighbor indices by `new_slot = inverse[old_slot]`.
+    /// `order[new_slot] = old_slot`. Neighbor lists are sorted in the new index
+    /// space so CSR reads stay spatially local after the permutation.
+    pub(crate) fn permute_morton(&mut self, order: &[u32], inverse: &[u32]) {
+        let n = order.len();
+        let mut new_offsets = vec![0u32; n + 1];
+        for k in 0..n {
+            let old = order[k] as usize;
+            let deg = self.offsets[old + 1] - self.offsets[old];
+            new_offsets[k + 1] = new_offsets[k] + deg;
+        }
+        let mut new_neighbors = vec![0u32; new_offsets[n] as usize];
+        for k in 0..n {
+            let old = order[k] as usize;
+            let start = self.offsets[old] as usize;
+            let end = self.offsets[old + 1] as usize;
+            let out_start = new_offsets[k] as usize;
+            for (j, &v) in self.neighbors[start..end].iter().enumerate() {
+                new_neighbors[out_start + j] = inverse[v as usize];
+            }
+            new_neighbors[out_start..out_start + (end - start)].sort_unstable();
+        }
+        self.offsets = new_offsets;
+        self.neighbors = new_neighbors;
     }
 }
 
@@ -100,57 +132,22 @@ pub(crate) fn softened_weight(weight: f32) -> f32 {
     (weight + 1.0).sqrt()
 }
 
-pub(crate) fn sanitize_positions(pos: &mut [f32], center: [f32; 2]) {
-    let (chunks, _) = pos.as_chunks_mut::<2>();
-    for p in chunks {
-        if !p[0].is_finite() {
-            p[0] = center[0];
+pub(crate) fn sanitize_positions(px: &mut [f32], py: &mut [f32], center: [f32; 2]) {
+    for i in 0..px.len() {
+        if !px[i].is_finite() {
+            px[i] = center[0];
         }
-        if !p[1].is_finite() {
-            p[1] = center[1];
+        if !py[i].is_finite() {
+            py[i] = center[1];
         }
     }
 }
 
-pub(crate) fn rebuild_tree(tree: &mut QuadTree, pos: &[f32], mass: &[f32], theta: f32) {
+pub(crate) fn rebuild_tree(tree: &mut QuadTree, px: &[f32], py: &[f32], mass: &[f32], theta: f32) {
     let n = mass.len();
-    tree.begin_build(pos);
-    tree.insert_range(pos, mass, 0, n);
-    tree.finish_build(theta * theta, pos, mass);
-}
-
-/// Fused per-node force calculation: Barnes-Hut repulsion + CSR LinLog
-/// attraction + degree-scaled center gravity. Parallelized on native targets.
-pub(crate) fn compute_forces_into(
-    tree: &QuadTree,
-    csr: &CsrGraph,
-    pos: &[f32],
-    mass: &[f32],
-    coeffs: Fa2Coeffs,
-    out_force: &mut [f32],
-) {
-    #[cfg(not(target_arch = "wasm32"))]
-    if mass.len() >= PARALLEL_THRESHOLD {
-        use rayon::prelude::*;
-        out_force
-            .par_chunks_mut(FORCE_CHUNK_NODES * 2)
-            .enumerate()
-            .for_each(|(chunk_idx, chunk)| {
-                let base = chunk_idx * FORCE_CHUNK_NODES;
-                for (offset, slot) in chunk.as_chunks_mut::<2>().0.iter_mut().enumerate() {
-                    let (fx, fy) = node_force(base + offset, tree, csr, pos, mass, coeffs);
-                    slot[0] = fx;
-                    slot[1] = fy;
-                }
-            });
-        return;
-    }
-
-    for i in 0..mass.len() {
-        let (fx, fy) = node_force(i, tree, csr, pos, mass, coeffs);
-        out_force[i * 2] = fx;
-        out_force[i * 2 + 1] = fy;
-    }
+    tree.begin_build(px, py);
+    tree.insert_range(px, py, mass, 0, n);
+    tree.finish_build(theta * theta, px, py, mass);
 }
 
 #[inline]
@@ -158,12 +155,13 @@ fn node_force(
     i: usize,
     tree: &QuadTree,
     csr: &CsrGraph,
-    pos: &[f32],
+    px: &[f32],
+    py: &[f32],
     mass: &[f32],
     coeffs: Fa2Coeffs,
 ) -> (f32, f32) {
-    let xi = pos[i * 2];
-    let yi = pos[i * 2 + 1];
+    let xi = px[i];
+    let yi = py[i];
     let mi = mass[i];
 
     let (rx, ry) = tree.repulsion_at(i as u32, xi, yi, coeffs.repulsion_k);
@@ -171,14 +169,13 @@ fn node_force(
     let mut fy = ry * mi;
 
     for &nbr in csr.adj(i) {
-        let ni = nbr as usize * 2;
-        let dx = pos[ni] - xi;
-        let dy = pos[ni + 1] - yi;
+        let ni = nbr as usize;
+        let dx = px[ni] - xi;
+        let dy = py[ni] - yi;
         let d2 = dx * dx + dy * dy;
         if d2 > 1e-8 {
             let d = d2.sqrt();
-            let s = coeffs.att_linear
-                + coeffs.att_log * (d * coeffs.inv_spring_len).ln_1p() / d;
+            let s = coeffs.att_linear + coeffs.att_log * (d * coeffs.inv_spring_len).ln_1p() / d;
             fx += dx * s;
             fy += dy * s;
         }
@@ -197,55 +194,104 @@ fn node_force(
 }
 
 #[inline]
-fn swing_traction_at(mass: &[f32], force: &[f32], prev: &[f32], i: usize) -> (f32, f32) {
-    let ix = i * 2;
-    let iy = ix + 1;
-    let dfx = force[ix] - prev[ix];
-    let dfy = force[iy] - prev[iy];
-    let tfx = force[ix] + prev[ix];
-    let tfy = force[iy] + prev[iy];
+#[allow(clippy::too_many_arguments)]
+fn force_and_swing(
+    i: usize,
+    tree: &QuadTree,
+    csr: &CsrGraph,
+    px: &[f32],
+    py: &[f32],
+    mass: &[f32],
+    prev_fx: &[f32],
+    prev_fy: &[f32],
+    coeffs: Fa2Coeffs,
+) -> (f32, f32, f32, f32) {
+    let (fx, fy) = node_force(i, tree, csr, px, py, mass, coeffs);
+    let pfx = prev_fx[i];
+    let pfy = prev_fy[i];
+    let dfx = fx - pfx;
+    let dfy = fy - pfy;
+    let tfx = fx + pfx;
+    let tfy = fy + pfy;
     let swing = (dfx * dfx + dfy * dfy).sqrt();
     let tract = 0.5 * (tfx * tfx + tfy * tfy).sqrt();
-    (mass[i] * swing, mass[i] * tract)
+    let mi = mass[i];
+    (fx, fy, mi * swing, mi * tract)
 }
 
-pub(crate) fn accumulate_swing_traction(
-    n: usize,
+/// Fused per-node force calculation + swing/traction accumulation:
+/// Barnes-Hut repulsion (iterated in Morton order when available) + CSR
+/// LinLog attraction + degree-scaled center gravity, accumulated with a
+/// Rayon `.reduce()` so no per-step heap buffer is allocated.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn compute_forces_and_swing(
+    tree: &QuadTree,
+    csr: &CsrGraph,
+    px: &[f32],
+    py: &[f32],
     mass: &[f32],
-    force: &[f32],
-    prev: &[f32],
+    prev_fx: &[f32],
+    prev_fy: &[f32],
+    coeffs: Fa2Coeffs,
+    out_fx: &mut [f32],
+    out_fy: &mut [f32],
 ) -> (f32, f32) {
+    let n = mass.len();
     #[cfg(not(target_arch = "wasm32"))]
     if n >= PARALLEL_THRESHOLD {
         use rayon::prelude::*;
-        let chunk_totals: Vec<(f32, f32)> = mass[..n]
-            .par_chunks(PARALLEL_CHUNK_NODES)
-            .zip(force[..n * 2].par_chunks(PARALLEL_CHUNK_NODES * 2))
-            .zip(prev[..n * 2].par_chunks(PARALLEL_CHUNK_NODES * 2))
-            .map(|((mc, fc), pc)| {
+        let fx_ptr = SendPtr(out_fx.as_mut_ptr());
+        let fy_ptr = SendPtr(out_fy.as_mut_ptr());
+        let order = tree.morton_order();
+        if order.len() == n {
+            return order
+                .par_chunks(FORCE_CHUNK_NODES)
+                .map(|chunk| {
+                    let mut sw = 0.0f32;
+                    let mut tr = 0.0f32;
+                    for &bi in chunk {
+                        let i = bi as usize;
+                        let (fx, fy, s, t) =
+                            force_and_swing(i, tree, csr, px, py, mass, prev_fx, prev_fy, coeffs);
+                        unsafe {
+                            fx_ptr.write(i, fx);
+                            fy_ptr.write(i, fy);
+                        }
+                        sw += s;
+                        tr += t;
+                    }
+                    (sw, tr)
+                })
+                .reduce(|| (0.0f32, 0.0f32), |a, b| (a.0 + b.0, a.1 + b.1));
+        }
+        let chunk_count = n.div_ceil(FORCE_CHUNK_NODES);
+        return (0..chunk_count)
+            .into_par_iter()
+            .map(|c| {
+                let start = c * FORCE_CHUNK_NODES;
+                let end = (start + FORCE_CHUNK_NODES).min(n);
                 let mut sw = 0.0f32;
                 let mut tr = 0.0f32;
-                for i in 0..mc.len() {
-                    let (s, t) = swing_traction_at(mc, fc, pc, i);
+                for i in start..end {
+                    let (fx, fy, s, t) =
+                        force_and_swing(i, tree, csr, px, py, mass, prev_fx, prev_fy, coeffs);
+                    unsafe {
+                        fx_ptr.write(i, fx);
+                        fy_ptr.write(i, fy);
+                    }
                     sw += s;
                     tr += t;
                 }
                 (sw, tr)
             })
-            .collect();
-        let mut total_swing = 0.0f32;
-        let mut total_tract = 0.0f32;
-        for (sw, tr) in chunk_totals {
-            total_swing += sw;
-            total_tract += tr;
-        }
-        return (total_swing, total_tract);
+            .reduce(|| (0.0f32, 0.0f32), |a, b| (a.0 + b.0, a.1 + b.1));
     }
-
     let mut total_swing = 0.0f32;
     let mut total_tract = 0.0f32;
     for i in 0..n {
-        let (s, t) = swing_traction_at(mass, force, prev, i);
+        let (fx, fy, s, t) = force_and_swing(i, tree, csr, px, py, mass, prev_fx, prev_fy, coeffs);
+        out_fx[i] = fx;
+        out_fy[i] = fy;
         total_swing += s;
         total_tract += t;
     }

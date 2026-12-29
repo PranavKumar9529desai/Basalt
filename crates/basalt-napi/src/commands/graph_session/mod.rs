@@ -8,9 +8,9 @@ mod filter;
 mod seed;
 mod wire;
 
-pub mod types;
 #[cfg(test)]
 mod tests;
+pub mod types;
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
@@ -31,14 +31,35 @@ const AUTO_CLUSTER_THRESHOLD: usize = 5_000;
 pub(crate) const MAX_GRAPH_SESSIONS: usize = 16;
 const MAX_COMMUNITY_CACHE_ENTRIES: usize = 4;
 
-struct GraphSessionEntry {
-    session_id: String,
+struct GraphSessionEntryState {
     sim: ForceGraph,
     node_paths: Vec<String>,
     local_root_idx: Option<u32>,
     last_revision: GraphSnapshotRevision,
     last_config_hash: u64,
     last_effective_mode: LayoutMode,
+}
+
+impl GraphSessionEntryState {
+    fn build_state_map(&self) -> HashMap<u64, (f32, f32, f32, f32)> {
+        let pos = self.sim.positions();
+        let mut map = HashMap::with_capacity(self.node_paths.len());
+        for (i, path) in self.node_paths.iter().enumerate() {
+            map.insert(
+                seed::fnv1a_64(path.as_bytes()),
+                (pos[i * 2], pos[i * 2 + 1], 0.0, 0.0),
+            );
+        }
+        map
+    }
+}
+
+/// One graph pane/session. The cache holds only the entry handle; the
+/// simulation and topology live behind a per-session mutex so stepping one
+/// graph pane never blocks another.
+struct GraphSessionEntry {
+    session_id: String,
+    state: parking_lot::Mutex<GraphSessionEntryState>,
 }
 
 fn resolve_layout_mode(requested: GraphLayoutMode, node_count: usize) -> LayoutMode {
@@ -55,23 +76,9 @@ fn resolve_layout_mode(requested: GraphLayoutMode, node_count: usize) -> LayoutM
     }
 }
 
-impl GraphSessionEntry {
-    fn build_state_map(&self) -> HashMap<u64, (f32, f32, f32, f32)> {
-        let pos = self.sim.positions();
-        let mut map = HashMap::with_capacity(self.node_paths.len());
-        for (i, path) in self.node_paths.iter().enumerate() {
-            map.insert(
-                seed::fnv1a_64(path.as_bytes()),
-                (pos[i * 2], pos[i * 2 + 1], 0.0, 0.0),
-            );
-        }
-        map
-    }
-}
-
 /// LRU-like cache of active graph sessions bounded to [`MAX_GRAPH_SESSIONS`].
 pub(crate) struct GraphSessionCache {
-    entries: VecDeque<GraphSessionEntry>,
+    entries: VecDeque<Arc<GraphSessionEntry>>,
 }
 
 impl GraphSessionCache {
@@ -81,7 +88,9 @@ impl GraphSessionCache {
         }
     }
 
-    fn touch_idx(&mut self, session_id: &str) -> Option<usize> {
+    /// Look up a session, promote it to MRU, and return its own lock handle.
+    /// The cache lock is only held for the lookup, never while simulating.
+    fn touch_handle(&mut self, session_id: &str) -> Option<Arc<GraphSessionEntry>> {
         let idx = self
             .entries
             .iter()
@@ -89,15 +98,17 @@ impl GraphSessionCache {
         let last = self.entries.len() - 1;
         if idx != last {
             if let Some(entry) = self.entries.remove(idx) {
+                let handle = Arc::clone(&entry);
                 self.entries.push_back(entry);
+                return Some(handle);
             }
-            Some(last)
+            None
         } else {
-            Some(idx)
+            Some(Arc::clone(&self.entries[idx]))
         }
     }
 
-    fn insert(&mut self, entry: GraphSessionEntry) {
+    fn insert(&mut self, entry: Arc<GraphSessionEntry>) {
         if let Some(pos) = self
             .entries
             .iter()
@@ -112,11 +123,7 @@ impl GraphSessionCache {
     }
 
     fn remove(&mut self, session_id: &str) -> bool {
-        let Some(pos) = self
-            .entries
-            .iter()
-            .position(|e| e.session_id == session_id)
-        else {
+        let Some(pos) = self.entries.iter().position(|e| e.session_id == session_id) else {
             return false;
         };
         self.entries.remove(pos);
@@ -135,6 +142,14 @@ impl GraphSessionCache {
     #[cfg(test)]
     pub(crate) fn contains(&self, session_id: &str) -> bool {
         self.entries.iter().any(|e| e.session_id == session_id)
+    }
+
+    #[cfg(test)]
+    fn find_entry(&self, session_id: &str) -> Option<Arc<GraphSessionEntry>> {
+        self.entries
+            .iter()
+            .find(|e| e.session_id == session_id)
+            .cloned()
     }
 }
 
@@ -220,23 +235,25 @@ fn try_unchanged_response(
     args: &GraphSessionOpenArgs,
     config_hash: u64,
     rev: GraphSnapshotRevision,
-) -> Option<Vec<u8>> {
+) -> Option<Arc<[u8]>> {
     if args.reheat == Some(true) || args.seed_paths.is_some() {
         return None;
     }
-    let mut cache = session.graph_sessions.lock();
-    let idx = cache.touch_idx(&args.session_id)?;
-    let entry = &cache.entries[idx];
-    if entry.last_revision != rev || entry.last_config_hash != config_hash {
+    let entry = session
+        .graph_sessions
+        .lock()
+        .touch_handle(&args.session_id)?;
+    let state = entry.state.lock();
+    if state.last_revision != rev || state.last_config_hash != config_hash {
         return None;
     }
-    let local_root_idx = entry.local_root_idx.map_or(-1, |i| i as i32);
+    let local_root_idx = state.local_root_idx.map_or(-1, |i| i as i32);
     Some(wire::encode_open_unchanged(
         wire::revision_hash(rev),
-        entry.sim.alpha(),
-        entry.sim.is_settled(),
+        state.sim.alpha(),
+        state.sim.is_settled(),
         local_root_idx,
-        entry.sim.positions(),
+        state.sim.positions(),
     ))
 }
 
@@ -249,7 +266,7 @@ fn open_graph_session_sync(
     let config_hash = seed::compute_config_hash(&args);
     let rev = current_revision(&session);
     if let Some(bytes) = try_unchanged_response(&session, &args, config_hash, rev) {
-        return Ok(bytes.into());
+        return Ok(bytes);
     }
 
     let (snapshot, revision) = build_snapshot(&session, &tree_cache)?;
@@ -269,25 +286,31 @@ fn open_graph_session_sync(
     }
     filter::sort_edges_by_importance(&mut filtered, is_clustered);
 
-    let (prev_state, mode_changed) = {
-        let mut cache = session.graph_sessions.lock();
-        if let Some(idx) = cache.touch_idx(&args.session_id) {
-            let changed = cache.entries[idx].last_effective_mode != effective_mode;
+    let existing = session.graph_sessions.lock().touch_handle(&args.session_id);
+    let (prev_state, mode_changed) = match existing {
+        Some(entry) => {
+            let state = entry.state.lock();
+            let changed = state.last_effective_mode != effective_mode;
             if changed {
                 (HashMap::new(), true)
             } else {
-                (cache.entries[idx].build_state_map(), false)
+                (state.build_state_map(), false)
             }
-        } else {
-            (
-                seed::build_respawn_seed(
-                    args.seed_paths.as_deref(),
-                    args.seed_positions.as_deref(),
-                ),
-                false,
-            )
         }
+        None => (
+            seed::build_respawn_seed(args.seed_paths.as_deref(), args.seed_positions.as_deref()),
+            false,
+        ),
     };
+
+    // Compute incremental seeds *before* constructing ForceGraph so a
+    // clustered refresh skips the entire multilevel layout pass.
+    let seeded_positions = if !mode_changed {
+        seed::seed_incremental_positions(&filtered, &prev_state)
+    } else {
+        None
+    };
+    let had_seed = seeded_positions.is_some();
 
     let node_types: Vec<u8> = filtered.node_flags.iter().map(|f| f & 1).collect();
     let layout = LayoutGraph::new(
@@ -297,17 +320,8 @@ fn open_graph_session_sync(
         node_types,
     );
     let params = seed::map_forces(&args.forces);
-    let mut sim = ForceGraph::new_with_mode(&layout, params, effective_mode);
-    let had_seed = if !mode_changed {
-        if let Some(seeded) = seed::seed_incremental_positions(&filtered, &prev_state) {
-            sim.set_positions(&seeded);
-            true
-        } else {
-            false
-        }
-    } else {
-        false
-    };
+    let mut sim =
+        ForceGraph::new_with_mode_and_seed(&layout, params, effective_mode, seeded_positions);
     if args.reheat == Some(true) || !had_seed {
         sim.reheat();
     } else if args.seed_paths.is_some() {
@@ -325,8 +339,7 @@ fn open_graph_session_sync(
         &filtered,
         sim.positions(),
     );
-    let entry = GraphSessionEntry {
-        session_id: args.session_id,
+    let state = GraphSessionEntryState {
         sim,
         node_paths: filtered.paths,
         local_root_idx: filtered.local_root_idx,
@@ -334,9 +347,13 @@ fn open_graph_session_sync(
         last_config_hash: config_hash,
         last_effective_mode: effective_mode,
     };
+    let entry = Arc::new(GraphSessionEntry {
+        session_id: args.session_id,
+        state: parking_lot::Mutex::new(state),
+    });
     ensure_fresh(&session)?;
     session.graph_sessions.lock().insert(entry);
-    Ok(bytes.into())
+    Ok(bytes)
 }
 
 fn step_graph_session_sync(
@@ -344,47 +361,48 @@ fn step_graph_session_sync(
     args: GraphSessionStepArgs,
 ) -> AppResult<Arc<[u8]>> {
     ensure_fresh(&session)?;
-    let mut cache = session.graph_sessions.lock();
-    let idx = cache
-        .touch_idx(&args.session_id)
+    let entry = session
+        .graph_sessions
+        .lock()
+        .touch_handle(&args.session_id)
         .ok_or_else(|| AppError::Validation("graph session not found".into()))?;
-    let entry = &mut cache.entries[idx];
+    let mut state = entry.state.lock();
 
     if let Some(forces) = &args.forces {
         let p = seed::map_forces(forces);
-        entry
+        state
             .sim
             .update_params(p.repulsion, p.spring_length, p.spring_strength, p.gravity);
     }
     if args.reheat == Some(true) {
-        entry.sim.reheat();
+        state.sim.reheat();
     }
     if let Some(target) = args.alpha_target {
-        entry.sim.set_alpha_target(target);
+        state.sim.set_alpha_target(target);
     }
     if let Some(pin) = &args.pin {
-        entry.sim.set_position(pin.index as usize, pin.x, pin.y);
+        state.sim.set_position(pin.index as usize, pin.x, pin.y);
     }
     if args.unpin == Some(true) {
-        entry.sim.unpin();
+        state.sim.unpin();
     }
 
-    let should_step = !entry.sim.is_settled()
+    let should_step = !state.sim.is_settled()
         || args.reheat == Some(true)
         || args.pin.is_some()
         || args.unpin == Some(true)
         || args.alpha_target.is_some_and(|t| t > 0.0);
     if should_step {
-        entry.sim.step();
+        state.sim.step();
     }
 
     let bytes = wire::encode_step_response(
-        entry.sim.node_count() as u32,
-        entry.sim.alpha(),
-        entry.sim.is_settled(),
-        entry.sim.positions(),
+        state.sim.node_count() as u32,
+        state.sim.alpha(),
+        state.sim.is_settled(),
+        state.sim.positions(),
     );
-    Ok(bytes.into())
+    Ok(bytes)
 }
 
 /// Open or refresh a native core-process graph session, returning a `BGS1` frame.

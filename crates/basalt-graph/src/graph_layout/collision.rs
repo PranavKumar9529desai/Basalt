@@ -55,26 +55,37 @@ impl CollisionGrid {
         }
     }
 
-    /// Add one separation impulse per overlapping pair to `vel`. The primary
+    /// Approximate heap bytes held by the reusable grid buffers.
+    pub(super) fn buffer_bytes(&self) -> usize {
+        (self.cell_start.capacity()
+            + self.cell_cursor.capacity()
+            + self.cell_items.capacity()
+            + self.cell_indices.capacity())
+            * std::mem::size_of::<u32>()
+    }
+
+    /// Add one separation impulse per overlapping pair to `(vx, vy)`. The primary
     /// Obsidian kernel does not scale this pass by the cooling alpha.
     #[cfg(test)]
-    pub(super) fn apply(&mut self, pos: &[f32], vel: &mut [f32]) {
-        self.apply_with_bounds(pos, vel, None);
+    pub(super) fn apply(&mut self, px: &[f32], py: &[f32], vx: &mut [f32], vy: &mut [f32]) {
+        self.apply_with_bounds(px, py, vx, vy, None);
     }
 
     /// Same as [`Self::apply`], reusing a precomputed finite bounding box
     /// `(min_x, min_y, max_x, max_y)` when available to skip the bbox scan.
     pub(super) fn apply_with_bounds(
         &mut self,
-        pos: &[f32],
-        vel: &mut [f32],
+        px: &[f32],
+        py: &[f32],
+        vx: &mut [f32],
+        vy: &mut [f32],
         bounds: Option<(f32, f32, f32, f32)>,
     ) {
-        let n = pos.len() / 2;
-        if n < 2 || vel.len() < pos.len() {
+        let n = px.len().min(py.len());
+        if n < 2 || vx.len() < n || vy.len() < n || vx.len() != vy.len() {
             return;
         }
-        let Some(dims) = self.build_grid(pos, n, bounds) else {
+        let Some(dims) = self.build_grid(px, py, n, bounds) else {
             return;
         };
 
@@ -85,32 +96,33 @@ impl CollisionGrid {
         };
         #[cfg(not(target_arch = "wasm32"))]
         if n >= PARALLEL_THRESHOLD {
-            self.apply_parallel(&dims, pos, vel, max_samples);
+            self.apply_parallel(&dims, px, py, vx, vy, max_samples);
             return;
         }
-        self.apply_serial_with_grid(&dims, pos, vel, n, max_samples);
+        self.apply_serial_with_grid(&dims, px, py, vx, vy, n, max_samples);
     }
 
     /// Serial separation pass (used on `wasm32`, small graphs, and equivalence tests).
     #[cfg(test)]
-    pub(super) fn apply_serial(&mut self, pos: &[f32], vel: &mut [f32]) {
-        let n = pos.len() / 2;
-        if n < 2 || vel.len() < pos.len() {
+    pub(super) fn apply_serial(&mut self, px: &[f32], py: &[f32], vx: &mut [f32], vy: &mut [f32]) {
+        let n = px.len().min(py.len());
+        if n < 2 || vx.len() < n || vy.len() < n {
             return;
         }
-        if let Some(dims) = self.build_grid(pos, n, None) {
+        if let Some(dims) = self.build_grid(px, py, n, None) {
             let max_samples = if n >= LARGE_GRAPH_THRESHOLD {
                 MAX_CELL_SAMPLES_LARGE
             } else {
                 usize::MAX
             };
-            self.apply_serial_with_grid(&dims, pos, vel, n, max_samples);
+            self.apply_serial_with_grid(&dims, px, py, vx, vy, n, max_samples);
         }
     }
 
     fn build_grid(
         &mut self,
-        pos: &[f32],
+        px: &[f32],
+        py: &[f32],
         n: usize,
         bounds: Option<(f32, f32, f32, f32)>,
     ) -> Option<GridDims> {
@@ -120,8 +132,8 @@ impl CollisionGrid {
             let (mut min_x, mut min_y) = (f32::INFINITY, f32::INFINITY);
             let (mut max_x, mut max_y) = (f32::NEG_INFINITY, f32::NEG_INFINITY);
             for i in 0..n {
-                let x = pos[i * 2];
-                let y = pos[i * 2 + 1];
+                let x = px[i];
+                let y = py[i];
                 min_x = min_x.min(x);
                 min_y = min_y.min(y);
                 max_x = max_x.max(x);
@@ -160,21 +172,21 @@ impl CollisionGrid {
                 .par_iter_mut()
                 .enumerate()
                 .for_each(|(i, slot)| {
-                    let cx = (((pos[i * 2] - min_x) * inv_cell) as usize).min(max_col);
-                    let cy = (((pos[i * 2 + 1] - min_y) * inv_cell) as usize).min(max_row);
+                    let cx = (((px[i] - min_x) * inv_cell) as usize).min(max_col);
+                    let cy = (((py[i] - min_y) * inv_cell) as usize).min(max_row);
                     *slot = (cy * cols + cx) as u32;
                 });
         } else {
             for i in 0..n {
-                let cx = (((pos[i * 2] - min_x) * inv_cell) as usize).min(max_col);
-                let cy = (((pos[i * 2 + 1] - min_y) * inv_cell) as usize).min(max_row);
+                let cx = (((px[i] - min_x) * inv_cell) as usize).min(max_col);
+                let cy = (((py[i] - min_y) * inv_cell) as usize).min(max_row);
                 self.cell_indices[i] = (cy * cols + cx) as u32;
             }
         }
         #[cfg(target_arch = "wasm32")]
         for i in 0..n {
-            let cx = (((pos[i * 2] - min_x) * inv_cell) as usize).min(max_col);
-            let cy = (((pos[i * 2 + 1] - min_y) * inv_cell) as usize).min(max_row);
+            let cx = (((px[i] - min_x) * inv_cell) as usize).min(max_col);
+            let cy = (((py[i] - min_y) * inv_cell) as usize).min(max_row);
             self.cell_indices[i] = (cy * cols + cx) as u32;
         }
 
@@ -208,21 +220,31 @@ impl CollisionGrid {
     }
 
     #[cfg(not(target_arch = "wasm32"))]
-    fn apply_parallel(&self, dims: &GridDims, pos: &[f32], vel: &mut [f32], max_samples: usize) {
+    fn apply_parallel(
+        &self,
+        dims: &GridDims,
+        px: &[f32],
+        py: &[f32],
+        vx: &mut [f32],
+        vy: &mut [f32],
+        max_samples: usize,
+    ) {
         use rayon::prelude::*;
-        let n = pos.len() / 2;
+        let n = px.len().min(py.len());
         let cell_start = &self.cell_start;
         let cell_items = &self.cell_items;
         let cell_indices = &self.cell_indices;
         let radius2 = COLLISION_RADIUS * COLLISION_RADIUS;
 
-        vel[..n * 2]
-            .par_chunks_exact_mut(2)
+        vx[..n]
+            .par_iter_mut()
+            .zip(vy[..n].par_iter_mut())
             .enumerate()
-            .for_each(|(i, slot)| {
+            .for_each(|(i, (dvx_out, dvy_out))| {
                 let (dvx, dvy) = accumulate_body_impulse(
                     i,
-                    pos,
+                    px,
+                    py,
                     dims,
                     cell_indices[i] as usize,
                     cell_start,
@@ -230,23 +252,26 @@ impl CollisionGrid {
                     radius2,
                     max_samples,
                 );
-                slot[0] += dvx;
-                slot[1] += dvy;
+                *dvx_out += dvx;
+                *dvy_out += dvy;
             });
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn apply_serial_with_grid(
         &self,
         dims: &GridDims,
-        pos: &[f32],
-        vel: &mut [f32],
+        px: &[f32],
+        py: &[f32],
+        vx: &mut [f32],
+        vy: &mut [f32],
         n: usize,
         max_samples: usize,
     ) {
         let radius2 = COLLISION_RADIUS * COLLISION_RADIUS;
         for i in 0..n {
-            let xi = pos[i * 2];
-            let yi = pos[i * 2 + 1];
+            let xi = px[i];
+            let yi = py[i];
             let cx = (((xi - dims.min_x) * dims.inv_cell) as usize).min(dims.cols - 1);
             let cy = (((yi - dims.min_y) * dims.inv_cell) as usize).min(dims.rows - 1);
             let x0 = cx.saturating_sub(1);
@@ -272,8 +297,8 @@ impl CollisionGrid {
                         if j <= i {
                             continue;
                         }
-                        let dx = xi - pos[j * 2];
-                        let dy = yi - pos[j * 2 + 1];
+                        let dx = xi - px[j];
+                        let dy = yi - py[j];
                         let dist2 = dx * dx + dy * dy;
                         if dist2 >= radius2 {
                             continue;
@@ -284,10 +309,10 @@ impl CollisionGrid {
                             continue;
                         }
                         let k = overlap / dist * COLLISION_STRENGTH * weight;
-                        vel[i * 2] += dx * k;
-                        vel[i * 2 + 1] += dy * k;
-                        vel[j * 2] -= dx * k;
-                        vel[j * 2 + 1] -= dy * k;
+                        vx[i] += dx * k;
+                        vy[i] += dy * k;
+                        vx[j] -= dx * k;
+                        vy[j] -= dy * k;
                     }
                 }
             }
@@ -300,7 +325,8 @@ impl CollisionGrid {
 #[allow(clippy::too_many_arguments)]
 fn accumulate_body_impulse(
     i: usize,
-    pos: &[f32],
+    px: &[f32],
+    py: &[f32],
     dims: &GridDims,
     cell_idx: usize,
     cell_start: &[u32],
@@ -308,8 +334,8 @@ fn accumulate_body_impulse(
     radius2: f32,
     max_samples: usize,
 ) -> (f32, f32) {
-    let xi = pos[i * 2];
-    let yi = pos[i * 2 + 1];
+    let xi = px[i];
+    let yi = py[i];
     let cx = cell_idx % dims.cols;
     let cy = cell_idx / dims.cols;
     let x0 = cx.saturating_sub(1);
@@ -338,8 +364,8 @@ fn accumulate_body_impulse(
                 if j == i {
                     continue;
                 }
-                let dx = xi - pos[j * 2];
-                let dy = yi - pos[j * 2 + 1];
+                let dx = xi - px[j];
+                let dy = yi - py[j];
                 let dist2 = dx * dx + dy * dy;
                 if dist2 >= radius2 {
                     continue;

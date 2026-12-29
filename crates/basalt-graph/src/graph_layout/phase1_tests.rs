@@ -32,7 +32,8 @@ fn build_hub_and_clusters_layout() -> LayoutGraph {
 #[test]
 fn parallel_collision_matches_serial_grid() {
     let n = 500usize;
-    let mut pos = vec![0.0f32; n * 2];
+    let mut px = vec![0.0f32; n];
+    let mut py = vec![0.0f32; n];
     let mut state: u64 = 0xDEAD_BEEF_9876;
     let mut next = || {
         state ^= state << 13;
@@ -41,23 +42,27 @@ fn parallel_collision_matches_serial_grid() {
         (state >> 40) as f32 / 16_777_216.0
     };
     for i in 0..n {
-        pos[i * 2] = (next() - 0.5) * 1_400.0;
-        pos[i * 2 + 1] = (next() - 0.5) * 1_400.0;
+        px[i] = (next() - 0.5) * 1_400.0;
+        py[i] = (next() - 0.5) * 1_400.0;
     }
 
-    let mut vel_par = vec![0.0f32; n * 2];
-    let mut vel_ser = vec![0.0f32; n * 2];
+    let mut vx_par = vec![0.0f32; n];
+    let mut vy_par = vec![0.0f32; n];
+    let mut vx_ser = vec![0.0f32; n];
+    let mut vy_ser = vec![0.0f32; n];
     let mut grid_par = CollisionGrid::with_capacity(n);
     let mut grid_ser = CollisionGrid::with_capacity(n);
-    grid_par.apply(&pos, &mut vel_par);
-    grid_ser.apply_serial(&pos, &mut vel_ser);
+    grid_par.apply(&px, &py, &mut vx_par, &mut vy_par);
+    grid_ser.apply_serial(&px, &py, &mut vx_ser, &mut vy_ser);
 
-    for i in 0..n * 2 {
+    for i in 0..n {
         assert!(
-            (vel_par[i] - vel_ser[i]).abs() < 1e-4,
-            "idx {i}: parallel={} vs serial={}",
-            vel_par[i],
-            vel_ser[i]
+            (vx_par[i] - vx_ser[i]).abs() < 1e-4 && (vy_par[i] - vy_ser[i]).abs() < 1e-4,
+            "idx {i}: parallel=({}, {}) vs serial=({}, {})",
+            vx_par[i],
+            vy_par[i],
+            vx_ser[i],
+            vy_ser[i]
         );
     }
 }
@@ -77,15 +82,17 @@ fn parallel_barnes_hut_matches_serial_repulsion() {
         pos[i * 2] = (next() - 0.5) * 2_000.0;
         pos[i * 2 + 1] = (next() - 0.5) * 2_000.0;
     }
+    let px: Vec<f32> = pos.as_chunks::<2>().0.iter().map(|c| c[0]).collect();
+    let py: Vec<f32> = pos.as_chunks::<2>().0.iter().map(|c| c[1]).collect();
     let mass = vec![1.0f32; n];
     let mut tree = super::quadtree::QuadTree::with_capacity(n);
-    tree.begin_build(&pos);
-    tree.insert_range(&pos, &mass, 0, n);
-    tree.finish_build(0.81, &pos, &mass);
+    tree.begin_build(&px, &py);
+    tree.insert_range(&px, &py, &mass, 0, n);
+    tree.finish_build(0.81, &px, &py, &mass);
 
     let mut serial = vec![0.0f32; n * 2];
     for i in 0..n {
-        let (fx, fy) = tree.repulsion_at(i as u32, pos[i * 2], pos[i * 2 + 1], 1_000.0);
+        let (fx, fy) = tree.repulsion_at(i as u32, px[i], py[i], 1_000.0);
         serial[i * 2] = fx;
         serial[i * 2 + 1] = fy;
     }
@@ -145,7 +152,12 @@ fn extreme_sliders_stay_finite_and_bounded_with_megahub() {
 
 #[test]
 fn alpha_target_keeps_sim_alive_during_drag_and_cools_on_release() {
-    let layout = LayoutGraph::new(4, vec![(0, 1), (1, 2), (2, 3)], vec![1, 2, 2, 1], vec![0; 4]);
+    let layout = LayoutGraph::new(
+        4,
+        vec![(0, 1), (1, 2), (2, 3)],
+        vec![1, 2, 2, 1],
+        vec![0; 4],
+    );
     let mut graph = ForceGraph::new(&layout, GraphParams::default());
 
     // Drag start: keep simulation warm around alpha_target = 0.3.
@@ -158,7 +170,10 @@ fn alpha_target_keeps_sim_alive_during_drag_and_cools_on_release() {
         "alpha should converge to 0.3 while dragging, got {}",
         graph.alpha()
     );
-    assert!(!graph.is_settled(), "sim must stay alive when alpha_target > 0");
+    assert!(
+        !graph.is_settled(),
+        "sim must stay alive when alpha_target > 0"
+    );
 
     // Drag release: cool smoothly to rest.
     graph.set_alpha_target(0.0);
@@ -233,8 +248,7 @@ fn clustered_mode_separates_communities_and_stays_finite() {
     }
     let comm = detect_communities(n, &edges);
     let layout = LayoutGraph::new(n, edges, degree, node_types);
-    let mut sim =
-        ForceGraph::new_with_mode(&layout, GraphParams::default(), LayoutMode::Clustered);
+    let mut sim = ForceGraph::new_with_mode(&layout, GraphParams::default(), LayoutMode::Clustered);
     assert_eq!(sim.mode(), LayoutMode::Clustered);
 
     for _ in 0..120 {
@@ -298,11 +312,13 @@ fn morton_16way_quadtree_matches_serial_repulsion() {
         pos[i * 2] = (next() - 0.5) * 4_000.0;
         pos[i * 2 + 1] = (next() - 0.5) * 4_000.0;
     }
+    let px: Vec<f32> = pos.as_chunks::<2>().0.iter().map(|c| c[0]).collect();
+    let py: Vec<f32> = pos.as_chunks::<2>().0.iter().map(|c| c[1]).collect();
     let mass = vec![1.0f32; n];
     let mut tree = super::quadtree::QuadTree::with_capacity(n);
-    tree.begin_build(&pos);
-    tree.insert_range(&pos, &mass, 0, n);
-    tree.finish_build(0.81, &pos, &mass);
+    tree.begin_build(&px, &py);
+    tree.insert_range(&px, &py, &mass, 0, n);
+    tree.finish_build(0.81, &px, &py, &mass);
     assert_eq!(tree.morton_order().len(), n);
     assert!(tree.bounds().is_some());
     assert_eq!(tree.drops(), 0);
@@ -379,7 +395,10 @@ fn parallel_csr_links_stay_finite_and_match_symmetric_pull() {
     assert!(expected_r < r, "ring should contract inward under springs");
     for i in 0..n {
         let (x, y) = (pc[i * 2], pc[i * 2 + 1]);
-        assert!(x.is_finite() && y.is_finite(), "non-finite CSR position at {i}");
+        assert!(
+            x.is_finite() && y.is_finite(),
+            "non-finite CSR position at {i}"
+        );
         let ri = x.hypot(y);
         assert!(
             (ri - expected_r).abs() < 1e-1,

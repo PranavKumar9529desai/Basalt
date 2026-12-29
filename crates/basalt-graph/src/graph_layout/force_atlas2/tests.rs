@@ -58,11 +58,8 @@ fn settle(graph: &mut ForceGraph, max_steps: usize) -> bool {
 #[test]
 fn force_atlas2_cools_settles_freezes_and_wakes() {
     let layout = clique_graph(4, 12);
-    let mut graph = ForceGraph::new_with_mode(
-        &layout,
-        GraphParams::default(),
-        LayoutMode::Clustered,
-    );
+    let mut graph =
+        ForceGraph::new_with_mode(&layout, GraphParams::default(), LayoutMode::Clustered);
     assert!(settle(&mut graph, 1_000), "ForceAtlas2 did not settle");
     let frozen = graph.positions().to_vec();
     for _ in 0..40 {
@@ -101,7 +98,10 @@ fn force_atlas2_cools_settles_freezes_and_wakes() {
     assert!(!graph.is_settled(), "unpin must clear the settled latch");
     graph.step();
     assert!(!graph.is_settled(), "release must not freeze immediately");
-    assert!(settle(&mut graph, 1_000), "did not settle after floor-alpha release");
+    assert!(
+        settle(&mut graph, 1_000),
+        "did not settle after floor-alpha release"
+    );
 }
 
 #[test]
@@ -144,13 +144,17 @@ fn force_atlas2_extreme_sliders_settle_and_stay_bounded_with_megahub() {
         max_r = max_r.max((chunk[0] * chunk[0] + chunk[1] * chunk[1]).sqrt());
     }
     assert!(max_r < 1e5, "unbounded ForceAtlas2 radius: {max_r}");
-    assert!(settled, "extreme ForceAtlas2 did not settle within 2000 steps");
+    assert!(
+        settled,
+        "extreme ForceAtlas2 did not settle within 2000 steps"
+    );
 }
 
 #[test]
 fn force_atlas2_step_budgeted_matches_step() {
     let layout = clique_graph(2, 8);
-    let mut full = ForceGraph::new_with_mode(&layout, GraphParams::default(), LayoutMode::Clustered);
+    let mut full =
+        ForceGraph::new_with_mode(&layout, GraphParams::default(), LayoutMode::Clustered);
     let mut budgeted =
         ForceGraph::new_with_mode(&layout, GraphParams::default(), LayoutMode::Clustered);
     for _ in 0..12 {
@@ -163,7 +167,8 @@ fn force_atlas2_step_budgeted_matches_step() {
 #[test]
 fn force_atlas2_rejects_non_finite_pins_and_stays_awake_for_active_target() {
     let layout = clique_graph(2, 6);
-    let mut graph = ForceGraph::new_with_mode(&layout, GraphParams::default(), LayoutMode::Clustered);
+    let mut graph =
+        ForceGraph::new_with_mode(&layout, GraphParams::default(), LayoutMode::Clustered);
     assert!(settle(&mut graph, 1_000));
     graph.set_position(0, f32::NAN, f32::INFINITY);
     graph.step();
@@ -172,8 +177,14 @@ fn force_atlas2_rejects_non_finite_pins_and_stays_awake_for_active_target() {
     graph.set_alpha_target(0.3);
     for _ in 0..120 {
         graph.step();
-        assert!(!graph.is_settled(), "active alpha_target must keep FA2 awake");
-        assert!(!graph.fa2_latched_for_test(), "inner FA2 latch must stay open");
+        assert!(
+            !graph.is_settled(),
+            "active alpha_target must keep FA2 awake"
+        );
+        assert!(
+            !graph.fa2_latched_for_test(),
+            "inner FA2 latch must stay open"
+        );
     }
     graph.set_alpha_target(0.0);
     assert!(settle(&mut graph, 1_000));
@@ -182,7 +193,8 @@ fn force_atlas2_rejects_non_finite_pins_and_stays_awake_for_active_target() {
 #[test]
 fn force_atlas2_wakes_on_force_change_and_reheat() {
     let layout = clique_graph(2, 6);
-    let mut graph = ForceGraph::new_with_mode(&layout, GraphParams::default(), LayoutMode::Clustered);
+    let mut graph =
+        ForceGraph::new_with_mode(&layout, GraphParams::default(), LayoutMode::Clustered);
     assert!(settle(&mut graph, 1_000));
     let frozen = graph.positions().to_vec();
     graph.update_params(2_000.0, 250.0, 1.0, 0.1);
@@ -205,8 +217,10 @@ fn force_atlas2_wakes_on_force_change_and_reheat() {
 #[test]
 fn force_atlas2_step_timed_matches_step_and_reports_phase_timings() {
     let layout = clique_graph(2, 8);
-    let mut timed = ForceGraph::new_with_mode(&layout, GraphParams::default(), LayoutMode::Clustered);
-    let mut plain = ForceGraph::new_with_mode(&layout, GraphParams::default(), LayoutMode::Clustered);
+    let mut timed =
+        ForceGraph::new_with_mode(&layout, GraphParams::default(), LayoutMode::Clustered);
+    let mut plain =
+        ForceGraph::new_with_mode(&layout, GraphParams::default(), LayoutMode::Clustered);
     for _ in 0..4 {
         assert!(!timed.is_settled());
         let t = timed.step_timed();
@@ -217,4 +231,61 @@ fn force_atlas2_step_timed_matches_step_and_reports_phase_timings() {
         assert_eq!(timed.positions(), plain.positions());
         assert_eq!(timed.is_settled(), plain.is_settled());
     }
+}
+
+#[test]
+fn clustered_seeded_constructor_skips_multilevel_and_splits_mode_buffers() {
+    let layout = hub_clusters_layout();
+    let seed: Vec<f32> = (0..layout.node_count)
+        .flat_map(|i| [i as f32 * 0.5, -(i as f32) * 0.25])
+        .collect();
+    let graph = ForceGraph::new_with_mode_and_seed(
+        &layout,
+        GraphParams::default(),
+        LayoutMode::Clustered,
+        Some(seed.clone()),
+    );
+    assert!(graph.used_incremental_seed());
+    assert_eq!(graph.mode(), LayoutMode::Clustered);
+    assert_eq!(graph.positions(), seed.as_slice());
+    assert_eq!(graph.classic_buffer_bytes(), 0);
+    assert!(graph.clustered_buffer_bytes() > 0);
+
+    let classic = ForceGraph::new(&layout, GraphParams::default());
+    assert!(!classic.used_incremental_seed());
+    assert_eq!(classic.clustered_buffer_bytes(), 0);
+    assert!(classic.classic_buffer_bytes() > 0);
+}
+
+#[test]
+fn clustered_periodic_morton_permutation_preserves_external_mapping() {
+    let n = 600usize;
+    let mut edges = Vec::with_capacity(n);
+    let mut degree = vec![0u32; n];
+    for i in 0..n {
+        let u = i as u32;
+        let v = ((i + 1) % n) as u32;
+        edges.push((u, v));
+        degree[u as usize] += 1;
+        degree[v as usize] += 1;
+    }
+    let layout = LayoutGraph::new(n, edges, degree, vec![0; n]);
+    let seed: Vec<f32> = (0..n)
+        .flat_map(|i| [(i % 30) as f32 * 80.0, (i / 30) as f32 * 80.0])
+        .collect();
+    let mut graph = ForceGraph::new_with_mode_and_seed(
+        &layout,
+        GraphParams::default(),
+        LayoutMode::Clustered,
+        Some(seed),
+    );
+    // 40 steps crosses the periodic Morton reorder interval (32).
+    for _ in 0..40 {
+        graph.step();
+    }
+    assert!(graph.positions().iter().all(|v| v.is_finite()));
+    graph.set_position(5, 42.0, -17.0);
+    assert_eq!(graph.positions()[5 * 2], 42.0);
+    assert_eq!(graph.positions()[5 * 2 + 1], -17.0);
+    assert_eq!(graph.velocity(5), (0.0, 0.0));
 }
