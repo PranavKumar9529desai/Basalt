@@ -5,7 +5,6 @@
  */
 import { prefersReducedMotion } from "@workspace/ui/lib/reducedMotion";
 import { ReflowPlayer, type ReflowStep } from "@workspace/ui/lib/reflowPlayer";
-import { DisposableStore } from "@workspace/utils/pure";
 import type { KanbanBoard } from "../../types";
 import { laneIndexFromId, type ActiveDrag, type Items } from "../../lib/dnd";
 import type { KanbanDndController } from "../../hooks/kanbanDnd";
@@ -24,7 +23,6 @@ export interface NativeBoardOptions {
   readonly activeDrag: ActiveDrag | null;
   readonly activeId: string | null;
   readonly overLaneId: string | null;
-  readonly overCardId: string | null;
   readonly laneWidth: number;
   readonly newCardPosition?: "append" | "prepend";
   readonly hideDates: boolean;
@@ -61,7 +59,6 @@ export function mountNativeBoard(
   let current = initial;
   let lastFreshLaneIndex: number | null = null;
   let boundDnd: KanbanDndController | null = null;
-  const disposables = new DisposableStore();
   const laneHandles = new Map<string, NativeLaneHandle>();
   const reflow = new ReflowPlayer(prefersReducedMotion());
   let lastLaneOrder: string[] = [];
@@ -141,7 +138,6 @@ export function mountNativeBoard(
         cardIds: options.items.cards[laneId] ?? [],
         draggingCardId,
         draggingLaneId,
-        overCardId: options.overCardId,
         overLaneId: options.overLaneId,
         hideDates: options.hideDates,
         hideTags: options.hideTags,
@@ -260,7 +256,6 @@ export function mountNativeBoard(
         boundDnd.setGhostRenderer(null);
       }
       boundDnd = null;
-      disposables.dispose();
       strip.remove();
       scrollEl.remove();
     },

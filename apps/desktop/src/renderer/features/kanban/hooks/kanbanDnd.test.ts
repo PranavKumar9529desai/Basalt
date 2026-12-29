@@ -154,7 +154,7 @@ describe("createKanbanDnd", () => {
     expect(document.querySelector("[data-drag-shield]")).toBeNull();
   });
 
-  it("shows a horizontal insertion pill in an empty lane and commits the move on drop", () => {
+  it("shows a vertical insertion pill in an empty lane and commits the move on drop", () => {
     const board = makeBoard();
     const { boardEl, card0, items } = buildDom(board);
     const applyMutation = vi.fn((mutate: (b: KanbanBoard) => KanbanBoard) =>

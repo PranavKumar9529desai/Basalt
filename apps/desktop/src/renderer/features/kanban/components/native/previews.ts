@@ -101,14 +101,14 @@ export function createCardPreviewElement(
     if (!hideDates && card.metadata.date) {
       const date = document.createElement("span");
       date.className =
-        "rounded bg-[var(--sat-surface-3)] px-1 py-px sat-type-label text-[var(--sat-text-secondary)]";
+        "rounded-[4px] bg-[var(--sat-wash-hover)] px-1.5 py-px sat-type-label text-[var(--sat-text-muted)]";
       date.textContent = card.metadata.date;
       chips.appendChild(date);
     }
     if (!hideDates && card.metadata.time) {
       const time = document.createElement("span");
       time.className =
-        "rounded bg-[var(--sat-surface-3)] px-1 py-px sat-type-label text-[var(--sat-text-secondary)]";
+        "rounded-[4px] bg-[var(--sat-wash-hover)] px-1.5 py-px sat-type-label text-[var(--sat-text-muted)]";
       time.textContent = card.metadata.time;
       chips.appendChild(time);
     }
@@ -116,7 +116,7 @@ export function createCardPreviewElement(
       for (const tag of card.metadata.tags) {
         const tagEl = document.createElement("span");
         tagEl.className =
-          "rounded bg-[var(--sat-accent-fill)]/10 px-1 py-px sat-type-label text-[var(--sat-accent-primary)]";
+          "rounded-[4px] bg-[var(--sat-wash-hover)] px-1.5 py-px sat-type-label text-[var(--sat-text-secondary)]";
         tagEl.textContent = `#${tag}`;
         chips.appendChild(tagEl);
       }

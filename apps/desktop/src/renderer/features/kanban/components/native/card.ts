@@ -32,7 +32,6 @@ export interface NativeCardOptions {
   readonly onOpenMenu?: (anchor: HTMLElement) => void;
   readonly onDragPointerDown?: (event: PointerEvent) => void;
   readonly isDragging?: boolean;
-  readonly isOver?: boolean;
 }
 
 export interface NativeCardHandle {

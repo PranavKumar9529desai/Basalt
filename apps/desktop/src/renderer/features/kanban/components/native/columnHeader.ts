@@ -12,7 +12,6 @@ import {
   type VanillaMenuEntry,
   type VanillaTooltip,
 } from "@workspace/ui/components/ui/vanilla-primitive";
-import { DisposableStore } from "@workspace/utils/pure";
 import type { Lane as LaneModel } from "../../types";
 import { cardCount, isDefaultLane } from "../../lib/board";
 import { annotateMenuItem, appendIcon } from "./dom";
@@ -47,7 +46,6 @@ export function mountNativeColumnHeader(
   let autoEditHandled = false;
   let editor: InlineEditorHandle | null = null;
   let laneMenu: VanillaMenu | null = null;
-  const disposables = new DisposableStore();
 
   const header = document.createElement("div");
   header.className =
@@ -210,7 +208,6 @@ export function mountNativeColumnHeader(
       tooltip.destroy();
       titleBtn.destroy();
       menuBtn.destroy();
-      disposables.dispose();
       header.remove();
     },
   };

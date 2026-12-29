@@ -21,7 +21,6 @@ export interface NativeLaneOptions {
   readonly board: KanbanBoard;
   readonly cardIds: readonly string[];
   readonly draggingCardId?: string | null;
-  readonly overCardId?: string | null;
   readonly draggingLaneId?: string | null;
   readonly overLaneId?: string | null;
   readonly hideDates: boolean;
@@ -93,7 +92,6 @@ export function mountNativeLane(
     hideDates: options.hideDates,
     hideTags: options.hideTags,
     isDragging: options.draggingCardId === resolved.cid,
-    isOver: options.overCardId === resolved.cid,
     onToggle: () => current.onToggle(resolved.laneIndex, resolved.entryIndex),
     onRename: (title) =>
       current.onRename(resolved.laneIndex, resolved.entryIndex, title),

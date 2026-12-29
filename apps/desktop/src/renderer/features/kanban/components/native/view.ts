@@ -172,7 +172,6 @@ export function mountKanbanView(
     activeDrag: dnd.activeDrag.get(),
     activeId: dnd.activeId.get(),
     overLaneId: dnd.overLaneId.get(),
-    overCardId: dnd.overCardId.get(),
     laneWidth: prefs.laneWidth.get(),
     newCardPosition: prefs.newCardPosition.get(),
     hideDates: prefs.hideDates.get(),
