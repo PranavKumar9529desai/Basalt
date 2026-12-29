@@ -304,10 +304,10 @@
 
 .canvas-node.is-themed.is-selected .canvas-node-container,
 .canvas-node.is-themed.is-focused .canvas-node-container {
-  border-color: var(--sat-accent-primary);
+  border-color: var(--canvas-color, var(--sat-accent-primary));
   box-shadow:
     var(--shadow-border-themed-inset),
-    var(--shadow-border-accent),
+    0 0 0 2px var(--canvas-color, var(--sat-accent-primary)),
     var(--sat-shadow-md);
 }
 

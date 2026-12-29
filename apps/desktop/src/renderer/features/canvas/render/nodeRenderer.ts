@@ -242,6 +242,7 @@ export class CanvasNodeRenderer {
     m.el.style.zIndex = node.type === "group" ? String(Math.round(-node.width * node.height)) : String(m.zIndex);
     const resolved = node.color ? resolveCanvasColor(node.color, DEFAULT_BORDER) : null;
     const themed = Boolean(resolved && resolved !== DEFAULT_BORDER);
+    m.el.classList.toggle("is-themed", themed); if (themed && resolved) m.el.style.setProperty("--canvas-color", resolved); else m.el.style.removeProperty("--canvas-color");
     const border = themed ? `color-mix(in oklch, ${resolved} 70%, transparent)` : DEFAULT_BORDER;
     if (node.type === "group") {
       m.el.style.borderColor = border;

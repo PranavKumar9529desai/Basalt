@@ -78,11 +78,9 @@ const ACTION_BUTTON_ACTIVE_CLASS = "bg-[var(--sat-wash-hover)] text-[var(--sat-t
 const MENU_SURFACE_CLASS =
   "relative flex items-center gap-0.5 rounded-[8px] border border-[var(--sat-layout-border)] bg-[var(--sat-editor-popover-bg)] p-1 shadow-[var(--sat-shadow-lg)]";
 const SUBMENU_CLASS =
-  "canvas-submenu absolute top-full left-1/2 mt-1.5 flex -translate-x-1/2 items-center gap-1.5 rounded-[8px] border border-[var(--sat-layout-border)] bg-[var(--sat-editor-popover-bg)] p-1.5 shadow-[var(--sat-shadow-lg)]";
+  "canvas-submenu absolute top-full left-1/2 mt-1.5 flex items-center gap-1.5 rounded-[8px] border border-[var(--sat-layout-border)] bg-[var(--sat-editor-popover-bg)] p-1.5 shadow-[var(--sat-shadow-lg)]";
 const MENU_CONTENT_CLASS =
   "z-50 min-w-44 rounded-[8px] border border-[var(--sat-layout-border)] bg-[var(--sat-editor-popover-bg)] p-1 shadow-[var(--sat-shadow-lg)] outline-hidden select-none";
-const RING_ACTIVE = "border-[var(--sat-text-primary)] ring-[length:var(--sat-focus-width)] ring-[var(--sat-control-focus-ring)]";
-const RING_IDLE = "border-[var(--sat-layout-border)]";
 const FALLBACK_WIDTH = 160;
 const FALLBACK_HEIGHT = 36;
 const VIEWPORT_MARGIN = 10;
@@ -360,50 +358,52 @@ export function mountCanvasSelectionMenu(
         colorAttr: string,
         ariaLabel: string,
         onClick: () => void,
-        extraClass: string,
         active: boolean,
       ) => {
         const button = mountVanillaButton({
           type: "button",
           ariaLabel,
-          className: `${extraClass} ${active ? RING_ACTIVE : RING_IDLE}`,
+          className: `canvas-color-picker-item${active ? " is-active" : ""}`,
           attributes: {
             "data-canvas-color": colorAttr,
-            ...(colorValue ? { style: { backgroundColor: colorValue } } : {}),
           },
           onClick: () => {
             if (!destroyed) onClick();
           },
         });
+        if (colorValue) {
+          button.element.style.backgroundColor = colorValue;
+          button.element.style.setProperty("--canvas-color", colorValue);
+        } else {
+          button.element.style.backgroundColor = "var(--sat-text-muted)";
+          button.element.style.setProperty("--canvas-color", "var(--sat-text-muted)");
+        }
         addTooltip(button.element, ariaLabel, "bottom");
         controls.push(button as VanillaControl<unknown>);
         submenu.appendChild(button.element);
         return button;
       };
-      const clearBtn = circleButton(
+      circleButton(
         undefined, "", "Clear color",
         () => actions.onColorChange(undefined),
-        "flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full border p-0.5 transition-transform hover:scale-110",
         !selectedColor,
       );
-      const clearDot = document.createElement("span");
-      clearDot.className = "block h-full w-full rounded-full bg-[var(--sat-text-muted)]";
-      clearBtn.element.appendChild(clearDot);
       for (const preset of CANVAS_COLOR_PRESETS) {
         circleButton(
           resolveCanvasColor(preset.id), preset.id, `${preset.label} color`,
           () => actions.onColorChange(preset.id),
-          "h-6 w-6 shrink-0 cursor-pointer rounded-full border p-0 transition-transform hover:scale-110",
           selectedColor === preset.id,
         );
       }
       const customLabel = document.createElement("label");
       customLabel.setAttribute("aria-label", "Custom color");
-      customLabel.className = `relative block h-6 w-6 shrink-0 cursor-pointer rounded-full border transition-transform hover:scale-110 ${
-        selectedColor?.startsWith("#") ? RING_ACTIVE : RING_IDLE
+      customLabel.className = `canvas-color-picker-item canvas-color-picker-custom${
+        selectedColor?.startsWith("#") ? " is-active" : ""
       }`;
-      customLabel.style.background =
-        "conic-gradient(in oklch, oklch(0.68 0.22 25), oklch(0.75 0.18 85), oklch(0.72 0.2 145), oklch(0.72 0.16 205), oklch(0.65 0.22 275), oklch(0.68 0.22 330), oklch(0.68 0.22 25))";
+      if (selectedColor?.startsWith("#")) {
+        customLabel.style.backgroundColor = selectedColor;
+        customLabel.style.setProperty("--canvas-color", selectedColor);
+      }
       const colorInput = document.createElement("input");
       colorInput.type = "color";
       colorInput.value = customHex;
