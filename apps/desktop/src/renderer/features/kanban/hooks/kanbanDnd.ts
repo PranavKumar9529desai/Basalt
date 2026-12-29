@@ -5,7 +5,7 @@
  * hit testing runs on frozen rects from `../lib/dndHitTest` with rAF
  * coalescing and edge auto-scroll.
  */
-import { rectOf, validRect } from "@workspace/ui/lib/dragGeometry";
+import { rectOf } from "@workspace/ui/lib/dragGeometry";
 import { createViewportDragOverlay } from "@workspace/ui/lib/dragOverlay";
 import {
   DisposableStore,
@@ -30,12 +30,11 @@ import {
   type KanbanDropTarget,
   type KanbanHitSnapshot,
 } from "../lib/dndHitTest";
+import { createKanbanAutoScroll } from "./kanbanAutoScroll";
 
 export type { KanbanDropTarget };
 
 const ACTIVATION_DISTANCE_PX = 5;
-const AUTO_SCROLL_EDGE_PX = 40;
-const AUTO_SCROLL_STEP_PX = 12;
 const INTERACTIVE_DRAG_GUARD =
   'input, textarea, select, [role="checkbox"], [aria-haspopup="menu"], [contenteditable="true"], [data-no-drag]';
 
@@ -99,7 +98,6 @@ export function createKanbanDnd(
   let currentTarget: KanbanDropTarget | null = null;
   let frame = 0;
   let framePending = false;
-  let autoScrollFrame = 0;
   let latestMove: { x: number; y: number } | null = null;
   let suppressTimer: ReturnType<typeof setTimeout> | null = null;
   let clickCapture: ((event: Event) => void) | null = null;
@@ -128,19 +126,6 @@ export function createKanbanDnd(
     suppressTimer = setTimeout(clearClickSuppression, 0);
   };
 
-  const cancelFrames = () => {
-    if (framePending && typeof cancelAnimationFrame === "function") {
-      cancelAnimationFrame(frame);
-    }
-    framePending = false;
-    frame = 0;
-    if (autoScrollFrame && typeof cancelAnimationFrame === "function") {
-      cancelAnimationFrame(autoScrollFrame);
-    }
-    autoScrollFrame = 0;
-    latestMove = null;
-  };
-
   const ensureHitSnapshot = (): KanbanHitSnapshot => {
     if (!hitSnapshot || snapshotStale) {
       hitSnapshot = captureBoardSnapshot(boardEl);
@@ -149,45 +134,30 @@ export function createKanbanDnd(
     return hitSnapshot;
   };
 
-  const isInEdgeBand = (x: number, y: number): boolean => {
-    const snap = ensureHitSnapshot();
-    if (boardEl && validRect(snap.boardRect)) {
-      if (
-        x < snap.boardRect.x + AUTO_SCROLL_EDGE_PX ||
-        x > snap.boardRect.x + snap.boardRect.width - AUTO_SCROLL_EDGE_PX
-      ) {
-        return true;
-      }
-    }
-    if (currentTarget?.kind === "card") {
-      const lane = snap.lanes.find(
-        (entry) => entry.id === currentTarget?.laneId,
-      );
-      if (lane && validRect(lane.bodyRect)) {
-        if (
-          y < lane.bodyRect.y + AUTO_SCROLL_EDGE_PX ||
-          y > lane.bodyRect.y + lane.bodyRect.height - AUTO_SCROLL_EDGE_PX
-        ) {
-          return true;
-        }
-      }
-    }
-    return false;
+  const refreshHitSnapshot = (): KanbanHitSnapshot => {
+    hitSnapshot = captureBoardSnapshot(boardEl);
+    snapshotStale = false;
+    return hitSnapshot;
   };
 
-  const ensureAutoScroll = () => {
-    if (
-      autoScrollFrame ||
-      !pending?.activated ||
-      !latestMove ||
-      destroyed ||
-      typeof requestAnimationFrame !== "function"
-    ) {
-      return;
+  const autoScroll = createKanbanAutoScroll({
+    getBoardEl: () => boardEl,
+    getSnapshot: ensureHitSnapshot,
+    refreshSnapshot: refreshHitSnapshot,
+    getTarget: () => currentTarget,
+    getPointer: () => latestMove,
+    isActive: () => Boolean(pending?.activated && !destroyed),
+    onScrolled: (x, y) => updateTargetAt(x, y),
+  });
+
+  const cancelFrames = () => {
+    if (framePending && typeof cancelAnimationFrame === "function") {
+      cancelAnimationFrame(frame);
     }
-    if (isInEdgeBand(latestMove.x, latestMove.y)) {
-      autoScrollFrame = requestAnimationFrame(autoScrollTick);
-    }
+    framePending = false;
+    frame = 0;
+    autoScroll.cancel();
+    latestMove = null;
   };
 
   const updateTargetAt = (x: number, y: number) => {
@@ -208,7 +178,7 @@ export function createKanbanDnd(
       dropTarget.set(next);
       overLaneId.set(next?.laneId ?? null);
     });
-    ensureAutoScroll();
+    autoScroll.ensure();
   };
 
   const processLatestMove = () => {
@@ -231,61 +201,6 @@ export function createKanbanDnd(
       frame = 0;
       processLatestMove();
     });
-  };
-
-  const autoScrollTick = () => {
-    autoScrollFrame = 0;
-    if (!pending || !pending.activated || !latestMove || destroyed) return;
-    let scrolled = false;
-    let snap = ensureHitSnapshot();
-    if (boardEl && validRect(snap.boardRect)) {
-      if (latestMove.x < snap.boardRect.x + AUTO_SCROLL_EDGE_PX) {
-        const prev = boardEl.scrollLeft;
-        boardEl.scrollLeft -= AUTO_SCROLL_STEP_PX;
-        if (boardEl.scrollLeft !== prev) scrolled = true;
-      } else if (
-        latestMove.x >
-        snap.boardRect.x + snap.boardRect.width - AUTO_SCROLL_EDGE_PX
-      ) {
-        const prev = boardEl.scrollLeft;
-        boardEl.scrollLeft += AUTO_SCROLL_STEP_PX;
-        if (boardEl.scrollLeft !== prev) scrolled = true;
-      }
-    }
-    if (scrolled) {
-      snapshotStale = true;
-      snap = ensureHitSnapshot();
-    }
-    let verticalScrolled = false;
-    if (currentTarget?.kind === "card") {
-      const lane = snap.lanes.find(
-        (entry) => entry.id === currentTarget?.laneId,
-      );
-      const bodyEl = lane?.bodyEl;
-      if (bodyEl && lane && validRect(lane.bodyRect)) {
-        if (latestMove.y < lane.bodyRect.y + AUTO_SCROLL_EDGE_PX) {
-          const prev = bodyEl.scrollTop;
-          bodyEl.scrollTop -= AUTO_SCROLL_STEP_PX;
-          if (bodyEl.scrollTop !== prev) verticalScrolled = true;
-        } else if (
-          latestMove.y >
-          lane.bodyRect.y + lane.bodyRect.height - AUTO_SCROLL_EDGE_PX
-        ) {
-          const prev = bodyEl.scrollTop;
-          bodyEl.scrollTop += AUTO_SCROLL_STEP_PX;
-          if (bodyEl.scrollTop !== prev) verticalScrolled = true;
-        }
-      }
-    }
-    if (verticalScrolled) {
-      snapshotStale = true;
-    }
-    if (scrolled || verticalScrolled) {
-      updateTargetAt(latestMove.x, latestMove.y);
-    }
-    if (isInEdgeBand(latestMove.x, latestMove.y)) {
-      autoScrollFrame = requestAnimationFrame(autoScrollTick);
-    }
   };
 
   const endDrag = () => {
@@ -368,6 +283,7 @@ export function createKanbanDnd(
       gesture.sourceWidth,
     );
     const invalidateOnScroll = (scrollEvent: Event) => {
+      if (autoScroll.isSelfScrolling()) return;
       if (
         !boardEl ||
         scrollEvent.target === document ||
