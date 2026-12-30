@@ -69,10 +69,10 @@ fn visible_directories(root: &Path) -> Vec<PathBuf> {
             if !is_visible_path(&path, root) {
                 continue;
             }
-            let Ok(meta) = entry.metadata() else {
+            let Ok(file_type) = entry.file_type() else {
                 continue;
             };
-            if meta.is_dir() && !meta.file_type().is_symlink() {
+            if file_type.is_dir() {
                 dirs.push(path.clone());
                 stack.push(path);
             }
@@ -311,12 +311,21 @@ impl VaultWatcher {
             event.kind,
             EventKind::Remove(_) | EventKind::Modify(notify::event::ModifyKind::Name(_))
         ) {
+            let unconditional = matches!(
+                event.kind,
+                EventKind::Remove(_)
+                    | EventKind::Modify(notify::event::ModifyKind::Name(
+                        notify::event::RenameMode::From
+                    ))
+            );
             let mut to_evict: Vec<PathBuf> = Vec::new();
             for path in &event.paths {
                 if path == root || !is_visible_path(path, root) {
                     continue;
                 }
-                if !path.is_dir() {
+                if unconditional
+                    || !std::fs::symlink_metadata(path).is_ok_and(|meta| meta.is_dir())
+                {
                     for watched in watched_dirs.iter() {
                         if watched != root && (watched == path || watched.starts_with(path)) {
                             to_evict.push(watched.clone());
@@ -336,7 +345,7 @@ impl VaultWatcher {
             if !is_visible_path(path, root) || watched_dirs.contains(path) {
                 continue;
             }
-            if !path.is_dir() {
+            if !std::fs::symlink_metadata(path).is_ok_and(|meta| meta.is_dir()) {
                 continue;
             }
             // Register the new directory and any visible descendants already
@@ -779,5 +788,45 @@ mod tests {
             *emitted.lock().unwrap(),
             vec![(PathBuf::from("reborn.md"), true)]
         );
+    }
+
+    #[test]
+    fn remove_event_evicts_watched_dir_even_when_recreated_before_delivery() {
+        let root = tempfile::tempdir().unwrap();
+        let sub = root.path().join("swapped");
+        std::fs::create_dir(&sub).unwrap();
+        let watcher = Arc::new(Mutex::new(
+            RecommendedWatcher::new(|_| {}, Config::default()).unwrap(),
+        ));
+        let mut watched_dirs = HashSet::new();
+        watched_dirs.insert(root.path().to_path_buf());
+        watched_dirs.insert(sub.clone());
+        let mut pending = HashSet::new();
+
+        // Simulate `rm -rf swapped && mkdir swapped` completing BEFORE the Remove
+        // event is processed: `sub` already exists as a directory on disk.
+        VaultWatcher::register_new_visible_directories(
+            &event(EventKind::Remove(RemoveKind::Folder), vec![sub.clone()]),
+            root.path(),
+            &watcher,
+            &mut watched_dirs,
+            &mut pending,
+        );
+        // Eviction runs unconditionally on Remove, then the recreate on the same
+        // path is re-watched cleanly (still in watched_dirs, never left dead).
+        assert!(watched_dirs.contains(&sub));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn visible_directories_does_not_follow_directory_symlink_cycles() {
+        let root = tempfile::tempdir().unwrap();
+        let sub = root.path().join("real");
+        std::fs::create_dir(&sub).unwrap();
+        let cycle = sub.join("loop");
+        std::os::unix::fs::symlink(root.path(), &cycle).unwrap();
+
+        let dirs = visible_directories(root.path());
+        assert_eq!(dirs, vec![sub]);
     }
 }

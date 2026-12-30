@@ -742,8 +742,15 @@ impl VaultDb {
             let mut val_ends: Vec<u32> = Vec::with_capacity(HYDRATE_CHUNK);
             vault.begin_note_batch();
             {
+                struct PopulateBatchGuard<'a>(&'a mut crate::Vault);
+                impl Drop for PopulateBatchGuard<'_> {
+                    fn drop(&mut self) {
+                        self.0.end_note_batch();
+                    }
+                }
+                let batch_guard = PopulateBatchGuard(vault);
                 let table = read_txn.open_table(NOTES_METADATA_TABLE)?;
-                vault.reserve_for_populate(table.len()? as usize);
+                batch_guard.0.reserve_for_populate(table.len()? as usize);
                 let mut iter = table.iter()?;
                 loop {
                     paths_buf.clear();
@@ -798,7 +805,7 @@ impl VaultDb {
                         if invalid {
                             invalid_paths.push(path.to_owned());
                         }
-                        vault.hydrate_note_record(
+                        batch_guard.0.hydrate_note_record(
                             path,
                             record,
                             Some(header.mtime),
@@ -808,7 +815,6 @@ impl VaultDb {
                     }
                 }
             }
-            vault.end_note_batch();
 
             {
                 let assets_table = read_txn.open_table(ASSETS_TABLE)?;
@@ -964,8 +970,10 @@ impl VaultDb {
             }
             for asset in &assets {
                 let path = asset.path.as_str();
-                if let Some(header) = header_for(path).stamp {
-                    stamps_table.insert(path, (header.mtime_ns, header.size))?;
+                if asset_stamp_keys.contains(path) {
+                    if let Some(header) = header_for(path).stamp {
+                        stamps_table.insert(path, (header.mtime_ns, header.size))?;
+                    }
                 }
             }
             drop(stamps_table);
@@ -1013,6 +1021,90 @@ impl VaultDb {
                 dirs_table.insert(dir, 1u8)?;
             }
             drop(dirs_table);
+        }
+        write_txn.commit()?;
+        Ok(())
+    }
+
+    /// Persist the current `ASSETS_TABLE` and `EMPTY_DIRS_TABLE` (plus optional
+    /// non-note stamp updates/removals in `FILE_STAMPS_TABLE`) in one fast
+    /// transaction so warm-boot hydration and `MtimeSyncPlan::EarlyReturn`
+    /// remain accurate after incremental asset or folder changes.
+    pub fn sync_assets_and_empty_dirs(
+        &self,
+        assets: &[AssetInfo],
+        empty_dirs: &[String],
+        asset_stamp_upserts: &[(&str, FileStamp)],
+        asset_stamp_removals: &[&str],
+    ) -> Result<(), VaultDbError> {
+        let mut sorted_assets: Vec<&AssetInfo> = assets.iter().collect();
+        sorted_assets.sort_unstable_by(|a, b| a.path.as_str().cmp(b.path.as_str()));
+        let active_assets: HashSet<&str> = sorted_assets
+            .iter()
+            .map(|asset| asset.path.as_str())
+            .collect();
+
+        let mut sorted_dirs: Vec<&str> = empty_dirs.iter().map(String::as_str).collect();
+        sorted_dirs.sort_unstable();
+        sorted_dirs.dedup();
+        let dir_set: HashSet<&str> = sorted_dirs.iter().copied().collect();
+
+        let db = self.db.lock();
+        let mut write_txn = db.begin_write()?;
+        write_txn.set_durability(redb::Durability::Eventual);
+        {
+            let mut assets_table = write_txn.open_table(ASSETS_TABLE)?;
+            let stale_assets: Vec<String> = {
+                let mut stale = Vec::new();
+                for item in assets_table.iter()? {
+                    let (k, _) = item?;
+                    let key = k.value();
+                    if !active_assets.contains(key) {
+                        stale.push(key.to_owned());
+                    }
+                }
+                stale
+            };
+            for path in stale_assets {
+                assets_table.remove(path.as_str())?;
+            }
+            let mut asset_buf: Vec<u8> = Vec::with_capacity(256);
+            for asset in &sorted_assets {
+                asset_buf.clear();
+                asset_buf = postcard::to_extend(*asset, asset_buf)?;
+                assets_table.insert(asset.path.as_str(), asset_buf.as_slice())?;
+            }
+            drop(assets_table);
+
+            let mut dirs_table = write_txn.open_table(EMPTY_DIRS_TABLE)?;
+            let stale_dirs: Vec<String> = {
+                let mut stale = Vec::new();
+                for item in dirs_table.iter()? {
+                    let (k, _) = item?;
+                    let key = k.value();
+                    if !dir_set.contains(key) {
+                        stale.push(key.to_owned());
+                    }
+                }
+                stale
+            };
+            for path in stale_dirs {
+                dirs_table.remove(path.as_str())?;
+            }
+            for dir in sorted_dirs {
+                dirs_table.insert(dir, 1u8)?;
+            }
+            drop(dirs_table);
+
+            if !asset_stamp_upserts.is_empty() || !asset_stamp_removals.is_empty() {
+                let mut stamps_table = write_txn.open_table(FILE_STAMPS_TABLE)?;
+                for path in asset_stamp_removals {
+                    stamps_table.remove(*path)?;
+                }
+                for &(path, stamp) in asset_stamp_upserts {
+                    stamps_table.insert(path, (stamp.mtime_ns, stamp.size))?;
+                }
+            }
         }
         write_txn.commit()?;
         Ok(())
@@ -1136,11 +1228,19 @@ impl VaultDb {
                 }
                 PoolSync::Delta(delta) => {
                     if !delta.appended.is_empty() {
-                        let db_len = pool_table.len()? as u32;
+                        let mut expected = pool_table.len()? as u32;
                         for (id, value) in &delta.appended {
-                            if *id >= db_len {
-                                pool_table.insert(*id, value.as_str())?;
+                            if *id < expected {
+                                continue;
                             }
+                            if *id > expected {
+                                return Err(VaultDbError::FrontmatterPoolGap {
+                                    expected,
+                                    found: *id,
+                                });
+                            }
+                            pool_table.insert(*id, value.as_str())?;
+                            expected += 1;
                         }
                     }
                 }
@@ -1966,5 +2066,69 @@ mod tests {
 
         let err = db.populate_vault(&mut crate::Vault::new()).unwrap_err();
         assert!(matches!(err, VaultDbError::Serialization(_)), "got {err}");
+    }
+
+    #[test]
+    fn pool_delta_rejects_non_contiguous_id_gap_and_sync_assets_roundtrips() {
+        let tmp = NamedTempFile::new().unwrap();
+        let db = VaultDb::open_or_create(tmp.path()).unwrap();
+
+        let meta = FileMetadata::new();
+        let gapped_delta = PoolDelta {
+            appended: vec![(5, "gap".to_string())],
+            known_symbols: HashMap::new(),
+        };
+        let err = db
+            .apply_batch_changes_with_pool_delta(
+                &[("a.md", 10, None, None, &meta)],
+                &[],
+                &gapped_delta,
+            )
+            .unwrap_err();
+        assert!(
+            matches!(
+                err,
+                VaultDbError::FrontmatterPoolGap {
+                    expected: 0,
+                    found: 5
+                }
+            ),
+            "got {err}"
+        );
+
+        let asset = AssetInfo {
+            path: "img/photo.png".into(),
+            file_type: basalt_types::FileType::Image,
+            mime_type: "image/png".into(),
+            size_bytes: 123,
+            content_hash: None,
+            width: None,
+            height: None,
+            embeds_by: Vec::new().into(),
+            linked_by: Vec::new().into(),
+        };
+        let stamp = FileStamp {
+            mtime_ns: 42,
+            size: 123,
+        };
+        db.sync_assets_and_empty_dirs(
+            &[asset],
+            &["empty_folder".to_string()],
+            &[("img/photo.png", stamp)],
+            &[],
+        )
+        .unwrap();
+
+        let mut hydrated = crate::Vault::new();
+        db.populate_vault(&mut hydrated).unwrap();
+        assert!(hydrated.asset_index.get("img/photo.png").is_some());
+        assert_eq!(
+            hydrated.empty_dirs().collect::<Vec<_>>(),
+            vec!["empty_folder"]
+        );
+        assert_eq!(
+            db.get_all_stamps().unwrap().get("img/photo.png").copied(),
+            Some(stamp)
+        );
     }
 }

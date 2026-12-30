@@ -517,6 +517,13 @@ impl WriteState {
                 }
             }
         }
+        crate::core::write_choke::sync_assets_and_empty_dirs_to_vault_db(
+            &self.vault_db,
+            &self.vault_path,
+            &self.vault,
+            &[],
+            &[],
+        );
 
         migrate_workspace_rename(self, from_rel, to_rel, true);
         if let Some(reason) = req.recovery_reason {

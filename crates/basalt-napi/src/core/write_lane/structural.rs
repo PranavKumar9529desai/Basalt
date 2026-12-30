@@ -220,20 +220,31 @@ fn apply_delete_vault_and_db(
         .parent()
         .and_then(|p| p.to_str())
         .filter(|p| !p.is_empty() && st.vault_path.join(p).is_dir());
-    let (revision_from, revision_through) = {
+    let (revision_from, revision_through, had_asset) = {
         let mut vault = st.vault.write();
         let revision_from = vault.graph_revision();
+        let had_asset = vault.asset_index.get(relative_path).is_some();
         vault.remove_note(relative_path);
         vault.remove_asset(relative_path);
         if let Some(parent) = existing_parent {
             vault.add_empty_dir(parent);
         }
-        (revision_from, vault.graph_revision())
+        (revision_from, vault.graph_revision(), had_asset)
     };
     if let Some(db) = resolve_or_open_vault_db(&st.vault_db, &st.vault_path) {
         if let Err(error) = db.delete_notes(&[relative_path]) {
             eprintln!("[vault-db] note delete failed for {relative_path}: {error}");
         }
+    }
+    if had_asset || existing_parent.is_some() {
+        let removals: &[&str] = if had_asset { &[relative_path] } else { &[] };
+        crate::core::write_choke::sync_assets_and_empty_dirs_to_vault_db(
+            &st.vault_db,
+            &st.vault_path,
+            &st.vault,
+            &[],
+            removals,
+        );
     }
     (revision_from, revision_through)
 }
@@ -540,6 +551,15 @@ impl WriteState {
                     eprintln!("[vault-db] asset rename stamp failed for {to_rel}: {error}");
                 }
             }
+        }
+        if note_content.is_none() || empty_source_parent.is_some() {
+            crate::core::write_choke::sync_assets_and_empty_dirs_to_vault_db(
+                &self.vault_db,
+                &self.vault_path,
+                &self.vault,
+                &[],
+                &[],
+            );
         }
 
         migrate_workspace_rename(self, &from_rel, &to_rel, false);

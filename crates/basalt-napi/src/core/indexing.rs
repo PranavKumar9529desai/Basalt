@@ -370,6 +370,7 @@ pub fn start_fused_indexing(
         return;
     }
 
+    let session_arc = Arc::clone(session);
     let vault_arc = Arc::clone(&session.vault);
     let search_arc = Arc::clone(&session.search);
     let vault_db_arc = Arc::clone(&session.vault_db);
@@ -576,6 +577,9 @@ pub fn start_fused_indexing(
                 let vault_guard = vault_arc.read();
                 if let Err(e) = db.persist_vault(&vault_guard, Path::new(&vault_path)) {
                     eprintln!("[vault-db] fused-index persist failed: {e}");
+                } else {
+                    session_arc
+                        .mark_frontmatter_pool_persisted(vault_guard.frontmatter_pool().len());
                 }
             }
 
@@ -930,6 +934,13 @@ pub fn start_background_mtime_sync(
                     && token.is_current()
                     && session_token.is_current()
                 {
+                    crate::core::write_choke::sync_assets_and_empty_dirs_to_vault_db(
+                        &vault_db_arc,
+                        Path::new(&vault_path),
+                        &vault_arc,
+                        &[],
+                        &[],
+                    );
                     let state = crate::get_state();
                     crate::app_state::republish_tree_cache(state, &vault_path);
                     change_publisher.record_external(vec![
@@ -1101,8 +1112,14 @@ pub fn start_background_mtime_sync(
             }
 
             // Sync updates to VaultDb (ADR-052). Runs also on the first
-            // exact-stamp boot (empty stamps table) to seed the stamps.
-            if (!stale_paths.is_empty() || has_deletions || !use_exact)
+            // exact-stamp boot (empty stamps table) to seed the stamps, and on
+            // offline asset/empty-dir drift so subsequent warm boots hit
+            // `MtimeSyncPlan::EarlyReturn`.
+            if (!stale_paths.is_empty()
+                || has_deletions
+                || !use_exact
+                || !assets_synced
+                || dirs_changed)
                 && !is_cancelled.load(Ordering::Relaxed)
                 && token.is_current()
                 && session_token.is_current()
@@ -1112,7 +1129,7 @@ pub fn start_background_mtime_sync(
                     Path::new(&vault_path),
                 );
                 if let Some(db) = db_opt {
-                    let sync_result = {
+                    let sync_result = if !stale_paths.is_empty() || has_deletions || !use_exact {
                         let vault_guard = vault_arc.read();
                         if use_exact {
                             sync_incremental_updates_to_db_exact(
@@ -1133,6 +1150,8 @@ pub fn start_background_mtime_sync(
                                 stamp_baseline.as_ref(),
                             )
                         }
+                    } else {
+                        Ok(())
                     };
                     if let Err(e) = sync_result {
                         eprintln!("[vault-db] mtime-sync failed: {e}");
@@ -1140,6 +1159,15 @@ pub fn start_background_mtime_sync(
                         db.replace_stamps_merging(&disk_stamps, stamp_baseline.as_ref())
                     {
                         eprintln!("[vault-db] stamp merge failed: {e}");
+                    }
+                    if !assets_synced || dirs_changed {
+                        crate::core::write_choke::sync_assets_and_empty_dirs_to_vault_db(
+                            &vault_db_arc,
+                            Path::new(&vault_path),
+                            &vault_arc,
+                            &[],
+                            &[],
+                        );
                     }
                 }
             }

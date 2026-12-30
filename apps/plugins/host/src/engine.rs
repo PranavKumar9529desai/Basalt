@@ -180,25 +180,35 @@ impl EngineHost {
                     .state
                     .lock()
                     .expect("epoch state mutex poisoned");
+                let mut next_tick: Option<std::time::Instant> = None;
                 while !state.stopped {
                     if state.active_calls == 0 {
+                        next_tick = None;
                         state = worker_shared
                             .condvar
                             .wait(state)
                             .expect("epoch state mutex poisoned");
                         continue;
                     }
-                    let (next, _) = worker_shared
-                        .condvar
-                        .wait_timeout(state, tick)
-                        .expect("epoch state mutex poisoned");
-                    state = next;
-                    if state.stopped {
-                        break;
+                    let now = std::time::Instant::now();
+                    let deadline = *next_tick.get_or_insert_with(|| now + tick);
+                    let remaining = deadline.saturating_duration_since(now);
+                    if !remaining.is_zero() {
+                        let (next, _) = worker_shared
+                            .condvar
+                            .wait_timeout(state, remaining)
+                            .expect("epoch state mutex poisoned");
+                        state = next;
+                        if state.stopped || state.active_calls == 0 {
+                            continue;
+                        }
+                        if std::time::Instant::now() < deadline {
+                            // Guard against spurious OS condvar wakeups.
+                            continue;
+                        }
                     }
-                    if state.active_calls > 0 {
-                        engine_for_thread.increment_epoch();
-                    }
+                    engine_for_thread.increment_epoch();
+                    next_tick = Some(std::time::Instant::now() + tick);
                 }
             }));
             epoch_clock = Some(EpochClock { shared });

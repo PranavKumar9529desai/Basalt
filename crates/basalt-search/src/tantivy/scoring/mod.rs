@@ -226,7 +226,11 @@ fn compile(
             }
         }
         QueryExpr::Not(inner) => {
-            match compile(inner, fields, opts, stems, allow_fuzzy, fuzzy_used) {
+            // Never expand negated clauses with fuzzy distance: `-world` must
+            // not exclude 1-edit neighbors (`words`, `would`) or trigger a
+            // spurious fuzzy fallback pass.
+            let mut negated_fuzzy = false;
+            match compile(inner, fields, opts, stems, false, &mut negated_fuzzy) {
                 Compiled::Pos(query) => Compiled::Neg(query),
                 Compiled::Neg(query) => Compiled::Pos(query),
             }

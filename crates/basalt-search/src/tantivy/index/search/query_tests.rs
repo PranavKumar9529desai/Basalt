@@ -1113,4 +1113,36 @@ four",
             .unwrap();
         assert!(deleted.is_empty(), "live remove during bulk ingest must delete doc");
     }
+
+    #[test]
+    fn negated_term_does_not_fuzzily_exclude_edit_distance_one_neighbors() {
+        let dir = tempdir().unwrap();
+        let idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+        idx.update_document(
+            "keep.md",
+            "keep",
+            "borow words here",
+            "",
+            Some(basalt_types::DocumentKind::Markdown),
+        )
+        .unwrap();
+        idx.update_document(
+            "drop.md",
+            "drop",
+            "borow world here",
+            "",
+            Some(basalt_types::DocumentKind::Markdown),
+        )
+        .unwrap();
+        idx.commit().unwrap();
+
+        // Query has a 1-edit typo on positive term (`borrow` -> matches `borow` via
+        // fuzzy fallback) plus negated `-world`. `keep.md` contains `words` (1 edit
+        // from `world`) and must NOT be excluded by `-world`.
+        let (results, _) = idx
+            .search_with_options("borrow -world", 10, Default::default())
+            .unwrap();
+        let paths: Vec<&str> = results.iter().map(|r| r.path.as_str()).collect();
+        assert_eq!(paths, vec!["keep.md"]);
+    }
 }

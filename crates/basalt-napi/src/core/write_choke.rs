@@ -214,32 +214,30 @@ pub(crate) fn sync_note_to_vault_db_delta(
     false
 }
 
-#[allow(dead_code)]
-pub(crate) fn sync_note_to_vault_db(
+/// Persist the current asset index and empty directories (plus optional
+/// asset stamp upserts/removals) to `VaultDb`, releasing the vault read lock
+/// before beginning the redb write transaction.
+pub(crate) fn sync_assets_and_empty_dirs_to_vault_db(
     vault_db: &RwLock<Option<basalt_vault::VaultDb>>,
     vault_path: &Path,
-    path_str: &str,
-    abs: &Path,
-    meta: &basalt_types::FileMetadata,
-    pool: Option<&basalt_types::FrontmatterPool>,
-) -> bool {
-    if let Some(db) = resolve_or_open_vault_db(vault_db, vault_path) {
-        let mtime = basalt_types::mtime_secs(abs).unwrap_or(0);
-        let key = basalt_types::VaultPath::from_fs_path(vault_path, abs)
-            .map(|v| v.into_inner())
-            .unwrap_or_else(|_| path_str.to_string());
-        // Stamp the just-written file in the same transaction as the note
-        // row, so the warm-boot freshness gate is exact for app saves too.
-        // `file_stamp` reads the bytes just written; a vanished file yields
-        // `None` and the note still saves without a stamp row.
-        let stamp = basalt_vault::indexer::file_stamp(abs);
-        if let Err(e) = db.upsert_note_with_stamp(&key, mtime, stamp, meta, pool) {
-            eprintln!("[vault-db] incremental note save failed: {e}");
-            return false;
-        }
-        return true;
+    vault_arc: &RwLock<basalt_vault::Vault>,
+    asset_stamp_upserts: &[(&str, basalt_vault::FileStamp)],
+    asset_stamp_removals: &[&str],
+) {
+    let Some(db) = resolve_or_open_vault_db(vault_db, vault_path) else {
+        return;
+    };
+    let (assets, empty_dirs) = {
+        let vault = vault_arc.read();
+        let assets: Vec<basalt_types::AssetInfo> = vault.asset_index.iter().cloned().collect();
+        let empty_dirs: Vec<String> = vault.empty_dirs().map(str::to_owned).collect();
+        (assets, empty_dirs)
+    };
+    if let Err(e) =
+        db.sync_assets_and_empty_dirs(&assets, &empty_dirs, asset_stamp_upserts, asset_stamp_removals)
+    {
+        eprintln!("[vault-db] incremental asset/dir sync failed: {e}");
     }
-    false
 }
 
 pub(crate) fn remove_note_from_vault_db(

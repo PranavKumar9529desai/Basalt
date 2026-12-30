@@ -237,6 +237,10 @@ pub(crate) fn compute_forces_and_swing(
     out_fy: &mut [f32],
 ) -> (f32, f32) {
     let n = mass.len();
+    assert!(
+        out_fx.len() >= n && out_fy.len() >= n,
+        "force output buffers must cover all {n} nodes"
+    );
     #[cfg(not(target_arch = "wasm32"))]
     if n >= PARALLEL_THRESHOLD {
         use rayon::prelude::*;

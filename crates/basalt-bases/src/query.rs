@@ -946,6 +946,77 @@ fn filter_pushdown_paths(vault: &Vault, filter: Option<&Expr>) -> Option<HashSet
     pushdown_node(vault, filter?)
 }
 
+/// Whether `filter` has any pushdown-eligible top-level clause (matching
+/// `filter_pushdown_paths(vault, filter).is_some()` without scanning the vault).
+fn has_pushdown_filter(filter: Option<&Expr>) -> bool {
+    fn check(expr: &Expr) -> bool {
+        match expr {
+            Expr::And(left, right) => check(left) || check(right),
+            Expr::Func { name, args } if name.eq_ignore_ascii_case("hastag") => {
+                matches!(
+                    args.as_slice(),
+                    [Expr::Literal(Literal::Text(_) | Literal::Tag(_))]
+                )
+            }
+            Expr::Func { name, args } if name.eq_ignore_ascii_case("infolder") => {
+                matches!(args.as_slice(), [Expr::Literal(Literal::Text(_))])
+            }
+            Expr::Func { name, args } if name.eq_ignore_ascii_case("haslink") => {
+                matches!(args.as_slice(), [Expr::Literal(Literal::Text(_))])
+            }
+            _ => false,
+        }
+    }
+    filter.is_some_and(check)
+}
+
+/// O(1) single-path equivalent of `filter_pushdown_paths(vault, filter).contains(path)`
+/// for incremental 1-file delta updates.
+fn path_matches_pushdown(vault: &Vault, filter: Option<&Expr>, path: &str) -> bool {
+    fn check(vault: &Vault, expr: &Expr, path: &str) -> bool {
+        match expr {
+            Expr::And(left, right) => check(vault, left, path) && check(vault, right, path),
+            Expr::Func { name, args } if name.eq_ignore_ascii_case("hastag") => {
+                let [Expr::Literal(Literal::Text(raw) | Literal::Tag(raw))] = args.as_slice()
+                else {
+                    return true;
+                };
+                let Ok(pattern) = TagPattern::parse(raw) else {
+                    return false;
+                };
+                vault.metadata(path).is_some_and(|meta| {
+                    meta.tags()
+                        .iter()
+                        .any(|tag| TagKey::parse(tag).is_ok_and(|key| pattern.matches(&key)))
+                })
+            }
+            Expr::Func { name, args } if name.eq_ignore_ascii_case("infolder") => {
+                let [Expr::Literal(Literal::Text(folder))] = args.as_slice() else {
+                    return true;
+                };
+                in_folder_path(path, folder)
+            }
+            Expr::Func { name, args } if name.eq_ignore_ascii_case("haslink") => {
+                let [Expr::Literal(Literal::Text(target))] = args.as_slice() else {
+                    return true;
+                };
+                let normalized = normalize_has_link_target(target);
+                if normalized.is_empty() {
+                    return false;
+                }
+                vault.metadata(path).is_some_and(|meta| {
+                    meta.links().iter().any(|link| {
+                        let norm = normalize_has_link_target(link);
+                        !norm.is_empty() && has_link_target_matches(&norm, &normalized)
+                    })
+                })
+            }
+            _ => true,
+        }
+    }
+    filter.is_none_or(|expr| check(vault, expr, path))
+}
+
 fn lower_view_filter(
     config: &BaseConfig,
     view: &crate::config::BaseViewConfig,
@@ -1931,17 +2002,28 @@ impl BaseQuerySession {
         self.last_rebuilt_count = 0;
         self.today = basalt_tables::current_today();
         let search_active = search_tokens(self.search.as_deref()).is_some();
-        let candidate_paths = filter_pushdown_paths(vault, self.stage1.filter.as_ref());
-        let path_is_candidate =
-            candidate_paths.as_ref().is_none_or(|paths| paths.contains(path));
+        let is_pushed_down = has_pushdown_filter(self.stage1.filter.as_ref());
+        let path_is_candidate = !is_pushed_down
+            || path_matches_pushdown(vault, self.stage1.filter.as_ref(), path);
         if self.stage1.effective_source == BaseSource::Tasks {
-            self.apply_task_file_delta(vault, path);
+            self.apply_task_file_delta(vault, path, is_pushed_down, path_is_candidate);
             self.vault_revision = vault.graph_revision();
             self.stage3_dirty = true;
             return Ok(());
         }
         if !path_is_candidate {
-            // A pushed-down filter excludes this path; drop any stale candidate.
+            // A pushed-down filter excludes this path; drop any stale candidate
+            // and keep vault-wide catalog discovery fresh for its properties.
+            if let Some(meta) = vault.metadata(path) {
+                scan_note_metadata_props(
+                    meta,
+                    vault.frontmatter_pool(),
+                    self.stage1.effective_source,
+                    &mut self.vault_props,
+                    &mut self.vault_prop_idx,
+                    &mut self.inline_keys,
+                );
+            }
             if let Some(idx) = self.row_index.remove(path) {
                 let removed = self.candidates.swap_remove(idx);
                 if !removed.row.frontmatter.is_empty() {
@@ -2006,7 +2088,7 @@ impl BaseQuerySession {
             }
             self.last_rebuilt_count = 1;
         }
-        if self.props_maybe_stale && candidate_paths.is_some() {
+        if self.props_maybe_stale && is_pushed_down {
             self.refresh_vault_catalog(vault);
         }
         self.vault_revision = vault.graph_revision();
@@ -2017,7 +2099,13 @@ impl BaseQuerySession {
     /// Tasks-source 1-file delta: rebuild only `path`'s task rows in the
     /// session (ADR-0140 §51) through the tables per-path collector, so no
     /// other note is decoded. Stale rows for `path` are removed.
-    fn apply_task_file_delta(&mut self, vault: &Vault, path: &str) {
+    fn apply_task_file_delta(
+        &mut self,
+        vault: &Vault,
+        path: &str,
+        is_pushed_down: bool,
+        path_is_candidate: bool,
+    ) {
         let backlinks = if self.stage1.needs_backlinks {
             let sources = vault.backlink_sources(path);
             let mut map = HashMap::new();
@@ -2028,10 +2116,17 @@ impl BaseQuerySession {
         } else {
             None
         };
-        let candidate_paths = filter_pushdown_paths(vault, self.stage1.filter.as_ref());
-        let path_is_candidate =
-            candidate_paths.as_ref().is_none_or(|paths| paths.contains(path));
         if !path_is_candidate {
+            if let Some(meta) = vault.metadata(path) {
+                scan_note_metadata_props(
+                    meta,
+                    vault.frontmatter_pool(),
+                    self.stage1.effective_source,
+                    &mut self.vault_props,
+                    &mut self.vault_prop_idx,
+                    &mut self.inline_keys,
+                );
+            }
             let stale: Vec<String> = self
                 .candidates
                 .iter()
@@ -2076,7 +2171,7 @@ impl BaseQuerySession {
             .map(|c| c.row_id.clone())
             .collect();
         rebuilt += self.remove_candidate_row_ids(&stale);
-        if self.props_maybe_stale && candidate_paths.is_some() {
+        if self.props_maybe_stale && is_pushed_down {
             self.refresh_vault_catalog(vault);
         }
         self.last_rebuilt_count = rebuilt;
@@ -4331,6 +4426,23 @@ mod tests {
         assert!(
             after.properties.iter().any(|p| p.id == "other_prop"),
             "vault-wide properties outside pushed-down filter must survive delta removal"
+        );
+
+        // Adding a new frontmatter property to an excluded note updates vault_props via O(1) delta.
+        vault.add_note(
+            "existing/Target.md",
+            "---\nother_prop: keep\nnewly_added_prop: fresh\n---\nbody\n",
+        );
+        session
+            .apply_file_delta(&vault, "existing/Target.md")
+            .unwrap();
+        let after_excluded = session.window(0, 50).unwrap();
+        assert!(
+            after_excluded
+                .properties
+                .iter()
+                .any(|p| p.id == "newly_added_prop"),
+            "excluded note delta must still expose newly added frontmatter property"
         );
     }
 }

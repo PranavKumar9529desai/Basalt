@@ -227,7 +227,6 @@ impl TantivyIndex {
         has_task: Option<bool>,
         store_body: bool,
     ) -> Result<()> {
-        self.skip_delete_term.store(false, Ordering::Release);
         self.write_document_prepared(path, title, body, tags, leaf_kind, has_task, store_body, false)
     }
 
@@ -245,17 +244,7 @@ impl TantivyIndex {
         has_task: Option<bool>,
         store_body: bool,
     ) -> Result<()> {
-        let skip_delete = self.skip_delete_term.load(Ordering::Acquire);
-        self.write_document_prepared(
-            path,
-            title,
-            body,
-            tags,
-            leaf_kind,
-            has_task,
-            store_body,
-            skip_delete,
-        )
+        self.write_document_prepared(path, title, body, tags, leaf_kind, has_task, store_body, true)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -268,7 +257,7 @@ impl TantivyIndex {
         leaf_kind: Option<basalt_types::DocumentKind>,
         has_task: Option<bool>,
         store_body: bool,
-        skip_delete: bool,
+        allow_skip_delete: bool,
     ) -> Result<()> {
         let mut document = tantivy::TantivyDocument::new();
         document.add_text(self.path_field, path);
@@ -297,6 +286,12 @@ impl TantivyIndex {
             document.add_text(self.tag_leaf_field, key.last_segment());
         }
         let writer = self.writer();
+        let skip_delete = if allow_skip_delete {
+            self.skip_delete_term.load(Ordering::Acquire)
+        } else {
+            self.skip_delete_term.store(false, Ordering::Release);
+            false
+        };
         if !skip_delete {
             let path_term = tantivy::Term::from_field_text(self.path_field, path);
             writer.delete_term(path_term);
@@ -312,9 +307,10 @@ impl TantivyIndex {
 
     /// Remove a document by its canonical vault-relative path. Call when a file is deleted.
     pub fn remove_document(&self, path: &str) -> Result<()> {
+        let writer = self.writer();
         self.skip_delete_term.store(false, Ordering::Release);
         let path_term = tantivy::Term::from_field_text(self.path_field, path);
-        self.writer().delete_term(path_term);
+        writer.delete_term(path_term);
         Ok(())
     }
 

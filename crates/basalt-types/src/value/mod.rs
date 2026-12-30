@@ -201,7 +201,7 @@ fn plural_unit(value: f64, unit: &str) -> Option<String> {
 /// Detect an ISO-8601 date string: exactly `YYYY-MM-DD`. Format-check only
 /// (positions 4 and 7 are dashes, the rest digits); calendar validity is not
 /// validated, matching the parser's frontmatter convention.
-fn is_iso_date_string(s: &str) -> bool {
+pub fn is_iso_date_string(s: &str) -> bool {
     let b = s.as_bytes();
     b.len() == 10
         && b[4] == b'-'
@@ -214,7 +214,7 @@ fn is_iso_date_string(s: &str) -> bool {
 /// Detect an ISO-8601 date-time string: `YYYY-MM-DDTHH:mm:…` (position 10 is
 /// `T`). Date vs datetime is distinct for frontmatter but folded to `Date` in
 /// DQL.
-fn is_iso_datetime_string(s: &str) -> bool {
+pub fn is_iso_datetime_string(s: &str) -> bool {
     let b = s.as_bytes();
     b.len() >= 11 && b[10] == b'T' && is_iso_date_string(&s[..10])
 }

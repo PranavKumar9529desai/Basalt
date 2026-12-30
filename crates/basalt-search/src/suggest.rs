@@ -636,59 +636,59 @@ impl SuggestIndex {
                         .then_with(|| ea.path.get(arena).cmp(eb.path.get(arena)))
                 };
                 let candidate_cap = remaining.saturating_mul(8).max(128);
+                let mut evaluate_fuzzy = |raw_score: u32, idx: u32| -> Option<bool> {
+                    if is_superseded() {
+                        return None;
+                    }
+                    let entry = &entries[idx as usize];
+                    let title = entry.title.get(arena);
+                    match_indices.clear();
+                    let haystack = if title.is_ascii() {
+                        Utf32Str::Ascii(title.as_bytes())
+                    } else {
+                        Utf32Str::new(title, &mut char_buf)
+                    };
+                    let byte_indices = if pattern
+                        .indices(haystack, &mut matcher, &mut match_indices)
+                        .is_some()
+                    {
+                        match_indices.sort_unstable();
+                        match_indices.dedup();
+                        if title.is_ascii() {
+                            match_indices.clone()
+                        } else {
+                            let char_to_byte: Vec<u32> =
+                                title.char_indices().map(|(byte, _)| byte as u32).collect();
+                            match_indices
+                                .iter()
+                                .filter_map(|&char_idx| {
+                                    char_to_byte.get(char_idx as usize).copied()
+                                })
+                                .collect()
+                        }
+                    } else {
+                        Vec::new()
+                    };
+                    let final_score =
+                        penalize_fuzzy_score(raw_score, &byte_indices, title, query_char_len);
+                    if final_score > 0 {
+                        scored.push(Scored {
+                            key_exact: false,
+                            score: final_score,
+                            indices: byte_indices,
+                            idx,
+                            indices_basis: SuggestIndicesBasis::Title,
+                        });
+                        Some(true)
+                    } else {
+                        Some(false)
+                    }
+                };
                 if fuzzy.len() > candidate_cap {
                     fuzzy.select_nth_unstable_by(candidate_cap, fuzzy_cmp);
                     let (head, tail) = fuzzy.split_at_mut(candidate_cap);
                     head.sort_unstable_by(fuzzy_cmp);
                     let mut survived = 0usize;
-                    let mut evaluate_fuzzy = |raw_score: u32, idx: u32| -> Option<bool> {
-                        if is_superseded() {
-                            return None;
-                        }
-                        let entry = &entries[idx as usize];
-                        let title = entry.title.get(arena);
-                        match_indices.clear();
-                        let haystack = if title.is_ascii() {
-                            Utf32Str::Ascii(title.as_bytes())
-                        } else {
-                            Utf32Str::new(title, &mut char_buf)
-                        };
-                        let byte_indices = if pattern
-                            .indices(haystack, &mut matcher, &mut match_indices)
-                            .is_some()
-                        {
-                            match_indices.sort_unstable();
-                            match_indices.dedup();
-                            if title.is_ascii() {
-                                match_indices.clone()
-                            } else {
-                                let char_to_byte: Vec<u32> =
-                                    title.char_indices().map(|(byte, _)| byte as u32).collect();
-                                match_indices
-                                    .iter()
-                                    .filter_map(|&char_idx| {
-                                        char_to_byte.get(char_idx as usize).copied()
-                                    })
-                                    .collect()
-                            }
-                        } else {
-                            Vec::new()
-                        };
-                        let final_score =
-                            penalize_fuzzy_score(raw_score, &byte_indices, title, query_char_len);
-                        if final_score > 0 {
-                            scored.push(Scored {
-                                key_exact: false,
-                                score: final_score,
-                                indices: byte_indices,
-                                idx,
-                                indices_basis: SuggestIndicesBasis::Title,
-                            });
-                            Some(true)
-                        } else {
-                            Some(false)
-                        }
-                    };
                     for &(raw_score, idx) in head.iter() {
                         match evaluate_fuzzy(raw_score, idx) {
                             Some(true) => survived += 1,
@@ -714,48 +714,8 @@ impl SuggestIndex {
                 } else {
                     fuzzy.sort_unstable_by(fuzzy_cmp);
                     for (raw_score, idx) in fuzzy {
-                        if is_superseded() {
+                        if evaluate_fuzzy(raw_score, idx).is_none() {
                             return true;
-                        }
-                        let entry = &entries[idx as usize];
-                        let title = entry.title.get(arena);
-                        match_indices.clear();
-                        let haystack = if title.is_ascii() {
-                            Utf32Str::Ascii(title.as_bytes())
-                        } else {
-                            Utf32Str::new(title, &mut char_buf)
-                        };
-                        let byte_indices = if pattern
-                            .indices(haystack, &mut matcher, &mut match_indices)
-                            .is_some()
-                        {
-                            match_indices.sort_unstable();
-                            match_indices.dedup();
-                            if title.is_ascii() {
-                                match_indices.clone()
-                            } else {
-                                let char_to_byte: Vec<u32> =
-                                    title.char_indices().map(|(byte, _)| byte as u32).collect();
-                                match_indices
-                                    .iter()
-                                    .filter_map(|&char_idx| {
-                                        char_to_byte.get(char_idx as usize).copied()
-                                    })
-                                    .collect()
-                            }
-                        } else {
-                            Vec::new()
-                        };
-                        let final_score =
-                            penalize_fuzzy_score(raw_score, &byte_indices, title, query_char_len);
-                        if final_score > 0 {
-                            scored.push(Scored {
-                                key_exact: false,
-                                score: final_score,
-                                indices: byte_indices,
-                                idx,
-                                indices_basis: SuggestIndicesBasis::Title,
-                            });
                         }
                     }
                 }

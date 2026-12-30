@@ -140,6 +140,9 @@ fn apply_vault_and_db(
         }
         (revision_from, vault.graph_revision())
     };
+    let has_asset_writes = writes
+        .iter()
+        .any(|write| write.index == IndexPolicy::AssetOnly);
     if !note_rows.is_empty() {
         if let Some(db) = resolve_or_open_vault_db(&st.vault_db, &st.vault_path) {
             // Snapshot only newly appended pool entries and the batch's
@@ -151,6 +154,25 @@ fn apply_vault_and_db(
                 st.mark_frontmatter_pool_persisted(pool_len);
             }
         }
+    }
+    if has_asset_writes {
+        let asset_stamps: Vec<(&str, basalt_vault::FileStamp)> = writes
+            .iter()
+            .enumerate()
+            .filter(|(_, write)| write.index == IndexPolicy::AssetOnly)
+            .filter_map(|(i, write)| {
+                stats[i]
+                    .stamp
+                    .map(|stamp| (write.relative_path.as_str(), stamp))
+            })
+            .collect();
+        crate::core::write_choke::sync_assets_and_empty_dirs_to_vault_db(
+            &st.vault_db,
+            &st.vault_path,
+            &st.vault,
+            &asset_stamps,
+            &[],
+        );
     }
     VaultPass {
         note_rows,

@@ -467,6 +467,28 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
             }
         }
     }
+    if has_assets || !live_removals.is_empty() {
+        let asset_upserts: Vec<(&str, basalt_vault::FileStamp)> = classified
+            .asset_upserts
+            .iter()
+            .filter_map(|(rel_path, abs_path)| {
+                basalt_vault::indexer::file_stamp(abs_path)
+                    .map(|stamp| (rel_path.as_str(), stamp))
+            })
+            .collect();
+        let asset_removals: Vec<&str> = classified
+            .asset_removals
+            .iter()
+            .map(String::as_str)
+            .collect();
+        crate::core::write_choke::sync_assets_and_empty_dirs_to_vault_db(
+            &ctx.write_state.vault_db,
+            &ctx.write_state.vault_path,
+            &ctx.write_state.vault,
+            &asset_upserts,
+            &asset_removals,
+        );
+    }
 
     let mut changes = Vec::new();
     for (note, delta) in prepared_notes.iter().zip(&note_deltas) {

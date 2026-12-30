@@ -544,19 +544,37 @@ pub fn build_graph_snapshot(
     for node in &nodes {
         let start = tag_ids.len();
         let mut sorted = true;
+        let mut has_dup = false;
         let mut previous: Option<&str> = None;
         for tag in &node.tags {
             let clean = tag.trim_start_matches('#');
-            if previous.is_some_and(|prev| prev > clean) {
-                sorted = false;
+            if let Some(prev) = previous {
+                if prev > clean {
+                    sorted = false;
+                } else if prev == clean {
+                    has_dup = true;
+                }
             }
             previous = Some(clean);
             if let Some(&tag_id) = tag_dictionary.get(clean) {
                 tag_ids.push(tag_id);
             }
         }
-        if !sorted && tag_ids.len().saturating_sub(start) > 1 {
-            tag_ids[start..].sort_unstable();
+        let count = tag_ids.len().saturating_sub(start);
+        if count > 1 && (!sorted || has_dup) {
+            if !sorted {
+                tag_ids[start..].sort_unstable();
+            }
+            // Deduplicate in-place over `tag_ids[start..]` so repeated tags on
+            // the same note (e.g. frontmatter + body) never inflate `shared_tags`.
+            let mut write = start + 1;
+            for read in (start + 1)..tag_ids.len() {
+                if tag_ids[read] != tag_ids[write - 1] {
+                    tag_ids[write] = tag_ids[read];
+                    write += 1;
+                }
+            }
+            tag_ids.truncate(write);
         }
         tag_offsets.push(tag_ids.len() as u32);
     }
@@ -1480,5 +1498,32 @@ mod tests {
         );
         assert!(has_edge(&snapshot, "source.md", "b.md"));
         assert!(has_edge(&snapshot, "source.md", "Note.md"));
+    }
+
+    #[test]
+    fn graph_snapshot_shared_tags_deduplicates_repeated_tags_on_notes() {
+        let (_dir, snapshot) = snapshot_fixture(&[
+            ("a.md", "---\ntags:\n  - rust\n---\n#rust [[b]]\n"),
+            ("b.md", "---\ntags:\n  - rust\n---\n#rust body\n"),
+        ]);
+        let a_idx = snapshot
+            .nodes
+            .iter()
+            .position(|n| n.path == "a.md")
+            .unwrap() as u32;
+        let b_idx = snapshot
+            .nodes
+            .iter()
+            .position(|n| n.path == "b.md")
+            .unwrap() as u32;
+        let edge_idx = snapshot
+            .edges
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .position(|&[s, t]| (s == a_idx && t == b_idx) || (s == b_idx && t == a_idx))
+            .expect("edge between a.md and b.md");
+        // 1 link + 1 deduplicated shared tag `#rust` == weight 2.0 (not 3.0).
+        assert!((snapshot.edge_weights[edge_idx] - 2.0).abs() < f32::EPSILON);
     }
 }

@@ -844,27 +844,27 @@ impl Vault {
         self.backlinks_for_paths(paths)
     }
 
-    /// Live note paths that have at least one outgoing link whose raw target
-    /// string satisfies `predicate`. Uses the graph's reverse adjacency over
-    /// interned target strings, so self-links and unresolved targets are
-    /// preserved without scanning every note's metadata.
+    /// Candidate live note paths that have at least one outgoing link or embed
+    /// whose raw target string satisfies `predicate`. Uses the graph's reverse
+    /// adjacency over interned target strings (skipping `#tag` nodes), so
+    /// self-links and unresolved targets are preserved without scanning every
+    /// note's metadata. Callers that distinguish links from embeds apply their
+    /// exact predicate to the returned candidate set.
     pub fn notes_linking_where(
         &self,
         mut predicate: impl FnMut(&str) -> bool,
     ) -> std::collections::HashSet<String> {
         let mut out = std::collections::HashSet::new();
         for (string_id, raw) in self.arena.all_strings().enumerate() {
-            if !predicate(raw) {
+            if raw.starts_with('#') || !predicate(raw) {
                 continue;
             }
             let Some(sources) = self.graph.get_back_links(NodeId::new(string_id as u32)) else {
                 continue;
             };
             for &src in sources {
-                if let Some(path) = self.arena.get_string(src) {
-                    if self.metadata(path).is_some() {
-                        out.insert(path.to_string());
-                    }
+                if let Some(path) = self.note_path(src) {
+                    out.insert(path.to_string());
                 }
             }
         }

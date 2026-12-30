@@ -8,6 +8,7 @@
 
 use std::borrow::Cow;
 
+use basalt_types::value::{is_iso_date_string, is_iso_datetime_string};
 use basalt_types::{wikilink_target_owned, CompactString, StringList, TypedValue};
 
 use crate::scan_wikilinks;
@@ -133,6 +134,12 @@ fn parse_top_level_line(line: &str) -> Option<(&str, &str)> {
     {
         return None;
     }
+    // Non-string YAML keys (`123`, `true`, `false`, `null`, `3.14`, etc.)
+    // parse as non-strings in `serde_yaml_ng` and are dropped by
+    // `yaml_to_typed_pairs`; fall back so fast and serde paths stay identical.
+    if !matches!(plain_non_string(key), PlainKind::String) {
+        return None;
+    }
     let after = line.as_bytes().get(colon + 1).copied();
     if !matches!(after, None | Some(b' ') | Some(b'\t')) {
         return None;
@@ -254,7 +261,7 @@ fn plain_non_string(raw: &str) -> PlainKind {
     {
         return PlainKind::Fallback;
     }
-    if is_date_or_datetime(raw) {
+    if is_iso_date_string(raw) || is_iso_datetime_string(raw) {
         return PlainKind::String;
     }
     if raw.starts_with([
@@ -316,35 +323,17 @@ fn parse_plain_number(raw: &str) -> Option<f64> {
     raw.parse::<f64>().ok().filter(|n| n.is_finite())
 }
 
-fn is_iso_date_like(s: &str) -> bool {
-    let b = s.as_bytes();
-    b.len() == 10
-        && b[4] == b'-'
-        && b[7] == b'-'
-        && [0, 1, 2, 3, 5, 6, 8, 9]
-            .iter()
-            .all(|&i| b[i].is_ascii_digit())
-}
-
-fn is_date_or_datetime(s: &str) -> bool {
-    if is_iso_date_like(s) {
-        return true;
-    }
-    let b = s.as_bytes();
-    b.len() >= 11 && b[10] == b'T' && is_iso_date_like(&s[..10])
-}
-
 fn string_to_typed(s: &str) -> TypedValue {
     if let Some(target) = wikilink_target_owned(s) {
         TypedValue::Link {
             name: Box::new(target.clone()),
             path: Box::new(target),
         }
-    } else if s.len() >= 11 && s.as_bytes()[10] == b'T' && is_iso_date_like(&s[..10]) {
+    } else if is_iso_datetime_string(s) {
         TypedValue::DateTime {
             value: s.to_string(),
         }
-    } else if is_iso_date_like(s) {
+    } else if is_iso_date_string(s) {
         TypedValue::Date {
             value: s.to_string(),
         }
@@ -514,6 +503,11 @@ related: \"[[Other Note]]\"
             "items:\n  - outer\n    - nested\n",
             "- item: value\n",
             "key: ? explicit\n",
+            "123: numeric_key\n",
+            "true: bool_key\n",
+            "false: bool_key\n",
+            "null: null_key\n",
+            "3.14: float_key\n",
         ] {
             assert!(
                 parse_flat_frontmatter(yaml).is_none(),

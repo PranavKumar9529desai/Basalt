@@ -157,10 +157,10 @@ pub async fn search_files(
     limit: Option<usize>,
     channel: Option<String>,
 ) -> Result<Vec<FileResult>, AppError> {
-    let run = |state: &AppState, query: String, limit: Option<usize>, channel: Option<String>| {
-        let session = state.session()?;
-        let (seq_arc, seq) = session.file_search_ticket(channel.as_deref());
-        let limit = limit.unwrap_or(10);
+    let session = state.session()?;
+    let (seq_arc, seq) = session.file_search_ticket(channel.as_deref());
+    let limit = limit.unwrap_or(10);
+    let run = move |state: &AppState| {
         let is_superseded = || seq_arc.is_superseded(seq);
         if is_superseded() {
             return Err(AppError::Superseded(
@@ -197,15 +197,15 @@ pub async fn search_files(
     };
     if std::ptr::eq(state, crate::get_state()) {
         let state = crate::get_state();
-        return tokio::task::spawn_blocking(move || run(state, query, limit, channel))
+        return tokio::task::spawn_blocking(move || run(state))
             .await
             .map_err(|e| AppError::Search(format!("search_files task join failed: {e}")))?;
     }
     match tokio::runtime::Handle::try_current() {
         Ok(handle) if handle.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread => {
-            tokio::task::block_in_place(|| run(state, query, limit, channel))
+            tokio::task::block_in_place(|| run(state))
         }
-        _ => run(state, query, limit, channel),
+        _ => run(state),
     }
 }
 
