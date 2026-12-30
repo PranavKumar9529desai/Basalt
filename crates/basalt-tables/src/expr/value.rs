@@ -282,16 +282,16 @@ impl Value {
             Value::Bool(value) => TypedValue::Checkbox { value: *value },
             Value::Number(value) => TypedValue::Number { value: *value },
             Value::Text(value) => TypedValue::Text {
-                value: value.clone(),
+                value: value.clone().into(),
             },
             Value::Date(date) => {
                 if date.has_time {
                     TypedValue::DateTime {
-                        value: date.iso_datetime(),
+                        value: date.iso_datetime().into(),
                     }
                 } else {
                     TypedValue::Date {
-                        value: date.iso_date(),
+                        value: date.iso_date().into(),
                     }
                 }
             }
@@ -323,7 +323,7 @@ impl Value {
                 ),
             },
             Value::Function(_) => TypedValue::Text {
-                value: "<function>".to_string(),
+                value: "<function>".into(),
             },
         }
     }
@@ -334,11 +334,11 @@ impl Value {
             TypedValue::Null => Value::Null,
             TypedValue::Checkbox { value } => Value::Bool(*value),
             TypedValue::Number { value } => Value::Number(*value),
-            TypedValue::Text { value } => Value::Text(value.clone()),
+            TypedValue::Text { value } => Value::Text(value.to_string()),
             TypedValue::Date { value } | TypedValue::DateTime { value } => {
                 match DateValue::parse(value) {
                     Some(date) => Value::Date(date),
-                    None => Value::Text(value.clone()),
+                    None => Value::Text(value.to_string()),
                 }
             }
             TypedValue::Link { name, path } => Value::Link(LinkValue {

@@ -109,7 +109,8 @@ impl WriteState {
         abs: &Path,
         meta: &basalt_types::FileMetadata,
     ) {
-        let (delta, pool_len) = self.frontmatter_pool_delta(std::iter::once(meta));
+        let (delta, pool_len, arena_len) =
+            self.frontmatter_pool_delta(std::iter::once(meta));
         if sync_note_to_vault_db_delta(
             &self.vault_db,
             &self.vault_path,
@@ -118,21 +119,23 @@ impl WriteState {
             meta,
             &delta,
         ) {
-            self.mark_frontmatter_pool_persisted(pool_len);
+            self.mark_vault_strings_persisted(pool_len, arena_len);
         }
     }
 
-    /// Build an incremental `PoolDelta` carrying only frontmatter-pool entries
-    /// appended since the persisted high-water mark plus pre-resolved symbol
-    /// IDs for the notes in `metas`. Steady autosaves clone zero pool entries
-    /// and never trigger duplicate symbol inserts in `VaultDb`.
+    /// Build an incremental `PoolDelta` carrying only frontmatter-pool and
+    /// unified-arena entries appended since the persisted high-water marks
+    /// plus pre-resolved symbol arena IDs for the notes in `metas`. Steady
+    /// autosaves clone zero pool entries and never trigger duplicate symbol
+    /// inserts in `VaultDb`.
     pub(crate) fn frontmatter_pool_delta<'a>(
         &self,
         metas: impl IntoIterator<Item = &'a basalt_types::FileMetadata>,
-    ) -> (basalt_vault::db::PoolDelta, usize) {
+    ) -> (basalt_vault::db::PoolDelta, usize, usize) {
         let vault = self.vault.read();
         let pool = vault.frontmatter_pool();
         let len = pool.len();
+        let arena_len = vault.interned_string_count();
         let session = self.session.upgrade();
         let persisted = session
             .as_ref()
@@ -148,6 +151,20 @@ impl WriteState {
                 appended.push((id as u32, s.to_owned()));
             }
         }
+        let persisted_arena = session
+            .as_ref()
+            .map_or(0, |session| session.persisted_string_arena_len());
+        let arena_start = if session.is_some() {
+            persisted_arena.min(arena_len)
+        } else {
+            0
+        };
+        let mut arena_appended = Vec::with_capacity(arena_len.saturating_sub(arena_start));
+        for id in arena_start..arena_len {
+            if let Some(s) = vault.interned_string(id as u32) {
+                arena_appended.push((id as u32, s.to_owned()));
+            }
+        }
         let mut known_symbols = std::collections::HashMap::new();
         for meta in metas {
             for s in meta
@@ -158,7 +175,7 @@ impl WriteState {
             {
                 let key = s.as_str();
                 if !known_symbols.contains_key(key) {
-                    if let Some(id) = pool.get(key) {
+                    if let Some(id) = vault.interned_id(key) {
                         known_symbols.insert(key.to_owned(), id);
                     }
                 }
@@ -167,15 +184,17 @@ impl WriteState {
         (
             basalt_vault::db::PoolDelta {
                 appended,
+                arena_appended,
                 known_symbols,
             },
             len,
+            arena_len,
         )
     }
 
-    pub(crate) fn mark_frontmatter_pool_persisted(&self, len: usize) {
+    pub(crate) fn mark_vault_strings_persisted(&self, pool_len: usize, arena_len: usize) {
         if let Some(session) = self.session.upgrade() {
-            session.mark_frontmatter_pool_persisted(len);
+            session.mark_vault_strings_persisted(pool_len, arena_len);
         }
     }
     pub(crate) fn remove_note_from_db(&self, path_str: &str) {

@@ -568,7 +568,10 @@ pub fn start_fused_indexing(
                     eprintln!("[vault-db] fused-index persist failed: {e}");
                 } else {
                     session_arc
-                        .mark_frontmatter_pool_persisted(vault_guard.frontmatter_pool().len());
+                        .mark_vault_strings_persisted(
+                            vault_guard.frontmatter_pool().len(),
+                            vault_guard.interned_string_count(),
+                        );
                 }
             }
 

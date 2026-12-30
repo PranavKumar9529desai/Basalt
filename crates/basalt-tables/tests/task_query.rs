@@ -46,14 +46,14 @@ fn first_row_path(row: &[TypedValue]) -> String {
 
 fn first_row_desc(row: &[TypedValue]) -> String {
     match &row[1] {
-        TypedValue::Text { value } => value.clone(),
+        TypedValue::Text { value } => value.to_string(),
         _ => String::new(),
     }
 }
 
 fn first_row_status(row: &[TypedValue]) -> String {
     match &row[2] {
-        TypedValue::Text { value } => value.clone(),
+        TypedValue::Text { value } => value.to_string(),
         _ => String::new(),
     }
 }

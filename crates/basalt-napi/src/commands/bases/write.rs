@@ -545,7 +545,7 @@ mod tests {
 
     fn text(value: &str) -> basalt_types::TypedValue {
         basalt_types::TypedValue::Text {
-            value: value.to_string(),
+            value: value.to_string().into(),
         }
     }
 

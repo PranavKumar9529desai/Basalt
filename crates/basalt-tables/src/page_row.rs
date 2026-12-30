@@ -184,9 +184,9 @@ pub(crate) fn build_page_row(
     needs_stats: bool,
 ) -> Result<PageRow, PageRowError> {
     let mut frontmatter = match meta.frontmatter() {
-        Some(blob) if !blob.as_slice().is_empty() => {
+        Some(blob) if !blob.is_empty() => {
             basalt_types::decode_frontmatter_properties_projected(
-                blob.as_slice(),
+                blob,
                 vault.frontmatter_pool(),
                 projected_ids,
             )
@@ -257,9 +257,9 @@ pub fn build_page_row_full(
     let mut embeds = Vec::new();
     if let Some(meta) = meta {
         if let Some(blob) = meta.frontmatter() {
-            if !blob.as_slice().is_empty() {
+            if !blob.is_empty() {
                 frontmatter = basalt_types::decode_frontmatter_properties_projected(
-                    blob.as_slice(),
+                    blob,
                     vault.frontmatter_pool(),
                     None,
                 )

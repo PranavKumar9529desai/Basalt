@@ -18,10 +18,10 @@ impl AppMetadataPort {
 
 fn format_typed_value(tv: &TypedValue) -> String {
     match tv {
-        TypedValue::Text { value } => value.clone(),
+        TypedValue::Text { value } => value.to_string(),
         TypedValue::Number { value } => value.to_string(),
-        TypedValue::Date { value } => value.clone(),
-        TypedValue::DateTime { value } => value.clone(),
+        TypedValue::Date { value } => value.to_string(),
+        TypedValue::DateTime { value } => value.to_string(),
         TypedValue::Checkbox { value } => value.to_string(),
         TypedValue::Link { name, .. } => name.as_ref().clone(),
         TypedValue::List { items } => items
@@ -48,8 +48,8 @@ impl MetadataPort for AppMetadataPort {
             return Err(format!("note not found: {path}"));
         };
         let pairs = match meta.frontmatter() {
-            Some(blob) => vault
-                .frontmatter_pairs(blob)
+            Some(bytes) => vault
+                .frontmatter_pairs(bytes)
                 .map_err(|error| error.to_string())?,
             None => Vec::new(),
         }

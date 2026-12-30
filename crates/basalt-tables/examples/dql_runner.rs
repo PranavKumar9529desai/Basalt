@@ -59,20 +59,20 @@ fn print_result(label: &str, dql: &str, result: &QueryResult) {
         let cells: Vec<String> = row
             .iter()
             .map(|v| match v {
-                TypedValue::Text { value } => value.clone(),
+                TypedValue::Text { value } => value.to_string(),
                 TypedValue::Number { value } => format!("{}", value),
                 TypedValue::Checkbox { value } => format!("{}", value),
                 TypedValue::Link { name, path } => format!("{} -> {}", name, path),
                 TypedValue::Null => "null".to_string(),
-                TypedValue::Date { value } => value.clone(),
-                TypedValue::DateTime { value } => value.clone(),
+                TypedValue::Date { value } => value.to_string(),
+                TypedValue::DateTime { value } => value.to_string(),
                 TypedValue::Duration { value } => value.to_text(),
                 TypedValue::Object { .. } => format!("{v:?}"),
                 TypedValue::List { items } => {
                     let parts: Vec<String> = items
                         .iter()
                         .map(|item| match item {
-                            TypedValue::Text { value } => value.clone(),
+                            TypedValue::Text { value } => value.to_string(),
                             TypedValue::Number { value } => format!("{}", value),
                             TypedValue::Checkbox { value } => format!("{}", value),
                             other => format!("{:?}", other),

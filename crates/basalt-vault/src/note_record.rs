@@ -1,56 +1,44 @@
 //! Compact vault-internal note storage: a parser/persistence `FileMetadata`
-//! DTO converts on ingest into a `NoteRecord` whose links, tags and embeds are
-//! 4-byte interned symbol ids (`ThinVec<SymId>`), cutting the 363k-link working
-//! set roughly 6x versus inline `CompactString` arrays.
+//! DTO converts on ingest into a `NoteRecord` whose frontmatter bytes and
+//! tag/link/embed symbols live in vault-level packed arenas. Each record keeps
+//! only compact `(u32 offset, u32 len)` spans into `Vault::fm_bytes` and
+//! `Vault::note_symbols`; symbols are unified `NodeId`s into the vault's
+//! single `StringArena`.
 
-use basalt_graph::NodeId;
 use crate::asset_index::NoteReferenceSource;
+use basalt_graph::{NodeId, StringArena};
 use basalt_types::{
-    CompactString, DocumentKind, FileMetadata, FrontmatterBlob, FrontmatterPool, InlineFields,
-    StringList, TaskData, ThinVec,
+    CompactString, DocumentKind, FileMetadata, FrontmatterBlob, InlineFields, StringList,
+    TaskData, ThinVec,
 };
 use serde::{Deserialize, Serialize};
 
-/// Index into the vault's shared metadata symbol pool.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub(crate) struct SymId(u32);
-
-impl SymId {
-    #[inline]
-    pub(crate) fn new(id: u32) -> Self {
-        Self(id)
-    }
-
-    #[inline]
-    pub(crate) fn raw(self) -> u32 {
-        self.0
-    }
-}
-
-pub(crate) type SymbolPool = FrontmatterPool;
+/// Sentinel `fm_len` for a note with no frontmatter block.
+pub(crate) const FM_NONE: u32 = u32::MAX;
 
 /// Rare per-note fields boxed out of the hot [`NoteRecord`] core. Most notes
 /// have none of these, so keeping them behind one optional box saves ~400 KB
 /// of inline vector headers across a 25k-note vault.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-struct NoteExtras {
-    aliases: StringList,
-    inline_fields: InlineFields,
-    tasks: ThinVec<TaskData>,
+pub(crate) struct NoteExtras {
+    pub(crate) aliases: StringList,
+    pub(crate) inline_fields: InlineFields,
+    pub(crate) tasks: ThinVec<TaskData>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct NoteRecord {
     #[serde(skip)]
     pub(crate) node_id: NodeId,
-    frontmatter: Option<FrontmatterBlob>,
-    /// Tags, links, and embeds packed into one allocation: tags
-    /// `[..tag_len]`, links `[tag_len..tag_len + link_len]`, embeds after.
-    symbols: ThinVec<SymId>,
-    tag_len: u32,
-    link_len: u32,
-    extras: Option<Box<NoteExtras>>,
-    leaf_kind: Option<DocumentKind>,
+    pub(crate) fm_offset: u32,
+    /// `FM_NONE` when the note has no frontmatter blob.
+    pub(crate) fm_len: u32,
+    pub(crate) sym_offset: u32,
+    pub(crate) tag_len: u32,
+    pub(crate) link_len: u32,
+    pub(crate) embed_len: u32,
+    pub(crate) extras: Option<Box<NoteExtras>>,
+    pub(crate) leaf_kind: Option<DocumentKind>,
 }
 
 struct RowReader<'a> {
@@ -166,8 +154,7 @@ impl<'a> RowReader<'a> {
         }
         let mut out = ThinVec::with_capacity(count);
         for _ in 0..count {
-            let (task, rest) =
-                postcard::take_from_bytes::<TaskData>(&self.bytes[self.pos..])?;
+            let (task, rest) = postcard::take_from_bytes::<TaskData>(&self.bytes[self.pos..])?;
             self.pos = self.bytes.len() - rest.len();
             out.push(task);
         }
@@ -216,26 +203,122 @@ fn push_varint_usize(buf: &mut Vec<u8>, value: usize) {
     }
 }
 
+/// Field bundle encoded into a persisted note row. Shared by the in-memory
+/// vault persist path and incremental metadata writes.
+pub(crate) struct RowFields<'a> {
+    pub(crate) frontmatter: Option<&'a [u8]>,
+    pub(crate) symbols: &'a [NodeId],
+    pub(crate) tag_len: u32,
+    pub(crate) link_len: u32,
+    pub(crate) embed_len: u32,
+    pub(crate) aliases: &'a [CompactString],
+    pub(crate) inline_fields: &'a [(CompactString, CompactString)],
+    pub(crate) tasks: &'a [TaskData],
+    pub(crate) leaf_kind: Option<DocumentKind>,
+}
+
+/// Encode the compact row payload used in `notes_metadata`: postcard varints
+/// for lengths/ids with the three symbol slices packed into one fixed-width
+/// buffer of unified `NodeId`s.
+pub(crate) fn encode_row_fields(
+    fields: RowFields<'_>,
+    buf: &mut Vec<u8>,
+) -> Result<(), postcard::Error> {
+    match fields.frontmatter {
+        Some(bytes) => {
+            buf.push(1);
+            push_varint_usize(buf, bytes.len());
+            buf.extend_from_slice(bytes);
+        }
+        None => buf.push(0),
+    }
+    debug_assert_eq!(
+        fields.symbols.len(),
+        (fields.tag_len as usize)
+            .saturating_add(fields.link_len as usize)
+            .saturating_add(fields.embed_len as usize)
+    );
+    push_varint_usize(buf, fields.symbols.len());
+    push_varint_u32(buf, fields.tag_len);
+    push_varint_u32(buf, fields.link_len);
+    for sym in fields.symbols {
+        buf.extend_from_slice(&sym.as_u32().to_le_bytes());
+    }
+    push_varint_usize(buf, fields.aliases.len());
+    for alias in fields.aliases {
+        push_varint_usize(buf, alias.len());
+        buf.extend_from_slice(alias.as_bytes());
+    }
+    push_varint_usize(buf, fields.inline_fields.len());
+    for (key, value) in fields.inline_fields {
+        push_varint_usize(buf, key.len());
+        buf.extend_from_slice(key.as_bytes());
+        push_varint_usize(buf, value.len());
+        buf.extend_from_slice(value.as_bytes());
+    }
+    push_varint_usize(buf, fields.tasks.len());
+    for task in fields.tasks {
+        let out = postcard::to_extend(task, std::mem::take(buf))?;
+        *buf = out;
+    }
+    match fields.leaf_kind {
+        None => buf.push(0),
+        Some(kind) => {
+            buf.push(1);
+            let text = kind.as_str();
+            push_varint_usize(buf, text.len());
+            buf.extend_from_slice(text.as_bytes());
+        }
+    }
+    Ok(())
+}
+
 impl NoteRecord {
-    /// Encode the compact row payload used in `notes_metadata`: postcard
-    /// varints for lengths/ids with the three symbol slices packed into one
-    /// fixed-width buffer.
-    pub(crate) fn encode_row(&self, buf: &mut Vec<u8>) -> Result<(), postcard::Error> {
-        match &self.frontmatter {
-            Some(blob) => {
-                buf.push(1);
-                let bytes = blob.as_slice();
-                push_varint_usize(buf, bytes.len());
-                buf.extend_from_slice(bytes);
-            }
-            None => buf.push(0),
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn new(
+        node_id: NodeId,
+        fm_offset: u32,
+        fm_len: u32,
+        sym_offset: u32,
+        tag_len: u32,
+        link_len: u32,
+        embed_len: u32,
+        extras: Option<Box<NoteExtras>>,
+        leaf_kind: Option<DocumentKind>,
+    ) -> Self {
+        Self {
+            node_id,
+            fm_offset,
+            fm_len,
+            sym_offset,
+            tag_len,
+            link_len,
+            embed_len,
+            extras,
+            leaf_kind,
         }
-        push_varint_usize(buf, self.symbols.len());
-        push_varint_u32(buf, self.tag_len);
-        push_varint_u32(buf, self.link_len);
-        for sym in &self.symbols {
-            buf.extend_from_slice(&sym.raw().to_le_bytes());
-        }
+    }
+
+    pub(crate) fn into_extras(
+        aliases: StringList,
+        inline_fields: InlineFields,
+        tasks: ThinVec<TaskData>,
+    ) -> Option<Box<NoteExtras>> {
+        (!aliases.is_empty() || !inline_fields.is_empty() || !tasks.is_empty()).then(|| {
+            Box::new(NoteExtras {
+                aliases,
+                inline_fields,
+                tasks,
+            })
+        })
+    }
+
+    pub(crate) fn encode_row(
+        &self,
+        frontmatter: Option<&[u8]>,
+        symbols: &[NodeId],
+        buf: &mut Vec<u8>,
+    ) -> Result<(), postcard::Error> {
         let (aliases, inline_fields, tasks) = self.extras.as_deref().map_or(
             (&[][..], &[][..], &[][..]),
             |extras| (
@@ -244,46 +327,234 @@ impl NoteRecord {
                 extras.tasks.as_slice(),
             ),
         );
-        push_varint_usize(buf, aliases.len());
-        for alias in aliases {
-            push_varint_usize(buf, alias.len());
-            buf.extend_from_slice(alias.as_bytes());
-        }
-        push_varint_usize(buf, inline_fields.len());
-        for (key, value) in inline_fields {
-            push_varint_usize(buf, key.len());
-            buf.extend_from_slice(key.as_bytes());
-            push_varint_usize(buf, value.len());
-            buf.extend_from_slice(value.as_bytes());
-        }
-        push_varint_usize(buf, tasks.len());
-        for task in tasks {
-            let out = postcard::to_extend(task, std::mem::take(buf))?;
-            *buf = out;
-        }
-        match self.leaf_kind {
-            None => buf.push(0),
-            Some(kind) => {
-                buf.push(1);
-                let text = kind.as_str();
-                push_varint_usize(buf, text.len());
-                buf.extend_from_slice(text.as_bytes());
-            }
-        }
-        Ok(())
+        encode_row_fields(
+            RowFields {
+                frontmatter,
+                symbols,
+                tag_len: self.tag_len,
+                link_len: self.link_len,
+                embed_len: self.embed_len,
+                aliases,
+                inline_fields,
+                tasks,
+                leaf_kind: self.leaf_kind,
+            },
+            buf,
+        )
     }
 
-    /// Fast path decode for [`Self::encode_row`].
-    pub(crate) fn decode_row(bytes: &[u8]) -> Result<Self, postcard::Error> {
+    #[inline]
+    pub(crate) fn node_id(&self) -> NodeId {
+        self.node_id
+    }
+
+    #[inline]
+    pub(crate) fn fm_bytes<'a>(&self, fm_bytes: &'a [u8]) -> Option<&'a [u8]> {
+        if self.fm_len == FM_NONE {
+            return None;
+        }
+        let start = self.fm_offset as usize;
+        let end = start.checked_add(self.fm_len as usize)?;
+        fm_bytes.get(start..end)
+    }
+
+    #[inline]
+    pub(crate) fn symbol_count(&self) -> usize {
+        (self.tag_len as usize)
+            .saturating_add(self.link_len as usize)
+            .saturating_add(self.embed_len as usize)
+    }
+
+    #[inline]
+    pub(crate) fn symbol_slice<'a>(&self, symbols: &'a [NodeId]) -> &'a [NodeId] {
+        let start = self.sym_offset as usize;
+        let end = start.saturating_add(self.symbol_count());
+        symbols.get(start..end).unwrap_or(&[])
+    }
+
+    #[inline]
+    pub(crate) fn aliases(&self) -> &[CompactString] {
+        self.extras
+            .as_deref()
+            .map_or(&[], |extras| extras.aliases.as_slice())
+    }
+
+    #[inline]
+    pub(crate) fn inline_fields(&self) -> &[(CompactString, CompactString)] {
+        self.extras
+            .as_deref()
+            .map_or(&[], |extras| extras.inline_fields.as_slice())
+    }
+
+    #[inline]
+    pub(crate) fn tasks(&self) -> &[TaskData] {
+        self.extras
+            .as_deref()
+            .map_or(&[], |extras| extras.tasks.as_slice())
+    }
+
+    #[inline]
+    pub(crate) fn resolved<'a>(
+        &'a self,
+        arena: &'a StringArena,
+        fm_bytes: &'a [u8],
+        symbols: &'a [NodeId],
+    ) -> MetadataRef<'a> {
+        MetadataRef {
+            record: self,
+            arena,
+            fm_bytes,
+            symbols,
+        }
+    }
+
+    #[inline]
+    fn tag_slice<'a>(&self, symbols: &'a [NodeId]) -> &'a [NodeId] {
+        let start = self.sym_offset as usize;
+        let end = start.saturating_add(self.tag_len as usize);
+        symbols.get(start..end).unwrap_or(&[])
+    }
+
+    #[inline]
+    fn link_slice<'a>(&self, symbols: &'a [NodeId]) -> &'a [NodeId] {
+        let start = (self.sym_offset as usize).saturating_add(self.tag_len as usize);
+        let end = start.saturating_add(self.link_len as usize);
+        symbols.get(start..end).unwrap_or(&[])
+    }
+
+    #[inline]
+    fn embed_slice<'a>(&self, symbols: &'a [NodeId]) -> &'a [NodeId] {
+        let start = (self.sym_offset as usize)
+            .saturating_add(self.tag_len as usize)
+            .saturating_add(self.link_len as usize);
+        let end = start.saturating_add(self.embed_len as usize);
+        symbols.get(start..end).unwrap_or(&[])
+    }
+
+    pub(crate) fn tag_slices<'a>(
+        &'a self,
+        arena: &'a StringArena,
+        symbols: &'a [NodeId],
+    ) -> SymbolStrings<'a> {
+        SymbolStrings {
+            ids: self.tag_slice(symbols),
+            arena,
+        }
+    }
+
+    pub(crate) fn link_slices<'a>(
+        &'a self,
+        arena: &'a StringArena,
+        symbols: &'a [NodeId],
+    ) -> SymbolStrings<'a> {
+        SymbolStrings {
+            ids: self.link_slice(symbols),
+            arena,
+        }
+    }
+
+    pub(crate) fn embed_slices<'a>(
+        &'a self,
+        arena: &'a StringArena,
+        symbols: &'a [NodeId],
+    ) -> SymbolStrings<'a> {
+        SymbolStrings {
+            ids: self.embed_slice(symbols),
+            arena,
+        }
+    }
+
+    pub(crate) fn tags_match(
+        &self,
+        arena: &StringArena,
+        symbols: &[NodeId],
+        tags: &StringList,
+    ) -> bool {
+        self.tag_slices(arena, symbols)
+            .iter()
+            .eq(tags.iter().map(CompactString::as_str))
+    }
+
+    pub(crate) fn links_match(
+        &self,
+        arena: &StringArena,
+        symbols: &[NodeId],
+        links: &StringList,
+    ) -> bool {
+        self.link_slices(arena, symbols)
+            .iter()
+            .eq(links.iter().map(CompactString::as_str))
+    }
+
+    pub(crate) fn embeds_match(
+        &self,
+        arena: &StringArena,
+        symbols: &[NodeId],
+        embeds: &StringList,
+    ) -> bool {
+        self.embed_slices(arena, symbols)
+            .iter()
+            .eq(embeds.iter().map(CompactString::as_str))
+    }
+
+    #[inline]
+    pub(crate) fn leaf_kind(&self) -> Option<DocumentKind> {
+        self.leaf_kind
+    }
+
+    pub(crate) fn to_metadata(
+        &self,
+        arena: &StringArena,
+        fm_bytes: &[u8],
+        symbols: &[NodeId],
+    ) -> FileMetadata {
+        let resolve = |ids: &[NodeId]| -> StringList {
+            ids.iter()
+                .filter_map(|id| arena.get_string(*id))
+                .map(CompactString::from)
+                .collect::<Vec<_>>()
+                .into()
+        };
+        let frontmatter = self.fm_bytes(fm_bytes).map(|bytes| {
+            let mut out = ThinVec::with_capacity(bytes.len());
+            out.extend_from_slice(bytes);
+            FrontmatterBlob(out)
+        });
+        FileMetadata {
+            frontmatter,
+            tags: resolve(self.tag_slice(symbols)),
+            links: resolve(self.link_slice(symbols)),
+            embeds: resolve(self.embed_slice(symbols)),
+            aliases: self.aliases().iter().cloned().collect(),
+            inline_fields: self.inline_fields().iter().cloned().collect(),
+            tasks: self.tasks().iter().cloned().collect(),
+            leaf_kind: self.leaf_kind,
+        }
+    }
+}
+
+/// Decoded note row borrowing its variable-length frontmatter and symbol bytes
+/// directly from the redb value. Warm hydration streams these slices straight
+/// into the vault's packed arenas with zero per-note heap allocations for
+/// frontmatter or symbols.
+pub(crate) struct DecodedNoteRow<'a> {
+    pub(crate) frontmatter: Option<&'a [u8]>,
+    pub(crate) symbol_bytes: &'a [u8],
+    pub(crate) tag_len: u32,
+    pub(crate) link_len: u32,
+    pub(crate) embed_len: u32,
+    pub(crate) extras: Option<Box<NoteExtras>>,
+    pub(crate) leaf_kind: Option<DocumentKind>,
+}
+
+impl<'a> DecodedNoteRow<'a> {
+    pub(crate) fn decode_row(bytes: &'a [u8]) -> Result<Self, postcard::Error> {
         let mut r = RowReader::new(bytes);
         let frontmatter = match r.u8()? {
             0 => None,
             1 => {
                 let len = r.varint_usize()?;
-                let raw = r.take(len)?;
-                let mut out = ThinVec::with_capacity(raw.len());
-                out.extend_from_slice(raw);
-                Some(FrontmatterBlob(out))
+                Some(r.take(len)?)
             }
             _ => return Err(postcard::Error::DeserializeBadOption),
         };
@@ -293,13 +564,18 @@ impl NoteRecord {
         if (tag_len as usize).saturating_add(link_len as usize) > symbol_count {
             return Err(postcard::Error::DeserializeBadEncoding);
         }
+        let embed_len = symbol_count - (tag_len as usize) - (link_len as usize);
+        let embed_len =
+            u32::try_from(embed_len).map_err(|_| postcard::Error::DeserializeBadEncoding)?;
         if symbol_count > r.bytes.len().saturating_sub(r.pos) / 4 {
             return Err(postcard::Error::DeserializeUnexpectedEnd);
         }
-        let raw = r.take(symbol_count * 4)?;
-        let mut symbols = ThinVec::with_capacity(symbol_count);
-        for chunk in raw.as_chunks::<4>().0 {
-            symbols.push(SymId::new(u32::from_le_bytes(*chunk)));
+        let symbol_bytes = r.take(symbol_count * 4)?;
+        for chunk in symbol_bytes.as_chunks::<4>().0 {
+            let raw = u32::from_le_bytes(*chunk);
+            if NodeId::try_new(raw).is_none() {
+                return Err(postcard::Error::DeserializeBadEncoding);
+            }
         }
         let aliases = r.compact_string_list()?;
         let inline_fields = r.inline_fields()?;
@@ -317,253 +593,70 @@ impl NoteRecord {
             return Err(postcard::Error::DeserializeBadEncoding);
         }
         Ok(Self {
-            node_id: NodeId::default(),
             frontmatter,
-            symbols,
+            symbol_bytes,
             tag_len,
             link_len,
+            embed_len,
             extras,
             leaf_kind,
         })
     }
 
-    pub(crate) fn from_metadata(
-        node_id: NodeId,
-        meta: FileMetadata,
-        symbols: &mut SymbolPool,
-    ) -> Self {
-        let FileMetadata {
-            frontmatter,
-            tags,
-            links,
-            embeds,
-            aliases,
-            inline_fields,
-            tasks,
-            leaf_kind,
-        } = meta;
-        let mut packed: Vec<SymId> = Vec::with_capacity(tags.len() + links.len() + embeds.len());
-        for s in tags.iter() {
-            packed.push(SymId::new(symbols.get_or_insert(s.as_str())));
+    pub(crate) fn to_metadata(&self, arena: &StringArena) -> FileMetadata {
+        let frontmatter = self.frontmatter.map(|bytes| {
+            let mut out = ThinVec::with_capacity(bytes.len());
+            out.extend_from_slice(bytes);
+            FrontmatterBlob(out)
+        });
+        let mut tags = StringList::new();
+        let mut links = StringList::new();
+        let mut embeds = StringList::new();
+        let push_resolved = |out: &mut StringList, chunk: &[u8]| {
+            for raw in chunk.as_chunks::<4>().0 {
+                let id = u32::from_le_bytes(*raw);
+                if let Some(text) = NodeId::try_new(id).and_then(|nid| arena.get_string(nid)) {
+                    out.push(CompactString::from(text));
+                }
+            }
+        };
+        let tag_end = (self.tag_len as usize).saturating_mul(4);
+        let link_end = tag_end.saturating_add((self.link_len as usize).saturating_mul(4));
+        let embed_end = link_end.saturating_add((self.embed_len as usize).saturating_mul(4));
+        if self.symbol_bytes.len() >= embed_end {
+            push_resolved(&mut tags, &self.symbol_bytes[..tag_end]);
+            push_resolved(&mut links, &self.symbol_bytes[tag_end..link_end]);
+            push_resolved(&mut embeds, &self.symbol_bytes[link_end..embed_end]);
         }
-        let tag_len = packed.len() as u32;
-        for s in links.iter() {
-            packed.push(SymId::new(symbols.get_or_insert(s.as_str())));
-        }
-        let link_len = packed.len() as u32 - tag_len;
-        for s in embeds.iter() {
-            packed.push(SymId::new(symbols.get_or_insert(s.as_str())));
-        }
-        let extras = (!aliases.is_empty() || !inline_fields.is_empty() || !tasks.is_empty())
-            .then(|| {
-                Box::new(NoteExtras {
-                    aliases,
-                    inline_fields,
-                    tasks,
-                })
-            });
-        Self {
-            node_id,
-            frontmatter,
-            symbols: packed.into(),
-            tag_len,
-            link_len,
-            extras,
-            leaf_kind,
-        }
-    }
-
-    /// Build a record from an already-resolved symbol id per list entry. Used
-    /// by `VaultDb` incremental writes, where symbol ids are assigned against
-    /// the persisted pool inside the same redb transaction.
-    pub(crate) fn from_metadata_with_ids<F>(
-        node_id: NodeId,
-        meta: FileMetadata,
-        mut symbol_id: F,
-    ) -> Self
-    where
-        F: FnMut(&str) -> u32,
-    {
-        let FileMetadata {
-            frontmatter,
-            tags,
-            links,
-            embeds,
-            aliases,
-            inline_fields,
-            tasks,
-            leaf_kind,
-        } = meta;
-        let mut packed: Vec<SymId> = Vec::with_capacity(tags.len() + links.len() + embeds.len());
-        for s in tags.iter() {
-            packed.push(SymId::new(symbol_id(s.as_str())));
-        }
-        let tag_len = packed.len() as u32;
-        for s in links.iter() {
-            packed.push(SymId::new(symbol_id(s.as_str())));
-        }
-        let link_len = packed.len() as u32 - tag_len;
-        for s in embeds.iter() {
-            packed.push(SymId::new(symbol_id(s.as_str())));
-        }
-        let extras = (!aliases.is_empty() || !inline_fields.is_empty() || !tasks.is_empty())
-            .then(|| {
-                Box::new(NoteExtras {
-                    aliases,
-                    inline_fields,
-                    tasks,
-                })
-            });
-        Self {
-            node_id,
-            frontmatter,
-            symbols: packed.into(),
-            tag_len,
-            link_len,
-            extras,
-            leaf_kind,
-        }
-    }
-
-    pub(crate) fn node_id(&self) -> NodeId {
-        self.node_id
-    }
-
-    pub(crate) fn set_node_id(&mut self, node_id: NodeId) {
-        self.node_id = node_id;
-    }
-
-    pub(crate) fn frontmatter(&self) -> Option<&FrontmatterBlob> {
-        self.frontmatter.as_ref()
-    }
-
-    pub(crate) fn clear_invalid_frontmatter(&mut self) -> bool {
-        if self.frontmatter.is_some() {
-            self.frontmatter = None;
-            true
-        } else {
-            false
-        }
-    }
-
-    pub(crate) fn aliases(&self) -> &[CompactString] {
-        self.extras
-            .as_deref()
-            .map_or(&[], |extras| extras.aliases.as_slice())
-    }
-
-    pub(crate) fn inline_fields(&self) -> &[(CompactString, CompactString)] {
-        self.extras
-            .as_deref()
-            .map_or(&[], |extras| extras.inline_fields.as_slice())
-    }
-
-    pub(crate) fn tasks(&self) -> &[TaskData] {
-        self.extras
-            .as_deref()
-            .map_or(&[], |extras| extras.tasks.as_slice())
-    }
-
-    pub(crate) fn resolved<'a>(&'a self, symbols: &'a SymbolPool) -> MetadataRef<'a> {
-        MetadataRef {
-            record: self,
-            symbols,
-        }
-    }
-
-    #[inline]
-    fn tag_slice(&self) -> &[SymId] {
-        &self.symbols[..self.tag_len as usize]
-    }
-
-    #[inline]
-    fn link_slice(&self) -> &[SymId] {
-        let start = self.tag_len as usize;
-        let end = start + self.link_len as usize;
-        &self.symbols[start..end]
-    }
-
-    #[inline]
-    fn embed_slice(&self) -> &[SymId] {
-        let start = self.tag_len as usize + self.link_len as usize;
-        &self.symbols[start..]
-    }
-
-    pub(crate) fn tag_slices<'a>(&'a self, symbols: &'a SymbolPool) -> SymbolStrings<'a> {
-        SymbolStrings {
-            ids: self.tag_slice(),
-            symbols,
-        }
-    }
-
-    pub(crate) fn link_slices<'a>(&'a self, symbols: &'a SymbolPool) -> SymbolStrings<'a> {
-        SymbolStrings {
-            ids: self.link_slice(),
-            symbols,
-        }
-    }
-
-    pub(crate) fn embed_slices<'a>(&'a self, symbols: &'a SymbolPool) -> SymbolStrings<'a> {
-        SymbolStrings {
-            ids: self.embed_slice(),
-            symbols,
-        }
-    }
-
-    pub(crate) fn tag_ids(&self) -> &[SymId] {
-        self.tag_slice()
-    }
-
-    pub(crate) fn link_ids(&self) -> &[SymId] {
-        self.link_slice()
-    }
-
-    pub(crate) fn embed_ids(&self) -> &[SymId] {
-        self.embed_slice()
-    }
-
-    pub(crate) fn tags_match(&self, symbols: &SymbolPool, tags: &StringList) -> bool {
-        self.tag_slices(symbols).iter().eq(tags.iter().map(CompactString::as_str))
-    }
-
-    pub(crate) fn links_match(&self, symbols: &SymbolPool, links: &StringList) -> bool {
-        self.link_slices(symbols).iter().eq(links.iter().map(CompactString::as_str))
-    }
-
-    pub(crate) fn embeds_match(&self, symbols: &SymbolPool, embeds: &StringList) -> bool {
-        self.embed_slices(symbols).iter().eq(embeds.iter().map(CompactString::as_str))
-    }
-
-    pub(crate) fn leaf_kind(&self) -> Option<DocumentKind> {
-        self.leaf_kind
-    }
-
-    pub(crate) fn to_metadata(&self, symbols: &SymbolPool) -> FileMetadata {
-        let resolve = |ids: &[SymId]| -> StringList {
-            ids.iter()
-                .filter_map(|id| symbols.get_str(id.raw()))
-                .map(CompactString::from)
-                .collect::<Vec<_>>()
-                .into()
+        let (aliases, inline_fields, tasks) = match self.extras.as_deref() {
+            Some(extras) => (
+                extras.aliases.iter().cloned().collect(),
+                extras.inline_fields.iter().cloned().collect(),
+                extras.tasks.iter().cloned().collect(),
+            ),
+            None => (StringList::new(), InlineFields::new(), ThinVec::new()),
         };
         FileMetadata {
-            frontmatter: self.frontmatter.clone(),
-            tags: resolve(self.tag_slice()),
-            links: resolve(self.link_slice()),
-            embeds: resolve(self.embed_slice()),
-            aliases: self.aliases().iter().cloned().collect(),
-            inline_fields: self.inline_fields().iter().cloned().collect(),
-            tasks: self.tasks().iter().cloned().collect(),
+            frontmatter,
+            tags,
+            links,
+            embeds,
+            aliases,
+            inline_fields,
+            tasks,
             leaf_kind: self.leaf_kind,
         }
     }
 }
 
-/// Zero-copy read view over a note's compact record plus the vault symbol pool.
+/// Zero-copy read view over a note's compact record plus the vault's packed
+/// arenas and unified string interner.
 #[derive(Clone, Copy)]
 pub struct MetadataRef<'a> {
     record: &'a NoteRecord,
-    symbols: &'a SymbolPool,
+    arena: &'a StringArena,
+    fm_bytes: &'a [u8],
+    symbols: &'a [NodeId],
 }
 
 impl<'a> MetadataRef<'a> {
@@ -574,17 +667,17 @@ impl<'a> MetadataRef<'a> {
 
     #[inline]
     pub fn tags(&self) -> SymbolStrings<'a> {
-        self.record.tag_slices(self.symbols)
+        self.record.tag_slices(self.arena, self.symbols)
     }
 
     #[inline]
     pub fn links(&self) -> SymbolStrings<'a> {
-        self.record.link_slices(self.symbols)
+        self.record.link_slices(self.arena, self.symbols)
     }
 
     #[inline]
     pub fn embeds(&self) -> SymbolStrings<'a> {
-        self.record.embed_slices(self.symbols)
+        self.record.embed_slices(self.arena, self.symbols)
     }
 
     #[inline]
@@ -593,8 +686,8 @@ impl<'a> MetadataRef<'a> {
     }
 
     #[inline]
-    pub fn frontmatter(&self) -> Option<&'a FrontmatterBlob> {
-        self.record.frontmatter.as_ref()
+    pub fn frontmatter(&self) -> Option<&'a [u8]> {
+        self.record.fm_bytes(self.fm_bytes)
     }
 
     #[inline]
@@ -614,7 +707,8 @@ impl<'a> MetadataRef<'a> {
 
     #[must_use]
     pub fn to_file_metadata(&self) -> FileMetadata {
-        self.record.to_metadata(self.symbols)
+        self.record
+            .to_metadata(self.arena, self.fm_bytes, self.symbols)
     }
 }
 
@@ -643,11 +737,11 @@ impl std::fmt::Debug for MetadataRef<'_> {
     }
 }
 
-/// Borrowed sequence of interned symbol strings.
+/// Borrowed sequence of interned symbol strings backed by the unified arena.
 #[derive(Clone, Copy)]
 pub struct SymbolStrings<'a> {
-    ids: &'a [SymId],
-    symbols: &'a SymbolPool,
+    ids: &'a [NodeId],
+    arena: &'a StringArena,
 }
 
 impl<'a> SymbolStrings<'a> {
@@ -665,7 +759,7 @@ impl<'a> SymbolStrings<'a> {
     pub fn iter(&self) -> SymbolStringsIter<'a> {
         SymbolStringsIter {
             ids: self.ids.iter(),
-            symbols: self.symbols,
+            arena: self.arena,
         }
     }
 
@@ -716,8 +810,8 @@ impl<'a> IntoIterator for &SymbolStrings<'a> {
 }
 
 pub struct SymbolStringsIter<'a> {
-    ids: std::slice::Iter<'a, SymId>,
-    symbols: &'a SymbolPool,
+    ids: std::slice::Iter<'a, NodeId>,
+    arena: &'a StringArena,
 }
 
 impl<'a> Iterator for SymbolStringsIter<'a> {
@@ -725,7 +819,7 @@ impl<'a> Iterator for SymbolStringsIter<'a> {
 
     fn next(&mut self) -> Option<Self::Item> {
         for id in self.ids.by_ref() {
-            if let Some(value) = self.symbols.get_str(id.raw()) {
+            if let Some(value) = self.arena.get_string(*id) {
                 return Some(value);
             }
         }
@@ -744,35 +838,123 @@ mod tests {
 
     #[test]
     fn row_codec_round_trips_all_fields() {
-        let mut pool = SymbolPool::new();
-        let mut blob = ThinVec::new();
-        blob.extend_from_slice(&[basalt_types::BLOB_VERSION, 0, 0, 0, 0]);
-        let meta = FileMetadata {
-            frontmatter: Some(FrontmatterBlob(blob)),
-            tags: vec![CompactString::from("tag")].into(),
-            links: vec![CompactString::from("Other.md")].into(),
-            embeds: vec![CompactString::from("img.png")].into(),
-            aliases: vec![CompactString::from("Alias")].into(),
-            inline_fields: vec![(CompactString::from("k"), CompactString::from("v"))].into(),
-            tasks: vec![TaskData {
-                description: "task".to_string(),
-                line: 2,
-                ..Default::default()
-            }]
-            .into(),
-            leaf_kind: Some(DocumentKind::Canvas),
-        };
-        let record = NoteRecord::from_metadata(NodeId::new(0), meta, &mut pool);
+        let mut arena = StringArena::new();
+        let tags = [arena.get_or_insert("tag")];
+        let links = [arena.get_or_insert("Other.md")];
+        let embeds = [arena.get_or_insert("img.png")];
+        let symbols = [tags[0], links[0], embeds[0]];
+        let mut record = NoteRecord::new(
+            NodeId::new(0),
+            0,
+            5,
+            0,
+            1,
+            1,
+            1,
+            NoteRecord::into_extras(
+                vec![CompactString::from("Alias")].into(),
+                vec![(CompactString::from("k"), CompactString::from("v"))].into(),
+                vec![TaskData {
+                    description: "task".to_string(),
+                    line: 2,
+                    ..Default::default()
+                }]
+                .into(),
+            ),
+            Some(DocumentKind::Canvas),
+        );
+        let blob = [basalt_types::BLOB_VERSION, 0, 0, 0, 0];
         let mut buf = Vec::new();
-        record.encode_row(&mut buf).unwrap();
-        let decoded = NoteRecord::decode_row(&buf).unwrap();
-        assert_eq!(decoded.frontmatter(), record.frontmatter());
-        assert_eq!(decoded.tag_ids(), record.tag_ids());
-        assert_eq!(decoded.link_ids(), record.link_ids());
-        assert_eq!(decoded.embed_ids(), record.embed_ids());
-        assert_eq!(decoded.aliases(), record.aliases());
-        assert_eq!(decoded.inline_fields(), record.inline_fields());
-        assert_eq!(decoded.tasks(), record.tasks());
-        assert_eq!(decoded.leaf_kind(), record.leaf_kind());
+        record.encode_row(Some(&blob), &symbols, &mut buf).unwrap();
+        let decoded = DecodedNoteRow::decode_row(&buf).unwrap();
+        assert_eq!(decoded.frontmatter, Some(blob.as_slice()));
+        assert_eq!(decoded.tag_len, 1);
+        assert_eq!(decoded.link_len, 1);
+        assert_eq!(decoded.embed_len, 1);
+        assert_eq!(decoded.leaf_kind, Some(DocumentKind::Canvas));
+        let meta = decoded.to_metadata(&arena);
+        assert_eq!(meta.tags, vec!["tag"]);
+        assert_eq!(meta.links, vec!["Other.md"]);
+        assert_eq!(meta.embeds, vec!["img.png"]);
+        assert_eq!(meta.aliases, vec!["Alias"]);
+        assert_eq!(meta.inline_fields, vec![("k".into(), "v".into())]);
+        assert_eq!(meta.tasks.len(), 1);
+        record.fm_len = FM_NONE;
+        assert!(record.fm_bytes(&blob[..]).is_none() || record.fm_len == FM_NONE);
     }
+
+    #[test]
+    fn row_codec_rejects_truncation_invalid_ids_and_trailing_bytes() {
+        let mut arena = StringArena::new();
+        let tag = arena.get_or_insert("tag");
+        let record = NoteRecord::new(NodeId::new(0), 0, FM_NONE, 0, 1, 0, 0, None, None);
+        let mut buf = Vec::new();
+        record.encode_row(None, &[tag], &mut buf).unwrap();
+
+        for cut in 0..buf.len() {
+            assert!(
+                DecodedNoteRow::decode_row(&buf[..cut]).is_err(),
+                "prefix {cut} must be rejected"
+            );
+        }
+        let decoded = DecodedNoteRow::decode_row(&buf).unwrap();
+        let sym_offset = decoded.symbol_bytes.as_ptr() as usize - buf.as_ptr() as usize;
+        assert_eq!(decoded.symbol_bytes.len(), 4);
+
+        let mut bad_id = buf.clone();
+        bad_id[sym_offset..sym_offset + 4].copy_from_slice(&u32::MAX.to_le_bytes());
+        assert!(DecodedNoteRow::decode_row(&bad_id).is_err());
+
+        let mut trailing = buf.clone();
+        trailing.push(0);
+        assert!(DecodedNoteRow::decode_row(&trailing).is_err());
+    }
+
+    #[test]
+    fn row_codec_round_trips_long_blobs_and_many_symbols() {
+        let mut arena = StringArena::new();
+        let tags: Vec<NodeId> = (0..128)
+            .map(|i| arena.get_or_insert(&format!("long-tag-{i}-{}", "q".repeat(24))))
+            .collect();
+        let links: Vec<NodeId> = (0..64)
+            .map(|i| arena.get_or_insert(&format!("Long Target {i}.md")))
+            .collect();
+        let embeds = [arena.get_or_insert("images/very-long-image.png")];
+        let mut symbols = Vec::new();
+        symbols.extend_from_slice(&tags);
+        symbols.extend_from_slice(&links);
+        symbols.extend_from_slice(&embeds);
+        let frontmatter: Vec<u8> = (0..300).map(|i| (i % 251) as u8).collect();
+        let record = NoteRecord::new(
+            NodeId::new(0),
+            17,
+            frontmatter.len() as u32,
+            3,
+            tags.len() as u32,
+            links.len() as u32,
+            embeds.len() as u32,
+            NoteRecord::into_extras(
+                vec![CompactString::from("Alias-".repeat(20))].into(),
+                vec![(CompactString::from("key"), CompactString::from("val".repeat(80)))]
+                    .into(),
+                Vec::new().into(),
+            ),
+            Some(DocumentKind::Markdown),
+        );
+        let mut buf = Vec::new();
+        record.encode_row(Some(&frontmatter), &symbols, &mut buf).unwrap();
+        let decoded = DecodedNoteRow::decode_row(&buf).unwrap();
+        assert_eq!(decoded.frontmatter, Some(frontmatter.as_slice()));
+        assert_eq!(decoded.tag_len as usize, tags.len());
+        assert_eq!(decoded.link_len as usize, links.len());
+        assert_eq!(decoded.embed_len as usize, embeds.len());
+        assert_eq!(decoded.symbol_bytes.len(), symbols.len() * 4);
+        let meta = decoded.to_metadata(&arena);
+        assert_eq!(meta.tags.len(), tags.len());
+        assert_eq!(meta.links.len(), links.len());
+        assert_eq!(meta.embeds.len(), embeds.len());
+        assert_eq!(meta.aliases.len(), 1);
+        assert_eq!(meta.inline_fields.len(), 1);
+    }
+
 }

@@ -734,8 +734,7 @@ fn scan_note_metadata_props(
     inline_keys: &mut HashSet<String>,
 ) {
     let mut fm_keys: Vec<&str> = Vec::new();
-    if let Some(blob) = meta.frontmatter() {
-        let bytes = blob.as_slice();
+    if let Some(bytes) = meta.frontmatter() {
         if bytes.first() == Some(&BLOB_VERSION) {
             let mut pos = 1;
             if let Some(count) = read_blob_u32(bytes, &mut pos) {
@@ -1492,7 +1491,7 @@ fn project_row(
             .iter()
             .find(|property| property.key == "description")
             .and_then(|property| match &property.value {
-                TypedValue::Text { value } => Some(value.clone()),
+                TypedValue::Text { value } => Some(value.to_string()),
                 _ => None,
             })
     } else {
@@ -4147,7 +4146,7 @@ mod tests {
         assert_eq!(
             alpha.cells.get("formula.label"),
             Some(&TypedValue::Text {
-                value: "high-priority".to_string()
+                value: "high-priority".to_string().into()
             })
         );
 
@@ -4320,19 +4319,19 @@ mod tests {
             assert_eq!(
                 row.cells.get("due"),
                 Some(&TypedValue::Date {
-                    value: "2026-12-25".to_string()
+                    value: "2026-12-25".to_string().into()
                 })
             );
             assert_eq!(
                 row.cells.get("project"),
                 Some(&TypedValue::Text {
-                    value: "task".to_string()
+                    value: "task".to_string().into()
                 })
             );
             assert_eq!(
                 row.cells.get("Author Name"),
                 Some(&TypedValue::Text {
-                    value: "Ada".to_string()
+                    value: "Ada".to_string().into()
                 })
             );
             assert_eq!(
@@ -4340,10 +4339,10 @@ mod tests {
                 Some(&TypedValue::List {
                     items: vec![
                         TypedValue::Text {
-                            value: "a".to_string()
+                            value: "a".to_string().into()
                         },
                         TypedValue::Text {
-                            value: "b".to_string()
+                            value: "b".to_string().into()
                         },
                     ]
                 })

@@ -255,7 +255,7 @@ fn coerce_scalar(text: &str) -> (FrontmatterValue, Option<FrontmatterDiagnosticK
         Ok(v) => (yaml_to_typed(&v), None),
         Err(_) => (
             TypedValue::Text {
-                value: trimmed.to_string(),
+                value: trimmed.into(),
             },
             Some(FrontmatterDiagnosticKind::MalformedValue),
         ),
@@ -413,7 +413,7 @@ mod tests {
         prop_oneof![
             word().prop_map(|w| {
                 let value = format!("x{w}");
-                (value.clone(), TypedValue::Text { value })
+                (value.clone(), TypedValue::Text { value: value.into() })
             }),
             prop_oneof![
                 Just("h\u{e9}llo"),
@@ -422,7 +422,7 @@ mod tests {
             ]
             .prop_map(|w| {
                 let value = format!("x{w}");
-                (value.clone(), TypedValue::Text { value })
+                (value.clone(), TypedValue::Text { value: value.into() })
             }),
             (-10_000i32..10_000).prop_map(|n| (
                 n.to_string(),
@@ -433,7 +433,7 @@ mod tests {
             any::<bool>().prop_map(|b| (b.to_string(), TypedValue::Checkbox { value: b })),
             (2000u32..2031, 1u32..13, 1u32..29).prop_map(|(y, m, d)| {
                 let text = format!("{y:04}-{m:02}-{d:02}");
-                (text.clone(), TypedValue::Date { value: text })
+                (text.clone(), TypedValue::Date { value: text.into() })
             }),
             Just((String::new(), TypedValue::Null)),
         ]
@@ -511,7 +511,7 @@ mod tests {
             for (entry, (key, items)) in parsed.entries.iter().zip(&expected) {
                 prop_assert_eq!(&entry.key, key);
                 let expected_value = TypedValue::List {
-                    items: items.iter().map(|item| TypedValue::Text { value: item.clone() }).collect(),
+                    items: items.iter().map(|item| TypedValue::Text { value: item.clone().into() }).collect(),
                 };
                 prop_assert_eq!(&entry.value, &expected_value);
             }
@@ -580,7 +580,7 @@ mod spaced_key_tests {
         assert_eq!(
             model.entries[0].value,
             TypedValue::Text {
-                value: "Ada".to_string()
+                value: "Ada".into()
             }
         );
     }

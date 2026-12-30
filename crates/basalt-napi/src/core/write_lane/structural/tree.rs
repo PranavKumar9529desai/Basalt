@@ -486,7 +486,7 @@ impl WriteState {
                 .collect();
             let deletion_refs: Vec<&str> = deletions.iter().map(String::as_str).collect();
             if !upserts.is_empty() {
-                let (delta, pool_len) =
+                let (delta, pool_len, arena_len) =
                     self.frontmatter_pool_delta(upsert_owned.iter().map(|row| &row.meta));
                 if let Err(error) = db.apply_batch_changes_with_pool_delta(
                     &upserts,
@@ -497,7 +497,7 @@ impl WriteState {
                         "[vault-db] folder rename write failed for {from_rel} -> {to_rel}: {error}"
                     );
                 } else {
-                    self.mark_frontmatter_pool_persisted(pool_len);
+                    self.mark_vault_strings_persisted(pool_len, arena_len);
                 }
             } else if !deletion_refs.is_empty() {
                 if let Err(error) =

@@ -23,18 +23,24 @@ pub fn yaml_to_typed(val: &serde_yaml_ng::Value) -> TypedValue {
                     path: Box::new(target),
                 }
             } else if is_iso_datetime_string(s) {
-                TypedValue::DateTime { value: s.clone() }
+                TypedValue::DateTime {
+                    value: s.as_str().into(),
+                }
             } else if is_iso_date_string(s) {
-                TypedValue::Date { value: s.clone() }
+                TypedValue::Date {
+                    value: s.as_str().into(),
+                }
             } else {
-                TypedValue::Text { value: s.clone() }
+                TypedValue::Text {
+                    value: s.as_str().into(),
+                }
             }
         }
         serde_yaml_ng::Value::Sequence(seq) => TypedValue::List {
             items: seq.iter().map(yaml_to_typed).collect(),
         },
         serde_yaml_ng::Value::Mapping(_) | serde_yaml_ng::Value::Tagged(_) => TypedValue::Text {
-            value: serde_yaml_ng::to_string(val).unwrap_or_default(),
+            value: serde_yaml_ng::to_string(val).unwrap_or_default().into(),
         },
     }
 }
@@ -79,15 +85,15 @@ pub fn inline_str_to_typed(s: &str) -> TypedValue {
     }
     if is_iso_datetime_string(trimmed) {
         return TypedValue::DateTime {
-            value: trimmed.to_string(),
+            value: trimmed.into(),
         };
     }
     if is_iso_date_string(trimmed) {
         return TypedValue::Date {
-            value: trimmed.to_string(),
+            value: trimmed.into(),
         };
     }
     TypedValue::Text {
-        value: trimmed.to_string(),
+        value: trimmed.into(),
     }
 }

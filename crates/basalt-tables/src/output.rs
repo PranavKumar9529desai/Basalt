@@ -135,7 +135,7 @@ pub(crate) fn execute_task_rows(
             WorkRow::Task(task) => data.push(task_ref_cells(task, None)),
             WorkRow::Group { key, members, .. } => {
                 let group = TypedValue::Text {
-                    value: key_text(key),
+                    value: key_text(key).into(),
                 };
                 for member in members {
                     data.push(task_cells(member, Some(group.clone())));
@@ -189,10 +189,10 @@ fn task_ref_cells(task: &TaskRowRef<'_>, group: Option<TypedValue>) -> Vec<Typed
 
 fn key_text(key: &TypedValue) -> String {
     match key {
-        TypedValue::Text { value } => value.clone(),
+        TypedValue::Text { value } => value.to_string(),
         TypedValue::Number { value } => format!("{value}"),
         TypedValue::Checkbox { value } => value.to_string(),
-        TypedValue::Date { value } | TypedValue::DateTime { value } => value.clone(),
+        TypedValue::Date { value } | TypedValue::DateTime { value } => value.to_string(),
         TypedValue::Link { name, .. } => name.as_ref().clone(),
         TypedValue::List { items } => items.len().to_string(),
         TypedValue::Duration { value } => value.to_text(),
@@ -201,7 +201,7 @@ fn key_text(key: &TypedValue) -> String {
             .filter(|value| !matches!(value, TypedValue::Null))
             .or_else(|| value.get("path"))
             .map(|value| match value {
-                TypedValue::Text { value } => value.clone(),
+                TypedValue::Text { value } => value.to_string(),
                 _ => String::new(),
             })
             .unwrap_or_default(),
@@ -366,8 +366,10 @@ pub(crate) fn execute_calendar_query(
     for row in rows {
         let val = eval_to_typed(date_expr, &row.ctx(today, Some(key_ids)));
         let date_str = match val {
-            TypedValue::Date { value } => value,
-            TypedValue::DateTime { value } => value.split('T').next().unwrap_or(&value).to_string(),
+            TypedValue::Date { value } => value.to_string(),
+            TypedValue::DateTime { value } => {
+                value.split('T').next().unwrap_or(value.as_str()).to_string()
+            }
             TypedValue::Text { value } => {
                 let Some(d) = crate::expr::extract_iso_date(&value) else {
                     continue;
@@ -393,7 +395,9 @@ pub(crate) fn execute_calendar_query(
         .into_iter()
         .map(|(day, count)| {
             vec![
-                TypedValue::Date { value: day },
+                TypedValue::Date {
+                    value: day.into(),
+                },
                 TypedValue::Number {
                     value: count as f64,
                 },

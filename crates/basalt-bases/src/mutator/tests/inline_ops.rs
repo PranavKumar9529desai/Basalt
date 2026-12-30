@@ -84,7 +84,7 @@ fn inline_field_precedence_shadow_reveal_unknown_create_and_target_hints() {
         "a.md",
         "newProp",
         &set_op(TypedValue::Text {
-            value: "v".to_string(),
+            value: "v".to_string().into(),
         }),
     )
     .unwrap();
@@ -95,7 +95,7 @@ fn inline_field_precedence_shadow_reveal_unknown_create_and_target_hints() {
         "a.md",
         "newProp",
         &set_op(TypedValue::Text {
-            value: "v".to_string(),
+            value: "v".to_string().into(),
         }),
         None,
         Some(PropertyTarget::InlineBody),
@@ -113,7 +113,7 @@ fn inline_field_values_render_as_plain_reparse_tokens() {
         "a.md",
         "Key",
         &set_op(TypedValue::Text {
-            value: "123".to_string(),
+            value: "123".to_string().into(),
         }),
     )
     .unwrap();
@@ -150,7 +150,7 @@ fn inline_field_values_render_as_plain_reparse_tokens() {
         "a.md",
         "Key",
         &set_op(TypedValue::Date {
-            value: "2026-12-20".to_string(),
+            value: "2026-12-20".to_string().into(),
         }),
     )
     .unwrap();
@@ -158,7 +158,7 @@ fn inline_field_values_render_as_plain_reparse_tokens() {
     assert_eq!(
         date.new_value,
         Some(TypedValue::Date {
-            value: "2026-12-20".to_string()
+            value: "2026-12-20".to_string().into()
         })
     );
 
@@ -206,7 +206,7 @@ fn inline_field_values_render_as_plain_reparse_tokens() {
             "a.md",
             "Key",
             &set_op(TypedValue::Text {
-                value: bad.to_string(),
+                value: bad.to_string().into(),
             }),
         )
         .unwrap_err();
@@ -222,7 +222,7 @@ fn inline_fields_preserve_multibyte_prose_and_literal_tag_values() {
         "a.md",
         "note",
         &set_op(TypedValue::Text {
-            value: "souhaité".to_string(),
+            value: "souhaité".to_string().into(),
         }),
     )
     .unwrap();
@@ -230,13 +230,13 @@ fn inline_fields_preserve_multibyte_prose_and_literal_tag_values() {
     assert_eq!(
         edit.previous_value,
         Some(TypedValue::Text {
-            value: "naïve".to_string()
+            value: "naïve".to_string().into()
         })
     );
     assert_eq!(
         edit.new_value,
         Some(TypedValue::Text {
-            value: "souhaité".to_string()
+            value: "souhaité".to_string().into()
         })
     );
 
@@ -246,7 +246,7 @@ fn inline_fields_preserve_multibyte_prose_and_literal_tag_values() {
         "Tags",
         &PropertyMutationOp::ListAdd {
             item: TypedValue::Text {
-                value: "#home".to_string(),
+                value: "#home".to_string().into(),
             },
         },
     )
@@ -257,10 +257,10 @@ fn inline_fields_preserve_multibyte_prose_and_literal_tag_values() {
         Some(TypedValue::List {
             items: vec![
                 TypedValue::Text {
-                    value: "#work".to_string()
+                    value: "#work".to_string().into()
                 },
                 TypedValue::Text {
-                    value: "#home".to_string()
+                    value: "#home".to_string().into()
                 },
             ]
         })

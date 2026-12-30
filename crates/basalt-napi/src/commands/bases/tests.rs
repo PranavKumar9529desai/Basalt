@@ -317,7 +317,7 @@ fn mutate_then_requery_serves_updated_row_without_watcher_nudge() {
     assert_eq!(
         status_of(&warm.rows),
         Some(basalt_types::TypedValue::Text {
-            value: "todo".to_string(),
+            value: "todo".to_string().into(),
         })
     );
     let res = mutate_base_properties(
@@ -329,7 +329,7 @@ fn mutate_then_requery_serves_updated_row_without_watcher_nudge() {
             target: None,
             op: basalt_bases::PropertyMutationOp::Set {
                 value: basalt_types::TypedValue::Text {
-                    value: "done".to_string(),
+                    value: "done".to_string().into(),
                 },
             },
         }],
@@ -341,7 +341,7 @@ fn mutate_then_requery_serves_updated_row_without_watcher_nudge() {
     assert_eq!(
         status_of(&after.rows),
         Some(basalt_types::TypedValue::Text {
-            value: "done".to_string(),
+            value: "done".to_string().into(),
         })
     );
 }
@@ -370,7 +370,7 @@ fn mutate_base_properties_batch_updates_notes_vault_and_returns_key_scoped_undo(
                 target: None,
                 op: basalt_bases::PropertyMutationOp::ListAdd {
                     item: basalt_types::TypedValue::Text {
-                        value: "urgent".to_string(),
+                        value: "urgent".to_string().into(),
                     },
                 },
             },
@@ -382,7 +382,7 @@ fn mutate_base_properties_batch_updates_notes_vault_and_returns_key_scoped_undo(
                 target: None,
                 op: basalt_bases::PropertyMutationOp::Set {
                     value: basalt_types::TypedValue::Text {
-                        value: "done".to_string(),
+                        value: "done".to_string().into(),
                     },
                 },
             },
@@ -461,7 +461,7 @@ fn mutate_base_properties_skips_refused_mutations_and_applies_valid_ones() {
                 target: None,
                 op: basalt_bases::PropertyMutationOp::Set {
                     value: basalt_types::TypedValue::Text {
-                        value: "nope".to_string(),
+                        value: "nope".to_string().into(),
                     },
                 },
             },
@@ -473,7 +473,7 @@ fn mutate_base_properties_skips_refused_mutations_and_applies_valid_ones() {
                 target: None,
                 op: basalt_bases::PropertyMutationOp::Set {
                     value: basalt_types::TypedValue::Text {
-                        value: "archived".to_string(),
+                        value: "archived".to_string().into(),
                     },
                 },
             },
@@ -485,7 +485,7 @@ fn mutate_base_properties_skips_refused_mutations_and_applies_valid_ones() {
                 target: None,
                 op: basalt_bases::PropertyMutationOp::Set {
                     value: basalt_types::TypedValue::Text {
-                        value: "done".to_string(),
+                        value: "done".to_string().into(),
                     },
                 },
             },
@@ -497,7 +497,7 @@ fn mutate_base_properties_skips_refused_mutations_and_applies_valid_ones() {
                 target: None,
                 op: basalt_bases::PropertyMutationOp::Set {
                     value: basalt_types::TypedValue::Text {
-                        value: "2026-02-30".to_string(),
+                        value: "2026-02-30".to_string().into(),
                     },
                 },
             },
@@ -570,7 +570,7 @@ fn mutate_base_properties_skips_non_markdown_and_counts_applied_mutations() {
                 target: None,
                 op: basalt_bases::PropertyMutationOp::Set {
                     value: basalt_types::TypedValue::Text {
-                        value: "archived".to_string(),
+                        value: "archived".to_string().into(),
                     },
                 },
             },
@@ -582,7 +582,7 @@ fn mutate_base_properties_skips_non_markdown_and_counts_applied_mutations() {
                 target: None,
                 op: basalt_bases::PropertyMutationOp::Set {
                     value: basalt_types::TypedValue::Text {
-                        value: "archived".to_string(),
+                        value: "archived".to_string().into(),
                     },
                 },
             },
@@ -638,7 +638,7 @@ fn mutate_base_properties_skips_mismatched_and_unguarded_rows_and_applies_siblin
                 target: None,
                 op: basalt_bases::PropertyMutationOp::Set {
                     value: basalt_types::TypedValue::Text {
-                        value: "archived".to_string(),
+                        value: "archived".to_string().into(),
                     },
                 },
             },
@@ -650,7 +650,7 @@ fn mutate_base_properties_skips_mismatched_and_unguarded_rows_and_applies_siblin
                 target: None,
                 op: basalt_bases::PropertyMutationOp::Set {
                     value: basalt_types::TypedValue::Text {
-                        value: "done".to_string(),
+                        value: "done".to_string().into(),
                     },
                 },
             },
@@ -672,7 +672,7 @@ fn mutate_base_properties_skips_mismatched_and_unguarded_rows_and_applies_siblin
                 target: None,
                 op: basalt_bases::PropertyMutationOp::Set {
                     value: basalt_types::TypedValue::Text {
-                        value: "done".to_string(),
+                        value: "done".to_string().into(),
                     },
                 },
             },
@@ -730,7 +730,7 @@ fn mutate_base_properties_same_file_mutations_compose_and_undo_in_request_order(
                 target: None,
                 op: basalt_bases::PropertyMutationOp::Set {
                     value: basalt_types::TypedValue::Text {
-                        value: "archived".to_string(),
+                        value: "archived".to_string().into(),
                     },
                 },
             },
@@ -789,7 +789,7 @@ fn mutate_base_properties_write_failure_rolls_back_all_touched_files() {
                 target: None,
                 op: basalt_bases::PropertyMutationOp::Set {
                     value: basalt_types::TypedValue::Text {
-                        value: "archived".to_string(),
+                        value: "archived".to_string().into(),
                     },
                 },
             },
@@ -801,7 +801,7 @@ fn mutate_base_properties_write_failure_rolls_back_all_touched_files() {
                 target: None,
                 op: basalt_bases::PropertyMutationOp::Set {
                     value: basalt_types::TypedValue::Text {
-                        value: "done".to_string(),
+                        value: "done".to_string().into(),
                     },
                 },
             },
@@ -839,7 +839,7 @@ fn mutate_base_properties_task_row_rewrites_only_that_line() {
             target: None,
             op: basalt_bases::PropertyMutationOp::Set {
                 value: basalt_types::TypedValue::Text {
-                    value: "done".to_string(),
+                    value: "done".to_string().into(),
                 },
             },
         }],
@@ -895,7 +895,7 @@ fn mutate_base_properties_task_row_refuses_stale_line() {
             target: None,
             op: basalt_bases::PropertyMutationOp::Set {
                 value: basalt_types::TypedValue::Text {
-                    value: "done".to_string(),
+                    value: "done".to_string().into(),
                 },
             },
         }],
@@ -923,7 +923,7 @@ fn mutate_base_properties_task_row_refuses_stale_line() {
             target: None,
             op: basalt_bases::PropertyMutationOp::Set {
                 value: basalt_types::TypedValue::Text {
-                    value: "done".to_string(),
+                    value: "done".to_string().into(),
                 },
             },
         }],
@@ -945,7 +945,7 @@ fn mutate_base_properties_task_row_refuses_stale_line() {
             target: None,
             op: basalt_bases::PropertyMutationOp::Set {
                 value: basalt_types::TypedValue::Text {
-                    value: "done".to_string(),
+                    value: "done".to_string().into(),
                 },
             },
         }],
@@ -1256,7 +1256,7 @@ fn mutate_base_properties_edits_inline_fields_on_disk_and_requeries() {
                 "genre",
                 basalt_bases::PropertyMutationOp::Set {
                     value: basalt_types::TypedValue::Text {
-                        value: "fantasy".to_string(),
+                        value: "fantasy".to_string().into(),
                     },
                 },
             ),
@@ -1265,7 +1265,7 @@ fn mutate_base_properties_edits_inline_fields_on_disk_and_requeries() {
                 "author-name",
                 basalt_bases::PropertyMutationOp::Set {
                     value: basalt_types::TypedValue::Text {
-                        value: "Grace".to_string(),
+                        value: "Grace".to_string().into(),
                     },
                 },
             ),
@@ -1298,13 +1298,13 @@ fn mutate_base_properties_edits_inline_fields_on_disk_and_requeries() {
     assert_eq!(
         row.cells.get("genre"),
         Some(&basalt_types::TypedValue::Text {
-            value: "fantasy".to_string()
+            value: "fantasy".to_string().into()
         })
     );
     assert_eq!(
         row.cells.get("author-name"),
         Some(&basalt_types::TypedValue::Text {
-            value: "Grace".to_string()
+            value: "Grace".to_string().into()
         })
     );
     let descriptor = window
@@ -1348,7 +1348,7 @@ fn mutate_base_properties_inline_clear_undo_returns_to_inline_target() {
     assert_eq!(
         undo.previous_value,
         Some(basalt_types::TypedValue::Text {
-            value: "old".to_string()
+            value: "old".to_string().into()
         })
     );
     assert_eq!(undo.new_value, None);
@@ -1399,10 +1399,10 @@ fn mutate_base_properties_inline_skip_codes_and_wire_target() {
                     value: basalt_types::TypedValue::List {
                         items: vec![
                             basalt_types::TypedValue::Text {
-                                value: "a".to_string(),
+                                value: "a".to_string().into(),
                             },
                             basalt_types::TypedValue::Text {
-                                value: "b".to_string(),
+                                value: "b".to_string().into(),
                             },
                         ],
                     },
@@ -1413,7 +1413,7 @@ fn mutate_base_properties_inline_skip_codes_and_wire_target() {
                 "Key",
                 basalt_bases::PropertyMutationOp::Set {
                     value: basalt_types::TypedValue::Text {
-                        value: "bad\nvalue".to_string(),
+                        value: "bad\nvalue".to_string().into(),
                     },
                 },
             ),
@@ -1585,19 +1585,19 @@ fn mutate_base_properties_edits_inline_task_fields_and_requeries() {
     assert_eq!(
         pay.cells.get("project"),
         Some(&basalt_types::TypedValue::Text {
-            value: "task".to_string()
+            value: "task".to_string().into()
         })
     );
     assert_eq!(
         pay.cells.get("due"),
         Some(&basalt_types::TypedValue::Date {
-            value: "2026-12-25".to_string()
+            value: "2026-12-25".to_string().into()
         })
     );
     assert_eq!(
         pay.cells.get("mood"),
         Some(&basalt_types::TypedValue::Text {
-            value: "calm".to_string()
+            value: "calm".to_string().into()
         })
     );
     let custom_descriptor = window
@@ -1645,7 +1645,7 @@ fn mutate_base_properties_edits_inline_task_fields_and_requeries() {
                 "custom",
                 basalt_bases::PropertyMutationOp::Set {
                     value: basalt_types::TypedValue::Text {
-                        value: "two".to_string(),
+                        value: "two".to_string().into(),
                     },
                 },
                 None,
@@ -1688,7 +1688,7 @@ fn mutate_base_properties_edits_inline_task_fields_and_requeries() {
     assert_eq!(
         pay.cells.get("custom"),
         Some(&basalt_types::TypedValue::Text {
-            value: "two".to_string()
+            value: "two".to_string().into()
         })
     );
     let guard = pay.line_description.clone().expect("guard");
@@ -1703,7 +1703,7 @@ fn mutate_base_properties_edits_inline_task_fields_and_requeries() {
             "due",
             basalt_bases::PropertyMutationOp::Set {
                 value: basalt_types::TypedValue::Date {
-                    value: "2026-12-26".to_string(),
+                    value: "2026-12-26".to_string().into(),
                 },
             },
             None,
@@ -1724,7 +1724,7 @@ fn mutate_base_properties_edits_inline_task_fields_and_requeries() {
             "project",
             basalt_bases::PropertyMutationOp::Set {
                 value: basalt_types::TypedValue::Text {
-                    value: "updated".to_string(),
+                    value: "updated".to_string().into(),
                 },
             },
             None,
@@ -1770,13 +1770,13 @@ fn mutate_base_properties_edits_inline_task_fields_and_requeries() {
     assert_eq!(
         pay.cells.get("due"),
         Some(&basalt_types::TypedValue::Date {
-            value: "2026-12-26".to_string()
+            value: "2026-12-26".to_string().into()
         })
     );
     assert_eq!(
         pay.cells.get("project"),
         Some(&basalt_types::TypedValue::Text {
-            value: "updated".to_string()
+            value: "updated".to_string().into()
         })
     );
     assert_eq!(pay.cells.get("mood"), None);
@@ -1809,7 +1809,7 @@ fn mutate_base_properties_task_inline_grammar_fallback_and_undo() {
             "status",
             basalt_bases::PropertyMutationOp::Set {
                 value: basalt_types::TypedValue::Text {
-                    value: "done".to_string(),
+                    value: "done".to_string().into(),
                 },
             },
             None,
@@ -1837,7 +1837,7 @@ fn mutate_base_properties_task_inline_grammar_fallback_and_undo() {
             "owner",
             basalt_bases::PropertyMutationOp::Set {
                 value: basalt_types::TypedValue::Text {
-                    value: "me".to_string(),
+                    value: "me".to_string().into(),
                 },
             },
             None,
@@ -1947,7 +1947,7 @@ fn mutate_base_properties_task_inline_bare_clear_undo_and_skip_codes() {
                 "Priority",
                 basalt_bases::PropertyMutationOp::Set {
                     value: basalt_types::TypedValue::Text {
-                        value: "Low".to_string(),
+                        value: "Low".to_string().into(),
                     },
                 },
                 None,
@@ -1971,10 +1971,10 @@ fn mutate_base_properties_task_inline_bare_clear_undo_and_skip_codes() {
                     value: basalt_types::TypedValue::List {
                         items: vec![
                             basalt_types::TypedValue::Text {
-                                value: "a".to_string(),
+                                value: "a".to_string().into(),
                             },
                             basalt_types::TypedValue::Text {
-                                value: "b".to_string(),
+                                value: "b".to_string().into(),
                             },
                         ],
                     },
@@ -2022,7 +2022,7 @@ fn mutate_base_properties_task_inline_bare_clear_undo_and_skip_codes() {
     assert_eq!(
         undo.previous_value,
         Some(basalt_types::TypedValue::Text {
-            value: "High".to_string()
+            value: "High".to_string().into()
         })
     );
     assert_eq!(undo.new_value, None);
@@ -2056,7 +2056,7 @@ fn mutate_base_properties_task_inline_bare_clear_undo_and_skip_codes() {
     assert_eq!(
         row.cells.get("priority"),
         Some(&basalt_types::TypedValue::Text {
-            value: "High".to_string()
+            value: "High".to_string().into()
         })
     );
 }
@@ -2094,7 +2094,7 @@ fn mutate_base_properties_inline_write_failure_rolls_back_all_touched_files() {
                 "author-name",
                 basalt_bases::PropertyMutationOp::Set {
                     value: basalt_types::TypedValue::Text {
-                        value: "Grace".to_string(),
+                        value: "Grace".to_string().into(),
                     },
                 },
             ),
@@ -2163,7 +2163,7 @@ fn mutate_base_properties_task_bare_inline_list_add_and_requery() {
             "priority",
             basalt_bases::PropertyMutationOp::ListAdd {
                 item: basalt_types::TypedValue::Text {
-                    value: "Low".to_string(),
+                    value: "Low".to_string().into(),
                 },
             },
             None,
@@ -2184,10 +2184,10 @@ fn mutate_base_properties_task_bare_inline_list_add_and_requery() {
         Some(basalt_types::TypedValue::List {
             items: vec![
                 basalt_types::TypedValue::Text {
-                    value: "High".to_string(),
+                    value: "High".to_string().into(),
                 },
                 basalt_types::TypedValue::Text {
-                    value: "Low".to_string(),
+                    value: "Low".to_string().into(),
                 },
             ]
         })
@@ -2204,10 +2204,10 @@ fn mutate_base_properties_task_bare_inline_list_add_and_requery() {
         Some(&basalt_types::TypedValue::List {
             items: vec![
                 basalt_types::TypedValue::Text {
-                    value: "High".to_string(),
+                    value: "High".to_string().into(),
                 },
                 basalt_types::TypedValue::Text {
-                    value: "Low".to_string(),
+                    value: "Low".to_string().into(),
                 },
             ]
         })
@@ -2240,7 +2240,7 @@ fn mutate_base_properties_canonical_frontmatter_wins_and_clear_reveals_inline() 
             "author-name",
             basalt_bases::PropertyMutationOp::Set {
                 value: basalt_types::TypedValue::Text {
-                    value: "Grace".to_string(),
+                    value: "Grace".to_string().into(),
                 },
             },
         )],
@@ -2281,7 +2281,7 @@ fn mutate_base_properties_canonical_frontmatter_wins_and_clear_reveals_inline() 
     assert_eq!(
         row.cells.get("author-name"),
         Some(&basalt_types::TypedValue::Text {
-            value: "Bob".to_string()
+            value: "Bob".to_string().into()
         })
     );
 }

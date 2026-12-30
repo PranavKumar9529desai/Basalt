@@ -23,7 +23,7 @@ fn inline_fields_edit_all_forms_and_preserve_non_target_bytes() {
         "a.md",
         "genre",
         &set_op(TypedValue::Text {
-            value: "fantasy".to_string(),
+            value: "fantasy".to_string().into(),
         }),
     )
     .unwrap();
@@ -37,7 +37,7 @@ fn inline_fields_edit_all_forms_and_preserve_non_target_bytes() {
         "a.md",
         "mood",
         &set_op(TypedValue::Text {
-            value: "focused".to_string(),
+            value: "focused".to_string().into(),
         }),
     )
     .unwrap();
@@ -52,7 +52,7 @@ fn inline_fields_edit_all_forms_and_preserve_non_target_bytes() {
         "a.md",
         "author-name",
         &set_op(TypedValue::Text {
-            value: "Grace".to_string(),
+            value: "Grace".to_string().into(),
         }),
     )
     .unwrap();
@@ -63,7 +63,7 @@ fn inline_fields_edit_all_forms_and_preserve_non_target_bytes() {
     assert_eq!(
         canonical.new_value,
         Some(TypedValue::Text {
-            value: "Grace".to_string()
+            value: "Grace".to_string().into()
         })
     );
 }
@@ -99,7 +99,7 @@ fn inline_field_clears_preserve_prose_and_task_checkbox_lines() {
     assert_eq!(
         task.previous_value,
         Some(TypedValue::Text {
-            value: "High".to_string()
+            value: "High".to_string().into()
         })
     );
     assert_eq!(task.new_value, None);
@@ -115,7 +115,7 @@ fn inline_field_clears_preserve_prose_and_task_checkbox_lines() {
     assert_eq!(
         bare.previous_value,
         Some(TypedValue::Text {
-            value: "Old".to_string()
+            value: "Old".to_string().into()
         })
     );
 }
@@ -128,7 +128,7 @@ fn inline_field_operations_ignore_code_fences_and_inline_code() {
         "a.md",
         "Real",
         &set_op(TypedValue::Text {
-            value: "new".to_string(),
+            value: "new".to_string().into(),
         }),
     )
     .unwrap();
@@ -142,7 +142,7 @@ fn inline_field_operations_ignore_code_fences_and_inline_code() {
         "a.md",
         "Ignored",
         &set_op(TypedValue::Text {
-            value: "new".to_string(),
+            value: "new".to_string().into(),
         }),
     )
     .unwrap();
@@ -161,7 +161,7 @@ fn inline_field_repeated_keys_collapse_append_and_remove() {
         "Tag",
         &PropertyMutationOp::ListAdd {
             item: TypedValue::Text {
-                value: "three".to_string(),
+                value: "three".to_string().into(),
             },
         },
     )
@@ -175,10 +175,10 @@ fn inline_field_repeated_keys_collapse_append_and_remove() {
         Some(TypedValue::List {
             items: vec![
                 TypedValue::Text {
-                    value: "one".to_string()
+                    value: "one".to_string().into()
                 },
                 TypedValue::Text {
-                    value: "two".to_string()
+                    value: "two".to_string().into()
                 },
             ]
         })
@@ -188,13 +188,13 @@ fn inline_field_repeated_keys_collapse_append_and_remove() {
         Some(TypedValue::List {
             items: vec![
                 TypedValue::Text {
-                    value: "one".to_string()
+                    value: "one".to_string().into()
                 },
                 TypedValue::Text {
-                    value: "two".to_string()
+                    value: "two".to_string().into()
                 },
                 TypedValue::Text {
-                    value: "three".to_string()
+                    value: "three".to_string().into()
                 },
             ]
         })
@@ -206,7 +206,7 @@ fn inline_field_repeated_keys_collapse_append_and_remove() {
         "Tag",
         &PropertyMutationOp::ListAdd {
             item: TypedValue::Text {
-                value: "two".to_string(),
+                value: "two".to_string().into(),
             },
         },
     )
@@ -220,7 +220,7 @@ fn inline_field_repeated_keys_collapse_append_and_remove() {
         "Tag",
         &PropertyMutationOp::ListRemove {
             item: TypedValue::Text {
-                value: "two".to_string(),
+                value: "two".to_string().into(),
             },
         },
     )
@@ -231,10 +231,10 @@ fn inline_field_repeated_keys_collapse_append_and_remove() {
         Some(TypedValue::List {
             items: vec![
                 TypedValue::Text {
-                    value: "one".to_string()
+                    value: "one".to_string().into()
                 },
                 TypedValue::Text {
-                    value: "three".to_string()
+                    value: "three".to_string().into()
                 },
             ]
         })
@@ -245,7 +245,7 @@ fn inline_field_repeated_keys_collapse_append_and_remove() {
         "a.md",
         "Tag",
         &set_op(TypedValue::Text {
-            value: "solo".to_string(),
+            value: "solo".to_string().into(),
         }),
     )
     .unwrap();
@@ -253,7 +253,7 @@ fn inline_field_repeated_keys_collapse_append_and_remove() {
     assert_eq!(
         collapsed.new_value,
         Some(TypedValue::Text {
-            value: "solo".to_string()
+            value: "solo".to_string().into()
         })
     );
 
@@ -262,7 +262,7 @@ fn inline_field_repeated_keys_collapse_append_and_remove() {
         "a.md",
         "Tag",
         &set_op(TypedValue::Text {
-            value: String::new(),
+            value: String::new().into(),
         }),
     )
     .unwrap();
@@ -276,10 +276,10 @@ fn inline_field_repeated_keys_collapse_append_and_remove() {
         &set_op(TypedValue::List {
             items: vec![
                 TypedValue::Text {
-                    value: "a".to_string(),
+                    value: "a".to_string().into(),
                 },
                 TypedValue::Text {
-                    value: "b".to_string(),
+                    value: "b".to_string().into(),
                 },
             ],
         }),
@@ -297,7 +297,7 @@ fn inline_field_list_operations_work_on_delimited_occurrences() {
         "tags",
         &PropertyMutationOp::ListAdd {
             item: TypedValue::Text {
-                value: "b".to_string(),
+                value: "b".to_string().into(),
             },
         },
     )
@@ -308,10 +308,10 @@ fn inline_field_list_operations_work_on_delimited_occurrences() {
         Some(TypedValue::List {
             items: vec![
                 TypedValue::Text {
-                    value: "a".to_string()
+                    value: "a".to_string().into()
                 },
                 TypedValue::Text {
-                    value: "b".to_string()
+                    value: "b".to_string().into()
                 },
             ]
         })
@@ -323,7 +323,7 @@ fn inline_field_list_operations_work_on_delimited_occurrences() {
         "tags",
         &PropertyMutationOp::ListRemove {
             item: TypedValue::Text {
-                value: "a".to_string(),
+                value: "a".to_string().into(),
             },
         },
     )

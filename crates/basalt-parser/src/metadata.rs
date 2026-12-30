@@ -120,19 +120,19 @@ impl FrontmatterSink for PairCollector {
 
     fn value_text(&mut self, value: &str) {
         self.emit_value(TypedValue::Text {
-            value: value.to_string(),
+            value: value.into(),
         });
     }
 
     fn value_date(&mut self, value: &str) {
         self.emit_value(TypedValue::Date {
-            value: value.to_string(),
+            value: value.into(),
         });
     }
 
     fn value_datetime(&mut self, value: &str) {
         self.emit_value(TypedValue::DateTime {
-            value: value.to_string(),
+            value: value.into(),
         });
     }
 

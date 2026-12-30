@@ -810,6 +810,12 @@ impl<'de> Deserialize<'de> for FrontmatterBlob {
     }
 }
 
+impl AsRef<[u8]> for FrontmatterBlob {
+    fn as_ref(&self) -> &[u8] {
+        self.0.as_slice()
+    }
+}
+
 impl FrontmatterBlob {
     pub fn as_slice(&self) -> &[u8] {
         &self.0
@@ -852,7 +858,7 @@ fn encode_value(out: &mut ThinVec<u8>, value: &TypedValue, pool: &mut Frontmatte
         TypedValue::Null => out.push(TAG_NULL),
         TypedValue::Text { value } => {
             out.push(TAG_TEXT);
-            put_pool(out, pool, value);
+            put_pool(out, pool, value.as_str());
         }
         TypedValue::Number { value } => {
             out.push(TAG_NUMBER);
@@ -860,11 +866,11 @@ fn encode_value(out: &mut ThinVec<u8>, value: &TypedValue, pool: &mut Frontmatte
         }
         TypedValue::Date { value } => {
             out.push(TAG_DATE);
-            put_pool(out, pool, value);
+            put_pool(out, pool, value.as_str());
         }
         TypedValue::DateTime { value } => {
             out.push(TAG_DATETIME);
-            put_pool(out, pool, value);
+            put_pool(out, pool, value.as_str());
         }
         TypedValue::Checkbox { value } => {
             out.push(TAG_CHECKBOX);
@@ -989,16 +995,16 @@ impl<'a> Cursor<'a> {
         Ok(match self.u8()? {
             TAG_NULL => TypedValue::Null,
             TAG_TEXT => TypedValue::Text {
-                value: self.string(pool)?,
+                value: self.string(pool)?.into(),
             },
             TAG_NUMBER => TypedValue::Number {
                 value: f64::from_le_bytes(self.take(8)?.try_into().unwrap()),
             },
             TAG_DATE => TypedValue::Date {
-                value: self.string(pool)?,
+                value: self.string(pool)?.into(),
             },
             TAG_DATETIME => TypedValue::DateTime {
-                value: self.string(pool)?,
+                value: self.string(pool)?.into(),
             },
             TAG_CHECKBOX => match self.u8()? {
                 0 => TypedValue::Checkbox { value: false },

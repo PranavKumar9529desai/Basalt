@@ -1221,10 +1221,11 @@ pub fn sync_incremental_updates_to_db(
         .filter(|path| !new_mtimes.contains_key(*path))
         .map(String::as_str)
         .collect();
-    db.apply_batch_changes_guarded(
+    db.apply_batch_changes_guarded_with_arena(
         &upserts,
         &deletions,
         Some(vault.frontmatter_pool()),
+        Some(&vault.arena),
         stamp_baseline,
     )
 }
@@ -1260,10 +1261,11 @@ pub fn sync_incremental_updates_to_db_exact(
         .filter(|path| !disk_stamps.contains_key(*path))
         .map(String::as_str)
         .collect();
-    db.apply_batch_changes_guarded(
+    db.apply_batch_changes_guarded_with_arena(
         &upserts,
         &deletions,
         Some(vault.frontmatter_pool()),
+        Some(&vault.arena),
         stamp_baseline,
     )
 }
@@ -1328,7 +1330,7 @@ mod tests {
         let vault = index_directory(&temp_dir);
         let blob = vault
             .metadata("with_fm.md")
-            .and_then(|m| m.frontmatter().cloned())
+            .and_then(|m| m.frontmatter())
             .expect("blob for a note that has frontmatter");
         let pairs = vault.frontmatter_pairs(&blob).expect("decode indexed blob");
         assert_eq!(

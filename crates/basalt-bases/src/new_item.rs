@@ -141,13 +141,13 @@ fn collect_expr(expr: &Expr, plan: &mut NewItemPlan) {
                 "hasproperty" => {
                     if let Some(Some(TypedValue::Text { value })) = values.first() {
                         plan.properties
-                            .entry(value.clone())
+                            .entry(value.to_string())
                             .or_insert(TypedValue::Null);
                     }
                 }
                 "infolder" => {
                     if let Some(Some(TypedValue::Text { value })) = values.first() {
-                        plan.folder = Some(value.clone());
+                        plan.folder = Some(value.to_string());
                     }
                 }
                 "basecontains" | "contains" => {
@@ -211,7 +211,7 @@ fn collect_comparison(left: &Expr, op: CompareOp, right: &Expr, plan: &mut NewIt
     {
         if path.0.get(1).is_some_and(|part| part == "folder") {
             if let Some(TypedValue::Text { value }) = literal(value_expr) {
-                plan.folder = Some(value);
+                plan.folder = Some(value.to_string());
             }
         }
         return;
@@ -281,10 +281,10 @@ pub fn frontmatter_yaml(properties: &BTreeMap<String, TypedValue>) -> Result<Str
 
 fn plain(value: &TypedValue) -> Yaml {
     match value {
-        TypedValue::Text { value } => Yaml::String(value.clone()),
+        TypedValue::Text { value } => Yaml::String(value.to_string()),
         TypedValue::Number { value } => Yaml::Number(serde_yaml_ng::Number::from(*value as i64)),
         TypedValue::Checkbox { value } => Yaml::Bool(*value),
-        TypedValue::Date { value } | TypedValue::DateTime { value } => Yaml::String(value.clone()),
+        TypedValue::Date { value } | TypedValue::DateTime { value } => Yaml::String(value.to_string()),
         TypedValue::Link { name, path } => Yaml::String(if name.is_empty() {
             format!("[[{path}]]")
         } else {

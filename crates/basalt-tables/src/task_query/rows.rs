@@ -88,22 +88,22 @@ pub(crate) fn task_to_row(task: &TaskData, path: &str, today: NaiveDate) -> Vec<
             path: Box::new(path.to_string()),
         },
         TypedValue::Text {
-            value: task.description.clone(),
+            value: task.description.clone().into(),
         },
         TypedValue::Text {
-            value: task.status.name().to_string(),
+            value: task.status.name().to_string().into(),
         },
         TypedValue::Text {
-            value: task.priority.name().to_string(),
+            value: task.priority.name().to_string().into(),
         },
         task.due()
             .map(|d| TypedValue::Date {
-                value: d.to_string(),
+                value: d.to_string().into(),
             })
             .unwrap_or(TypedValue::Null),
         task.scheduled()
             .map(|d| TypedValue::Date {
-                value: d.to_string(),
+                value: d.to_string().into(),
             })
             .unwrap_or(TypedValue::Null),
         TypedValue::List {
@@ -111,7 +111,7 @@ pub(crate) fn task_to_row(task: &TaskData, path: &str, today: NaiveDate) -> Vec<
                 .tags
                 .iter()
                 .map(|t| TypedValue::Text {
-                    value: t.to_string(),
+                    value: t.to_string().into(),
                 })
                 .collect(),
         },
@@ -119,7 +119,7 @@ pub(crate) fn task_to_row(task: &TaskData, path: &str, today: NaiveDate) -> Vec<
             value: calculate_urgency(task, today) as f64,
         },
         TypedValue::Text {
-            value: path.to_string(),
+            value: path.to_string().into(),
         },
         TypedValue::Number {
             value: task.line as f64,
@@ -129,17 +129,17 @@ pub(crate) fn task_to_row(task: &TaskData, path: &str, today: NaiveDate) -> Vec<
         // gates display on `hideStart`/`hideCreated`/`hideRecurrence`.
         task.start()
             .map(|d| TypedValue::Date {
-                value: d.to_string(),
+                value: d.to_string().into(),
             })
             .unwrap_or(TypedValue::Null),
         task.created()
             .map(|d| TypedValue::Date {
-                value: d.to_string(),
+                value: d.to_string().into(),
             })
             .unwrap_or(TypedValue::Null),
         match task.recurrence() {
             Some(rule) if !rule.is_empty() => TypedValue::Text {
-                value: rule.to_string(),
+                value: rule.to_string().into(),
             },
             _ => TypedValue::Null,
         },

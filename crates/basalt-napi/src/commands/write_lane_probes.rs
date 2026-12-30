@@ -91,7 +91,7 @@ fn report_pair(probe: &str, metric: &str, baseline: &Stats, probe_side: &Stats) 
 fn set_text(value: impl Into<String>) -> PropertyMutationOp {
     PropertyMutationOp::Set {
         value: TypedValue::Text {
-            value: value.into(),
+            value: value.into().into(),
         },
     }
 }

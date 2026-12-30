@@ -166,7 +166,7 @@ mod tests {
                     key: "status".to_string(),
                     key_id: None,
                     value: TypedValue::Text {
-                        value: value.to_string(),
+                        value: value.into(),
                     },
                 }],
                 ..PageRow::default()

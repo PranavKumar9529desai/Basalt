@@ -85,10 +85,10 @@ enum GroupKey {
 impl GroupKey {
     fn from_typed(v: &TypedValue) -> GroupKey {
         match v {
-            TypedValue::Text { value } => GroupKey::Text(value.clone()),
+            TypedValue::Text { value } => GroupKey::Text(value.to_string()),
             TypedValue::Number { value } => GroupKey::Number(canonical_bits(*value)),
-            TypedValue::Date { value } => GroupKey::Date(value.clone()),
-            TypedValue::DateTime { value } => GroupKey::Date(value.clone()),
+            TypedValue::Date { value } => GroupKey::Date(value.to_string()),
+            TypedValue::DateTime { value } => GroupKey::Date(value.to_string()),
             TypedValue::Checkbox { value } => GroupKey::Checkbox(*value),
             TypedValue::Link { name, path } => {
                 GroupKey::Link(name.as_ref().clone(), path.as_ref().clone())

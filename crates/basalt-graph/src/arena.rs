@@ -187,6 +187,64 @@ impl StringArena {
         }
     }
 
+    /// Empty arena with capacity reserved for `values` strings totalling
+    /// roughly `bytes` bytes, for streaming a persisted dictionary without
+    /// staging an intermediate `Vec<String>`.
+    pub fn with_capacity_hint(values: usize, bytes: usize) -> Self {
+        let mut offsets = Vec::with_capacity(values.saturating_add(1));
+        offsets.push(0);
+        Self {
+            bytes: String::with_capacity(bytes),
+            offsets,
+            string_to_id: HashTable::with_capacity(values),
+            hasher: DefaultHashBuilder::default(),
+        }
+    }
+
+    /// Append the next persisted dictionary entry at the next sequential id
+    /// without staging a `String`. Duplicate strings are appended but only
+    /// the first id is indexed, matching [`Self::deserialize`].
+    pub fn push_loaded(&mut self, s: &str) -> NodeId {
+        let id = self.len() as u32;
+        let hash = self.hasher.hash_one(s);
+        let exists = {
+            let bytes = &self.bytes;
+            let offsets = &self.offsets;
+            self.string_to_id
+                .find(hash, |&existing| {
+                    arena_str_at(bytes, offsets, existing) == Some(s)
+                })
+                .is_some()
+        };
+        self.append_str(s);
+        if !exists {
+            let bytes = &self.bytes;
+            let offsets = &self.offsets;
+            self.string_to_id.insert_unique(hash, id, |&existing| {
+                let text = arena_str_at(bytes, offsets, existing).unwrap_or("");
+                self.hasher.hash_one(text)
+            });
+        }
+        NodeId::new(id)
+    }
+
+    /// Append a persisted dictionary entry known to be unique in this arena.
+    /// Skips the duplicate probe that [`Self::push_loaded`] performs for
+    /// arbitrary serialized sequences.
+    pub fn push_loaded_unique(&mut self, s: &str) -> NodeId {
+        let id = self.len() as u32;
+        let hash = self.hasher.hash_one(s);
+        self.append_str(s);
+        let bytes = &self.bytes;
+        let offsets = &self.offsets;
+        let hasher = &self.hasher;
+        self.string_to_id.insert_unique(hash, id, |&existing| {
+            let text = arena_str_at(bytes, offsets, existing).unwrap_or("");
+            hasher.hash_one(text)
+        });
+        NodeId::new(id)
+    }
+
     fn append_str(&mut self, s: &str) {
         self.bytes.push_str(s);
         self.offsets.push(self.bytes.len() as u32);

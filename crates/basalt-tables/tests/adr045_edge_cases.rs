@@ -217,7 +217,7 @@ fn test_edge_case_5_exact_subtag_matching() {
         .rows
         .iter()
         .map(|row| match &row[0] {
-            TypedValue::Text { value } => value.clone(),
+            TypedValue::Text { value } => value.to_string(),
             _ => String::new(),
         })
         .collect();
@@ -272,7 +272,7 @@ fn test_edge_case_7_date_and_datetime_ordering() {
         .rows
         .iter()
         .map(|row| match &row[0] {
-            TypedValue::Text { value } => value.clone(),
+            TypedValue::Text { value } => value.to_string(),
             _ => String::new(),
         })
         .collect();

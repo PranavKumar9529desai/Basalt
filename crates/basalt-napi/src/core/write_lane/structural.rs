@@ -518,7 +518,7 @@ impl WriteState {
             if note_content.is_some() {
                 match moved_meta {
                     Some(meta) => {
-                        let (delta, pool_len) =
+                        let (delta, pool_len, arena_len) =
                             self.frontmatter_pool_delta(std::iter::once(&meta));
                         let upserts = [(to_rel.as_str(), mtime.unwrap_or(0), ctime, stamp, &meta)];
                         if let Err(error) = db.apply_batch_changes_with_pool_delta(
@@ -530,7 +530,7 @@ impl WriteState {
                                 "[vault-db] rename write failed for {from_rel} -> {to_rel}: {error}"
                             );
                         } else {
-                            self.mark_frontmatter_pool_persisted(pool_len);
+                            self.mark_vault_strings_persisted(pool_len, arena_len);
                         }
                     }
                     None => {

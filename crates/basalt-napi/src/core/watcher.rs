@@ -411,7 +411,7 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
             // Snapshot the metadata and frontmatter pool under one short read
             // lock, then drop it BEFORE the redb write transaction so readers
             // are never blocked on disk/database I/O.
-            let (owned_upserts, pool_delta, pool_len) = {
+            let (owned_upserts, pool_delta, pool_len, arena_len) = {
                 let upserts: Vec<WatcherUpsert> = {
                     let vault = ctx.write_state.vault.read();
                     prepared_notes
@@ -435,10 +435,10 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
                         })
                         .collect()
                 };
-                let (delta, pool_len) = ctx
+                let (delta, pool_len, arena_len) = ctx
                     .write_state
                     .frontmatter_pool_delta(upserts.iter().map(|(_, _, _, _, meta)| meta));
-                (upserts, delta, pool_len)
+                (upserts, delta, pool_len, arena_len)
             };
             let batch_tuples: Vec<basalt_vault::db::StampedUpsert<'_>> = owned_upserts
                 .iter()
@@ -463,7 +463,7 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
             {
                 eprintln!("[watcher] failed to commit batch changes to VaultDb: {e}");
             } else {
-                ctx.write_state.mark_frontmatter_pool_persisted(pool_len);
+                ctx.write_state.mark_vault_strings_persisted(pool_len, arena_len);
             }
         }
     }

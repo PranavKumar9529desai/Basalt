@@ -3,13 +3,13 @@ use basalt_types::TypedValue;
 
 pub fn row_str(v: &TypedValue) -> String {
     match v {
-        TypedValue::Text { value } => value.clone(),
+        TypedValue::Text { value } => value.to_string(),
         TypedValue::Number { value } => format!("{:?}", value),
         TypedValue::Checkbox { value } => format!("{}", value),
         TypedValue::Link { name, .. } => name.as_ref().clone(),
         TypedValue::Null => "null".into(),
-        TypedValue::Date { value } => value.clone(),
-        TypedValue::DateTime { value } => value.clone(),
+        TypedValue::Date { value } => value.to_string(),
+        TypedValue::DateTime { value } => value.to_string(),
         TypedValue::List { items } => {
             let parts: Vec<String> = items.iter().map(row_str).collect();
             format!("[{}]", parts.join(", "))

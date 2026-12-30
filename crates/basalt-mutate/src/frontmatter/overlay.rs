@@ -328,7 +328,7 @@ fn normalize_item(key: &str, value: TypedValue) -> Result<TypedValue, MutatorErr
         }
         TypedValue::Text { value: s } if key == "tags" => {
             let clean = s.strip_prefix('#').unwrap_or(&s).to_string();
-            Ok(TypedValue::Text { value: clean })
+            Ok(TypedValue::Text { value: clean.into() })
         }
         TypedValue::List { items } => {
             let mut out = Vec::with_capacity(items.len());

@@ -9,7 +9,7 @@ fn task_status_set_rewrites_only_that_line() {
         "status",
         &PropertyMutationOp::Set {
             value: TypedValue::Text {
-                value: "done".to_string(),
+                value: "done".to_string().into(),
             },
         },
     )
@@ -19,13 +19,13 @@ fn task_status_set_rewrites_only_that_line() {
     assert_eq!(
         edit.previous_value,
         Some(TypedValue::Text {
-            value: "todo".to_string()
+            value: "todo".to_string().into()
         })
     );
     assert_eq!(
         edit.new_value,
         Some(TypedValue::Text {
-            value: "done".to_string()
+            value: "done".to_string().into()
         })
     );
 }
@@ -39,7 +39,7 @@ fn task_due_set_preserves_other_signifiers() {
         "due",
         &PropertyMutationOp::Set {
             value: TypedValue::Date {
-                value: "2026-02-03".to_string(),
+                value: "2026-02-03".to_string().into(),
             },
         },
     )
@@ -59,7 +59,7 @@ fn task_description_and_priority_clear() {
         "description",
         &PropertyMutationOp::Set {
             value: TypedValue::Text {
-                value: "New text".to_string(),
+                value: "New text".to_string().into(),
             },
         },
     )
@@ -80,7 +80,7 @@ fn task_tags_list_add_and_remove() {
         "tags",
         &PropertyMutationOp::ListAdd {
             item: TypedValue::Text {
-                value: "home".to_string(),
+                value: "home".to_string().into(),
             },
         },
     )
@@ -94,7 +94,7 @@ fn task_tags_list_add_and_remove() {
         "tags",
         &PropertyMutationOp::ListRemove {
             item: TypedValue::Text {
-                value: "#work".to_string(),
+                value: "#work".to_string().into(),
             },
         },
     )
@@ -112,7 +112,7 @@ fn stale_task_row_and_readonly_property_error() {
         "status",
         &PropertyMutationOp::Set {
             value: TypedValue::Text {
-                value: "done".to_string(),
+                value: "done".to_string().into(),
             },
         },
     )
@@ -125,7 +125,7 @@ fn stale_task_row_and_readonly_property_error() {
         "status",
         &PropertyMutationOp::Set {
             value: TypedValue::Text {
-                value: "done".to_string(),
+                value: "done".to_string().into(),
             },
         },
     )
@@ -138,7 +138,7 @@ fn stale_task_row_and_readonly_property_error() {
         "path",
         &PropertyMutationOp::Set {
             value: TypedValue::Text {
-                value: "elsewhere.md".to_string(),
+                value: "elsewhere.md".to_string().into(),
             },
         },
     )
@@ -155,7 +155,7 @@ fn invalid_task_date_and_status_error() {
         "due",
         &PropertyMutationOp::Set {
             value: TypedValue::Text {
-                value: "2026-02-30".to_string(),
+                value: "2026-02-30".to_string().into(),
             },
         },
     )
@@ -168,7 +168,7 @@ fn invalid_task_date_and_status_error() {
         "status",
         &PropertyMutationOp::Set {
             value: TypedValue::Text {
-                value: "bogus".to_string(),
+                value: "bogus".to_string().into(),
             },
         },
     )
@@ -186,7 +186,7 @@ fn stale_guard_refuses_shifted_task_line() {
         "status",
         &PropertyMutationOp::Set {
             value: TypedValue::Text {
-                value: "done".to_string(),
+                value: "done".to_string().into(),
             },
         },
         Some("One"),
@@ -200,7 +200,7 @@ fn stale_guard_refuses_shifted_task_line() {
         "status",
         &PropertyMutationOp::Set {
             value: TypedValue::Text {
-                value: "done".to_string(),
+                value: "done".to_string().into(),
             },
         },
         Some("Other"),
@@ -219,7 +219,7 @@ fn task_edits_reject_newline_injection_and_bad_tags() {
         "description",
         &PropertyMutationOp::Set {
             value: TypedValue::Text {
-                value: "One\n- [x] Pwned".to_string(),
+                value: "One\n- [x] Pwned".to_string().into(),
             },
         },
     )
@@ -245,7 +245,7 @@ fn task_edits_reject_newline_injection_and_bad_tags() {
         "tags",
         &PropertyMutationOp::ListAdd {
             item: TypedValue::Text {
-                value: "#".to_string(),
+                value: "#".to_string().into(),
             },
         },
     )
@@ -258,7 +258,7 @@ fn task_edits_reject_newline_injection_and_bad_tags() {
         "status",
         &PropertyMutationOp::Set {
             value: TypedValue::Text {
-                value: "z".to_string(),
+                value: "z".to_string().into(),
             },
         },
     )
@@ -271,7 +271,7 @@ fn task_edits_reject_newline_injection_and_bad_tags() {
         "description",
         &PropertyMutationOp::Set {
             value: TypedValue::Text {
-                value: "One\u{1}Two".to_string(),
+                value: "One\u{1}Two".to_string().into(),
             },
         },
     )
@@ -284,7 +284,7 @@ fn task_edits_reject_newline_injection_and_bad_tags() {
         "tags",
         &PropertyMutationOp::ListAdd {
             item: TypedValue::Text {
-                value: "a b".to_string(),
+                value: "a b".to_string().into(),
             },
         },
     )
@@ -308,7 +308,7 @@ fn checked_edit_records_exact_prior_status() {
     assert_eq!(
         edit.previous_value,
         Some(TypedValue::Text {
-            value: "in_progress".to_string()
+            value: "in_progress".to_string().into()
         })
     );
 
@@ -319,7 +319,7 @@ fn checked_edit_records_exact_prior_status() {
         "checked",
         &PropertyMutationOp::Set {
             value: TypedValue::Text {
-                value: "in_progress".to_string(),
+                value: "in_progress".to_string().into(),
             },
         },
     )
@@ -336,7 +336,7 @@ fn parent_frontmatter_key_delegates_and_internal_key_is_read_only() {
         "project",
         &PropertyMutationOp::Set {
             value: TypedValue::Text {
-                value: "new".to_string(),
+                value: "new".to_string().into(),
             },
         },
     )

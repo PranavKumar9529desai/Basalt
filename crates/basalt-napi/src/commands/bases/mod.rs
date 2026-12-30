@@ -387,7 +387,7 @@ mod cache_tests {
         assert_eq!(
             status_of(&baseline, "alpha.md"),
             Some(TypedValue::Text {
-                value: "todo".to_string()
+                value: "todo".to_string().into()
             })
         );
 
@@ -412,7 +412,7 @@ mod cache_tests {
         assert_eq!(
             status_of(&after, "alpha.md"),
             Some(TypedValue::Text {
-                value: "done".to_string()
+                value: "done".to_string().into()
             })
         );
         {
@@ -469,13 +469,13 @@ mod cache_tests {
         assert_eq!(
             status_of(&result, "alpha.md"),
             Some(TypedValue::Text {
-                value: "done".to_string()
+                value: "done".to_string().into()
             })
         );
         assert_eq!(
             status_of(&result, "gamma.md"),
             Some(TypedValue::Text {
-                value: "done".to_string()
+                value: "done".to_string().into()
             }),
             "the unnotified edit must not be silently dropped"
         );
@@ -505,7 +505,7 @@ mod cache_tests {
         assert_eq!(
             status_of(&result, "gamma.md"),
             Some(TypedValue::Text {
-                value: "done".to_string()
+                value: "done".to_string().into()
             }),
             "an edit older than the notification span still forces a resync"
         );
@@ -558,7 +558,7 @@ mod cache_tests {
         assert_eq!(
             status_of(&result, "alpha.md"),
             Some(TypedValue::Text {
-                value: "done".to_string()
+                value: "done".to_string().into()
             })
         );
         assert!(

@@ -8,7 +8,7 @@ use basalt_types::TypedValue;
 fn text(value: &str) -> PropertyMutationOp {
     PropertyMutationOp::Set {
         value: TypedValue::Text {
-            value: value.to_string(),
+            value: value.to_string().into(),
         },
     }
 }
@@ -64,20 +64,20 @@ fn frontmatter_multi_edits_compose_cumulatively_and_undo_roundtrips() {
     assert_eq!(
         applied.previous_value,
         Some(TypedValue::Text {
-            value: "todo".to_string()
+            value: "todo".to_string().into()
         })
     );
     assert_eq!(
         applied.new_value,
         Some(TypedValue::Text {
-            value: "done".to_string()
+            value: "done".to_string().into()
         })
     );
     assert_eq!(applied.target, Some(PropertyTarget::Frontmatter));
 
     let add_new = PropertyMutationOp::ListAdd {
         item: TypedValue::Text {
-            value: "new".to_string(),
+            value: "new".to_string().into(),
         },
     };
     let applied = batch
@@ -88,10 +88,10 @@ fn frontmatter_multi_edits_compose_cumulatively_and_undo_roundtrips() {
         Some(TypedValue::List {
             items: vec![
                 TypedValue::Text {
-                    value: "work".to_string()
+                    value: "work".to_string().into()
                 },
                 TypedValue::Text {
-                    value: "urgent".to_string()
+                    value: "urgent".to_string().into()
                 },
             ],
         })
@@ -101,13 +101,13 @@ fn frontmatter_multi_edits_compose_cumulatively_and_undo_roundtrips() {
         Some(TypedValue::List {
             items: vec![
                 TypedValue::Text {
-                    value: "work".to_string()
+                    value: "work".to_string().into()
                 },
                 TypedValue::Text {
-                    value: "urgent".to_string()
+                    value: "urgent".to_string().into()
                 },
                 TypedValue::Text {
-                    value: "new".to_string()
+                    value: "new".to_string().into()
                 },
             ],
         })
@@ -115,7 +115,7 @@ fn frontmatter_multi_edits_compose_cumulatively_and_undo_roundtrips() {
 
     let remove_urgent = PropertyMutationOp::ListRemove {
         item: TypedValue::Text {
-            value: "urgent".to_string(),
+            value: "urgent".to_string().into(),
         },
     };
     let applied = batch
@@ -126,13 +126,13 @@ fn frontmatter_multi_edits_compose_cumulatively_and_undo_roundtrips() {
         Some(TypedValue::List {
             items: vec![
                 TypedValue::Text {
-                    value: "work".to_string()
+                    value: "work".to_string().into()
                 },
                 TypedValue::Text {
-                    value: "urgent".to_string()
+                    value: "urgent".to_string().into()
                 },
                 TypedValue::Text {
-                    value: "new".to_string()
+                    value: "new".to_string().into()
                 },
             ],
         })
@@ -142,10 +142,10 @@ fn frontmatter_multi_edits_compose_cumulatively_and_undo_roundtrips() {
         Some(TypedValue::List {
             items: vec![
                 TypedValue::Text {
-                    value: "work".to_string()
+                    value: "work".to_string().into()
                 },
                 TypedValue::Text {
-                    value: "new".to_string()
+                    value: "new".to_string().into()
                 },
             ],
         })
@@ -167,13 +167,13 @@ fn frontmatter_multi_edits_compose_cumulatively_and_undo_roundtrips() {
     assert_eq!(
         applied.previous_value,
         Some(TypedValue::Text {
-            value: "Alpha".to_string()
+            value: "Alpha".to_string().into()
         })
     );
     assert_eq!(
         applied.new_value,
         Some(TypedValue::Text {
-            value: "Beta".to_string()
+            value: "Beta".to_string().into()
         })
     );
 
@@ -201,13 +201,13 @@ fn frontmatter_multi_edits_compose_cumulatively_and_undo_roundtrips() {
     assert_eq!(
         undo_entries[4].previous_value,
         Some(TypedValue::Text {
-            value: "Alpha".to_string()
+            value: "Alpha".to_string().into()
         })
     );
     assert_eq!(
         undo_entries[4].new_value,
         Some(TypedValue::Text {
-            value: "Beta".to_string()
+            value: "Beta".to_string().into()
         })
     );
 
@@ -237,7 +237,7 @@ fn frontmatter_virtual_block_created_once_preserving_bom_crlf_and_clearing_net_n
     let title = text("Alpha");
     let tags = PropertyMutationOp::ListAdd {
         item: TypedValue::Text {
-            value: "work".to_string(),
+            value: "work".to_string().into(),
         },
     };
     let rating = number(5.0);
@@ -299,7 +299,7 @@ fn frontmatter_crlf_delete_and_bom_existing_block_preserve_surrounding_bytes() {
     assert_eq!(
         applied.previous_value,
         Some(TypedValue::Text {
-            value: "todo".to_string()
+            value: "todo".to_string().into()
         })
     );
     assert_eq!(applied.new_value, None);
@@ -337,7 +337,7 @@ fn inline_fields_batch_updates_deletes_and_multiple_fields_on_same_line() {
             items: vec![
                 TypedValue::Number { value: 1.0 },
                 TypedValue::Text {
-                    value: "old".to_string()
+                    value: "old".to_string().into()
                 },
             ],
         })
@@ -475,12 +475,12 @@ fn task_row_multiple_edits_from_one_snapshot_compose_and_stale_guard_uses_pre_ba
     let desc = text("Write notes");
     let priority = text("low");
     let due = set_value(TypedValue::Date {
-        value: "2026-05-20".to_string(),
+        value: "2026-05-20".to_string().into(),
     });
     let done = text("done");
     let add_tag = PropertyMutationOp::ListAdd {
         item: TypedValue::Text {
-            value: "urgent".to_string(),
+            value: "urgent".to_string().into(),
         },
     };
 
@@ -494,7 +494,7 @@ fn task_row_multiple_edits_from_one_snapshot_compose_and_stale_guard_uses_pre_ba
     assert_eq!(
         desc_edit.previous_value,
         Some(TypedValue::Text {
-            value: "Write docs".to_string()
+            value: "Write docs".to_string().into()
         })
     );
 
@@ -511,13 +511,13 @@ fn task_row_multiple_edits_from_one_snapshot_compose_and_stale_guard_uses_pre_ba
     assert_eq!(
         priority_edit.previous_value,
         Some(TypedValue::Text {
-            value: "high".to_string()
+            value: "high".to_string().into()
         })
     );
     assert_eq!(
         priority_edit.new_value,
         Some(TypedValue::Text {
-            value: "low".to_string()
+            value: "low".to_string().into()
         })
     );
 
@@ -528,13 +528,13 @@ fn task_row_multiple_edits_from_one_snapshot_compose_and_stale_guard_uses_pre_ba
     assert_eq!(
         due_edit.previous_value,
         Some(TypedValue::Date {
-            value: "2026-01-01".to_string()
+            value: "2026-01-01".to_string().into()
         })
     );
     assert_eq!(
         due_edit.new_value,
         Some(TypedValue::Date {
-            value: "2026-05-20".to_string()
+            value: "2026-05-20".to_string().into()
         })
     );
 
@@ -545,13 +545,13 @@ fn task_row_multiple_edits_from_one_snapshot_compose_and_stale_guard_uses_pre_ba
     assert_eq!(
         status_edit.previous_value,
         Some(TypedValue::Text {
-            value: "todo".to_string()
+            value: "todo".to_string().into()
         })
     );
     assert_eq!(
         status_edit.new_value,
         Some(TypedValue::Text {
-            value: "done".to_string()
+            value: "done".to_string().into()
         })
     );
 
@@ -564,10 +564,10 @@ fn task_row_multiple_edits_from_one_snapshot_compose_and_stale_guard_uses_pre_ba
         Some(TypedValue::List {
             items: vec![
                 TypedValue::Text {
-                    value: "#work".to_string()
+                    value: "#work".to_string().into()
                 },
                 TypedValue::Text {
-                    value: "#urgent".to_string()
+                    value: "#urgent".to_string().into()
                 },
             ],
         })
@@ -638,13 +638,13 @@ fn task_inline_multiple_edits_on_same_line_compose_and_guard_pre_batch_snapshot(
     assert_eq!(
         edit.previous_value,
         Some(TypedValue::Text {
-            value: "new".to_string()
+            value: "new".to_string().into()
         })
     );
     assert_eq!(
         edit.new_value,
         Some(TypedValue::Text {
-            value: "newer".to_string()
+            value: "newer".to_string().into()
         })
     );
     assert_eq!(
@@ -699,7 +699,7 @@ fn mixed_batch_updates_frontmatter_inline_body_and_task_line_on_one_note() {
     let status_done = text("done");
     let file_tags_add = PropertyMutationOp::ListAdd {
         item: TypedValue::Text {
-            value: "#review".to_string(),
+            value: "#review".to_string().into(),
         },
     };
     let rating_five = number(5.0);
@@ -707,7 +707,7 @@ fn mixed_batch_updates_frontmatter_inline_body_and_task_line_on_one_note() {
     let priority_high = text("high");
     let task_tag_add = PropertyMutationOp::ListAdd {
         item: TypedValue::Text {
-            value: "urgency".to_string(),
+            value: "urgency".to_string().into(),
         },
     };
     let snapshot = Some("Ship release [owner:: Ada]");
@@ -746,13 +746,13 @@ fn mixed_batch_updates_frontmatter_inline_body_and_task_line_on_one_note() {
     assert_eq!(
         owner_edit.previous_value,
         Some(TypedValue::Text {
-            value: "Ada".to_string()
+            value: "Ada".to_string().into()
         })
     );
     assert_eq!(
         owner_edit.new_value,
         Some(TypedValue::Text {
-            value: "Grace".to_string()
+            value: "Grace".to_string().into()
         })
     );
 
@@ -772,10 +772,10 @@ fn mixed_batch_updates_frontmatter_inline_body_and_task_line_on_one_note() {
         Some(TypedValue::List {
             items: vec![
                 TypedValue::Text {
-                    value: "#ship".to_string()
+                    value: "#ship".to_string().into()
                 },
                 TypedValue::Text {
-                    value: "#urgency".to_string()
+                    value: "#urgency".to_string().into()
                 },
             ],
         })
@@ -832,7 +832,7 @@ fn batch_records_skip_codes_and_continues_valid_mutations() {
         .unwrap_err();
     assert_eq!(err.code(), "readOnlyProperty");
     let bad_date = set_value(TypedValue::Text {
-        value: "2026-02-30".to_string(),
+        value: "2026-02-30".to_string().into(),
     });
     let err = batch
         .apply(&request("note.md#4", "due", &bad_date, None, None))
@@ -957,7 +957,7 @@ fn batch_uses_single_error_outcome_for_single_mutation_wrapper_and_serde_contrac
         target: Some(PropertyTarget::InlineTask),
         key: "p".to_string(),
         previous_value: Some(TypedValue::Text {
-            value: "old".to_string(),
+            value: "old".to_string().into(),
         }),
         new_value: None,
     };
@@ -1019,7 +1019,7 @@ fn pure_frontmatter_mutations_never_initialize_body_overlay() {
     // Frontmatter tags edit reads body tags directly from source, still lazy.
     let add_tag = PropertyMutationOp::ListAdd {
         item: TypedValue::Text {
-            value: "new".to_string(),
+            value: "new".to_string().into(),
         },
     };
     let applied = batch

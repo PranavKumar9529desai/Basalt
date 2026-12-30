@@ -9,6 +9,7 @@ pub use compare::{compare_typed, type_tier};
 pub use date_utils::{parse_date_ts, parse_datetime_ts};
 pub use yaml::{inline_str_to_typed, yaml_to_typed, yaml_to_typed_pairs};
 
+use crate::CompactString;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -18,19 +19,22 @@ use std::collections::BTreeMap;
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum TypedValue {
     Text {
-        value: String,
+        #[ts(type = "string")]
+        value: CompactString,
     },
     Number {
         value: f64,
     },
     Date {
-        value: String,
+        #[ts(type = "string")]
+        value: CompactString,
     },
     /// ISO-8601 date-time (`YYYY-MM-DDTHH:mm:…`). Only frontmatter emits this;
     /// DQL collapses datetime strings to `Date`.
     #[serde(rename = "datetime")]
     DateTime {
-        value: String,
+        #[ts(type = "string")]
+        value: CompactString,
     },
     Checkbox {
         value: bool,
@@ -237,14 +241,14 @@ mod tests {
         assert_eq!(
             yaml_to_typed(&date),
             TypedValue::Date {
-                value: "2024-01-15".to_string()
+                value: "2024-01-15".to_string().into()
             }
         );
         let datetime = serde_yaml_ng::Value::String("2024-01-15T10:30:00".to_string());
         assert_eq!(
             yaml_to_typed(&datetime),
             TypedValue::DateTime {
-                value: "2024-01-15T10:30:00".to_string()
+                value: "2024-01-15T10:30:00".to_string().into()
             }
         );
     }
@@ -284,7 +288,7 @@ mod tests {
         assert_eq!(
             yaml_to_typed(&plain),
             TypedValue::Text {
-                value: "Tuesday".to_string()
+                value: "Tuesday".to_string().into()
             }
         );
         let short = serde_yaml_ng::Value::String("2024-1-5".to_string());
@@ -303,7 +307,7 @@ mod tests {
             TypedValue::List {
                 items: vec![
                     TypedValue::Text {
-                        value: "alpha".to_string()
+                        value: "alpha".to_string().into()
                     },
                     TypedValue::Number { value: 42.0 },
                     TypedValue::Checkbox { value: true },
@@ -323,7 +327,7 @@ mod tests {
         let cases: Vec<(TypedValue, &str)> = vec![
             (
                 TypedValue::Text {
-                    value: "hi".to_string(),
+                    value: "hi".to_string().into(),
                 },
                 r#"{"type":"text","value":"hi"}"#,
             ),
@@ -333,7 +337,7 @@ mod tests {
             ),
             (
                 TypedValue::DateTime {
-                    value: "2024-01-15T10:00:00".to_string(),
+                    value: "2024-01-15T10:00:00".to_string().into(),
                 },
                 r#"{"type":"datetime","value":"2024-01-15T10:00:00"}"#,
             ),
@@ -407,7 +411,7 @@ mod tests {
         let cases = vec![
             (
                 TypedValue::Text {
-                    value: "hi".to_string(),
+                    value: "hi".to_string().into(),
                 },
                 Unboxed::Text {
                     value: "hi".to_string(),
@@ -462,4 +466,42 @@ mod tests {
             assert_eq!(round_trip, boxed);
         }
     }
+
+    #[test]
+    fn compact_string_payloads_preserve_json_wire_shape() {
+        let long = "x".repeat(64);
+        let cases = vec![
+            (
+                TypedValue::Text {
+                    value: "short".into(),
+                },
+                serde_json::json!({"type": "text", "value": "short"}),
+            ),
+            (
+                TypedValue::Text {
+                    value: long.clone().into(),
+                },
+                serde_json::json!({"type": "text", "value": long}),
+            ),
+            (
+                TypedValue::Date {
+                    value: "2026-12-30".into(),
+                },
+                serde_json::json!({"type": "date", "value": "2026-12-30"}),
+            ),
+            (
+                TypedValue::DateTime {
+                    value: "2026-12-30T10:11:12".into(),
+                },
+                serde_json::json!({"type": "datetime", "value": "2026-12-30T10:11:12"}),
+            ),
+        ];
+        for (value, expected) in cases {
+            let json = serde_json::to_value(&value).unwrap();
+            assert_eq!(json, expected);
+            let round_trip: TypedValue = serde_json::from_value(json).unwrap();
+            assert_eq!(round_trip, value);
+        }
+    }
+
 }

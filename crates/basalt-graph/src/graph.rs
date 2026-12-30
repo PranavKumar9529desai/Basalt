@@ -123,17 +123,30 @@ pub struct NoteGraph {
     /// note (ADR-107 step 3).
     #[serde(skip)]
     defer_tag_prune: bool,
-    /// Dense row buffers used only when a bulk load starts from an empty
-    /// graph (`defer_tag_prune && empty`). Avoids per-edge hash lookups; folded
-    /// into CSR in `end_note_batch`.
+    /// Flat bulk-load row pool used only when a bulk load starts from an
+    /// empty graph (`defer_tag_prune && empty`). Rows live back-to-back in
+    /// `bulk_fwd_pool` with per-node `(start, len)` descriptors, avoiding one
+    /// heap allocation per note; folded into CSR in `end_note_batch`.
     #[serde(skip)]
-    bulk_fwd: Vec<Option<Vec<NodeId>>>,
+    bulk_fwd_pool: Vec<NodeId>,
+    #[serde(skip)]
+    bulk_fwd_start: Vec<u32>,
+    #[serde(skip)]
+    bulk_fwd_len: Vec<u32>,
+    /// Sparse hierarchy edges (tag parent → child) seen during bulk load.
+    #[serde(skip)]
+    bulk_extra_fwd: FxHashMap<NodeId, Vec<NodeId>>,
     #[serde(skip)]
     bulk_dense: bool,
     #[serde(skip)]
     bulk_tag_cache: FxHashMap<String, Vec<NodeId>>,
     #[serde(skip)]
+    bulk_tag_dense: Vec<Option<NodeId>>,
+    #[serde(skip)]
     bulk_key: String,
+    /// Live bulk row descriptors in append order `(doc_index, start, len)`.
+    #[serde(skip)]
+    bulk_row_order: Vec<(u32, u32, u32)>,
 }
 
 impl Serialize for NoteGraph {
@@ -325,11 +338,21 @@ impl NoteGraph {
         self.fwd_delta.shrink_to_fit();
         self.bwd_delta.shrink_to_fit();
         self.tag_nodes.shrink_to_fit();
-        self.bulk_fwd.clear();
-        self.bulk_fwd.shrink_to_fit();
+        self.bulk_fwd_pool.clear();
+        self.bulk_fwd_pool.shrink_to_fit();
+        self.bulk_fwd_start.clear();
+        self.bulk_fwd_start.shrink_to_fit();
+        self.bulk_fwd_len.clear();
+        self.bulk_fwd_len.shrink_to_fit();
+        self.bulk_extra_fwd.clear();
+        self.bulk_extra_fwd.shrink_to_fit();
         self.bulk_tag_cache.clear();
         self.bulk_tag_cache.shrink_to_fit();
+        self.bulk_tag_dense.clear();
+        self.bulk_tag_dense.shrink_to_fit();
         self.bulk_key.clear();
+        self.bulk_row_order.clear();
+        self.bulk_row_order.shrink_to_fit();
     }
 
     fn is_empty_graph(&self) -> bool {
@@ -344,31 +367,116 @@ impl NoteGraph {
 
     fn finish_bulk_dense(&mut self) {
         self.bulk_dense = false;
-        let mut node_count = self.bulk_fwd.len();
-        for row in self.bulk_fwd.iter_mut().flatten() {
+        // Sort/deduplicate each contiguous doc row in place, splitting the
+        // pool into disjoint row slices so workers can sort in parallel.
+        let order = std::mem::take(&mut self.bulk_row_order);
+        let valid: Vec<(usize, usize, usize)> = order
+            .into_iter()
+            .filter_map(|(idx, start, len)| {
+                let idx = idx as usize;
+                let start = start as usize;
+                let len = len as usize;
+                (len > 1
+                    && self.bulk_fwd_start.get(idx) == Some(&(start as u32))
+                    && self.bulk_fwd_len.get(idx) == Some(&(len as u32)))
+                .then_some((idx, start, len))
+            })
+            .collect();
+        if !valid.is_empty() {
+            let mut pool = std::mem::take(&mut self.bulk_fwd_pool);
+            let mut jobs: Vec<(usize, &mut [NodeId], usize)> = Vec::with_capacity(valid.len());
+            {
+                let mut rest: &mut [NodeId] = pool.as_mut_slice();
+                let mut prev_end = 0usize;
+                for &(idx, start, len) in &valid {
+                    let gap = start - prev_end;
+                    let (_gap_slice, after_gap) = rest.split_at_mut(gap);
+                    let (span, after_span) = after_gap.split_at_mut(len);
+                    jobs.push((idx, span, len));
+                    rest = after_span;
+                    prev_end = start + len;
+                }
+            }
+            let workers = std::thread::available_parallelism()
+                .map(|n| n.get())
+                .unwrap_or(1)
+                .clamp(1, 4)
+                .min(jobs.len());
+            let per = jobs.len().div_ceil(workers);
+            std::thread::scope(|scope| {
+                for chunk in jobs.chunks_mut(per) {
+                    scope.spawn(move || {
+                        for job in chunk {
+                            let slice = &mut *job.1;
+                            slice.sort_unstable();
+                            let mut w = 1usize;
+                            for r in 1..slice.len() {
+                                if slice[r] != slice[w - 1] {
+                                    slice.swap(w, r);
+                                    w += 1;
+                                }
+                            }
+                            job.2 = w;
+                        }
+                    });
+                }
+            });
+            for (idx, _slice, new_len) in jobs {
+                self.bulk_fwd_len[idx] = new_len as u32;
+            }
+            self.bulk_fwd_pool = pool;
+        }
+        // Rows with len <= 1 need no sort/dedup; clear any stale entries.
+        self.bulk_row_order.clear();
+        for row in self.bulk_extra_fwd.values_mut() {
             row.sort_unstable();
             row.dedup();
+        }
+        let mut node_count = self.bulk_fwd_start.len().max(self.bulk_fwd_len.len());
+        for idx in 0..self.bulk_fwd_start.len() {
+            let len = self.bulk_fwd_len.get(idx).copied().unwrap_or(0) as usize;
+            if len > 0 {
+                let start = self.bulk_fwd_start[idx] as usize;
+                if let Some(&last) = self.bulk_fwd_pool[start..start + len].last() {
+                    node_count = node_count.max(last.index() + 1);
+                }
+            }
+        }
+        for (src, row) in &self.bulk_extra_fwd {
+            node_count = node_count.max(src.index() + 1);
             if let Some(&last) = row.last() {
                 node_count = node_count.max(last.index() + 1);
             }
         }
+        let extra_total: usize = self.bulk_extra_fwd.values().map(Vec::len).sum();
         let mut fwd_offsets = vec![0u32; node_count + 1];
-        let mut total_fwd = 0usize;
-        for (id, row) in self.bulk_fwd.iter().enumerate() {
-            let len = row.as_ref().map_or(0, Vec::len);
-            fwd_offsets[id + 1] = len as u32;
-            total_fwd += len;
-        }
+        let mut fwd_targets = Vec::with_capacity(self.bulk_fwd_pool.len() + extra_total);
         for id in 0..node_count {
-            fwd_offsets[id + 1] = fwd_offsets[id + 1].saturating_add(fwd_offsets[id]);
+            let row_start = fwd_targets.len();
+            let len = self.bulk_fwd_len.get(id).copied().unwrap_or(0) as usize;
+            let has_doc = len > 0;
+            if has_doc {
+                let start = self.bulk_fwd_start[id] as usize;
+                fwd_targets.extend_from_slice(&self.bulk_fwd_pool[start..start + len]);
+            }
+            let extra = self.bulk_extra_fwd.get(&NodeId::new(id as u32));
+            if let Some(extra) = extra {
+                fwd_targets.extend_from_slice(extra);
+                if has_doc {
+                    fwd_targets[row_start..].sort_unstable();
+                    let mut w = row_start + 1;
+                    for r in row_start + 1..fwd_targets.len() {
+                        if fwd_targets[r] != fwd_targets[w - 1] {
+                            fwd_targets.swap(w, r);
+                            w += 1;
+                        }
+                    }
+                    fwd_targets.truncate(w);
+                }
+            }
+            fwd_offsets[id + 1] = fwd_targets.len() as u32;
         }
-        let mut fwd_targets = Vec::with_capacity(total_fwd);
-        for row in self.bulk_fwd.drain(..).flatten() {
-            fwd_targets.extend_from_slice(&row);
-        }
-        // Transpose the deduped forward CSR into the reverse CSR. Scanning
-        // sources in ascending order yields each target row already sorted
-        // and deduplicated, with one pass of counting + one scatter pass.
+        // Transpose the sorted forward CSR into the reverse CSR.
         let mut bwd_offsets = vec![0u32; node_count + 1];
         for &target in &fwd_targets {
             bwd_offsets[target.index() + 1] += 1;
@@ -394,16 +502,25 @@ impl NoteGraph {
         self.bwd_targets = bwd_targets;
         self.fwd_delta.clear();
         self.bwd_delta.clear();
+        self.bulk_fwd_pool.clear();
+        self.bulk_fwd_start.clear();
+        self.bulk_fwd_len.clear();
+        self.bulk_extra_fwd.clear();
+    }
+
+    fn set_bulk_row(&mut self, doc_id: NodeId, start: usize, len: usize) {
+        let idx = doc_id.index();
+        if self.bulk_fwd_start.len() <= idx {
+            self.bulk_fwd_start.resize(idx + 1, 0);
+            self.bulk_fwd_len.resize(idx + 1, 0);
+        }
+        self.bulk_fwd_start[idx] = start as u32;
+        self.bulk_fwd_len[idx] = len as u32;
+        self.bulk_row_order.push((idx as u32, start as u32, len as u32));
     }
 
     fn bulk_push_fwd(&mut self, src: NodeId, target: NodeId) {
-        let idx = src.index();
-        if self.bulk_fwd.len() <= idx {
-            self.bulk_fwd.resize_with(idx + 1, || None);
-        }
-        self.bulk_fwd[idx]
-            .get_or_insert_with(Vec::new)
-            .push(target);
+        self.bulk_extra_fwd.entry(src).or_default().push(target);
     }
 
     fn add_note_bulk_pre_interned<'a, IT, IL, IE>(
@@ -419,24 +536,20 @@ impl NoteGraph {
         IL: IntoIterator<Item = NodeId>,
         IE: IntoIterator<Item = NodeId>,
     {
-        let mut link_ids = link_ids.into_iter();
-        let mut embed_ids = embed_ids.into_iter();
-        let mut tags = tags.into_iter();
-        let mut new_links: Vec<NodeId> = Vec::with_capacity(
-            link_ids.size_hint().0 + embed_ids.size_hint().0 + tags.size_hint().0 + 4,
-        );
-        for link_id in link_ids.by_ref() {
-            new_links.push(link_id);
+        let row_start = self.bulk_fwd_pool.len();
+        for link_id in link_ids.into_iter() {
+            self.bulk_fwd_pool.push(link_id);
         }
-        for embed_id in embed_ids.by_ref() {
-            new_links.push(embed_id);
+        for embed_id in embed_ids.into_iter() {
+            self.bulk_fwd_pool.push(embed_id);
         }
-        for tag in tags.by_ref() {
+        let mut chain: Vec<NodeId> = Vec::new();
+        for tag in tags.into_iter() {
             if let Some(leaf) = self.bulk_tag_cache.get(tag).and_then(|c| c.last().copied()) {
-                new_links.push(leaf);
+                self.bulk_fwd_pool.push(leaf);
                 continue;
             }
-            let mut chain: Vec<NodeId> = Vec::with_capacity(4);
+            chain.clear();
             self.bulk_key.clear();
             self.bulk_key.push_str(TAG_PREFIX);
             for part in tag.split('/') {
@@ -451,18 +564,181 @@ impl NoteGraph {
                 chain.push(tag_id);
             }
             if let Some(&leaf) = chain.last() {
-                new_links.push(leaf);
+                self.bulk_fwd_pool.push(leaf);
             }
             for w in chain.windows(2) {
                 let (parent, child) = (w[0], w[1]);
                 self.bulk_push_fwd(parent, child);
             }
-            self.bulk_tag_cache.insert(tag.to_owned(), chain);
+            self.bulk_tag_cache.insert(tag.to_owned(), chain.clone());
         }
-        if self.bulk_fwd.len() <= doc_id.index() {
-            self.bulk_fwd.resize_with(doc_id.index() + 1, || None);
+        let row_len = self.bulk_fwd_pool.len() - row_start;
+        self.set_bulk_row(doc_id, row_start, row_len);
+        doc_id
+    }
+
+    fn add_note_bulk_pre_interned_ids<IT, IL, IE>(
+        &mut self,
+        doc_id: NodeId,
+        tag_ids: IT,
+        link_ids: IL,
+        embed_ids: IE,
+        arena: &mut StringArena,
+    ) -> NodeId
+    where
+        IT: IntoIterator<Item = NodeId>,
+        IL: IntoIterator<Item = NodeId>,
+        IE: IntoIterator<Item = NodeId>,
+    {
+        let row_start = self.bulk_fwd_pool.len();
+        for link_id in link_ids.into_iter() {
+            self.bulk_fwd_pool.push(link_id);
         }
-        self.bulk_fwd[doc_id.index()] = Some(new_links);
+        for embed_id in embed_ids.into_iter() {
+            self.bulk_fwd_pool.push(embed_id);
+        }
+        let mut raw_buf = String::new();
+        let mut key = String::new();
+        let mut chain: Vec<NodeId> = Vec::new();
+        for tag_id in tag_ids.into_iter() {
+            if let Some(&Some(leaf)) = self.bulk_tag_dense.get(tag_id.index()) {
+                self.bulk_fwd_pool.push(leaf);
+                continue;
+            }
+            raw_buf.clear();
+            raw_buf.push_str(arena.get_string(tag_id).unwrap_or(""));
+            if raw_buf.is_empty() {
+                continue;
+            }
+            chain.clear();
+            key.clear();
+            key.push_str(TAG_PREFIX);
+            for part in raw_buf.split('/') {
+                if key.len() == TAG_PREFIX.len() {
+                    key.push_str(part);
+                } else {
+                    key.push('/');
+                    key.push_str(part);
+                }
+                let node_id = arena.get_or_insert(&key);
+                self.tag_nodes.insert(node_id);
+                chain.push(node_id);
+            }
+            if let Some(&leaf) = chain.last() {
+                let idx = tag_id.index();
+                if self.bulk_tag_dense.len() <= idx {
+                    self.bulk_tag_dense.resize(idx + 1, None);
+                }
+                self.bulk_tag_dense[idx] = Some(leaf);
+                self.bulk_fwd_pool.push(leaf);
+            }
+            for w in chain.windows(2) {
+                let (parent, child) = (w[0], w[1]);
+                self.bulk_push_fwd(parent, child);
+            }
+        }
+        let row_len = self.bulk_fwd_pool.len() - row_start;
+        self.set_bulk_row(doc_id, row_start, row_len);
+        doc_id
+    }
+
+    /// Add/update a note whose tag, link, and embed targets are already
+    /// interned as raw string ids in `arena`. Tag nodes still intern their
+    /// `#`-prefixed hierarchy; links/embeds reference their existing ids
+    /// directly (zero re-interning during warm hydration).
+    pub fn add_note_pre_interned_ids<IT, IL, IE>(
+        &mut self,
+        doc_id: NodeId,
+        tag_ids: IT,
+        link_ids: IL,
+        embed_ids: IE,
+        arena: &mut StringArena,
+    ) -> NodeId
+    where
+        IT: IntoIterator<Item = NodeId>,
+        IL: IntoIterator<Item = NodeId>,
+        IE: IntoIterator<Item = NodeId>,
+    {
+        if self.bulk_dense {
+            return self.add_note_bulk_pre_interned_ids(
+                doc_id, tag_ids, link_ids, embed_ids, arena,
+            );
+        }
+        let old_links = row_lookup(
+            &self.fwd_delta,
+            &self.fwd_offsets,
+            &self.fwd_targets,
+            doc_id,
+        )
+        .map(<[NodeId]>::to_vec);
+        let had_old_links = old_links.is_some();
+        if let Some(old_links) = old_links {
+            for link_id in old_links {
+                self.remove_backlink(link_id, doc_id);
+            }
+        }
+
+        let mut link_ids = link_ids.into_iter();
+        let mut embed_ids = embed_ids.into_iter();
+        let mut tag_ids = tag_ids.into_iter();
+        let mut new_links: Vec<NodeId> = Vec::with_capacity(
+            link_ids.size_hint().0
+                + embed_ids.size_hint().0
+                + tag_ids.size_hint().0
+                + 4,
+        );
+        for link_id in link_ids.by_ref() {
+            new_links.push(link_id);
+            self.insert_backlink(link_id, doc_id);
+        }
+        for embed_id in embed_ids.by_ref() {
+            new_links.push(embed_id);
+            self.insert_backlink(embed_id, doc_id);
+        }
+
+        let mut raw_buf = String::new();
+        let mut key = String::new();
+        let mut chain: Vec<NodeId> = Vec::with_capacity(4);
+        for tag_id in tag_ids.by_ref() {
+            raw_buf.clear();
+            raw_buf.push_str(arena.get_string(tag_id).unwrap_or(""));
+            if raw_buf.is_empty() {
+                continue;
+            }
+            chain.clear();
+            key.clear();
+            key.push_str(TAG_PREFIX);
+            for part in raw_buf.split('/') {
+                if key.len() == TAG_PREFIX.len() {
+                    key.push_str(part);
+                } else {
+                    key.push('/');
+                    key.push_str(part);
+                }
+                let node_id = arena.get_or_insert(&key);
+                self.tag_nodes.insert(node_id);
+                chain.push(node_id);
+            }
+            if let Some(&leaf) = chain.last() {
+                new_links.push(leaf);
+                self.insert_backlink(leaf, doc_id);
+            }
+            for w in chain.windows(2) {
+                let (parent, child) = (w[0], w[1]);
+                self.insert_forward_edge(parent, child);
+                self.insert_backlink(child, parent);
+            }
+        }
+
+        if !self.defer_tag_prune {
+            new_links.sort_unstable();
+            new_links.dedup();
+        }
+        self.fwd_delta.insert(doc_id, Some(new_links));
+        if had_old_links && !self.defer_tag_prune {
+            self.prune_orphan_tags();
+        }
+        self.maybe_compact();
         doc_id
     }
 
@@ -726,8 +1002,12 @@ impl NoteGraph {
 
     /// Defer orphan-tag pruning until the surrounding batch ends.
     /// Pre-reserve dense bulk row storage for warm hydration.
-    pub fn reserve_bulk_nodes(&mut self, nodes: usize) {
-        self.bulk_fwd.reserve(nodes.saturating_sub(self.bulk_fwd.len()));
+    pub fn reserve_bulk_nodes(&mut self, nodes: usize, edges: usize) {
+        self.bulk_fwd_pool
+            .reserve(edges.saturating_sub(self.bulk_fwd_pool.len()));
+        self.bulk_fwd_start.reserve_exact(nodes);
+        self.bulk_fwd_len.reserve_exact(nodes);
+        self.bulk_row_order.reserve_exact(nodes);
         self.bulk_tag_cache.reserve(256);
     }
 
@@ -737,8 +1017,13 @@ impl NoteGraph {
         } else {
             if defer && !self.defer_tag_prune && self.is_empty_graph() {
                 self.bulk_dense = true;
-                self.bulk_fwd.clear();
+                self.bulk_fwd_pool.clear();
+                self.bulk_fwd_start.clear();
+                self.bulk_fwd_len.clear();
+                self.bulk_extra_fwd.clear();
                 self.bulk_tag_cache.clear();
+                self.bulk_tag_dense.clear();
+                self.bulk_row_order.clear();
             }
             self.defer_tag_prune = defer;
         }

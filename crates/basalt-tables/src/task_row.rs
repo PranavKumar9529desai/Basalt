@@ -161,14 +161,14 @@ impl<'a> TaskRowRef<'a> {
         }
         Some(match key {
             "text" | "description" => TypedValue::Text {
-                value: self.task.description.clone(),
+                value: self.task.description.clone().into(),
             },
             "task" => TypedValue::Checkbox { value: true },
             "annotated" => TypedValue::Checkbox {
                 value: !self.task.inline_fields().is_empty(),
             },
             "status" => TypedValue::Text {
-                value: self.task.status.name().to_string(),
+                value: self.task.status.name().to_string().into(),
             },
             "checked" => TypedValue::Checkbox {
                 value: self.task.checked(),
@@ -180,13 +180,13 @@ impl<'a> TaskRowRef<'a> {
                 value: self.task.fully_completed(),
             },
             "priority" => TypedValue::Text {
-                value: self.task.priority.name().to_string(),
+                value: self.task.priority.name().to_string().into(),
             },
             "line" => TypedValue::Number {
                 value: self.task.line as f64,
             },
             "path" => TypedValue::Text {
-                value: self.page.path.clone(),
+                value: self.page.path.clone().into(),
             },
             "section" => section_value(self.task, &self.page.path),
             "tags" => TypedValue::List {
@@ -196,9 +196,9 @@ impl<'a> TaskRowRef<'a> {
                     .iter()
                     .map(|tag| TypedValue::Text {
                         value: if tag.starts_with('#') {
-                            tag.to_string()
+                            tag.to_string().into()
                         } else {
-                            format!("#{tag}")
+                            format!("#{tag}").into()
                         },
                     })
                     .collect(),
@@ -209,17 +209,19 @@ impl<'a> TaskRowRef<'a> {
                     .task_date(key)
                     .expect("derived_emitted checked date")
                     .format("%Y-%m-%d")
-                    .to_string(),
+                    .to_string()
+                    .into(),
             },
             "recurrence" => TypedValue::Text {
                 value: self
                     .task
                     .recurrence()
                     .map(|r| r.to_string())
-                    .unwrap_or_default(),
+                    .unwrap_or_default()
+                    .into(),
             },
             "id" => TypedValue::Text {
-                value: self.task.id().map(str::to_string).unwrap_or_default(),
+                value: self.task.id().map(str::to_string).unwrap_or_default().into(),
             },
             _ => return None,
         })
@@ -699,14 +701,14 @@ fn task_fields(task: &TaskData, path: &str) -> Vec<(String, TypedValue)> {
     push(
         "text",
         TypedValue::Text {
-            value: task.description.clone(),
+            value: task.description.clone().into(),
         },
     );
     // Basalt's pre-DataView DQL documented `description`; keep it as an alias.
     push(
         "description",
         TypedValue::Text {
-            value: task.description.clone(),
+            value: task.description.clone().into(),
         },
     );
     push("task", TypedValue::Checkbox { value: true });
@@ -719,7 +721,7 @@ fn task_fields(task: &TaskData, path: &str) -> Vec<(String, TypedValue)> {
     push(
         "status",
         TypedValue::Text {
-            value: task.status.name().to_string(),
+            value: task.status.name().to_string().into(),
         },
     );
     push(
@@ -743,7 +745,7 @@ fn task_fields(task: &TaskData, path: &str) -> Vec<(String, TypedValue)> {
     push(
         "priority",
         TypedValue::Text {
-            value: task.priority.name().to_string(),
+            value: task.priority.name().to_string().into(),
         },
     );
     push(
@@ -755,7 +757,7 @@ fn task_fields(task: &TaskData, path: &str) -> Vec<(String, TypedValue)> {
     push(
         "path",
         TypedValue::Text {
-            value: path.to_string(),
+            value: path.to_string().into(),
         },
     );
     push("section", section_value(task, path));
@@ -767,9 +769,9 @@ fn task_fields(task: &TaskData, path: &str) -> Vec<(String, TypedValue)> {
                 .iter()
                 .map(|tag| TypedValue::Text {
                     value: if tag.starts_with('#') {
-                        tag.to_string()
+                        tag.to_string().into()
                     } else {
-                        format!("#{tag}")
+                        format!("#{tag}").into()
                     },
                 })
                 .collect(),
@@ -792,12 +794,12 @@ fn task_fields(task: &TaskData, path: &str) -> Vec<(String, TypedValue)> {
         push(
             "recurrence",
             TypedValue::Text {
-                value: recurrence.to_string(),
+                value: recurrence.to_string().into(),
             },
         );
     }
     if let Some(id) = task.id() {
-        push("id", TypedValue::Text { value: id.to_string() });
+        push("id", TypedValue::Text { value: id.to_string().into() });
     }
     fields
 }
@@ -815,7 +817,7 @@ fn push_date(
         push(
             key,
             TypedValue::Date {
-                value: date.format("%Y-%m-%d").to_string(),
+                value: date.format("%Y-%m-%d").to_string().into(),
             },
         );
     }
@@ -832,25 +834,25 @@ fn section_value(task: &TaskData, path: &str) -> TypedValue {
             value.insert(
                 "display".to_string(),
                 TypedValue::Text {
-                    value: heading.to_string(),
+                    value: heading.to_string().into(),
                 },
             );
             value.insert(
                 "path".to_string(),
                 TypedValue::Text {
-                    value: path.to_string(),
+                    value: path.to_string().into(),
                 },
             );
             value.insert(
                 "subpath".to_string(),
                 TypedValue::Text {
-                    value: heading.to_string(),
+                    value: heading.to_string().into(),
                 },
             );
             value.insert(
                 "type".to_string(),
                 TypedValue::Text {
-                    value: "header".to_string(),
+                    value: "header".into(),
                 },
             );
         }
@@ -859,14 +861,14 @@ fn section_value(task: &TaskData, path: &str) -> TypedValue {
             value.insert(
                 "path".to_string(),
                 TypedValue::Text {
-                    value: path.to_string(),
+                    value: path.to_string().into(),
                 },
             );
             value.insert("subpath".to_string(), TypedValue::Null);
             value.insert(
                 "type".to_string(),
                 TypedValue::Text {
-                    value: "file".to_string(),
+                    value: "file".into(),
                 },
             );
         }

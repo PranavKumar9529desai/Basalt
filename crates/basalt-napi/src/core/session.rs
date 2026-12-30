@@ -260,6 +260,8 @@ pub struct VaultSession {
     /// `VaultDb`. Saves clone the pool only when new strings appended; steady
     /// autosaves pass `None` and avoid cloning the whole dictionary.
     persisted_frontmatter_pool_len: AtomicUsize,
+    /// High-water mark of unified symbol arena strings persisted to `VaultDb`.
+    persisted_string_arena_len: AtomicUsize,
     /// Vault-wide structural mutation lock: lane writes/deletes/renames and
     /// folder creation hold a shared guard; folder-tree rename holds the
     /// exclusive guard so its snapshot/rename/tail is serialized against them.
@@ -296,6 +298,16 @@ pub struct VaultSession {
     /// Small LRU cache of Louvain community labels keyed by `(revision, topology_hash)`.
     pub(crate) graph_community_cache: Mutex<VecDeque<GraphCommunityCacheEntry>>,
 }
+fn raise_atomic_usize(target: &AtomicUsize, len: usize) {
+    let mut current = target.load(Ordering::Acquire);
+    while len > current {
+        match target.compare_exchange_weak(current, len, Ordering::AcqRel, Ordering::Acquire) {
+            Ok(_) => break,
+            Err(next) => current = next,
+        }
+    }
+}
+
 impl VaultSession {
     pub fn new(path: PathBuf, token: GenerationToken) -> Self {
         let data_revision = Arc::new(AtomicU64::new(0));
@@ -326,6 +338,7 @@ impl VaultSession {
             note_revisions: Mutex::new(NoteRevisions::default()),
             recovery_throttle: Mutex::new(RecoveryThrottle::default()),
             persisted_frontmatter_pool_len: AtomicUsize::new(0),
+            persisted_string_arena_len: AtomicUsize::new(0),
             structural_lock: Arc::new(RwLock::new(())),
             is_cancelled: Arc::new(AtomicBool::new(false)),
             indexing_source: basalt_types::GenerationSource::new(0),
@@ -641,19 +654,13 @@ impl VaultSession {
             .load(Ordering::Acquire)
     }
 
-    pub(crate) fn mark_frontmatter_pool_persisted(&self, len: usize) {
-        let mut current = self.persisted_frontmatter_pool_len.load(Ordering::Acquire);
-        while len > current {
-            match self.persisted_frontmatter_pool_len.compare_exchange_weak(
-                current,
-                len,
-                Ordering::AcqRel,
-                Ordering::Acquire,
-            ) {
-                Ok(_) => break,
-                Err(next) => current = next,
-            }
-        }
+    pub(crate) fn persisted_string_arena_len(&self) -> usize {
+        self.persisted_string_arena_len.load(Ordering::Acquire)
+    }
+
+    pub(crate) fn mark_vault_strings_persisted(&self, pool_len: usize, arena_len: usize) {
+        raise_atomic_usize(&self.persisted_frontmatter_pool_len, pool_len);
+        raise_atomic_usize(&self.persisted_string_arena_len, arena_len);
     }
     pub(crate) fn graph_snapshot_revision(&self, vault: &Vault) -> GraphSnapshotRevision {
         GraphSnapshotRevision {

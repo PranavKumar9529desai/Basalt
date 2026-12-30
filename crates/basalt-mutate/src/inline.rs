@@ -105,7 +105,7 @@ pub(crate) fn normalize_inline_scalar(
 
 pub(crate) fn format_inline_token(value: &TypedValue) -> Result<String, MutatorError> {
     let token = match value {
-        TypedValue::Text { value } => value.clone(),
+        TypedValue::Text { value } => value.to_string(),
         TypedValue::Number { value } => {
             if !value.is_finite() {
                 return Err(MutatorError::InvalidValue("non-finite number".to_string()));
@@ -123,7 +123,7 @@ pub(crate) fn format_inline_token(value: &TypedValue) -> Result<String, MutatorE
                 "false".to_string()
             }
         }
-        TypedValue::Date { value } | TypedValue::DateTime { value } => value.clone(),
+        TypedValue::Date { value } | TypedValue::DateTime { value } => value.to_string(),
         TypedValue::Link { name, path } => {
             if name.is_empty() || name == path {
                 format!("[[{path}]]")

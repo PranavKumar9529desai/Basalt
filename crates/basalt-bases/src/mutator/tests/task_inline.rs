@@ -8,7 +8,7 @@ fn task_inline_fields_edit_forms_and_preserve_prose_and_crlf() {
         "a.md#1",
         "p",
         &set_op(TypedValue::Text {
-            value: "new".to_string(),
+            value: "new".to_string().into(),
         }),
     )
     .unwrap();
@@ -19,13 +19,13 @@ fn task_inline_fields_edit_forms_and_preserve_prose_and_crlf() {
     assert_eq!(
         bracket.previous_value,
         Some(TypedValue::Text {
-            value: "old".to_string()
+            value: "old".to_string().into()
         })
     );
     assert_eq!(
         bracket.new_value,
         Some(TypedValue::Text {
-            value: "new".to_string()
+            value: "new".to_string().into()
         })
     );
     assert_eq!(bracket.target, Some(PropertyTarget::InlineTask));
@@ -50,7 +50,7 @@ fn task_inline_fields_edit_forms_and_preserve_prose_and_crlf() {
         "a.md#1",
         "Priority",
         &set_op(TypedValue::Text {
-            value: "Low".to_string(),
+            value: "Low".to_string().into(),
         }),
     )
     .unwrap();
@@ -62,7 +62,7 @@ fn task_inline_fields_edit_forms_and_preserve_prose_and_crlf() {
         "a.md#1",
         "author-name",
         &set_op(TypedValue::Text {
-            value: "Grace".to_string(),
+            value: "Grace".to_string().into(),
         }),
     )
     .unwrap();
@@ -70,7 +70,7 @@ fn task_inline_fields_edit_forms_and_preserve_prose_and_crlf() {
     assert_eq!(
         author.new_value,
         Some(TypedValue::Text {
-            value: "Grace".to_string()
+            value: "Grace".to_string().into()
         })
     );
 }
@@ -89,7 +89,7 @@ fn task_inline_clears_preserve_checkbox_and_surrounding_prose() {
     assert_eq!(
         bare.previous_value,
         Some(TypedValue::Text {
-            value: "High".to_string()
+            value: "High".to_string().into()
         })
     );
     assert_eq!(bare.new_value, None);
@@ -120,7 +120,7 @@ fn task_inline_precedence_grammar_fallback_and_readonly_matrix() {
         "a.md#4",
         "due",
         &set_op(TypedValue::Date {
-            value: "2026-12-26".to_string(),
+            value: "2026-12-26".to_string().into(),
         }),
     )
     .unwrap();
@@ -131,13 +131,13 @@ fn task_inline_precedence_grammar_fallback_and_readonly_matrix() {
     assert_eq!(
         due.previous_value,
         Some(TypedValue::Date {
-            value: "2026-12-25".to_string()
+            value: "2026-12-25".to_string().into()
         })
     );
     assert_eq!(
         due.new_value,
         Some(TypedValue::Date {
-            value: "2026-12-26".to_string()
+            value: "2026-12-26".to_string().into()
         })
     );
     assert_eq!(due.target, Some(PropertyTarget::InlineTask));
@@ -147,7 +147,7 @@ fn task_inline_precedence_grammar_fallback_and_readonly_matrix() {
         "a.md#4",
         "project",
         &set_op(TypedValue::Text {
-            value: "updated".to_string(),
+            value: "updated".to_string().into(),
         }),
     )
     .unwrap();
@@ -162,7 +162,7 @@ fn task_inline_precedence_grammar_fallback_and_readonly_matrix() {
         "a.md#4",
         "status",
         &set_op(TypedValue::Text {
-            value: "done".to_string(),
+            value: "done".to_string().into(),
         }),
     )
     .unwrap();
@@ -177,7 +177,7 @@ fn task_inline_precedence_grammar_fallback_and_readonly_matrix() {
         "a.md#4",
         "area",
         &set_op(TypedValue::Text {
-            value: "work".to_string(),
+            value: "work".to_string().into(),
         }),
     )
     .unwrap();
@@ -208,7 +208,7 @@ fn task_inline_precedence_grammar_fallback_and_readonly_matrix() {
             "a.md#4",
             property,
             &set_op(TypedValue::Text {
-                value: "nope".to_string(),
+                value: "nope".to_string().into(),
             }),
         )
         .unwrap_err();
@@ -227,7 +227,7 @@ fn task_inline_list_operations_target_hint_undo_and_stale_guard() {
         "a.md#1",
         "tag",
         &set_op(TypedValue::Text {
-            value: "solo".to_string(),
+            value: "solo".to_string().into(),
         }),
     )
     .unwrap();
@@ -237,10 +237,10 @@ fn task_inline_list_operations_target_hint_undo_and_stale_guard() {
         Some(TypedValue::List {
             items: vec![
                 TypedValue::Text {
-                    value: "a".to_string()
+                    value: "a".to_string().into()
                 },
                 TypedValue::Text {
-                    value: "b".to_string()
+                    value: "b".to_string().into()
                 },
             ]
         })
@@ -248,7 +248,7 @@ fn task_inline_list_operations_target_hint_undo_and_stale_guard() {
     assert_eq!(
         collapsed.new_value,
         Some(TypedValue::Text {
-            value: "solo".to_string()
+            value: "solo".to_string().into()
         })
     );
 
@@ -258,7 +258,7 @@ fn task_inline_list_operations_target_hint_undo_and_stale_guard() {
         "tag",
         &PropertyMutationOp::ListAdd {
             item: TypedValue::Text {
-                value: "c".to_string(),
+                value: "c".to_string().into(),
             },
         },
     )
@@ -269,13 +269,13 @@ fn task_inline_list_operations_target_hint_undo_and_stale_guard() {
         Some(TypedValue::List {
             items: vec![
                 TypedValue::Text {
-                    value: "a".to_string()
+                    value: "a".to_string().into()
                 },
                 TypedValue::Text {
-                    value: "b".to_string()
+                    value: "b".to_string().into()
                 },
                 TypedValue::Text {
-                    value: "c".to_string()
+                    value: "c".to_string().into()
                 },
             ]
         })
@@ -286,7 +286,7 @@ fn task_inline_list_operations_target_hint_undo_and_stale_guard() {
         "tag",
         &PropertyMutationOp::ListAdd {
             item: TypedValue::Text {
-                value: "b".to_string(),
+                value: "b".to_string().into(),
             },
         },
     )
@@ -300,7 +300,7 @@ fn task_inline_list_operations_target_hint_undo_and_stale_guard() {
         "tag",
         &PropertyMutationOp::ListRemove {
             item: TypedValue::Text {
-                value: "a".to_string(),
+                value: "a".to_string().into(),
             },
         },
     )
@@ -309,7 +309,7 @@ fn task_inline_list_operations_target_hint_undo_and_stale_guard() {
     assert_eq!(
         removed.new_value,
         Some(TypedValue::Text {
-            value: "b".to_string()
+            value: "b".to_string().into()
         })
     );
 
@@ -318,7 +318,7 @@ fn task_inline_list_operations_target_hint_undo_and_stale_guard() {
         "a.md#1",
         "tag",
         &set_op(TypedValue::Text {
-            value: String::new(),
+            value: String::new().into(),
         }),
     )
     .unwrap();
@@ -332,10 +332,10 @@ fn task_inline_list_operations_target_hint_undo_and_stale_guard() {
         &set_op(TypedValue::List {
             items: vec![
                 TypedValue::Text {
-                    value: "x".to_string(),
+                    value: "x".to_string().into(),
                 },
                 TypedValue::Text {
-                    value: "y".to_string(),
+                    value: "y".to_string().into(),
                 },
             ],
         }),
@@ -348,7 +348,7 @@ fn task_inline_list_operations_target_hint_undo_and_stale_guard() {
         "a.md#1",
         "tag",
         &set_op(TypedValue::Text {
-            value: "new".to_string(),
+            value: "new".to_string().into(),
         }),
         Some("Wrong description"),
     )
@@ -369,7 +369,7 @@ fn task_inline_list_operations_target_hint_undo_and_stale_guard() {
         "a.md#1",
         "Priority",
         &set_op(TypedValue::Text {
-            value: "High".to_string(),
+            value: "High".to_string().into(),
         }),
         cleared_bare.line_description.as_deref(),
         Some(PropertyTarget::InlineTask),
@@ -380,7 +380,7 @@ fn task_inline_list_operations_target_hint_undo_and_stale_guard() {
     assert_eq!(
         undo_bare.new_value,
         Some(TypedValue::Text {
-            value: "High".to_string()
+            value: "High".to_string().into()
         })
     );
 
@@ -397,7 +397,7 @@ fn task_inline_list_operations_target_hint_undo_and_stale_guard() {
         "a.md#1",
         "p",
         &set_op(TypedValue::Text {
-            value: "old".to_string(),
+            value: "old".to_string().into(),
         }),
         cleared_delimited.line_description.as_deref(),
         Some(PropertyTarget::InlineTask),
@@ -416,7 +416,7 @@ fn task_bare_inline_list_add_extends_same_task_line() {
         "Priority",
         &PropertyMutationOp::ListAdd {
             item: TypedValue::Text {
-                value: "Low".to_string(),
+                value: "Low".to_string().into(),
             },
         },
     )
@@ -430,10 +430,10 @@ fn task_bare_inline_list_add_extends_same_task_line() {
         Some(TypedValue::List {
             items: vec![
                 TypedValue::Text {
-                    value: "High".to_string()
+                    value: "High".to_string().into()
                 },
                 TypedValue::Text {
-                    value: "Low".to_string()
+                    value: "Low".to_string().into()
                 },
             ]
         })
@@ -450,7 +450,7 @@ fn task_bare_inline_list_add_extends_same_task_line() {
         "Priority",
         &PropertyMutationOp::ListAdd {
             item: TypedValue::Text {
-                value: "Low".to_string(),
+                value: "Low".to_string().into(),
             },
         },
     )
@@ -464,7 +464,7 @@ fn task_bare_inline_list_add_extends_same_task_line() {
         "Priority",
         &PropertyMutationOp::ListRemove {
             item: TypedValue::Text {
-                value: "Low".to_string(),
+                value: "Low".to_string().into(),
             },
         },
     )
@@ -476,7 +476,7 @@ fn task_bare_inline_list_add_extends_same_task_line() {
     assert_eq!(
         removed.new_value,
         Some(TypedValue::Text {
-            value: "High".to_string()
+            value: "High".to_string().into()
         })
     );
 }

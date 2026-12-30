@@ -9,7 +9,7 @@ fn sets_text_property_preserving_comments_and_unrelated_keys() {
         "status",
         &PropertyMutationOp::Set {
             value: TypedValue::Text {
-                value: "done".to_string(),
+                value: "done".to_string().into(),
             },
         },
     )
@@ -20,13 +20,13 @@ fn sets_text_property_preserving_comments_and_unrelated_keys() {
     assert_eq!(
         edit.previous_value,
         Some(TypedValue::Text {
-            value: "todo".to_string()
+            value: "todo".to_string().into()
         })
     );
     assert_eq!(
         edit.new_value,
         Some(TypedValue::Text {
-            value: "done".to_string()
+            value: "done".to_string().into()
         })
     );
     assert_eq!(
@@ -42,7 +42,7 @@ fn supports_all_seven_property_types_and_roundtrips_through_parser() {
         (
             "text_prop",
             TypedValue::Text {
-                value: "hello: world".to_string(),
+                value: "hello: world".to_string().into(),
             },
         ),
         ("num_prop", TypedValue::Number { value: 42.5 }),
@@ -51,13 +51,13 @@ fn supports_all_seven_property_types_and_roundtrips_through_parser() {
         (
             "date_prop",
             TypedValue::Date {
-                value: "2026-12-07".to_string(),
+                value: "2026-12-07".to_string().into(),
             },
         ),
         (
             "dt_prop",
             TypedValue::DateTime {
-                value: "2026-12-07T14:30:00".to_string(),
+                value: "2026-12-07T14:30:00".to_string().into(),
             },
         ),
         (
@@ -72,10 +72,10 @@ fn supports_all_seven_property_types_and_roundtrips_through_parser() {
             TypedValue::List {
                 items: vec![
                     TypedValue::Text {
-                        value: "one".to_string(),
+                        value: "one".to_string().into(),
                     },
                     TypedValue::Text {
-                        value: "two".to_string(),
+                        value: "two".to_string().into(),
                     },
                 ],
             },
@@ -112,7 +112,7 @@ fn maps_file_tags_to_frontmatter_tags_and_reports_body_tags_read_only() {
         "file.tags",
         &PropertyMutationOp::ListAdd {
             item: TypedValue::Text {
-                value: "#new-tag".to_string(),
+                value: "#new-tag".to_string().into(),
             },
         },
     )
@@ -137,7 +137,7 @@ fn rejects_other_file_and_formula_properties() {
             ro,
             &PropertyMutationOp::Set {
                 value: TypedValue::Text {
-                    value: "x".to_string(),
+                    value: "x".to_string().into(),
                 },
             },
         )
@@ -154,7 +154,7 @@ fn key_scoped_undo_preserves_concurrent_unrelated_edits() {
         "note.status",
         &PropertyMutationOp::Set {
             value: TypedValue::Text {
-                value: "done".to_string(),
+                value: "done".to_string().into(),
             },
         },
     )
@@ -186,7 +186,7 @@ fn creates_frontmatter_when_missing_and_removes_key_on_empty_or_last_list_remove
         "status",
         &PropertyMutationOp::Set {
             value: TypedValue::Text {
-                value: "open".to_string(),
+                value: "open".to_string().into(),
             },
         },
     )
@@ -203,7 +203,7 @@ fn creates_frontmatter_when_missing_and_removes_key_on_empty_or_last_list_remove
         "status",
         &PropertyMutationOp::Set {
             value: TypedValue::Text {
-                value: String::new(),
+                value: String::new().into(),
             },
         },
     )
@@ -218,7 +218,7 @@ fn creates_frontmatter_when_missing_and_removes_key_on_empty_or_last_list_remove
         "tags",
         &PropertyMutationOp::ListRemove {
             item: TypedValue::Text {
-                value: "solo".to_string(),
+                value: "solo".to_string().into(),
             },
         },
     )
@@ -234,7 +234,7 @@ fn rejects_invalid_yaml_frontmatter() {
         "status",
         &PropertyMutationOp::Set {
             value: TypedValue::Text {
-                value: "ok".to_string(),
+                value: "ok".to_string().into(),
             },
         },
     )
@@ -268,7 +268,7 @@ fn file_row_id_delegates_to_frontmatter() {
         "status",
         &PropertyMutationOp::Set {
             value: TypedValue::Text {
-                value: "done".to_string(),
+                value: "done".to_string().into(),
             },
         },
     )
@@ -284,7 +284,7 @@ fn file_row_frontmatter_canonical_alias_wins_over_inline() {
         "a.md",
         "author-name",
         &set_op(TypedValue::Text {
-            value: "Grace".to_string(),
+            value: "Grace".to_string().into(),
         }),
     )
     .unwrap();
@@ -296,13 +296,13 @@ fn file_row_frontmatter_canonical_alias_wins_over_inline() {
     assert_eq!(
         edit.previous_value,
         Some(TypedValue::Text {
-            value: "Ada".to_string()
+            value: "Ada".to_string().into()
         })
     );
     assert_eq!(
         edit.new_value,
         Some(TypedValue::Text {
-            value: "Grace".to_string()
+            value: "Grace".to_string().into()
         })
     );
 

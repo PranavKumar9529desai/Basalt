@@ -154,7 +154,10 @@ pub(crate) fn install_cached_vault(
     // app writes after warm boot still publish change batches.
     let publisher = Arc::clone(&session.change_publisher);
     vault.set_change_sink(Arc::new(move |change| publisher.record_app(change)));
-    session.mark_frontmatter_pool_persisted(vault.frontmatter_pool().len());
+    session.mark_vault_strings_persisted(
+        vault.frontmatter_pool().len(),
+        vault.interned_string_count(),
+    );
     *vault_guard = vault;
     *db_guard = Some(db);
     true

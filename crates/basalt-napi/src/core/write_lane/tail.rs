@@ -148,10 +148,10 @@ fn apply_vault_and_db(
             // Snapshot only newly appended pool entries and the batch's
             // already-interned symbol IDs under a short read lock, then drop
             // it BEFORE the redb write transaction so readers never wait on IO.
-            let (delta, pool_len) =
+            let (delta, pool_len, arena_len) =
                 st.frontmatter_pool_delta(note_rows.iter().map(|(_, meta)| meta));
             if upsert_note_rows(&db, writes, stats, &note_rows, &delta) {
-                st.mark_frontmatter_pool_persisted(pool_len);
+                st.mark_vault_strings_persisted(pool_len, arena_len);
             }
         }
     }

@@ -4,8 +4,8 @@
 //! serializing monolithic cache files across 25k notes.
 
 use crate::indexer::FileStamp;
-use crate::note_record::NoteRecord;
-use basalt_graph::NodeId;
+use crate::note_record::{DecodedNoteRow, NoteRecord, RowFields};
+use basalt_graph::{NodeId, StringArena};
 use basalt_types::{AssetInfo, FileMetadata, FrontmatterPool, VaultPath};
 use parking_lot::Mutex;
 use rayon::prelude::*;
@@ -22,7 +22,10 @@ use thiserror::Error;
 ///    33-byte header (mtime, ctime, exact stamp) sharing the flat
 ///    `frontmatter_pool` dictionary; assets and empty directories persist
 ///    alongside.
-pub const DB_VERSION: u32 = 9;
+/// 10: unified `StringArena` persistence (compact length-prefixed chunks +
+///    incremental delta table) and `NodeId`-based note rows; frontmatter pool
+///    holds only frontmatter keys/values.
+pub const DB_VERSION: u32 = 10;
 
 /// redb's builder defaults to a 1 GiB page cache (split 90/10 read/write), so
 /// for a 25k vault whose database is ~33 MB nothing bounds how much of it stays
@@ -52,6 +55,21 @@ const FILE_STAMPS_TABLE: TableDefinition<&str, (u64, u64)> = TableDefinition::ne
 /// its walk began (`seq != baseline`) from untouched rows.
 const FILE_STAMP_SEQ_TABLE: TableDefinition<&str, u64> = TableDefinition::new("file_stamp_seq");
 const FRONTMATTER_POOL_TABLE: TableDefinition<u32, &str> = TableDefinition::new("frontmatter_pool");
+/// Unified string arena persisted as compact length-prefixed chunks keyed by
+/// chunk sequence, with high-water metadata in `string_arena_meta`.
+const STRING_ARENA_META_TABLE: TableDefinition<&str, u64> = TableDefinition::new("string_arena_meta");
+const STRING_ARENA_CHUNKS_TABLE: TableDefinition<u64, &[u8]> = TableDefinition::new("string_arena_chunks");
+/// Compact sequential snapshot of all note rows for fast warm hydration.
+/// Rewritten atomically by `persist_vault`; incremental mutations bump
+/// `NOTES_REV_KEY` so hydration falls back to `notes_metadata` until the next
+/// full persist refreshes the snapshot.
+const NOTES_SNAPSHOT_META_TABLE: TableDefinition<&str, u64> = TableDefinition::new("notes_snapshot_meta");
+const NOTES_SNAPSHOT_CHUNKS_TABLE: TableDefinition<u64, &[u8]> = TableDefinition::new("notes_snapshot_chunks");
+const NOTES_REV_KEY: &str = "notes_rev";
+const SNAPSHOT_REV_KEY: &str = "snapshot_rev";
+const SNAPSHOT_CHUNKS_KEY: &str = "snapshot_chunks";
+const SNAPSHOT_ROWS_KEY: &str = "snapshot_rows";
+const SNAPSHOT_CHUNK_MAX_BYTES: usize = 256 * 1024;
 const NOTES_METADATA_TABLE: TableDefinition<&str, &[u8]> = TableDefinition::new("notes_metadata");
 const ASSETS_TABLE: TableDefinition<&str, &[u8]> = TableDefinition::new("assets");
 const EMPTY_DIRS_TABLE: TableDefinition<&str, u8> = TableDefinition::new("empty_dirs");
@@ -60,7 +78,7 @@ const EMPTY_DIRS_TABLE: TableDefinition<&str, u8> = TableDefinition::new("empty_
 /// `mtime u64 | ctime u64 (u64::MAX = None) | stamp mtime_ns u64 | stamp size u64 | has_stamp u8`.
 /// Keeping timing data in the same row avoids two extra b-trees with duplicate
 /// path keys, which dominated redb file size.
-const NOTE_HEADER_LEN: usize = 33;
+const NOTE_HEADER_LEN: usize = 37;
 const NO_CTIME: u64 = u64::MAX;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -68,6 +86,9 @@ struct NoteHeader {
     mtime: u64,
     ctime: Option<u64>,
     stamp: Option<FileStamp>,
+    /// Pre-resolved unified arena id for the note path, when known at write
+    /// time (`persist_vault`); incremental rows fall back to key lookup.
+    path_id: Option<NodeId>,
 }
 
 impl NoteHeader {
@@ -82,6 +103,7 @@ impl NoteHeader {
         out[16..24].copy_from_slice(&stamp_ns.to_le_bytes());
         out[24..32].copy_from_slice(&stamp_size.to_le_bytes());
         out[32] = has_stamp;
+        out[33..37].copy_from_slice(&self.path_id.map_or(u32::MAX, NodeId::as_u32).to_le_bytes());
         out
     }
 
@@ -94,6 +116,7 @@ impl NoteHeader {
         let stamp_ns = u64::from_le_bytes(bytes[16..24].try_into().ok()?);
         let stamp_size = u64::from_le_bytes(bytes[24..32].try_into().ok()?);
         let has_stamp = bytes[32] != 0;
+        let path_raw = u32::from_le_bytes(bytes[33..37].try_into().ok()?);
         Some(Self {
             mtime,
             ctime: (ctime_raw != NO_CTIME).then_some(ctime_raw),
@@ -101,6 +124,7 @@ impl NoteHeader {
                 mtime_ns: stamp_ns,
                 size: stamp_size,
             }),
+            path_id: NodeId::try_new(path_raw),
         })
     }
 
@@ -111,21 +135,136 @@ impl NoteHeader {
     }
 }
 
-type ParsedNote = (NoteRecord, bool, NoteHeader, u32, u32);
+/// One worker's slice of notes read and decoded in parallel during warm boot.
+#[derive(Default)]
+struct WarmChunk {
+    paths: String,
+    vals: Vec<u8>,
+    rows: Vec<WarmRow>,
+    /// Canonical tag keys parsed in parallel for snapshot rows.
+    tags: Vec<basalt_types::TagKey>,
+    /// Snapshot rows carry their path id in the header and resolve the path
+    /// from the already-loaded arena instead of storing path bytes inline.
+    paths_from_arena: bool,
+}
+
+struct WarmRow {
+    header: NoteHeader,
+    path_start: u32,
+    path_end: u32,
+    val_start: u32,
+    val_end: u32,
+    tag_start: u32,
+    tag_end: u32,
+    /// Frontmatter byte span `(offset, len)` relative to the row value start.
+    frontmatter: Option<(u32, u32)>,
+    /// Symbol `NodeId` byte span `(offset, len)` relative to the row value start.
+    symbols: (u32, u32),
+    tag_len: u32,
+    link_len: u32,
+    embed_len: u32,
+    extras: Option<Box<crate::note_record::NoteExtras>>,
+    leaf_kind: Option<basalt_types::DocumentKind>,
+    invalid: bool,
+}
+
+fn push_warm_row(
+    chunk: &mut WarmChunk,
+    path: &str,
+    value: &[u8],
+    pool_len: u32,
+) -> Result<(), VaultDbError> {
+    let val_start = chunk.vals.len();
+    chunk.vals.extend_from_slice(value);
+    let val_end = chunk.vals.len();
+    let path_start = chunk.paths.len();
+    chunk.paths.push_str(path);
+    let path_end = chunk.paths.len();
+    let row = decode_warm_row(
+        &chunk.vals[val_start..val_end],
+        path_start as u32,
+        path_end as u32,
+        val_start as u32,
+        val_end as u32,
+        pool_len,
+    )?;
+    chunk.rows.push(row);
+    Ok(())
+}
+
+fn decode_warm_row(
+    row_bytes: &[u8],
+    path_start: u32,
+    path_end: u32,
+    val_start: u32,
+    val_end: u32,
+    pool_len: u32,
+) -> Result<WarmRow, VaultDbError> {
+    let Some(header) = NoteHeader::from_bytes(row_bytes) else {
+        return Err(VaultDbError::Serialization(
+            postcard::Error::DeserializeUnexpectedEnd,
+        ));
+    };
+    let mut decoded = DecodedNoteRow::decode_row(&row_bytes[NOTE_HEADER_LEN..])?;
+    let mut invalid = false;
+    if let Some(blob) = decoded.frontmatter {
+        if basalt_types::validate_blob(blob, pool_len).is_err() {
+            decoded.frontmatter = None;
+            invalid = true;
+        }
+    }
+    let base = row_bytes.as_ptr() as usize;
+    let frontmatter = decoded.frontmatter.map(|blob| {
+        let offset = blob.as_ptr() as usize - base;
+        (offset as u32, blob.len() as u32)
+    });
+    let sym_offset = decoded.symbol_bytes.as_ptr() as usize - base;
+    Ok(WarmRow {
+        header,
+        path_start,
+        path_end,
+        val_start,
+        val_end,
+        tag_start: 0,
+        tag_end: 0,
+        frontmatter,
+        symbols: (sym_offset as u32, decoded.symbol_bytes.len() as u32),
+        tag_len: decoded.tag_len,
+        link_len: decoded.link_len,
+        embed_len: decoded.embed_len,
+        extras: decoded.extras.take(),
+        leaf_kind: decoded.leaf_kind,
+        invalid,
+    })
+}
+
+fn bump_notes_rev(write_txn: &mut redb::WriteTransaction) -> Result<(), VaultDbError> {
+    let mut table = write_txn.open_table(NOTES_SNAPSHOT_META_TABLE)?;
+    let rev = table
+        .get(NOTES_REV_KEY)?
+        .map(|value| value.value())
+        .unwrap_or(0)
+        .wrapping_add(1);
+    table.insert(NOTES_REV_KEY, rev)?;
+    Ok(())
+}
 
 fn encode_note_row_into(
     header: NoteHeader,
     record: &NoteRecord,
+    frontmatter: Option<&[u8]>,
+    symbols: &[NodeId],
     buf: &mut Vec<u8>,
 ) -> Result<(), postcard::Error> {
     buf.clear();
     buf.extend_from_slice(&header.to_bytes());
-    record.encode_row(buf)
+    record.encode_row(frontmatter, symbols, buf)
 }
 
-fn encode_note_row(header: NoteHeader, record: &NoteRecord) -> Result<Vec<u8>, postcard::Error> {
+fn encode_note_row_fields(header: NoteHeader, fields: RowFields<'_>) -> Result<Vec<u8>, postcard::Error> {
     let mut buf = Vec::with_capacity(NOTE_HEADER_LEN + 128);
-    encode_note_row_into(header, record, &mut buf)?;
+    buf.extend_from_slice(&header.to_bytes());
+    crate::note_record::encode_row_fields(fields, &mut buf)?;
     Ok(buf)
 }
 
@@ -136,12 +275,21 @@ fn encode_note_row(header: NoteHeader, record: &NoteRecord) -> Result<Vec<u8>, p
 /// full `FrontmatterPool` clone and duplicate symbol insertions on steady saves.
 #[derive(Debug, Default, Clone)]
 pub struct PoolDelta {
+    /// Newly appended `FrontmatterPool` entries `(id, string)`.
     pub appended: Vec<(u32, String)>,
+    /// Newly appended unified `StringArena` entries `(id, string)`.
+    pub arena_appended: Vec<(u32, String)>,
+    /// Pre-resolved unified symbol arena ids for tags/links/embeds in the
+    /// current batch, avoiding duplicate symbol insertion in `VaultDb`.
     pub known_symbols: HashMap<String, u32>,
 }
 
+#[derive(Clone, Copy)]
 enum PoolSync<'a> {
-    Full(&'a FrontmatterPool),
+    Full {
+        pool: &'a FrontmatterPool,
+        arena: Option<&'a StringArena>,
+    },
     Delta(&'a PoolDelta),
     None,
 }
@@ -151,24 +299,16 @@ impl PoolSync<'_> {
         matches!(self, Self::None)
     }
 
-    fn lookup(&self, s: &str) -> Option<u32> {
+    fn lookup_node(&self, s: &str) -> Option<u32> {
         match self {
-            Self::Full(pool) => pool.get(s),
+            Self::Full { arena: Some(arena), .. } => {
+                arena.get_id(s).map(|id| id.as_u32())
+            }
+            Self::Full { arena: None, .. } | Self::None => None,
             Self::Delta(delta) => delta.known_symbols.get(s).copied(),
-            Self::None => None,
         }
     }
 
-    fn min_next_id(&self) -> u32 {
-        match self {
-            Self::Full(pool) => pool.len() as u32,
-            Self::Delta(delta) => delta
-                .appended
-                .last()
-                .map_or(0, |(id, _)| id.saturating_add(1)),
-            Self::None => 0,
-        }
-    }
 }
 
 #[derive(Debug, Error)]
@@ -191,6 +331,8 @@ pub enum VaultDbError {
     Compaction(String),
     #[error("frontmatter pool IDs are not contiguous: expected {expected}, found {found}")]
     FrontmatterPoolGap { expected: u32, found: u32 },
+    #[error("string arena IDs are not contiguous: expected {expected}, found {found}")]
+    StringArenaGap { expected: u32, found: u32 },
     #[error("incompatible database version: found {found}, expected {expected}")]
     VersionMismatch { found: u32, expected: u32 },
 }
@@ -244,7 +386,8 @@ fn is_recoverable_corruption(error: &VaultDbError) -> bool {
         | VaultDbError::Commit(_)
         | VaultDbError::Serialization(_)
         | VaultDbError::Compaction(_)
-        | VaultDbError::FrontmatterPoolGap { .. } => false,
+        | VaultDbError::FrontmatterPoolGap { .. }
+        | VaultDbError::StringArenaGap { .. } => false,
     }
 }
 
@@ -298,6 +441,180 @@ fn read_pool_from_txn(read_txn: &redb::ReadTransaction) -> Result<FrontmatterPoo
         pool.push_loaded(value.value());
     }
     Ok(pool)
+}
+
+const ARENA_LEN_KEY: &str = "len";
+const ARENA_CHUNKS_KEY: &str = "chunks";
+const ARENA_TAIL_ENTRIES_KEY: &str = "tail_entries";
+const ARENA_CHUNK_MAX_BYTES: usize = 32 * 1024;
+
+#[inline]
+fn varint_len(mut value: usize) -> usize {
+    let mut len = 1;
+    while value >= 0x80 {
+        value >>= 7;
+        len += 1;
+    }
+    len
+}
+
+#[inline]
+fn write_len_varint(buf: &mut Vec<u8>, mut value: usize) {
+    loop {
+        let byte = (value & 0x7f) as u8;
+        value >>= 7;
+        if value == 0 {
+            buf.push(byte);
+            return;
+        }
+        buf.push(byte | 0x80);
+    }
+}
+
+#[inline]
+fn read_len_varint(bytes: &[u8], pos: &mut usize) -> Result<usize, postcard::Error> {
+    let mut out = 0u64;
+    for i in 0..10 {
+        let byte = *bytes
+            .get(*pos)
+            .ok_or(postcard::Error::DeserializeUnexpectedEnd)?;
+        *pos += 1;
+        out |= ((byte & 0x7f) as u64) << (7 * i);
+        if byte & 0x80 == 0 {
+            if i == 9 && byte > 1 {
+                return Err(postcard::Error::DeserializeBadVarint);
+            }
+            return usize::try_from(out).map_err(|_| postcard::Error::DeserializeBadVarint);
+        }
+    }
+    Err(postcard::Error::DeserializeBadVarint)
+}
+
+fn arena_len_from_meta(
+    meta_table: &redb::Table<'_, &str, u64>,
+) -> Result<u32, VaultDbError> {
+    let len = meta_table
+        .get(ARENA_LEN_KEY)?
+        .map(|value| value.value())
+        .unwrap_or(0);
+    u32::try_from(len).map_err(|_| VaultDbError::Serialization(postcard::Error::DeserializeBadEncoding))
+}
+
+/// Append strings in id order to the compact persisted arena chunk tail.
+fn append_arena_strings<'a, I>(
+    meta_table: &mut redb::Table<'_, &str, u64>,
+    chunks_table: &mut redb::Table<'_, u64, &[u8]>,
+    entries: I,
+) -> Result<(), VaultDbError>
+where
+    I: IntoIterator<Item = &'a str>,
+{
+    let mut len = meta_table
+        .get(ARENA_LEN_KEY)?
+        .map(|value| value.value())
+        .unwrap_or(0);
+    let mut chunks = meta_table
+        .get(ARENA_CHUNKS_KEY)?
+        .map(|value| value.value())
+        .unwrap_or(0);
+    let mut tail_entries = meta_table
+        .get(ARENA_TAIL_ENTRIES_KEY)?
+        .map(|value| value.value())
+        .unwrap_or(0);
+    let mut tail_key = chunks.saturating_sub(1);
+    let mut tail_buf = if chunks > 0 {
+        let Some(guard) = chunks_table.get(tail_key)? else {
+            return Err(VaultDbError::Serialization(
+                postcard::Error::DeserializeUnexpectedEnd,
+            ));
+        };
+        guard.value().to_vec()
+    } else {
+        Vec::new()
+    };
+    let mut dirty = false;
+    for entry in entries {
+        let encoded_len = varint_len(entry.len()).saturating_add(entry.len());
+        if chunks == 0 {
+            chunks = 1;
+            tail_key = 0;
+            tail_buf.clear();
+            tail_entries = 0;
+        } else if !tail_buf.is_empty()
+            && tail_buf.len().saturating_add(encoded_len) > ARENA_CHUNK_MAX_BYTES
+        {
+            chunks_table.insert(tail_key, tail_buf.as_slice())?;
+            chunks += 1;
+            tail_key = chunks - 1;
+            tail_buf.clear();
+            tail_entries = 0;
+        }
+        write_len_varint(&mut tail_buf, entry.len());
+        tail_buf.extend_from_slice(entry.as_bytes());
+        tail_entries += 1;
+        len += 1;
+        dirty = true;
+    }
+    if !dirty {
+        return Ok(());
+    }
+    chunks_table.insert(tail_key, tail_buf.as_slice())?;
+    meta_table.insert(ARENA_LEN_KEY, len)?;
+    meta_table.insert(ARENA_CHUNKS_KEY, chunks)?;
+    meta_table.insert(ARENA_TAIL_ENTRIES_KEY, tail_entries)?;
+    Ok(())
+}
+
+fn read_arena_from_txn(read_txn: &redb::ReadTransaction) -> Result<StringArena, VaultDbError> {
+    let meta_table = read_txn.open_table(STRING_ARENA_META_TABLE)?;
+    let expected_len = meta_table
+        .get(ARENA_LEN_KEY)?
+        .map(|value| value.value())
+        .unwrap_or(0) as usize;
+    let expected_chunks = meta_table
+        .get(ARENA_CHUNKS_KEY)?
+        .map(|value| value.value())
+        .unwrap_or(0) as usize;
+    let chunks_table = read_txn.open_table(STRING_ARENA_CHUNKS_TABLE)?;
+    if chunks_table.len()? as usize != expected_chunks {
+        return Err(VaultDbError::Serialization(
+            postcard::Error::DeserializeUnexpectedEnd,
+        ));
+    }
+    let mut arena =
+        StringArena::with_capacity_hint(expected_len, expected_len.saturating_mul(16));
+    for (next_chunk, item) in chunks_table.iter()?.enumerate() {
+        let (key, value) = item?;
+        if key.value() != next_chunk as u64 {
+            return Err(VaultDbError::Serialization(
+                postcard::Error::DeserializeBadEncoding,
+            ));
+        }
+        let bytes = value.value();
+        let mut pos = 0usize;
+        while pos < bytes.len() {
+            let len = read_len_varint(bytes, &mut pos)?;
+            let end = pos
+                .checked_add(len)
+                .ok_or(VaultDbError::Serialization(
+                    postcard::Error::DeserializeUnexpectedEnd,
+                ))?;
+            let raw = bytes.get(pos..end).ok_or(VaultDbError::Serialization(
+                postcard::Error::DeserializeUnexpectedEnd,
+            ))?;
+            let text = std::str::from_utf8(raw).map_err(|_| {
+                VaultDbError::Serialization(postcard::Error::DeserializeBadUtf8)
+            })?;
+            arena.push_loaded_unique(text);
+            pos = end;
+        }
+    }
+    if arena.len() != expected_len {
+        return Err(VaultDbError::Serialization(
+            postcard::Error::DeserializeBadEncoding,
+        ));
+    }
+    Ok(arena)
 }
 
 impl VaultDb {
@@ -381,6 +698,10 @@ impl VaultDb {
             version_table.insert("version", DB_VERSION)?;
             let _ = write_txn.open_table(NOTES_METADATA_TABLE)?;
             let _ = write_txn.open_table(FRONTMATTER_POOL_TABLE)?;
+            let _ = write_txn.open_table(STRING_ARENA_META_TABLE)?;
+            let _ = write_txn.open_table(STRING_ARENA_CHUNKS_TABLE)?;
+            let _ = write_txn.open_table(NOTES_SNAPSHOT_META_TABLE)?;
+            let _ = write_txn.open_table(NOTES_SNAPSHOT_CHUNKS_TABLE)?;
             let _ = write_txn.open_table(FILE_STAMPS_TABLE)?;
             let _ = write_txn.open_table(FILE_STAMP_SEQ_TABLE)?;
             let _ = write_txn.open_table(ASSETS_TABLE)?;
@@ -456,7 +777,7 @@ impl VaultDb {
         let mut ordered: Vec<(&String, &FileStamp)> = stamps.iter().collect();
         ordered.sort_unstable_by(|a, b| a.0.cmp(b.0));
         let db = self.db.lock();
-        let write_txn = db.begin_write()?;
+        let mut write_txn = db.begin_write()?;
         {
             let mut notes_table = write_txn.open_table(NOTES_METADATA_TABLE)?;
             let mut extra_table = write_txn.open_table(FILE_STAMPS_TABLE)?;
@@ -499,6 +820,7 @@ impl VaultDb {
                 }
             }
         }
+        bump_notes_rev(&mut write_txn)?;
         write_txn.commit()?;
         Ok(())
     }
@@ -648,6 +970,7 @@ impl VaultDb {
                 }
             }
         }
+        bump_notes_rev(&mut write_txn)?;
         write_txn.commit()?;
         Ok(())
     }
@@ -717,109 +1040,261 @@ impl VaultDb {
 
     /// Read metadata for a single note.
     pub fn get_note_metadata(&self, path: &str) -> Result<Option<FileMetadata>, VaultDbError> {
-        let db = self.db.lock();
-        let read_txn = db.begin_read()?;
-        let table = read_txn.open_table(NOTES_METADATA_TABLE)?;
-        let Some(val) = table.get(path)? else {
-            return Ok(None);
+        let (row, arena) = {
+            let db = self.db.lock();
+            let read_txn = db.begin_read()?;
+            let table = read_txn.open_table(NOTES_METADATA_TABLE)?;
+            let Some(val) = table.get(path)? else {
+                return Ok(None);
+            };
+            let row = val.value().to_vec();
+            drop(table);
+            let arena = read_arena_from_txn(&read_txn)?;
+            (row, arena)
         };
-        let bytes = val.value();
-        if bytes.len() < NOTE_HEADER_LEN {
+        if row.len() < NOTE_HEADER_LEN {
             return Ok(None);
         }
-        let record = NoteRecord::decode_row(&bytes[NOTE_HEADER_LEN..])?;
-        drop(table);
-        let pool = read_pool_from_txn(&read_txn)?;
-        Ok(Some(record.to_metadata(&pool)))
+        let decoded = DecodedNoteRow::decode_row(&row[NOTE_HEADER_LEN..])?;
+        Ok(Some(decoded.to_metadata(&arena)))
     }
 
     /// Read all notes and populate an in-memory `Vault`.
     pub fn populate_vault(&self, vault: &mut crate::Vault) -> Result<(), VaultDbError> {
-        const HYDRATE_CHUNK: usize = 2048;
         let invalid_paths = {
-            let db = self.db.lock();
-            let read_txn = db.begin_read()?;
+            let db_guard = self.db.lock();
+            let db_ref: &Database = &db_guard;
+            let read_txn = db_ref.begin_read()?;
             let pool = read_pool_from_txn(&read_txn)?;
+            let arena = read_arena_from_txn(&read_txn)?;
             vault.frontmatter_pool = pool;
+            vault.arena = arena;
             let pool_len = vault.frontmatter_pool.len() as u32;
 
+            let snapshot_plan = {
+                let meta = read_txn.open_table(NOTES_SNAPSHOT_META_TABLE)?;
+                let srev = meta.get(SNAPSHOT_REV_KEY)?.map(|value| value.value());
+                let nrev = meta
+                    .get(NOTES_REV_KEY)?
+                    .map(|value| value.value())
+                    .unwrap_or(0);
+                let rows_match = meta
+                    .get(SNAPSHOT_ROWS_KEY)?
+                    .map(|value| value.value())
+                    == Some(read_txn.open_table(NOTES_METADATA_TABLE)?.len()?);
+                match srev {
+                    Some(srev) if srev == nrev && rows_match => meta
+                        .get(SNAPSHOT_CHUNKS_KEY)?
+                        .map(|value| value.value()),
+                    _ => None,
+                }
+            };
+            let chunks: Result<Vec<WarmChunk>, VaultDbError> = if let Some(chunk_count) = snapshot_plan {
+                let snap_table = read_txn.open_table(NOTES_SNAPSHOT_CHUNKS_TABLE)?;
+                let snap_table = &snap_table;
+                let arena_ref = &vault.arena;
+                let workers = std::thread::available_parallelism()
+                    .map(|n| n.get())
+                    .unwrap_or(4)
+                    .clamp(1, 8)
+                    .min(chunk_count.max(1) as usize);
+                std::thread::scope(|scope| {
+                    let mut handles = Vec::with_capacity(workers);
+                    for wi in 0..workers {
+                        let first = (wi * chunk_count as usize / workers) as u64;
+                        let last = ((wi + 1) * chunk_count as usize / workers) as u64;
+                        handles.push(scope.spawn(move || -> Result<WarmChunk, VaultDbError> {
+                            let mut chunk = WarmChunk {
+                                paths_from_arena: true,
+                                ..WarmChunk::default()
+                            };
+                            let mut tag_scratch: Vec<basalt_types::TagKey> = Vec::new();
+                            for key in first..last {
+                                let guard = snap_table.get(key)?.ok_or(
+                                    VaultDbError::Serialization(
+                                        postcard::Error::DeserializeUnexpectedEnd,
+                                    ),
+                                )?;
+                                let bytes = guard.value();
+                                let base = chunk.vals.len();
+                                let mut pos = 0usize;
+                                while pos < bytes.len() {
+                                    let row_len = read_len_varint(bytes, &mut pos)?;
+                                    let row_start = base + pos;
+                                    let row_end = row_start.checked_add(row_len).ok_or(
+                                        VaultDbError::Serialization(
+                                            postcard::Error::DeserializeUnexpectedEnd,
+                                        ),
+                                    )?;
+                                    if row_end > base + bytes.len() {
+                                        return Err(VaultDbError::Serialization(
+                                            postcard::Error::DeserializeUnexpectedEnd,
+                                        ));
+                                    }
+                                    let row_slice = &bytes[pos..pos + row_len];
+                                    pos += row_len;
+                                    let mut row = decode_warm_row(
+                                        row_slice,
+                                        0,
+                                        0,
+                                        row_start as u32,
+                                        row_end as u32,
+                                        pool_len,
+                                    )?;
+                                    if row.header.path_id.is_none() {
+                                        return Err(VaultDbError::Serialization(
+                                            postcard::Error::DeserializeBadEncoding,
+                                        ));
+                                    }
+                                    let tag_start = chunk.tags.len() as u32;
+                                    let tag_bytes = row.tag_len as usize * 4;
+                                    let sym_start = row.symbols.0 as usize;
+                                    let sym_end = sym_start + row.symbols.1 as usize;
+                                    if sym_start + tag_bytes > sym_end {
+                                        return Err(VaultDbError::Serialization(
+                                            postcard::Error::DeserializeBadEncoding,
+                                        ));
+                                    }
+                                    tag_scratch.clear();
+                                    for chunk_bytes in
+                                        row_slice[sym_start..sym_start + tag_bytes].as_chunks::<4>().0
+                                    {
+                                        let raw = u32::from_le_bytes(*chunk_bytes);
+                                        let Some(id) = basalt_graph::NodeId::try_new(raw) else {
+                                            continue;
+                                        };
+                                        let Some(text) = arena_ref.get_string(id) else {
+                                            continue;
+                                        };
+                                        if let Ok(key) = basalt_types::TagKey::parse(text) {
+                                            tag_scratch.push(key);
+                                        }
+                                    }
+                                    if tag_scratch.len() > 1 {
+                                        tag_scratch.sort_unstable();
+                                        tag_scratch.dedup();
+                                    }
+                                    chunk.tags.extend_from_slice(&tag_scratch);
+                                    let tag_end = chunk.tags.len() as u32;
+                                    row.tag_start = tag_start;
+                                    row.tag_end = tag_end;
+                                    chunk.rows.push(row);
+                                }
+                                chunk.vals.extend_from_slice(bytes);
+                            }
+                            Ok(chunk)
+                        }));
+                    }
+                    let mut out = Vec::with_capacity(workers);
+                    for handle in handles {
+                        match handle.join() {
+                            Ok(Ok(chunk)) => out.push(chunk),
+                            Ok(Err(error)) => return Err(error),
+                            Err(_) => {
+                                return Err(VaultDbError::Serialization(
+                                    postcard::Error::DeserializeUnexpectedEnd,
+                                ))
+                            }
+                        }
+                    }
+                    Ok(out)
+                })
+            } else {
+                // Fixed lexicographic key-range partitions cover all UTF-8 paths
+                // without a preliminary full-table scan, letting each worker open
+                // its own range over the shared read-only table.
+                const BOUNDS: &[&str] = &[
+                    "B", "D", "F", "H", "J", "L", "N", "P", "R", "T", "V", "X", "Z", "[",
+                ];
+                let range_count = BOUNDS.len() + 1;
+                let table = read_txn.open_table(NOTES_METADATA_TABLE)?;
+                let table = &table;
+                (0..range_count)
+                    .into_par_iter()
+                    .map(|ri| {
+                        let lower = ri.checked_sub(1).map(|idx| BOUNDS[idx]);
+                        let upper = BOUNDS.get(ri).copied();
+                        let start_bound = lower.map_or(std::ops::Bound::Unbounded, std::ops::Bound::Included);
+                        let end_bound = upper.map_or(std::ops::Bound::Unbounded, std::ops::Bound::Excluded);
+                        let iter = table.range::<&str>((start_bound, end_bound))?;
+                        let mut chunk = WarmChunk::default();
+                        for item in iter {
+                            let (k, v) = item?;
+                            push_warm_row(&mut chunk, k.value(), v.value(), pool_len)?;
+                        }
+                        Ok(chunk)
+                    })
+                    .collect()
+            };
+            let chunks = chunks?;
+
             let mut invalid_paths = Vec::new();
-            let mut hydrate_scratch =
-                crate::vault::HydrateScratch::new(vault.frontmatter_pool.len());
-            let mut paths_buf = String::with_capacity(HYDRATE_CHUNK * 64);
-            let mut path_ends: Vec<u32> = Vec::with_capacity(HYDRATE_CHUNK);
-            let mut vals_buf: Vec<u8> = Vec::with_capacity(HYDRATE_CHUNK * 220);
-            let mut val_ends: Vec<u32> = Vec::with_capacity(HYDRATE_CHUNK);
+            let mut hydrate_scratch = crate::vault::HydrateScratch::new();
             vault.begin_note_batch();
             {
                 struct PopulateBatchGuard<'a>(&'a mut crate::Vault);
                 impl Drop for PopulateBatchGuard<'_> {
                     fn drop(&mut self) {
-                        self.0.end_note_batch();
+                        self.0.end_note_batch_hydrated();
                     }
                 }
                 let batch_guard = PopulateBatchGuard(vault);
-                let table = read_txn.open_table(NOTES_METADATA_TABLE)?;
-                batch_guard.0.reserve_for_populate(table.len()? as usize);
-                let mut iter = table.iter()?;
-                loop {
-                    paths_buf.clear();
-                    path_ends.clear();
-                    vals_buf.clear();
-                    val_ends.clear();
-                    while path_ends.len() < HYDRATE_CHUNK {
-                        match iter.next() {
-                            Some(Ok((k, v))) => {
-                                let value = v.value();
-                                paths_buf.push_str(k.value());
-                                path_ends.push(paths_buf.len() as u32);
-                                vals_buf.extend_from_slice(value);
-                                val_ends.push(vals_buf.len() as u32);
-                            }
-                            Some(Err(err)) => return Err(err.into()),
-                            None => break,
-                        }
+                let total_notes = chunks.iter().map(|chunk| chunk.rows.len()).sum();
+                let mut fm_hint = 0usize;
+                let mut sym_hint = 0usize;
+                for chunk in &chunks {
+                    for row in &chunk.rows {
+                        fm_hint += row.frontmatter.map_or(0, |(_, len)| len as usize);
+                        sym_hint += (row.symbols.1 / 4) as usize;
                     }
-                    if path_ends.is_empty() {
-                        break;
-                    }
-                    let parsed: Result<Vec<ParsedNote>, VaultDbError> = (0..path_ends.len())
-                        .into_par_iter()
-                        .map(|i| {
-                            let pstart = if i == 0 { 0 } else { path_ends[i - 1] };
-                            let pend = path_ends[i];
-                            let vstart = if i == 0 { 0 } else { val_ends[i - 1] } as usize;
-                            let vend = val_ends[i] as usize;
-                            let bytes = &vals_buf[vstart..vend];
-                            let Some(header) = NoteHeader::from_bytes(bytes) else {
-                                return Err(VaultDbError::Serialization(
-                                    postcard::Error::DeserializeUnexpectedEnd,
-                                ));
-                            };
-                            let mut record = NoteRecord::decode_row(&bytes[NOTE_HEADER_LEN..])?;
-                            let mut invalid = false;
-                            if let Some(blob) = record.frontmatter() {
-                                if basalt_types::validate_blob(blob.as_slice(), pool_len).is_err() {
-                                    record.clear_invalid_frontmatter();
-                                    invalid = true;
+                }
+                batch_guard.0.reserve_for_populate(total_notes, fm_hint, sym_hint);
+                for chunk in chunks {
+                    let WarmChunk { paths, vals, rows, tags, paths_from_arena } = chunk;
+                    let vals_buf = vals.as_slice();
+                    for mut row in rows {
+                        let path = if paths_from_arena {
+                            None
+                        } else {
+                            Some(&paths[row.path_start as usize..row.path_end as usize])
+                        };
+                        let row_tags = paths_from_arena
+                            .then(|| &tags[row.tag_start as usize..row.tag_end as usize]);
+                        if row.invalid {
+                            if let Some(path) = path {
+                                invalid_paths.push(path.to_owned());
+                            } else if let Some(id) = row.header.path_id {
+                                if let Some(text) = batch_guard.0.interned_string(id.as_u32()) {
+                                    invalid_paths.push(text.to_owned());
                                 }
                             }
-                            Ok((record, invalid, header, pstart, pend))
-                        })
-                        .collect();
-                    for (record, invalid, header, pstart, pend) in parsed? {
-                        let path = &paths_buf[pstart as usize..pend as usize];
-                        if invalid {
-                            invalid_paths.push(path.to_owned());
                         }
-                        batch_guard.0.hydrate_note_record(
+                        let row_bytes =
+                            &vals_buf[row.val_start as usize..row.val_end as usize];
+                        let frontmatter = row.frontmatter.map(|(off, len)| {
+                            &row_bytes[off as usize..(off as usize + len as usize)]
+                        });
+                        let symbols = &row_bytes[row.symbols.0 as usize
+                            ..(row.symbols.0 as usize + row.symbols.1 as usize)];
+                        let decoded = DecodedNoteRow {
+                            frontmatter,
+                            symbol_bytes: symbols,
+                            tag_len: row.tag_len,
+                            link_len: row.link_len,
+                            embed_len: row.embed_len,
+                            extras: row.extras.take(),
+                            leaf_kind: row.leaf_kind,
+                        };
+                        batch_guard.0.hydrate_note_row(
                             path,
-                            record,
-                            Some(header.mtime),
-                            header.ctime,
-                            header.stamp,
+                            row.header.path_id,
+                            decoded,
+                            Some(row.header.mtime),
+                            row.header.ctime,
+                            row.header.stamp,
+                            row_tags,
                             &mut hydrate_scratch,
-                        );
+                        )?;
                     }
                 }
             }
@@ -857,8 +1332,9 @@ impl VaultDb {
     }
 
     /// Persist an in-memory `Vault` to the database in one sorted write
-    /// transaction: note rows (record + header timing/stamp), pool growth,
-    /// assets, empty directories and non-note stamps.
+    /// transaction: note rows (record + header timing/stamp), unified arena
+    /// and frontmatter pool growth, assets, empty directories and non-note
+    /// stamps.
     pub fn persist_vault(
         &self,
         vault: &crate::Vault,
@@ -910,6 +1386,7 @@ impl VaultDb {
                         mtime: mtime.unwrap_or(0),
                         ctime,
                         stamp: Some(stamp),
+                        path_id: None,
                     },
                 ))
             })
@@ -925,6 +1402,36 @@ impl VaultDb {
         let mut write_txn = db.begin_write()?;
         write_txn.set_durability(redb::Durability::Eventual);
         {
+            {
+                let mut arena_meta = write_txn.open_table(STRING_ARENA_META_TABLE)?;
+                let mut arena_chunks = write_txn.open_table(STRING_ARENA_CHUNKS_TABLE)?;
+                let db_arena_len = arena_len_from_meta(&arena_meta)? as usize;
+                let arena_len = vault.arena.len();
+                if arena_len < db_arena_len {
+                    let keys: Vec<u64> = arena_chunks
+                        .iter()?
+                        .map(|item| item.map(|(k, _)| k.value()))
+                        .collect::<Result<_, _>>()?;
+                    for key in keys {
+                        arena_chunks.remove(key)?;
+                    }
+                    arena_meta.insert(ARENA_LEN_KEY, 0u64)?;
+                    arena_meta.insert(ARENA_CHUNKS_KEY, 0u64)?;
+                    arena_meta.insert(ARENA_TAIL_ENTRIES_KEY, 0u64)?;
+                    append_arena_strings(
+                        &mut arena_meta,
+                        &mut arena_chunks,
+                        vault.arena.all_strings(),
+                    )?;
+                } else if arena_len > db_arena_len {
+                    append_arena_strings(
+                        &mut arena_meta,
+                        &mut arena_chunks,
+                        vault.arena.all_strings().skip(db_arena_len),
+                    )?;
+                }
+            }
+
             let mut pool_table = write_txn.open_table(FRONTMATTER_POOL_TABLE)?;
             let db_pool_len = pool_table.len()? as u32;
             for id in db_pool_len..vault.frontmatter_pool.len() as u32 {
@@ -935,6 +1442,14 @@ impl VaultDb {
             }
             drop(pool_table);
 
+            let mut snap_meta_table = write_txn.open_table(NOTES_SNAPSHOT_META_TABLE)?;
+            let mut snap_chunks_table = write_txn.open_table(NOTES_SNAPSHOT_CHUNKS_TABLE)?;
+            let notes_rev = snap_meta_table
+                .get(NOTES_REV_KEY)?
+                .map(|value| value.value())
+                .unwrap_or(0);
+            let mut snap_buf: Vec<u8> = Vec::with_capacity(SNAPSHOT_CHUNK_MAX_BYTES + 1024);
+            let mut snap_chunk_idx = 0u64;
             let mut meta_table = write_txn.open_table(NOTES_METADATA_TABLE)?;
             if meta_table.len()? > 0 {
                 let active_notes: HashSet<&str> =
@@ -979,10 +1494,43 @@ impl VaultDb {
                     mtime: mtime.unwrap_or(0),
                     ctime,
                     stamp: Some(stamp),
+                    path_id: Some(*id),
                 };
-                encode_note_row_into(header, record, &mut row_buf)?;
+                encode_note_row_into(
+                    header,
+                    record,
+                    record.fm_bytes(&vault.fm_bytes),
+                    record.symbol_slice(&vault.note_symbols),
+                    &mut row_buf,
+                )?;
                 meta_table.insert(*path, row_buf.as_slice())?;
+                write_len_varint(&mut snap_buf, row_buf.len());
+                snap_buf.extend_from_slice(&row_buf);
+                if snap_buf.len() >= SNAPSHOT_CHUNK_MAX_BYTES {
+                    snap_chunks_table.insert(snap_chunk_idx, snap_buf.as_slice())?;
+                    snap_chunk_idx += 1;
+                    snap_buf.clear();
+                }
             }
+            if !snap_buf.is_empty() {
+                snap_chunks_table.insert(snap_chunk_idx, snap_buf.as_slice())?;
+                snap_chunk_idx += 1;
+            }
+            let stale_snap_chunks: Vec<u64> = snap_chunks_table
+                .iter()?
+                .map(|item| item.map(|(k, _)| k.value()))
+                .collect::<Result<Vec<u64>, _>>()?
+                .into_iter()
+                .filter(|key| *key >= snap_chunk_idx)
+                .collect();
+            for key in stale_snap_chunks {
+                snap_chunks_table.remove(key)?;
+            }
+            snap_meta_table.insert(SNAPSHOT_REV_KEY, notes_rev)?;
+            snap_meta_table.insert(SNAPSHOT_CHUNKS_KEY, snap_chunk_idx)?;
+            snap_meta_table.insert(SNAPSHOT_ROWS_KEY, note_records.len() as u64)?;
+            drop(snap_chunks_table);
+            drop(snap_meta_table);
             drop(meta_table);
 
             let mut stamps_table = write_txn.open_table(FILE_STAMPS_TABLE)?;
@@ -1223,8 +1771,27 @@ impl VaultDb {
         pool: Option<&FrontmatterPool>,
         stamp_baseline: Option<&HashMap<String, u64>>,
     ) -> Result<(), VaultDbError> {
+        self.apply_batch_changes_with_ctimes_and_stamps_guarded_with_arena(
+            upserts,
+            deletions,
+            pool,
+            None,
+            stamp_baseline,
+        )
+    }
+
+    /// Guarded batch form that also supplies the unified string arena so note
+    /// rows can reference exact `NodeId`s without lazy symbol translation.
+    pub fn apply_batch_changes_with_ctimes_and_stamps_guarded_with_arena(
+        &self,
+        upserts: &[StampedUpsert<'_>],
+        deletions: &[&str],
+        pool: Option<&FrontmatterPool>,
+        arena: Option<&StringArena>,
+        stamp_baseline: Option<&HashMap<String, u64>>,
+    ) -> Result<(), VaultDbError> {
         let sync = match pool {
-            Some(pool) => PoolSync::Full(pool),
+            Some(pool) => PoolSync::Full { pool, arena },
             None => PoolSync::None,
         };
         self.apply_batch_changes_inner(upserts, deletions, sync, stamp_baseline)
@@ -1249,10 +1816,13 @@ impl VaultDb {
         let db = self.db.lock();
         let mut write_txn = db.begin_write()?;
         write_txn.set_durability(redb::Durability::Eventual);
+        if !upserts.is_empty() || !deletions.is_empty() {
+            bump_notes_rev(&mut write_txn)?;
+        }
         {
             let mut pool_table = write_txn.open_table(FRONTMATTER_POOL_TABLE)?;
             match pool {
-                PoolSync::Full(pool) => {
+                PoolSync::Full { pool, .. } => {
                     let db_len = pool_table.len()? as u32;
                     for id in db_len..pool.len() as u32 {
                         pool_table.insert(id, pool.get_str(id).expect("pool index is valid"))?;
@@ -1278,6 +1848,69 @@ impl VaultDb {
                 }
                 PoolSync::None => {}
             }
+
+            let mut arena_meta = write_txn.open_table(STRING_ARENA_META_TABLE)?;
+            let mut arena_chunks = write_txn.open_table(STRING_ARENA_CHUNKS_TABLE)?;
+            match pool {
+                PoolSync::Full {
+                    arena: Some(arena), ..
+                } => {
+                    let db_len = arena_len_from_meta(&arena_meta)? as usize;
+                    let arena_len = arena.len();
+                    if arena_len < db_len {
+                        let keys: Vec<u64> = arena_chunks
+                            .iter()?
+                            .map(|item| item.map(|(k, _)| k.value()))
+                            .collect::<Result<_, _>>()?;
+                        for key in keys {
+                            arena_chunks.remove(key)?;
+                        }
+                        arena_meta.insert(ARENA_LEN_KEY, 0u64)?;
+                        arena_meta.insert(ARENA_CHUNKS_KEY, 0u64)?;
+                        arena_meta.insert(ARENA_TAIL_ENTRIES_KEY, 0u64)?;
+                        append_arena_strings(
+                            &mut arena_meta,
+                            &mut arena_chunks,
+                            arena.all_strings(),
+                        )?;
+                    } else if arena_len > db_len {
+                        append_arena_strings(
+                            &mut arena_meta,
+                            &mut arena_chunks,
+                            arena.all_strings().skip(db_len),
+                        )?;
+                    }
+                }
+                PoolSync::Delta(delta) => {
+                    if !delta.arena_appended.is_empty() {
+                        let mut expected = arena_len_from_meta(&arena_meta)?;
+                        let mut pending: Vec<&str> = Vec::new();
+                        for (id, value) in &delta.arena_appended {
+                            if *id < expected {
+                                continue;
+                            }
+                            if *id > expected {
+                                return Err(VaultDbError::StringArenaGap {
+                                    expected,
+                                    found: *id,
+                                });
+                            }
+                            pending.push(value.as_str());
+                            expected += 1;
+                        }
+                        if !pending.is_empty() {
+                            append_arena_strings(
+                                &mut arena_meta,
+                                &mut arena_chunks,
+                                pending,
+                            )?;
+                        }
+                    }
+                }
+                PoolSync::Full { arena: None, .. } | PoolSync::None => {}
+            }
+            let mut next_arena_id = arena_len_from_meta(&arena_meta)?;
+
             let mut meta_table = write_txn.open_table(NOTES_METADATA_TABLE)?;
 
             let stamps_requested =
@@ -1329,10 +1962,8 @@ impl VaultDb {
                 None => None,
             };
 
-            let db_pool_len = pool_table.len()? as u32;
-            let mut next_symbol_id = db_pool_len.max(pool.min_next_id());
-            let mut extra_symbols: HashMap<String, u32> = HashMap::new();
-            let mut db_pool_loaded = false;
+            let mut extra_nodes: HashMap<String, u32> = HashMap::new();
+            let mut arena_loaded = false;
             for &idx in &upsert_order {
                 let &(path, mtime, ctime, stamp, meta) = &upserts[idx];
                 if let Some(baseline) = stamp_baseline {
@@ -1351,7 +1982,10 @@ impl VaultDb {
                     .get(path)?
                     .and_then(|guard| NoteHeader::from_bytes(guard.value()))
                     .unwrap_or_default();
-                let mut symbol_cache: HashMap<&str, u32> = HashMap::new();
+
+                let mut symbols: Vec<NodeId> = Vec::with_capacity(
+                    meta.tags.len() + meta.links.len() + meta.embeds.len(),
+                );
                 for s in meta
                     .tags
                     .iter()
@@ -1359,48 +1993,108 @@ impl VaultDb {
                     .chain(meta.embeds.iter())
                     .map(|s| s.as_str())
                 {
-                    if symbol_cache.contains_key(s) {
-                        continue;
-                    }
-                    let id = if let Some(id) = pool.lookup(s) {
-                        id
-                    } else if let Some(&id) = extra_symbols.get(s) {
-                        id
-                    } else {
-                        // Lazily consult existing DB pool entries before
-                        // minting a new ID so callers without an in-memory
-                        // pool never append duplicate symbols.
-                        if !db_pool_loaded {
-                            for item in pool_table.iter()? {
-                                let (existing_id, existing_str) = item?;
-                                extra_symbols
-                                    .entry(existing_str.value().to_owned())
-                                    .or_insert(existing_id.value());
-                            }
-                            db_pool_loaded = true;
-                        }
-                        if let Some(&id) = extra_symbols.get(s) {
-                            id
+                    let mut resolved: Option<u32> = None;
+                    if let Some(id) = pool.lookup_node(s) {
+                        if id < next_arena_id {
+                            resolved = Some(id);
+                        } else if id == next_arena_id {
+                            append_arena_strings(
+                                &mut arena_meta,
+                                &mut arena_chunks,
+                                std::iter::once(s),
+                            )?;
+                            next_arena_id = next_arena_id.saturating_add(1);
+                            resolved = Some(id);
                         } else {
-                            let id = next_symbol_id;
-                            next_symbol_id = next_symbol_id.saturating_add(1);
-                            pool_table.insert(id, s)?;
-                            extra_symbols.insert(s.to_owned(), id);
-                            id
+                            return Err(VaultDbError::StringArenaGap {
+                                expected: next_arena_id,
+                                found: id,
+                            });
+                        }
+                    }
+                    let id = match resolved {
+                        Some(id) => id,
+                        None => {
+                            if let Some(&id) = extra_nodes.get(s) {
+                                id
+                            } else {
+                                if !arena_loaded {
+                                    let mut id = 0u32;
+                                    for item in arena_chunks.iter()? {
+                                        let (_, value) = item?;
+                                        let bytes = value.value();
+                                        let mut pos = 0usize;
+                                        while pos < bytes.len() {
+                                            let len = read_len_varint(bytes, &mut pos)?;
+                                            let end = pos.checked_add(len).ok_or(
+                                                VaultDbError::Serialization(
+                                                    postcard::Error::DeserializeUnexpectedEnd,
+                                                ),
+                                            )?;
+                                            let raw = bytes.get(pos..end).ok_or(
+                                                VaultDbError::Serialization(
+                                                    postcard::Error::DeserializeUnexpectedEnd,
+                                                ),
+                                            )?;
+                                            let text = std::str::from_utf8(raw).map_err(|_| {
+                                                VaultDbError::Serialization(
+                                                    postcard::Error::DeserializeBadUtf8,
+                                                )
+                                            })?;
+                                            extra_nodes
+                                                .entry(text.to_owned())
+                                                .or_insert(id);
+                                            id = id.saturating_add(1);
+                                            pos = end;
+                                        }
+                                    }
+                                    arena_loaded = true;
+                                }
+                                if let Some(&id) = extra_nodes.get(s) {
+                                    id
+                                } else {
+                                    let id = next_arena_id;
+                                    append_arena_strings(
+                                        &mut arena_meta,
+                                        &mut arena_chunks,
+                                        std::iter::once(s),
+                                    )?;
+                                    next_arena_id = next_arena_id.saturating_add(1);
+                                    extra_nodes.insert(s.to_owned(), id);
+                                    id
+                                }
+                            }
                         }
                     };
-                    symbol_cache.insert(s, id);
+                    let node = NodeId::try_new(id).ok_or(VaultDbError::Serialization(
+                        postcard::Error::DeserializeBadEncoding,
+                    ))?;
+                    symbols.push(node);
                 }
-                let record =
-                    NoteRecord::from_metadata_with_ids(NodeId::default(), meta.clone(), |s| {
-                        *symbol_cache.get(s).expect("symbol interned above")
-                    });
+
+                let tag_len = meta.tags.len() as u32;
+                let link_len = meta.links.len() as u32;
+                let embed_len = meta.embeds.len() as u32;
                 let header = NoteHeader {
                     mtime,
                     ctime: ctime.or(old_header.ctime),
                     stamp: stamp.or(old_header.stamp),
+                    path_id: None,
                 };
-                let row = encode_note_row(header, &record)?;
+                let row = encode_note_row_fields(
+                    header,
+                    RowFields {
+                        frontmatter: meta.frontmatter.as_ref().map(|blob| blob.as_slice()),
+                        symbols: &symbols,
+                        tag_len,
+                        link_len,
+                        embed_len,
+                        aliases: meta.aliases.as_slice(),
+                        inline_fields: meta.inline_fields.as_slice(),
+                        tasks: meta.tasks.as_slice(),
+                        leaf_kind: meta.leaf_kind,
+                    },
+                )?;
                 meta_table.insert(path, row.as_slice())?;
                 if stamp.is_some() {
                     if let Some(seq) = &mut seq_table {
@@ -1481,6 +2175,29 @@ impl VaultDb {
             &expanded,
             deletions,
             pool,
+            stamp_baseline,
+        )
+    }
+
+    /// Guarded batch form carrying both the frontmatter pool and unified
+    /// string arena for incremental indexing syncs.
+    pub fn apply_batch_changes_guarded_with_arena(
+        &self,
+        upserts: &[NoteUpsert<'_>],
+        deletions: &[&str],
+        pool: Option<&FrontmatterPool>,
+        arena: Option<&StringArena>,
+        stamp_baseline: Option<&HashMap<String, u64>>,
+    ) -> Result<(), VaultDbError> {
+        let expanded: Vec<StampedUpsert<'_>> = upserts
+            .iter()
+            .map(|&(p, m, meta)| (p, m, None, None, meta))
+            .collect();
+        self.apply_batch_changes_with_ctimes_and_stamps_guarded_with_arena(
+            &expanded,
+            deletions,
+            pool,
+            arena,
             stamp_baseline,
         )
     }
@@ -2089,6 +2806,7 @@ mod tests {
         }
         let delta = PoolDelta {
             appended,
+            arena_appended: Vec::new(),
             known_symbols,
         };
         db.apply_batch_changes_with_pool_delta(&[("a.md", 200, None, None, &meta2)], &[], &delta)
@@ -2131,6 +2849,7 @@ mod tests {
         let meta = FileMetadata::new();
         let gapped_delta = PoolDelta {
             appended: vec![(5, "gap".to_string())],
+            arena_appended: Vec::new(),
             known_symbols: HashMap::new(),
         };
         let err = db
@@ -2186,4 +2905,221 @@ mod tests {
             Some(stamp)
         );
     }
+
+    #[test]
+    fn v10_roundtrip_snapshot_and_incremental_mutations() {
+        let tmp = NamedTempFile::new().unwrap();
+        let db = VaultDb::open_or_create(tmp.path()).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join("alpha.md"),
+            "---\ntitle: Alpha\ntags: [alpha]\n---\n#bodyalpha [[beta.md]] ![[pic.png]]\nAuthor:: Ada\n- [ ] one task\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.path().join("beta.md"),
+            "---\ntitle: Beta\ntags: [beta]\n---\n[[alpha.md]] #bodybeta",
+        )
+        .unwrap();
+        std::fs::write(dir.path().join("gamma.md"), "plain #gamma").unwrap();
+
+        let mut vault = crate::indexer::index_directory(dir.path());
+        // FrontmatterPool holds only frontmatter keys/values; note symbols live
+        // in the unified arena solely.
+        assert!(vault.frontmatter_pool().get("bodyalpha").is_none());
+        assert!(vault.frontmatter_pool().get("beta.md").is_none());
+        assert!(vault.frontmatter_pool().get("pic.png").is_none());
+        assert!(vault.interned_id("bodyalpha").is_some());
+        assert!(vault.interned_id("beta.md").is_some());
+
+        db.persist_vault(&vault, dir.path()).unwrap();
+        {
+            let guard = db.db.lock();
+            let txn = guard.begin_read().unwrap();
+            let snap = txn.open_table(NOTES_SNAPSHOT_META_TABLE).unwrap();
+            assert!(snap.get(SNAPSHOT_CHUNKS_KEY).unwrap().is_some());
+            assert_eq!(
+                snap.get(SNAPSHOT_REV_KEY).unwrap().map(|v| v.value()),
+                snap.get(NOTES_REV_KEY).unwrap().map(|v| v.value()).or(Some(0))
+            );
+        }
+
+        let mut restored = crate::Vault::new();
+        db.populate_vault(&mut restored).unwrap();
+        assert_eq!(restored.note_count(), vault.note_count());
+        assert_eq!(restored.note_paths(), vault.note_paths());
+        for path in vault.note_paths() {
+            assert_eq!(
+                restored.file_metadata(&path),
+                vault.file_metadata(&path),
+                "round-trip metadata for {path}"
+            );
+            assert_eq!(
+                restored.get_timestamps(&path),
+                vault.get_timestamps(&path),
+                "round-trip timestamps for {path}"
+            );
+            assert_eq!(
+                restored.observed_stamp(&path),
+                vault.observed_stamp(&path),
+                "round-trip observed stamp for {path}"
+            );
+        }
+        assert_eq!(restored.tag_counts(), vault.tag_counts());
+        assert_eq!(
+            restored.backlink_sources("beta.md"),
+            vault.backlink_sources("beta.md")
+        );
+
+        // Incremental single-note save appends to the persisted arena and
+        // invalidates the snapshot so hydration falls back to live rows.
+        vault.add_note(
+            "alpha.md",
+            "---\ntitle: Alpha edited\ntags: [alpha, edited]\n---\n#newtag [[gamma]] ![[pic.png]]",
+        );
+        let edited_meta = vault.file_metadata("alpha.md").unwrap();
+        db.apply_batch_changes_guarded_with_arena(
+            &[("alpha.md", 500, &edited_meta)],
+            &[],
+            Some(vault.frontmatter_pool()),
+            Some(&vault.arena),
+            None,
+        )
+        .unwrap();
+        assert_eq!(db.get_note_metadata("alpha.md").unwrap(), Some(edited_meta.clone()));
+        let mut after_edit = crate::Vault::new();
+        db.populate_vault(&mut after_edit).unwrap();
+        assert_eq!(
+            after_edit.file_metadata("alpha.md"),
+            Some(edited_meta.clone())
+        );
+        assert_eq!(after_edit.get_mtime("alpha.md"), Some(500));
+        assert_eq!(after_edit.get_timestamps("beta.md"), vault.get_timestamps("beta.md"));
+
+        // Incremental delete.
+        db.delete_notes(&["beta.md"]).unwrap();
+        assert!(db.get_note_metadata("beta.md").unwrap().is_none());
+        let mut after_delete = crate::Vault::new();
+        db.populate_vault(&mut after_delete).unwrap();
+        assert!(after_delete.metadata("beta.md").is_none());
+        assert_eq!(
+            after_delete.file_metadata("alpha.md"),
+            Some(edited_meta.clone())
+        );
+        assert_eq!(after_delete.file_metadata("gamma.md"), vault.file_metadata("gamma.md"));
+
+        // Incremental rename (upsert new path + delete old path atomically).
+        let gamma_meta = vault.file_metadata("gamma.md").unwrap();
+        db.apply_batch_changes_guarded_with_arena(
+            &[("renamed.md", 700, &gamma_meta)],
+            &["gamma.md"],
+            Some(vault.frontmatter_pool()),
+            Some(&vault.arena),
+            None,
+        )
+        .unwrap();
+        assert!(db.get_note_metadata("gamma.md").unwrap().is_none());
+        assert_eq!(db.get_note_metadata("renamed.md").unwrap(), Some(gamma_meta.clone()));
+        let mut after_rename = crate::Vault::new();
+        db.populate_vault(&mut after_rename).unwrap();
+        assert!(after_rename.metadata("gamma.md").is_none());
+        assert_eq!(
+            after_rename.file_metadata("renamed.md"),
+            Some(gamma_meta)
+        );
+    }
+
+    #[test]
+    fn v9_database_is_rebuilt_as_v10() {
+        let tmp = NamedTempFile::new().unwrap();
+        let db = VaultDb::open_or_create(tmp.path()).unwrap();
+        db.upsert_note("old.md", 10, &FileMetadata::new(), None).unwrap();
+        drop(db);
+
+        let old_db = Database::open(tmp.path()).unwrap();
+        let write_txn = old_db.begin_write().unwrap();
+        {
+            let mut versions = write_txn.open_table(META_VERSION_TABLE).unwrap();
+            versions.insert("version", 9).unwrap();
+        }
+        write_txn.commit().unwrap();
+        drop(old_db);
+
+        let rebuilt = VaultDb::open_or_create(tmp.path()).unwrap();
+        assert!(rebuilt.get_note_metadata("old.md").unwrap().is_none());
+        drop(rebuilt);
+        let check = Database::open(tmp.path()).unwrap();
+        let txn = check.begin_read().unwrap();
+        let versions = txn.open_table(META_VERSION_TABLE).unwrap();
+        assert_eq!(versions.get("version").unwrap().unwrap().value(), DB_VERSION);
+    }
+
+    #[test]
+    fn large_snapshot_and_arena_chunks_round_trip() {
+        let tmp = NamedTempFile::new().unwrap();
+        let db = VaultDb::open_or_create(tmp.path()).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let mut vault = crate::Vault::new();
+        for i in 0..300 {
+            let tag = format!("longtag{i:03}{}", "z".repeat(220));
+            let content = format!(
+                "---\ntitle: Note {i}\ntags: [{}]\n---\n[[target-{i}.md]] #{} \n- [ ] {}\n",
+                tag,
+                tag,
+                "t".repeat(1200)
+            );
+            vault.add_note(&format!("folder/note-{i:03}.md"), &content);
+        }
+        db.persist_vault(&vault, dir.path()).unwrap();
+        {
+            let guard = db.db.lock();
+            let txn = guard.begin_read().unwrap();
+            let snap_meta = txn.open_table(NOTES_SNAPSHOT_META_TABLE).unwrap();
+            assert!(snap_meta.get(SNAPSHOT_CHUNKS_KEY).unwrap().unwrap().value() > 1);
+            let snap_chunks = txn.open_table(NOTES_SNAPSHOT_CHUNKS_TABLE).unwrap();
+            assert!(snap_chunks.len().unwrap() > 1);
+            let arena_meta = txn.open_table(STRING_ARENA_META_TABLE).unwrap();
+            assert!(arena_meta.get(ARENA_CHUNKS_KEY).unwrap().unwrap().value() > 1);
+        }
+        drop(db);
+        let db = VaultDb::open_or_create(tmp.path()).unwrap();
+        let mut restored = crate::Vault::new();
+        db.populate_vault(&mut restored).unwrap();
+        assert_eq!(restored.note_count(), vault.note_count());
+        for i in [0usize, 149, 299] {
+            let path = format!("folder/note-{i:03}.md");
+            assert_eq!(
+                restored.file_metadata(&path),
+                vault.file_metadata(&path),
+                "metadata for {path}"
+            );
+        }
+    }
+
+    #[test]
+    fn pool_delta_rejects_non_contiguous_arena_gap() {
+        let tmp = NamedTempFile::new().unwrap();
+        let db = VaultDb::open_or_create(tmp.path()).unwrap();
+        let meta = FileMetadata::new();
+        let delta = PoolDelta {
+            appended: Vec::new(),
+            arena_appended: vec![(2, "gap".to_string())],
+            known_symbols: HashMap::new(),
+        };
+        let err = db
+            .apply_batch_changes_with_pool_delta(
+                &[("a.md", 10, None, None, &meta)],
+                &[],
+                &delta,
+            )
+            .unwrap_err();
+        assert!(matches!(
+            err,
+            VaultDbError::StringArenaGap {
+                expected: 0,
+                found: 2
+            }
+        ));
+    }
+
 }

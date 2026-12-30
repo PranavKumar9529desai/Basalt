@@ -20,7 +20,7 @@ pub(crate) struct TaskGrammarOutcome {
 
 fn task_value_text(value: &TypedValue) -> Option<String> {
     match value {
-        TypedValue::Text { value } | TypedValue::Date { value } => Some(value.clone()),
+        TypedValue::Text { value } | TypedValue::Date { value } => Some(value.to_string()),
         _ => None,
     }
 }
@@ -132,7 +132,7 @@ fn is_valid_task_date(text: &str) -> bool {
 
 fn date_value(text: &str) -> TypedValue {
     TypedValue::Date {
-        value: text.to_string(),
+        value: text.to_string().into(),
     }
 }
 
@@ -140,10 +140,10 @@ fn task_line_value(parsed: &TaskLineRef<'_>, key: &str) -> Option<TypedValue> {
     let signifiers = &parsed.signifiers;
     match key {
         "description" => Some(TypedValue::Text {
-            value: parsed.description.clone(),
+            value: parsed.description.clone().into(),
         }),
         "status" => Some(TypedValue::Text {
-            value: parsed.status.name().to_string(),
+            value: parsed.status.name().to_string().into(),
         }),
         "checked" => Some(TypedValue::Checkbox {
             value: !matches!(parsed.status, TaskStatus::Todo),
@@ -152,7 +152,7 @@ fn task_line_value(parsed: &TaskLineRef<'_>, key: &str) -> Option<TypedValue> {
             value: parsed.status == TaskStatus::Done,
         }),
         "priority" => Some(TypedValue::Text {
-            value: signifiers.priority.unwrap_or_default().name().to_string(),
+            value: signifiers.priority.unwrap_or_default().name().to_string().into(),
         }),
         "due" => signifiers.due.map(date_value),
         "created" => signifiers.created.map(date_value),
@@ -163,14 +163,14 @@ fn task_line_value(parsed: &TaskLineRef<'_>, key: &str) -> Option<TypedValue> {
             .recurrence
             .as_deref()
             .map(|text| TypedValue::Text {
-                value: text.to_string(),
+                value: text.to_string().into(),
             }),
         "tags" => Some(TypedValue::List {
             items: signifiers
                 .tags
                 .iter()
                 .map(|tag| TypedValue::Text {
-                    value: format!("#{}", tag.trim_start_matches('#')),
+                    value: format!("#{}", tag.trim_start_matches('#')).into(),
                 })
                 .collect(),
         }),
@@ -428,7 +428,7 @@ pub(crate) fn mutate_task_line_grammar(
         && !matches!(parsed.status, TaskStatus::Todo | TaskStatus::Done)
     {
         previous_value = Some(TypedValue::Text {
-            value: parsed.status.name().to_string(),
+            value: parsed.status.name().to_string().into(),
         });
     }
 
