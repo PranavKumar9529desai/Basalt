@@ -1,11 +1,11 @@
 /*
  * Unified pointer drag chrome (ADR-0139). Geometry arrives from inline
  * styles written by the overlay; this sheet paints the shield, the morphing
- * drop box and the fake-target clone with sat tokens only. The fake-target
- * container recreates the pane's ancestor class chain (`.workspace` →
- * `.mod-root` / `.mod-sidedock` → `.workspace-split`) so descendant rules
- * style the clone exactly like the real pane; only the clone itself paints
- * and positions. Geometry (transform, width, height) is the only thing transitioned.
+ * drop box and the fake-target preview with sat tokens only. The preview
+ * shell carries `.mod-root` / `.mod-sidedock` context for pane descendant
+ * rules, while the fixed preview overlay owns geometry and the cloned pane
+ * fills it as a normal child. Geometry (transform, width, height) is the only
+ * thing transitioned.
  */
 
 .workspace-drag-shield {
@@ -23,7 +23,7 @@
  * with width/height, and morphed between targets by one 100 ms transition.
  */
 .workspace-drop-overlay,
-.workspace-fake-target-overlay.workspace-fake-target-overlay {
+.workspace-fake-target-overlay {
   position: fixed;
   left: 0;
   top: 0;
@@ -66,12 +66,11 @@
   background-color: var(--sat-accent-primary);
 }
 
-/* Ancestor-chain wrapper: a static anchor for the fixed clone. It carries no
-   geometry of its own (the clone is positioned against the viewport) and
-   must never get `transform` or `will-change: transform`: that would make it
-   the containing block of the fixed clone and offset the clone by the
-   wrapper's own translation a second time. */
-.workspace-fake-target-container.workspace-fake-target-container {
+/* Preview shell: a zero-size fixed anchor carrying the pane's semantic
+   context (`.mod-root` / `.mod-sidedock`). It never transforms and has no
+   overflow, so it cannot become a containing block or clip the fixed overlay
+   that it holds. */
+.workspace-fake-target-container {
   position: fixed;
   left: 0;
   top: 0;
@@ -81,10 +80,12 @@
   pointer-events: none;
 }
 
-/* The clone of the real pane: its own tab header and leaf content stay
-   visible beside the drop zone. `contain: strict` keeps the per-frame
-   width/height transition from relayouting the editor subtree. */
-.workspace-fake-target-overlay.workspace-fake-target-overlay {
+/* The positioned preview carrying the split-complement rect. The cloned pane
+   is a normal child filling it, so `.workspace-split > .workspace-tabs` can
+   never style the preview regardless of stylesheet order. `contain: strict`
+   keeps the per-frame width/height transition from relayouting the editor
+   subtree. */
+.workspace-fake-target-overlay {
   z-index: 95;
   overflow: hidden;
   contain: strict;
@@ -93,6 +94,11 @@
   background-color: var(--sat-surface-1);
   color: var(--sat-text-primary);
   box-shadow: var(--sat-shadow-md);
+}
+
+.workspace-fake-target-overlay > * {
+  width: 100%;
+  height: 100%;
 }
 
 /* Stand-in for an iframe inside the clone (frames cannot be cloned). */
@@ -165,7 +171,7 @@ body.is-grabbing [data-slot="tooltip-content"] {
 
 @media (prefers-reduced-motion: reduce) {
   .workspace-drop-overlay,
-  .workspace-fake-target-overlay.workspace-fake-target-overlay {
+  .workspace-fake-target-overlay {
     transition: none;
   }
 }

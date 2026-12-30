@@ -600,10 +600,29 @@ describe("stacked spine layout", () => {
   });
 });
 
+function splitTarget(
+  tabs: WorkspaceTabs,
+  rect: { x: number; y: number; width: number; height: number },
+  side: DropTarget["side"] = "main",
+): DropTarget {
+  return {
+    kind: "split",
+    direction: "right",
+    side,
+    tabs,
+    overlayRect: rect,
+    rect,
+    complementRect: rect,
+    insertIndex: null,
+    pill: false,
+  };
+}
+
 describe("drop overlay fake target", () => {
-  it("shows a clone of the pane with its content and lands on the complement rect", () => {
+  it("positions a preview overlay that contains the cloned pane at 100%", () => {
     const tabs = new WorkspaceTabs({ id: "pane-fake" });
     const leaf = makeLeaf("leaf-fake");
+    leaf.contentEl.textContent = "pane body";
     tabs.insertChild(leaf);
     const frame = document.createElement("iframe");
     frame.src = "about:blank";
@@ -613,31 +632,87 @@ describe("drop overlay fake target", () => {
     document.body.append(overlayHost);
     const overlay = new DropOverlay({ host: overlayHost });
     const rect = { x: 50, y: 0, width: 100, height: 200 };
-    const target: DropTarget = {
-      kind: "split",
-      direction: "right",
-      side: "main",
-      tabs,
-      overlayRect: rect,
-      rect,
-      complementRect: rect,
-      insertIndex: null,
-      pill: false,
-    };
-    overlay.setTarget(target);
+    overlay.setTarget(splitTarget(tabs, rect));
 
-    const fake = overlay.fakeTargetEl;
-    expect(fake).not.toBeNull();
-    expect(fake?.classList.contains("workspace-tabs")).toBe(true);
-    expect(fake?.querySelector("iframe")).toBeNull();
-    expect(fake?.querySelector(".workspace-fake-target-placeholder")).not.toBeNull();
-    expect(fake?.style.transform).toBe("translate(50px, 0px)");
-    expect(fake?.style.width).toBe("100px");
+    const shell = overlay.fakeTargetContainerEl;
+    const preview = overlay.fakeTargetEl;
+    expect(shell).not.toBeNull();
+    expect(preview).not.toBeNull();
+    expect(shell?.classList.contains("workspace-fake-target-container")).toBe(true);
+    expect(shell?.classList.contains("mod-root")).toBe(true);
+    expect(preview?.parentElement).toBe(shell);
+    expect(preview?.classList.contains("workspace-fake-target-overlay")).toBe(true);
+    expect(preview?.classList.contains("workspace-tabs")).toBe(false);
+    expect(preview?.style.transform).toBe("translate(50px, 0px)");
+    expect(preview?.style.width).toBe("100px");
+    expect(preview?.style.height).toBe("200px");
+    expect(preview?.hasAttribute("inert")).toBe(true);
+
+    const clone = preview?.firstElementChild as HTMLElement | null;
+    expect(clone?.classList.contains("workspace-tabs")).toBe(true);
+    expect(clone?.classList.contains("workspace-fake-target-overlay")).toBe(false);
+    expect(clone?.getAttribute("data-workspace-item-id")).toBeNull();
+    expect(clone?.querySelector("[data-leaf-id]")).toBeNull();
+    expect(clone?.querySelector("[id]")).toBeNull();
+    expect(clone?.querySelector("iframe")).toBeNull();
+    expect(clone?.querySelector(".workspace-fake-target-placeholder")).not.toBeNull();
+    expect(clone?.textContent).toContain("pane body");
     expect(tabs.containerEl.style.opacity).toBe("0");
 
     overlay.dispose();
     expect(overlay.fakeTargetEl).toBeNull();
+    expect(overlay.fakeTargetContainerEl).toBeNull();
     expect(tabs.containerEl.style.opacity).toBe("");
+    overlayHost.remove();
+  });
+
+  it("reuses the preview within a pane and carries sidedock context", () => {
+    const tabs = new WorkspaceTabs({ id: "pane-fake" });
+    tabs.insertChild(makeLeaf("leaf-fake"));
+    const overlayHost = document.createElement("div");
+    document.body.append(overlayHost);
+    const overlay = new DropOverlay({ host: overlayHost });
+    const first = { x: 400, y: 0, width: 300, height: 600 };
+    overlay.setTarget(splitTarget(tabs, first, "left"));
+
+    const shell = overlay.fakeTargetContainerEl;
+    const preview = overlay.fakeTargetEl;
+    const clone = preview?.firstElementChild;
+    expect(shell?.classList.contains("mod-sidedock")).toBe(true);
+    expect(shell?.classList.contains("is-in-sidebar")).toBe(true);
+    expect(preview?.classList.contains("is-in-sidebar")).toBe(true);
+    expect(preview?.style.transform).toBe("translate(400px, 0px)");
+
+    overlay.setTarget(splitTarget(tabs, { x: 420, y: 0, width: 280, height: 600 }, "left"));
+    expect(overlay.fakeTargetContainerEl).toBe(shell);
+    expect(overlay.fakeTargetEl).toBe(preview);
+    expect(preview?.firstElementChild).toBe(clone);
+    expect(preview?.style.transform).toBe("translate(420px, 0px)");
+    expect(preview?.style.width).toBe("280px");
+
+    overlay.hideTarget();
+    expect(overlay.fakeTargetEl).toBeNull();
+    expect(overlay.fakeTargetContainerEl).toBeNull();
+    expect(tabs.containerEl.style.opacity).toBe("");
+    overlayHost.remove();
+  });
+
+  it("moves the drag ghost directly to pointer coordinates", () => {
+    const tabs = new WorkspaceTabs({ id: "pane-ghost" });
+    const leaf = makeLeaf("leaf-ghost");
+    tabs.insertChild(leaf);
+    const overlayHost = document.createElement("div");
+    document.body.append(overlayHost);
+    const overlay = new DropOverlay({ host: overlayHost });
+
+    overlay.showGhost(leaf, 10, 20);
+    expect(overlay.ghostEl?.style.transform).toBe("translate(10px, 20px)");
+    expect(overlay.ghostEl?.textContent).toContain("leaf-ghost");
+    overlay.moveGhost(35, 45);
+    expect(overlay.ghostEl?.style.transform).toBe("translate(35px, 45px)");
+
+    overlay.dispose();
+    expect(overlay.ghostEl).toBeNull();
     overlayHost.remove();
   });
 });

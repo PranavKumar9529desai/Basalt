@@ -83,72 +83,41 @@ function targetKey(target: DropTarget): string {
 }
 
 /**
- * Real ancestors of `paneEl`, outermost first, stopping at the workspace
- * shell (`.workspace-layout` / `.workspace`) or the document body.
+ * Preview shell: the container carries the pane's semantic context
+ * (`.mod-root` or `.mod-sidedock`) so descendant pane rules style the clone,
+ * while the fixed overlay element owns the split-complement geometry. The
+ * cloned pane sits inside the overlay rather than directly under a synthetic
+ * `.workspace-split`, so its position does not depend on stylesheet order or
+ * on geometry rules matching a synthetic ancestor.
  */
-function collectAncestors(paneEl: HTMLElement): HTMLElement[] {
-  const chain: HTMLElement[] = [];
-  let current = paneEl.parentElement;
-  while (
-    current &&
-    current !== document.body &&
-    current !== document.documentElement
-  ) {
-    chain.unshift(current);
-    if (
-      current.classList.contains("workspace-layout") ||
-      current.classList.contains("workspace")
-    ) {
-      break;
-    }
-    current = current.parentElement;
-  }
-  return chain;
+function buildFakeTargetContainer(side: DropSide): {
+  root: HTMLElement;
+  overlay: HTMLElement;
+} {
+  const root = createDomElement("div", "workspace-fake-target-container");
+  root.classList.add(side === "main" ? "mod-root" : "mod-sidedock");
+  if (side !== "main") root.classList.add("is-in-sidebar");
+  const overlay = createDomElement("div", "workspace-fake-target-overlay");
+  overlay.classList.toggle("is-in-sidebar", side !== "main");
+  overlay.setAttribute("aria-hidden", "true");
+  overlay.setAttribute("inert", "");
+  root.append(overlay);
+  return { root, overlay };
 }
 
-/**
- * Wrap a fake-target clone in `.workspace-fake-target-container` recreating
- * the target container's ancestor class chain — `.workspace` →
- * `.mod-root` / `.mod-sidedock.is-in-sidebar` → `.workspace-split` →
- * `.workspace-tabs` (the clone) — so descendant CSS rules written for the
- * real pane style the preview identically. A detached pane (tests) gets
- * the chain synthesised from the drop side instead.
- */
-function buildFakeTargetContainer(
-  paneEl: HTMLElement,
-  side: DropSide,
-): { root: HTMLElement; mount: HTMLElement } {
-  const ancestors = collectAncestors(paneEl);
-  const root = createDomElement("div", "workspace-fake-target-container");
-  if (ancestors.length === 0) root.classList.add("workspace");
-  let mount = root;
-  let sawRootOrDock = false;
-  ancestors.forEach((ancestor, index) => {
-    const node = index === 0 ? root : createDomElement("div");
-    ancestor.classList.forEach((name) => {
-      if (index === 0 && name === "workspace-layout") return;
-      node.classList.add(name);
-    });
-    if (index === 0) node.classList.add("workspace");
-    if (node.classList.contains("mod-root")) sawRootOrDock = true;
-    if (node.classList.contains("mod-sidedock")) {
-      node.classList.add("is-in-sidebar");
-      sawRootOrDock = true;
-    }
-    if (index > 0) mount.append(node);
-    mount = node;
-  });
-  if (!sawRootOrDock) {
-    const split = createDomElement(
-      "div",
-      side === "main"
-        ? "workspace-split mod-root"
-        : `workspace-split mod-sidedock is-in-sidebar mod-${side}-split`,
-    );
-    mount.append(split);
-    mount = split;
-  }
-  return { root, mount };
+/** Drop identity attributes so probes and queries point at the real leaf. */
+function stripCloneIdentity(clone: HTMLElement): void {
+  const strip = (node: HTMLElement): void => {
+    node.removeAttribute("id");
+    node.removeAttribute("data-leaf-id");
+    node.removeAttribute("data-workspace-item-id");
+  };
+  strip(clone);
+  clone
+    .querySelectorAll<HTMLElement>(
+      "[id], [data-leaf-id], [data-workspace-item-id]",
+    )
+    .forEach(strip);
 }
 
 /**
@@ -164,8 +133,9 @@ export class DropOverlay {
   readonly host: HTMLElement;
   readonly shieldEl: HTMLElement;
   readonly overlayEl: HTMLElement;
+  /** Positioned preview element carrying the split complement geometry. */
   fakeTargetEl: HTMLElement | null = null;
-  /** Ancestor-chain wrapper around `fakeTargetEl` while it is shown. */
+  /** Preview shell holding the positioned overlay while it is shown. */
   fakeTargetContainerEl: HTMLElement | null = null;
   /** Cursor-following chip naming the dragged tab (Obsidian's drag ghost). */
   ghostEl: HTMLElement | null = null;
@@ -225,7 +195,7 @@ export class DropOverlay {
 
   moveGhost(x: number, y: number): void {
     if (!this.ghostEl) return;
-    this.ghostEl.style.transform = `translate(${x + 12}px, ${y + 14}px)`;
+    this.ghostEl.style.transform = `translate(${x}px, ${y}px)`;
   }
 
   hideGhost(): void {
@@ -288,36 +258,27 @@ export class DropOverlay {
     }
     this.clearFakeTarget();
     const clone = paneEl.cloneNode(true) as HTMLElement;
-    clone.classList.add("workspace-fake-target-overlay");
-    clone.classList.toggle("is-in-sidebar", target.side !== "main");
+    stripCloneIdentity(clone);
     clone.setAttribute("aria-hidden", "true");
-    clone
-      .querySelectorAll("[id]")
-      .forEach((node) => node.removeAttribute("id"));
-    clone.removeAttribute("id");
     clone.querySelectorAll("iframe").forEach((frame) => {
       const placeholder = createDomElement(
         "div",
         "workspace-fake-target-placeholder",
       );
-      placeholder.style.width = "100%";
-      placeholder.style.height = "100%";
       frame.replaceWith(placeholder);
     });
     this.hiddenOpacity = paneEl.style.opacity;
     this.hiddenPaneEl = paneEl;
     paneEl.style.opacity = "0";
-    clone.style.opacity = "1";
-    clone.style.pointerEvents = "none";
-    const { root, mount } = buildFakeTargetContainer(paneEl, target.side);
-    mount.append(clone);
-    applyRect(clone, complement);
+    const { root, overlay } = buildFakeTargetContainer(target.side);
+    overlay.append(clone);
+    applyRect(overlay, complement);
     this.host.append(root);
     // Shrink from the full pane into the complement: the pane appears to
     // make room for the incoming tab instead of popping into place.
     const paneRect = unionRect(target.overlayRect, complement);
-    animateFrom(clone, paneRect, complement);
-    this.fakeTargetEl = clone;
+    animateFrom(overlay, paneRect, complement);
+    this.fakeTargetEl = overlay;
     this.fakeTargetContainerEl = root;
   }
 

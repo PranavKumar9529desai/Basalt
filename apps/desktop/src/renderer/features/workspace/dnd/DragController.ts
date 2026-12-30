@@ -365,7 +365,6 @@ export class DragController {
   private processLatestMove(): void {
     const move = this.latestMove;
     if (!move || !this.dragging || this.disposed) return;
-    this.overlay.moveGhost(move.x, move.y);
     this.target = hitTest(this.workspace, move.x, move.y, {
       sourceLeaf: this.dragging.leaf,
       snapshot: this.currentSnapshot(),
@@ -415,6 +414,7 @@ export class DragController {
     }
     if (!this.dragging || !this.pointerMatches(event)) return;
     event.preventDefault?.();
+    this.overlay.moveGhost(event.clientX, event.clientY);
     this.scheduleMove(event.clientX, event.clientY);
   }
 
