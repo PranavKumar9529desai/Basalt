@@ -8,6 +8,7 @@
 use std::collections::HashMap;
 
 use basalt_tables::{eval_with_scope, EvalCtx, PageRow, Scope, Value};
+use basalt_tables::NaiveDate;
 use basalt_types::TypedValue;
 use serde::Serialize;
 use serde_yaml_ng::Value as YamlValue;
@@ -58,12 +59,13 @@ pub(crate) fn group_matched_rows(
     group_by: &BaseGroupBy,
     group_order: Option<&Vec<YamlValue>>,
     this: &PageRow,
+    today: NaiveDate,
 ) -> Result<GroupedResult, GroupError> {
     let expr = lower_expression(&group_by.property)?;
     let mut buckets: HashMap<String, Accum> = HashMap::new();
 
     for (index, (row, scope)) in matched.iter().enumerate() {
-        let ctx = EvalCtx::PageWithThis { page: row, this };
+        let ctx = EvalCtx::page_with_this_at(row, this, today);
         let key = eval_with_scope(&expr, &ctx, scope);
         let id = key_id(&key);
         buckets
@@ -92,24 +94,23 @@ pub(crate) fn group_matched_rows(
     }
 
     let asc = matches!(group_by.direction, SortDirection::Asc);
-    let ordered_ids: Option<Vec<String>> = group_order.map(|values| {
-        values
-            .iter()
-            .map(|value| key_id(&yaml_scalar(value)))
-            .collect()
+    let ordered_rank: Option<HashMap<String, usize>> = group_order.map(|values| {
+        let mut rank = HashMap::with_capacity(values.len());
+        for (index, value) in values.iter().enumerate() {
+            rank.entry(key_id(&yaml_scalar(value))).or_insert(index);
+        }
+        rank
     });
 
     // `groupOrder: []` hides every group (and therefore every row).
-    if ordered_ids.as_ref().is_some_and(|ids| ids.is_empty()) {
+    if ordered_rank.as_ref().is_some_and(|rank| rank.is_empty()) {
         return Ok((Vec::new(), Vec::new()));
     }
 
     accums.sort_by(|left, right| {
-        if let Some(ids) = &ordered_ids {
-            let left_pos = ids.iter().position(|id| id == &left.group.id);
-            let right_pos = ids.iter().position(|id| id == &right.group.id);
-            match (left_pos, right_pos) {
-                (Some(a), Some(b)) => return a.cmp(&b),
+        if let Some(rank) = &ordered_rank {
+            match (rank.get(&left.group.id), rank.get(&right.group.id)) {
+                (Some(a), Some(b)) => return a.cmp(b),
                 (Some(_), None) => return std::cmp::Ordering::Less,
                 (None, Some(_)) => return std::cmp::Ordering::Greater,
                 (None, None) => {}
@@ -183,7 +184,7 @@ mod tests {
         ];
         let refs: Vec<_> = rows.iter().map(|(_, r, s)| (r, s)).collect();
         let (groups, flat) =
-            group_matched_rows(&refs, &group_by("status"), None, &PageRow::default()).unwrap();
+            group_matched_rows(&refs, &group_by("status"), None, &PageRow::default(), basalt_tables::current_today()).unwrap();
         assert_eq!(groups.len(), 2);
         assert_eq!(flat.len(), 3);
         let done = groups.iter().find(|g| g.label == "done").unwrap();
@@ -201,6 +202,7 @@ mod tests {
             &group_by("status"),
             Some(&order),
             &PageRow::default(),
+            basalt_tables::current_today(),
         )
         .unwrap();
         let labels: Vec<_> = groups.iter().map(|g| g.label.as_str()).collect();
@@ -217,6 +219,7 @@ mod tests {
             &group_by("status"),
             Some(&order),
             &PageRow::default(),
+            basalt_tables::current_today(),
         )
         .unwrap();
         assert!(groups.is_empty());

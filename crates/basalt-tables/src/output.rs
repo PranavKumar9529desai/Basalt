@@ -5,6 +5,9 @@ use crate::query::{QueryColumn, QueryColumnType, QueryResult};
 
 use crate::engine::{DqlError, WorkRow};
 use crate::expr::eval_to_typed;
+use crate::task_row::TaskRowRef;
+use chrono::NaiveDate;
+use std::collections::HashMap;
 use crate::page_row::PageRow;
 
 // ---------------------------------------------------------------------------
@@ -14,15 +17,18 @@ use crate::page_row::PageRow;
 /// Table query: render user-specified fields as columns.
 pub(crate) fn execute_table_query(
     plan: &QueryPlan,
-    rows: &[WorkRow],
+    rows: &[WorkRow<'_>],
     total: usize,
+    today: NaiveDate,
+    key_ids: &HashMap<String, u32>,
 ) -> Result<QueryResult, DqlError> {
     let data: Vec<Vec<TypedValue>> = rows
         .iter()
         .map(|r| {
+            let ctx = r.ctx(today, Some(key_ids));
             plan.fields
                 .iter()
-                .map(|f| eval_to_typed(&f.expr, &r.ctx()))
+                .map(|f| eval_to_typed(&f.expr, &ctx))
                 .collect()
         })
         .collect();
@@ -38,8 +44,10 @@ pub(crate) fn execute_table_query(
 /// `WITHOUT ID`).
 pub(crate) fn execute_list_query(
     plan: &QueryPlan,
-    rows: &[WorkRow],
+    rows: &[WorkRow<'_>],
     total: usize,
+    today: NaiveDate,
+    key_ids: &HashMap<String, u32>,
 ) -> Result<QueryResult, DqlError> {
     let mut columns = Vec::new();
     if !plan.without_id {
@@ -62,7 +70,8 @@ pub(crate) fn execute_list_query(
                 );
             }
             if let Some(field) = plan.fields.first() {
-                cells.push(eval_to_typed(&field.expr, &r.ctx()));
+                let ctx = r.ctx(today, Some(key_ids));
+                cells.push(eval_to_typed(&field.expr, &ctx));
             }
             Ok::<_, DqlError>(cells)
         })
@@ -93,8 +102,10 @@ pub(crate) fn execute_list_query(
 /// adds a `Group` column and keeps every task in group order.
 pub(crate) fn execute_task_rows(
     plan: &QueryPlan,
-    rows: &[WorkRow],
+    rows: &[WorkRow<'_>],
     total: usize,
+    _today: NaiveDate,
+    _key_ids: &HashMap<String, u32>,
 ) -> Result<QueryResult, DqlError> {
     let grouped = plan
         .commands
@@ -121,6 +132,7 @@ pub(crate) fn execute_task_rows(
     for row in rows {
         match row {
             WorkRow::Page(page) => data.push(task_cells(page, None)),
+            WorkRow::Task(task) => data.push(task_ref_cells(task, None)),
             WorkRow::Group { key, members, .. } => {
                 let group = TypedValue::Text {
                     value: key_text(key),
@@ -151,6 +163,22 @@ fn task_cells(page: &PageRow, group: Option<TypedValue>) -> Vec<TypedValue> {
             .iter()
             .find(|property| property.key == "text")
             .map(|property| property.value.clone())
+            .unwrap_or(TypedValue::Null),
+    ];
+    if let Some(group) = group {
+        cells.push(group);
+    }
+    cells
+}
+
+fn task_ref_cells(task: &TaskRowRef<'_>, group: Option<TypedValue>) -> Vec<TypedValue> {
+    let page = task.page();
+    let mut cells = vec![
+        TypedValue::Link {
+            name: Box::new(page.name().to_string()),
+            path: Box::new(page.path.clone()),
+        },
+        task.property_value("text", None)
             .unwrap_or(TypedValue::Null),
     ];
     if let Some(group) = group {
@@ -194,9 +222,10 @@ fn link_row(name: &str, path: &str) -> Vec<TypedValue> {
 }
 
 /// The representative page of a row (first member for a group).
-fn first_page(row: &WorkRow) -> Option<&PageRow> {
+fn first_page<'a>(row: &'a WorkRow<'_>) -> Option<&'a PageRow> {
     match row {
         WorkRow::Page(page) => Some(page),
+        WorkRow::Task(task) => Some(task.page()),
         WorkRow::Group { members, .. } => members.first(),
     }
 }
@@ -318,8 +347,10 @@ pub(crate) fn expr_text(expr: &Expr) -> String {
 /// per matching row and bucket notes by resolved ISO date (`day`, `count`).
 pub(crate) fn execute_calendar_query(
     plan: &QueryPlan,
-    rows: &[WorkRow],
+    rows: &[WorkRow<'_>],
     _total: usize,
+    today: NaiveDate,
+    key_ids: &HashMap<String, u32>,
 ) -> Result<QueryResult, DqlError> {
     let default_expr = Expr::Field(basalt_parser::query::FieldRef(vec![
         "file".to_string(),
@@ -333,7 +364,7 @@ pub(crate) fn execute_calendar_query(
     let mut day_counts: std::collections::BTreeMap<String, usize> =
         std::collections::BTreeMap::new();
     for row in rows {
-        let val = eval_to_typed(date_expr, &row.ctx());
+        let val = eval_to_typed(date_expr, &row.ctx(today, Some(key_ids)));
         let date_str = match val {
             TypedValue::Date { value } => value,
             TypedValue::DateTime { value } => value.split('T').next().unwrap_or(&value).to_string(),

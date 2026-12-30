@@ -265,7 +265,8 @@ mod tests {
             Expr::Not(ref inner) if matches!(**inner, Expr::Literal(Literal::Bool(false)))
         ));
 
-        let ctx = basalt_tables::EvalCtx::Page(&basalt_tables::PageRow::default());
+        let page = basalt_tables::PageRow::default();
+        let ctx = basalt_tables::EvalCtx::page(&page);
         assert!(basalt_tables::eval_expr(&empty_not, &ctx));
 
         let nor = parse("not:\n  - '1 == 2'\n  - '2 == 3'");

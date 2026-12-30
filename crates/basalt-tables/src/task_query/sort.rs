@@ -171,6 +171,43 @@ pub(crate) fn apply_permutation(tasks: &mut [(String, TaskData)], order: &[usize
     }
 }
 
+
+/// Sort borrowed task references by `TaskSort` specs without cloning task data.
+pub(crate) fn sort_task_refs<'a>(
+    tasks: &mut Vec<(&'a str, &'a TaskData)>,
+    sorts: &[TaskSort],
+    limit: Option<usize>,
+    today: NaiveDate,
+) {
+    let n = tasks.len();
+    let k = limit.map(|k| k.min(n));
+    if k == Some(0) {
+        tasks.clear();
+        return;
+    }
+    let order = {
+        let keys: Vec<TaskSortKey<'_>> = tasks
+            .iter()
+            .map(|(path, task)| TaskSortKey::build(path, task, today))
+            .collect();
+        let mut order: Vec<usize> = (0..n).collect();
+        let cmp = |&a: &usize, &b: &usize| compare_keys(&keys[a], &keys[b], sorts);
+        match k {
+            Some(k) if k < n => {
+                order.select_nth_unstable_by(k - 1, cmp);
+                order[..k].sort_by(cmp);
+            }
+            _ => order.sort_by(cmp),
+        }
+        order
+    };
+    let sorted: Vec<(&str, &TaskData)> = order.into_iter().map(|index| tasks[index]).collect();
+    *tasks = sorted;
+    if let Some(k) = k {
+        tasks.truncate(k);
+    }
+}
+
 /// Sort a task list according to `TaskSort` specifications.
 ///
 /// ADR-020 §2 (Schwartzian Transform & Top-K Heap) Schwartzian transform: sort fields are pre-evaluated once

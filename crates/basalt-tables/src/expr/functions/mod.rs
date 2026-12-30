@@ -22,7 +22,7 @@ pub fn call(name: &str, args: Vec<Value>, ctx: &EvalCtx, scope: &Scope) -> Optio
         // Constructors
         "object" => object(args),
         "list" | "array" => Value::List(args),
-        "date" => date::date(args),
+        "date" => date::date(args, ctx.today()),
         "escapehtml" => Value::Text(escape_html(&arg_ref(&args, 0).to_text())),
         "file" => file_value(arg_ref(&args, 0)),
         "random" => Value::Number(random_fraction()),
@@ -188,8 +188,8 @@ fn default_value(args: &[Value]) -> Value {
     }
 }
 
-fn current_page<'a>(ctx: &'a EvalCtx) -> Option<&'a super::PageRow> {
-    ctx.page().map(|(page, _)| page)
+fn current_page<'a>(ctx: &'a EvalCtx<'a>) -> Option<&'a super::PageRow> {
+    ctx.current_page()
 }
 
 /// Tag comparisons go through the canonical identity and pattern types so a
@@ -212,6 +212,12 @@ fn has_tag(args: &[Value], ctx: &EvalCtx) -> bool {
 }
 
 fn has_property(args: &[Value], ctx: &EvalCtx) -> bool {
+    if let Some((task, key_ids)) = ctx.task_view() {
+        return args.iter().any(|key| {
+            let key = key.to_text();
+            task.property_value(&key, key_ids).is_some()
+        });
+    }
     let Some(page) = current_page(ctx) else {
         return false;
     };
@@ -237,11 +243,18 @@ fn has_link(args: &[Value], ctx: &EvalCtx) -> bool {
         }
         page.links.iter().any(|link| {
             let link = normalize_link_target(link);
-            link == target
-                || link.rsplit('/').next() == Some(target.as_str())
-                || link.ends_with(&format!("/{target}"))
+            target_path_matches(&link, &target)
         })
     })
+}
+
+/// Path-component-aware suffix check without allocating `/{target}`.
+fn target_path_matches(link: &str, target: &str) -> bool {
+    link == target
+        || link.rsplit('/').next() == Some(target)
+        || link
+            .strip_suffix(target)
+            .is_some_and(|prefix| prefix.ends_with('/'))
 }
 
 fn normalize_link_target(raw: &str) -> String {
@@ -267,8 +280,15 @@ fn in_folder(args: &[Value], ctx: &EvalCtx) -> bool {
             // `inFolder("")` is the vault root: only files with no folder.
             return !page.path.contains('/');
         }
-        page.path.starts_with(&format!("{folder}/"))
+        path_in_folder(&page.path, folder)
     })
+}
+
+/// `path` starts with `folder/` without building the separator string.
+fn path_in_folder(path: &str, folder: &str) -> bool {
+    path.len() > folder.len()
+        && path.as_bytes()[folder.len()] == b'/'
+        && path.starts_with(folder)
 }
 
 pub(super) fn arg(args: &[Value], index: usize) -> Value {
@@ -329,19 +349,21 @@ fn base_contains_any(args: &[Value]) -> bool {
     let Value::List(needles) = arg_ref(args, 1) else {
         return false;
     };
+    let haystack = arg_ref(args, 0);
     needles
         .iter()
-        .any(|needle| base_contains(&arg(args, 0), needle))
+        .any(|needle| base_contains(haystack, needle))
 }
 
 fn base_contains_all(args: &[Value]) -> bool {
     let Value::List(needles) = arg_ref(args, 1) else {
         return false;
     };
+    let haystack = arg_ref(args, 0);
     !needles.is_empty()
         && needles
             .iter()
-            .all(|needle| base_contains(&arg(args, 0), needle))
+            .all(|needle| base_contains(haystack, needle))
 }
 
 /// Obsidian's `isTruthy` — same truthiness as `Value::truthy`.

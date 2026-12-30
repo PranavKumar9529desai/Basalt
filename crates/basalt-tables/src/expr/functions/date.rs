@@ -1,7 +1,7 @@
 //! Date and duration constructors and formatters.
 
 use basalt_parser::query::DurationLit;
-use chrono::{Datelike, Timelike};
+use chrono::{Datelike, NaiveDate, Timelike};
 
 use super::super::value::{duration_to_text, DateValue, Value};
 use super::arg_ref;
@@ -11,12 +11,12 @@ pub(super) fn parse_duration_text(text: &str) -> Option<DurationLit> {
     basalt_types::DurationValue::parse_text(text)
 }
 
-pub fn date(args: Vec<Value>) -> Value {
+pub fn date(args: Vec<Value>, today: NaiveDate) -> Value {
     match arg_ref(&args, 0) {
         Value::Null => Value::Null,
         Value::Date(date) => Value::Date(date.clone()),
         Value::Text(text) => DateValue::parse(text)
-            .or_else(|| parse_shorthand(text))
+            .or_else(|| parse_shorthand(text, today))
             .map(Value::Date)
             .unwrap_or(Value::Null),
         Value::Link(link) => link
@@ -30,15 +30,21 @@ pub fn date(args: Vec<Value>) -> Value {
     }
 }
 
-fn parse_shorthand(text: &str) -> Option<DateValue> {
-    let today = chrono::Utc::now().date_naive();
-    let date = match text.trim().to_ascii_lowercase().as_str() {
-        "today" | "now" => today,
-        "yesterday" => today.pred_opt()?,
-        "tomorrow" => today.succ_opt()?,
-        _ => return None,
+fn parse_shorthand(text: &str, today: NaiveDate) -> Option<DateValue> {
+    let text = text.trim();
+    let date = if text.eq_ignore_ascii_case("today") || text.eq_ignore_ascii_case("now") {
+        today
+    } else if text.eq_ignore_ascii_case("yesterday") {
+        today.pred_opt()?
+    } else if text.eq_ignore_ascii_case("tomorrow") {
+        today.succ_opt()?
+    } else {
+        return None;
     };
-    DateValue::parse(&date.format("%Y-%m-%d").to_string())
+    Some(DateValue {
+        datetime: date.and_time(chrono::NaiveTime::MIN),
+        has_time: false,
+    })
 }
 
 pub fn dur(args: Vec<Value>) -> Value {

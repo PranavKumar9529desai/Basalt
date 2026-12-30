@@ -7,10 +7,12 @@
 //! free.
 
 use std::collections::{HashMap, HashSet};
-use std::rc::Rc;
+use std::sync::Arc;
 
 use basalt_parser::query::{DataCommand, Expr, FieldRef, Literal, QueryPlan, QueryType};
 use basalt_types::TypedValue;
+pub use chrono::NaiveDate;
+use chrono::Local;
 
 pub(crate) mod field;
 pub(crate) mod functions;
@@ -23,79 +25,238 @@ pub use scope::Scope;
 pub use value::{DateValue, Lambda, LinkValue, Value};
 
 pub(crate) use field::extract_iso_date;
-use field::{index_value, resolve_field};
+use field::{index_value, resolve_field, ThisTarget};
+use crate::task_row::TaskRowRef;
 
-/// The evaluation context for a DQL row: a single page (before GROUP BY) or a
-/// group of pages (after GROUP BY, where the group key plus its members are
-/// in scope).
-pub enum EvalCtx<'a> {
-    Page(&'a PageRow),
-    PageWithKeyIds {
+/// Current local calendar day. Callers compute this once per query and pass it
+/// into every row context so date shorthands never syscall per row.
+pub fn current_today() -> NaiveDate {
+    Local::now().date_naive()
+}
+
+enum CtxView<'a> {
+    Page {
         page: &'a PageRow,
-        key_ids: &'a HashMap<String, u32>,
+        this: Option<&'a PageRow>,
+        key_ids: Option<&'a HashMap<String, u32>>,
     },
-    /// A Bases row with an explicit `this` document in scope. `this` resolves
-    /// to the base file (or the embedding note later), never to the row.
-    PageWithThis {
-        page: &'a PageRow,
-        this: &'a PageRow,
+    Task {
+        row: &'a TaskRowRef<'a>,
+        key_ids: Option<&'a HashMap<String, u32>>,
     },
     Group {
         key: &'a TypedValue,
         members: &'a [PageRow],
-        /// The field path from the GROUP BY clause (e.g. `["status"]`), when
-        /// it was a simple field reference. `None` for computed GROUP BY
-        /// expressions where only `key` resolves to the group value.
         group_by_path: Option<&'a [String]>,
+        key_ids: Option<&'a HashMap<String, u32>>,
     },
-    GroupWithKeyIds {
+}
+
+/// The evaluation context for a DQL row: a single page (before GROUP BY), a
+/// borrowed task view, or a group of pages (after GROUP BY).
+pub struct EvalCtx<'a> {
+    today: NaiveDate,
+    view: CtxView<'a>,
+}
+
+impl<'a> EvalCtx<'a> {
+    /// Construct a page context stamped with the current local day. Hot loops
+    /// should compute `today` once and use the `_at` constructors instead.
+    pub fn page(page: &'a PageRow) -> Self {
+        Self::page_at(page, current_today())
+    }
+
+    pub fn page_at(page: &'a PageRow, today: NaiveDate) -> Self {
+        Self {
+            today,
+            view: CtxView::Page {
+                page,
+                this: None,
+                key_ids: None,
+            },
+        }
+    }
+
+    pub fn page_with_key_ids(page: &'a PageRow, key_ids: &'a HashMap<String, u32>) -> Self {
+        Self::page_with_key_ids_at(page, key_ids, current_today())
+    }
+
+    pub fn page_with_key_ids_at(
+        page: &'a PageRow,
+        key_ids: &'a HashMap<String, u32>,
+        today: NaiveDate,
+    ) -> Self {
+        Self {
+            today,
+            view: CtxView::Page {
+                page,
+                this: None,
+                key_ids: Some(key_ids),
+            },
+        }
+    }
+
+    pub fn page_with_this(page: &'a PageRow, this: &'a PageRow) -> Self {
+        Self::page_with_this_at(page, this, current_today())
+    }
+
+    pub fn page_with_this_at(page: &'a PageRow, this: &'a PageRow, today: NaiveDate) -> Self {
+        Self {
+            today,
+            view: CtxView::Page {
+                page,
+                this: Some(this),
+                key_ids: None,
+            },
+        }
+    }
+
+    pub fn page_with_this_key_ids(
+        page: &'a PageRow,
+        this: &'a PageRow,
+        key_ids: &'a HashMap<String, u32>,
+    ) -> Self {
+        Self::page_with_this_key_ids_at(page, this, key_ids, current_today())
+    }
+
+    pub fn page_with_this_key_ids_at(
+        page: &'a PageRow,
+        this: &'a PageRow,
+        key_ids: &'a HashMap<String, u32>,
+        today: NaiveDate,
+    ) -> Self {
+        Self {
+            today,
+            view: CtxView::Page {
+                page,
+                this: Some(this),
+                key_ids: Some(key_ids),
+            },
+        }
+    }
+
+    pub fn group(
+        key: &'a TypedValue,
+        members: &'a [PageRow],
+        group_by_path: Option<&'a [String]>,
+    ) -> Self {
+        Self::group_at(key, members, group_by_path, current_today())
+    }
+
+    pub fn group_at(
+        key: &'a TypedValue,
+        members: &'a [PageRow],
+        group_by_path: Option<&'a [String]>,
+        today: NaiveDate,
+    ) -> Self {
+        Self {
+            today,
+            view: CtxView::Group {
+                key,
+                members,
+                group_by_path,
+                key_ids: None,
+            },
+        }
+    }
+
+    pub fn group_with_key_ids(
         key: &'a TypedValue,
         members: &'a [PageRow],
         group_by_path: Option<&'a [String]>,
         key_ids: &'a HashMap<String, u32>,
-    },
-}
+    ) -> Self {
+        Self::group_with_key_ids_at(key, members, group_by_path, key_ids, current_today())
+    }
 
-type PageView<'a> = (&'a PageRow, Option<&'a HashMap<String, u32>>);
-type GroupView<'a> = (
-    &'a TypedValue,
-    &'a [PageRow],
-    Option<&'a [String]>,
-    Option<&'a HashMap<String, u32>>,
-);
+    pub fn group_with_key_ids_at(
+        key: &'a TypedValue,
+        members: &'a [PageRow],
+        group_by_path: Option<&'a [String]>,
+        key_ids: &'a HashMap<String, u32>,
+        today: NaiveDate,
+    ) -> Self {
+        Self {
+            today,
+            view: CtxView::Group {
+                key,
+                members,
+                group_by_path,
+                key_ids: Some(key_ids),
+            },
+        }
+    }
 
-impl EvalCtx<'_> {
-    fn page(&self) -> Option<PageView<'_>> {
-        match self {
-            EvalCtx::Page(page) => Some((page, None)),
-            EvalCtx::PageWithKeyIds { page, key_ids } => Some((page, Some(*key_ids))),
-            EvalCtx::PageWithThis { page, .. } => Some((page, None)),
+    pub(crate) fn task_row_at(
+        row: &'a TaskRowRef<'_>,
+        key_ids: Option<&'a HashMap<String, u32>>,
+        today: NaiveDate,
+    ) -> Self {
+        Self {
+            today,
+            view: CtxView::Task { row, key_ids },
+        }
+    }
+
+    pub fn with_today(mut self, today: NaiveDate) -> Self {
+        self.today = today;
+        self
+    }
+
+    pub fn today(&self) -> NaiveDate {
+        self.today
+    }
+
+    pub(crate) fn current_page(&self) -> Option<&'a PageRow> {
+        match &self.view {
+            CtxView::Page { page, .. } => Some(page),
+            CtxView::Task { row, .. } => Some(row.page()),
+            CtxView::Group { .. } => None,
+        }
+    }
+
+    pub(crate) fn page_view(&self) -> Option<(&'a PageRow, Option<&'a HashMap<String, u32>>)> {
+        match &self.view {
+            CtxView::Page { page, key_ids, .. } => Some((page, *key_ids)),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn task_view(
+        &self,
+    ) -> Option<(&'a TaskRowRef<'_>, Option<&'a HashMap<String, u32>>)> {
+        match &self.view {
+            CtxView::Task { row, key_ids } => Some((row, *key_ids)),
             _ => None,
         }
     }
 
     /// The document `this` resolves to: an explicit Bases context when one is
     /// installed, otherwise the row itself (DQL's historical behavior).
-    fn this_page(&self) -> Option<&PageRow> {
-        match self {
-            EvalCtx::PageWithThis { this, .. } => Some(this),
-            _ => self.page().map(|(page, _)| page),
+    pub(crate) fn this_target(&self) -> Option<ThisTarget<'_>> {
+        match &self.view {
+            CtxView::Page { page, this, .. } => Some(ThisTarget::Page(this.unwrap_or(page))),
+            CtxView::Task { row, .. } => Some(ThisTarget::Task(row)),
+            CtxView::Group { .. } => None,
         }
     }
 
-    fn group(&self) -> Option<GroupView<'_>> {
-        match self {
-            EvalCtx::Group {
-                key,
-                members,
-                group_by_path,
-            } => Some((*key, members, *group_by_path, None)),
-            EvalCtx::GroupWithKeyIds {
+    #[allow(clippy::type_complexity)]
+    pub(crate) fn group_view(
+        &self,
+    ) -> Option<(
+        &'a TypedValue,
+        &'a [PageRow],
+        Option<&'a [String]>,
+        Option<&'a HashMap<String, u32>>,
+    )> {
+        match &self.view {
+            CtxView::Group {
                 key,
                 members,
                 group_by_path,
                 key_ids,
-            } => Some((*key, members, *group_by_path, Some(*key_ids))),
+            } => Some((key, members, *group_by_path, *key_ids)),
             _ => None,
         }
     }
@@ -197,7 +358,7 @@ fn eval_scoped(expr: &Expr, ctx: &EvalCtx, scope: &Scope) -> Value {
             let index = eval_scoped(index, ctx, scope);
             index_value(&target, &index)
         }
-        Expr::Lambda { params, body } => Value::Function(Rc::new(Lambda {
+        Expr::Lambda { params, body } => Value::Function(Arc::new(Lambda {
             params: params.clone(),
             body: (**body).clone(),
             scope: scope.clone(),
@@ -217,7 +378,7 @@ fn eval_scoped(expr: &Expr, ctx: &EvalCtx, scope: &Scope) -> Value {
     }
 }
 
-pub(crate) fn apply_function(lambda: Rc<Lambda>, args: &[Value], ctx: &EvalCtx) -> Value {
+pub(crate) fn apply_function(lambda: Arc<Lambda>, args: &[Value], ctx: &EvalCtx) -> Value {
     let bound = Scope::bind(&lambda.scope, &lambda.params, args);
     eval_scoped(&lambda.body, ctx, &bound)
 }
@@ -300,30 +461,51 @@ pub fn collect_expr_fields(expr: &Expr, fields: &mut Vec<FieldRef>) {
     }
 }
 
-/// Frontmatter keys needed by WHERE expressions that can run before row transforms.
-pub(crate) fn collect_filter_frontmatter_keys(expressions: &[&Expr]) -> HashSet<String> {
-    let mut fields = Vec::new();
-    for expression in expressions {
-        collect_expr_fields(expression, &mut fields);
+fn project_field(
+    field: FieldRef,
+    projected_keys: &mut HashSet<String>,
+    needs_tags: &mut bool,
+    needs_links: &mut bool,
+) {
+    if field.0.is_empty() {
+        return;
     }
-    let mut keys = HashSet::new();
-    for field in fields {
-        match field.0.first().map(String::as_str) {
-            Some("frontmatter") if field.0.len() > 1 => {
-                keys.insert(field.0[1..].join("."));
+    let first = &field.0[0];
+    if first == "file" || first == "this" {
+        if field.0.len() == 2 {
+            match field.0[1].as_str() {
+                "tags" | "etags" => *needs_tags = true,
+                "links" | "outlinks" | "inlinks" => *needs_links = true,
+                "day" => {
+                    projected_keys.insert("date".to_string());
+                    projected_keys.insert("day".to_string());
+                }
+                _ => {}
             }
-            Some("file") if field.0.get(1).is_some_and(|key| key == "day") => {
-                keys.insert("date".to_string());
-                keys.insert("day".to_string());
-            }
-            Some("file" | "rows") => {}
-            Some(_) => {
-                keys.insert(field.0.join("."));
-            }
-            None => {}
         }
+    } else if first == "frontmatter" {
+        if field.0.len() > 1 {
+            projected_keys.insert(field.0[1..].join("."));
+        }
+    } else if first == "rows" {
+        if field.0.len() > 1 {
+            let sub = &field.0[1];
+            if sub == "tags" || sub == "etags" {
+                *needs_tags = true;
+            } else if sub == "links" || sub == "outlinks" {
+                *needs_links = true;
+            } else {
+                projected_keys.insert(field.0[1..].join("."));
+            }
+        }
+    } else {
+        match first.as_str() {
+            "tags" => *needs_tags = true,
+            "links" => *needs_links = true,
+            _ => {}
+        }
+        projected_keys.insert(field.0.join("."));
     }
-    keys
 }
 
 /// Analyze the full QueryPlan to determine the minimal projection needed from the vault:
@@ -363,48 +545,28 @@ pub fn collect_query_projection(plan: &QueryPlan) -> (Option<HashSet<String>>, b
         projected_keys.insert("day".to_string());
     }
     for field in fields {
-        if field.0.is_empty() {
-            continue;
-        }
-        let first = &field.0[0];
-        if first == "file" || first == "this" {
-            if field.0.len() == 2 {
-                match field.0[1].as_str() {
-                    "tags" | "etags" => needs_tags = true,
-                    "links" | "outlinks" | "inlinks" => needs_links = true,
-                    "day" => {
-                        projected_keys.insert("date".to_string());
-                        projected_keys.insert("day".to_string());
-                    }
-                    _ => {}
-                }
-            }
-        } else if first == "frontmatter" {
-            if field.0.len() > 1 {
-                projected_keys.insert(field.0[1..].join("."));
-            }
-        } else if first == "rows" {
-            if field.0.len() > 1 {
-                let sub = &field.0[1];
-                if sub == "tags" || sub == "etags" {
-                    needs_tags = true;
-                } else if sub == "links" || sub == "outlinks" {
-                    needs_links = true;
-                } else {
-                    projected_keys.insert(field.0[1..].join("."));
-                }
-            }
-        } else {
-            match first.as_str() {
-                "tags" => needs_tags = true,
-                "links" => needs_links = true,
-                _ => {}
-            }
-            projected_keys.insert(field.0.join("."));
-        }
+        project_field(field, &mut projected_keys, &mut needs_tags, &mut needs_links);
     }
 
     (Some(projected_keys), needs_tags, needs_links)
+}
+
+/// Projection analysis for the leading WHERE block only, kept separate from
+/// the select projection so tag/link flags reflect each stage's needs.
+pub(crate) fn collect_filter_projection(
+    expressions: &[&Expr],
+) -> (HashSet<String>, bool, bool) {
+    let mut fields = Vec::new();
+    for expression in expressions {
+        collect_expr_fields(expression, &mut fields);
+    }
+    let mut projected_keys = HashSet::new();
+    let mut needs_tags = false;
+    let mut needs_links = false;
+    for field in fields {
+        project_field(field, &mut projected_keys, &mut needs_tags, &mut needs_links);
+    }
+    (projected_keys, needs_tags, needs_links)
 }
 
 /// Render a duration literal for display/column names.
@@ -433,7 +595,7 @@ mod tests {
         };
         let expr = &plan.fields[0].expr;
         let vault_page = page();
-        eval_to_typed(expr, &EvalCtx::Page(&vault_page)).into()
+        eval_to_typed(expr, &EvalCtx::page(&vault_page)).into()
     }
 
     impl From<TypedValue> for Value {
@@ -465,11 +627,7 @@ mod tests {
             value: "work".into(),
         };
         let members = vec![page.clone(), page];
-        let ctx = EvalCtx::Group {
-            key: &key,
-            members: &members,
-            group_by_path: None,
-        };
+        let ctx = EvalCtx::group(&key, &members, None);
         let value = eval_scoped(expr, &ctx, &Scope::default());
         assert_eq!(value.to_text(), "alpha, alpha");
     }

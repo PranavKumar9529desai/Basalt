@@ -18,10 +18,18 @@ pub struct TaskDepIndex {
 impl TaskDepIndex {
     #[must_use]
     pub fn build(tasks: &[(String, TaskData)]) -> Self {
+        Self::from_tasks(tasks.iter().map(|(_, task)| task))
+    }
+
+    pub(crate) fn build_refs(tasks: &[(&str, &TaskData)]) -> Self {
+        Self::from_tasks(tasks.iter().map(|(_, task)| *task))
+    }
+
+    fn from_tasks<'a>(tasks: impl IntoIterator<Item = &'a TaskData>) -> Self {
         let mut incomplete_ids = HashSet::new();
         let mut blocking_ids = HashSet::new();
 
-        for (_, task) in tasks {
+        for task in tasks {
             if !task.is_done() {
                 if let Some(id) = task.id() {
                     incomplete_ids.insert(id.to_string());

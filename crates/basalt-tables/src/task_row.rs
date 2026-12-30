@@ -7,13 +7,18 @@
 //! expression evaluator resolves task fields and page fields identically.
 
 use std::collections::{BTreeMap, HashSet};
+use std::rc::Rc;
 
-use basalt_types::{DecodedFrontmatterProperty, TaskData, TypedValue};
+use basalt_types::{
+    inline_str_to_typed, DecodedFrontmatterProperty, FrontmatterPool, TaskData, TypedValue,
+};
 use basalt_vault::{MetadataRef, Vault};
 
 use crate::page_row::{
-    build_page_row, matches_source_with, merge_inline_fields, OutgoingMap, PageRow, PageRowError,
+    append_inline_value, build_page_row, matches_source_with, merge_inline_fields, OutgoingMap,
+    PageRow, PageRowError,
 };
+use crate::source_resolve::CompiledSource;
 use basalt_parser::canonical_inline_key;
 use basalt_parser::query::SourceFilter;
 
@@ -45,6 +50,409 @@ pub(crate) const TASK_KEYS: &[&str] = &[
     "dependsOn",
 ];
 
+/// Lightweight borrowed view of one task row for DQL `TASK` evaluation.
+///
+/// The note-level page row is built once and shared (via `Rc`) by every task
+/// in that note; task fields and inline overrides resolve on demand instead of
+/// cloning 24+ synthetic properties and the full page frontmatter per task.
+pub(crate) struct TaskRowRef<'a> {
+    page: Rc<PageRow>,
+    task: &'a TaskData,
+    pool: &'a FrontmatterPool,
+}
+
+impl<'a> TaskRowRef<'a> {
+    pub(crate) fn page(&self) -> &PageRow {
+        &self.page
+    }
+
+    pub(crate) fn path(&self) -> &str {
+        &self.page.path
+    }
+
+    /// Resolve one property from the merged task view: task-line inline
+    /// fields override derived signifier fields, which precede page
+    /// frontmatter (page keys shadowed by the task are skipped).
+    pub(crate) fn property_value(
+        &self,
+        key: &str,
+        key_ids: Option<&std::collections::HashMap<String, u32>>,
+    ) -> Option<TypedValue> {
+        if let Some(value) = self.inline_value(key) {
+            return Some(value);
+        }
+        if let Some(value) = self.derived_value(key) {
+            return Some(value);
+        }
+        self.page_property(key, key_ids)
+    }
+
+    fn inline_value(&self, key: &str) -> Option<TypedValue> {
+        if self.task.inline_fields().is_empty() {
+            return None;
+        }
+        let mut projected: Option<TypedValue> = None;
+        for (raw_key, raw_val) in self.task.inline_fields() {
+            let raw = raw_key.as_str();
+            let canon = canonical_inline_key(raw);
+            let matches = raw == key || (canon != raw && canon == key);
+            if matches {
+                let next = inline_str_to_typed(raw_val.as_str());
+                let existing = projected.take();
+                projected = Some(append_inline_value(existing, next));
+            }
+        }
+        projected
+    }
+
+    fn inline_has_key(&self, key: &str) -> bool {
+        self.task.inline_fields().iter().any(|(raw_key, _)| {
+            let raw = raw_key.as_str();
+            raw == key || canonical_inline_key(raw) == key
+        })
+    }
+
+    fn inline_canonical_contains(&self, key: &str) -> bool {
+        if self.task.inline_fields().is_empty() {
+            return false;
+        }
+        let canonical = canonical_inline_key(key);
+        self.task
+            .inline_fields()
+            .iter()
+            .any(|(raw_key, _)| canonical_inline_key(raw_key.as_str()) == canonical)
+    }
+
+    fn raw_inline_exact(&self, key: &str) -> bool {
+        self.task
+            .inline_fields()
+            .iter()
+            .any(|(raw_key, _)| raw_key.as_str() == key)
+    }
+
+    fn derived_emitted(&self, key: &str) -> bool {
+        match key {
+            "text" | "description" | "task" | "annotated" | "status" | "checked"
+            | "completed" | "fullyCompleted" | "priority" | "line" | "path" | "section"
+            | "tags" | "outlinks" => true,
+            "created" | "due" | "completion" | "start" | "scheduled" => {
+                !self.raw_inline_exact(key) && self.task_date(key).is_some()
+            }
+            "recurrence" => self.task.recurrence().is_some(),
+            "id" => self.task.id().is_some(),
+            _ => false,
+        }
+    }
+
+    fn task_date(&self, key: &str) -> Option<chrono::NaiveDate> {
+        match key {
+            "created" => self.task.created(),
+            "due" => self.task.due(),
+            "completion" => self.task.done(),
+            "start" => self.task.start(),
+            "scheduled" => self.task.scheduled(),
+            _ => None,
+        }
+    }
+
+    fn derived_value(&self, key: &str) -> Option<TypedValue> {
+        if !self.derived_emitted(key) {
+            return None;
+        }
+        Some(match key {
+            "text" | "description" => TypedValue::Text {
+                value: self.task.description.clone(),
+            },
+            "task" => TypedValue::Checkbox { value: true },
+            "annotated" => TypedValue::Checkbox {
+                value: !self.task.inline_fields().is_empty(),
+            },
+            "status" => TypedValue::Text {
+                value: self.task.status.name().to_string(),
+            },
+            "checked" => TypedValue::Checkbox {
+                value: self.task.checked(),
+            },
+            "completed" => TypedValue::Checkbox {
+                value: self.task.completed(),
+            },
+            "fullyCompleted" => TypedValue::Checkbox {
+                value: self.task.fully_completed(),
+            },
+            "priority" => TypedValue::Text {
+                value: self.task.priority.name().to_string(),
+            },
+            "line" => TypedValue::Number {
+                value: self.task.line as f64,
+            },
+            "path" => TypedValue::Text {
+                value: self.page.path.clone(),
+            },
+            "section" => section_value(self.task, &self.page.path),
+            "tags" => TypedValue::List {
+                items: self
+                    .task
+                    .tags
+                    .iter()
+                    .map(|tag| TypedValue::Text {
+                        value: if tag.starts_with('#') {
+                            tag.to_string()
+                        } else {
+                            format!("#{tag}")
+                        },
+                    })
+                    .collect(),
+            },
+            "outlinks" => TypedValue::List { items: Vec::new() },
+            "created" | "due" | "completion" | "start" | "scheduled" => TypedValue::Date {
+                value: self
+                    .task_date(key)
+                    .expect("derived_emitted checked date")
+                    .format("%Y-%m-%d")
+                    .to_string(),
+            },
+            "recurrence" => TypedValue::Text {
+                value: self
+                    .task
+                    .recurrence()
+                    .map(|r| r.to_string())
+                    .unwrap_or_default(),
+            },
+            "id" => TypedValue::Text {
+                value: self.task.id().map(str::to_string).unwrap_or_default(),
+            },
+            _ => return None,
+        })
+    }
+
+    fn page_property(
+        &self,
+        key: &str,
+        key_ids: Option<&std::collections::HashMap<String, u32>>,
+    ) -> Option<TypedValue> {
+        let task_key = |candidate: &str| {
+            self.derived_emitted(candidate) || self.inline_has_key(candidate)
+        };
+        let target_id = key_ids.and_then(|ids| ids.get(key).copied());
+        for property in &self.page.frontmatter {
+            if task_key(&property.key) || self.inline_canonical_contains(&property.key) {
+                continue;
+            }
+            let matches = match target_id {
+                Some(id) => property.key_id == Some(id),
+                None => property.key == key,
+            };
+            if matches {
+                return Some(property.value.clone());
+            }
+        }
+        None
+    }
+
+    /// Rebuild the full merged property list lazily (objects, `frontmatter`,
+    /// and materializing a task row for grouping/output).
+    pub(crate) fn merged_properties(&self) -> Vec<DecodedFrontmatterProperty> {
+        let inline_properties = if self.task.inline_fields().is_empty() {
+            Vec::new()
+        } else {
+            let mut inline = Vec::new();
+            merge_inline_fields(&mut inline, self.task.inline_fields(), None, self.pool);
+            inline
+        };
+        let inline_property_keys: HashSet<String> = inline_properties
+            .iter()
+            .map(|property| property.key.clone())
+            .collect();
+        let inline_canonical_keys: HashSet<String> = self
+            .task
+            .inline_fields()
+            .iter()
+            .map(|(key, _)| canonical_inline_key(key))
+            .collect();
+        let fields = task_fields(self.task, &self.page.path);
+        let mut task_keys: HashSet<String> = fields.iter().map(|(key, _)| key.clone()).collect();
+        task_keys.extend(inline_property_keys.iter().cloned());
+        let frontmatter: Vec<DecodedFrontmatterProperty> = fields
+            .into_iter()
+            .filter(|(key, _)| !inline_property_keys.contains(key))
+            .map(|(key, value)| DecodedFrontmatterProperty {
+                key_id: self.pool.get(&key),
+                key,
+                value,
+            })
+            .collect();
+        let mut merged = frontmatter;
+        for property in &self.page.frontmatter {
+            if task_keys.contains(&property.key)
+                || inline_canonical_keys.contains(&canonical_inline_key(&property.key))
+            {
+                continue;
+            }
+            merged.push(property.clone());
+        }
+        merged.extend(inline_properties);
+        merged
+    }
+
+    pub(crate) fn to_page_row(&self) -> PageRow {
+        let mut inline_properties: Vec<DecodedFrontmatterProperty> = Vec::new();
+        let inline_field_keys = if !self.task.inline_fields().is_empty() {
+            merge_inline_fields(
+                &mut inline_properties,
+                self.task.inline_fields(),
+                None,
+                self.pool,
+            )
+        } else {
+            HashSet::new()
+        };
+        let inline_property_keys: HashSet<String> = inline_properties
+            .iter()
+            .map(|property| property.key.clone())
+            .collect();
+        let inline_canonical_keys: HashSet<String> = self
+            .task
+            .inline_fields()
+            .iter()
+            .map(|(key, _)| canonical_inline_key(key))
+            .collect();
+        let fields = task_fields(self.task, &self.page.path);
+        let mut task_keys: HashSet<String> = fields.iter().map(|(key, _)| key.clone()).collect();
+        task_keys.extend(inline_property_keys.iter().cloned());
+        let mut frontmatter: Vec<DecodedFrontmatterProperty> = fields
+            .into_iter()
+            .filter(|(key, _)| !inline_property_keys.contains(key))
+            .map(|(key, value)| DecodedFrontmatterProperty {
+                key_id: self.pool.get(&key),
+                key,
+                value,
+            })
+            .collect();
+        for property in &self.page.frontmatter {
+            if task_keys.contains(&property.key)
+                || inline_canonical_keys.contains(&canonical_inline_key(&property.key))
+            {
+                continue;
+            }
+            frontmatter.push(property.clone());
+        }
+        frontmatter.extend(inline_properties);
+        PageRow {
+            path: self.page.path.clone(),
+            tags: self.page.tags.clone(),
+            links: self.page.links.clone(),
+            frontmatter,
+            inline_field_keys,
+            size: self.page.size,
+            mtime: self.page.mtime,
+            ctime: self.page.ctime,
+            embeds: self.page.embeds.clone(),
+            backlinks: self.page.backlinks.clone(),
+        }
+    }
+}
+
+/// Build lightweight task row references for DQL `TASK` queries, reusing one
+/// decoded page row per note across all of that note's tasks.
+pub(crate) fn build_task_row_refs_collecting<'a>(
+    vault: &'a Vault,
+    source: Option<&CompiledSource>,
+    candidate_paths: Option<&[String]>,
+    projected_frontmatter: Option<&HashSet<String>>,
+    projected_ids: Option<&HashSet<u32>>,
+    needs_tags: bool,
+    needs_links: bool,
+) -> (Vec<TaskRowRef<'a>>, Vec<PageRowError>) {
+    let mut rows = Vec::new();
+    let mut errors = Vec::new();
+    let pool = vault.frontmatter_pool();
+    #[allow(clippy::too_many_arguments)]
+    fn push_note<'a>(
+        vault: &'a Vault,
+        pool: &'a FrontmatterPool,
+        rows: &mut Vec<TaskRowRef<'a>>,
+        errors: &mut Vec<PageRowError>,
+        source: Option<&CompiledSource>,
+        projected_frontmatter: Option<&HashSet<String>>,
+        projected_ids: Option<&HashSet<u32>>,
+        needs_tags: bool,
+        needs_links: bool,
+        path: &str,
+        meta: MetadataRef<'a>,
+    ) {
+        let tasks = meta.tasks();
+        if tasks.is_empty() {
+            return;
+        }
+        let folder = path.rfind('/').map(|i| &path[..i]).unwrap_or("");
+        let tags = meta.tags();
+        let links = meta.links();
+        if source.is_some_and(|source| !source.matches(path, folder, &tags, &links)) {
+            return;
+        }
+        match build_page_row(
+            vault,
+            path,
+            meta,
+            projected_frontmatter,
+            projected_ids,
+            needs_tags,
+            needs_links,
+            true,
+        ) {
+            Ok(page) => {
+                let page = Rc::new(page);
+                for task in tasks {
+                    rows.push(TaskRowRef {
+                        page: Rc::clone(&page),
+                        task,
+                        pool,
+                    });
+                }
+            }
+            Err(error) => errors.push(error),
+        }
+    }
+    if let Some(paths) = candidate_paths {
+        let needs_match = source.is_some_and(|source| !source.candidates_are_exact());
+        let source_filter = if needs_match { source } else { None };
+        for path in paths {
+            if let Some(meta) = vault.metadata(path) {
+                push_note(
+                    vault,
+                    pool,
+                    &mut rows,
+                    &mut errors,
+                    source_filter,
+                    projected_frontmatter,
+                    projected_ids,
+                    needs_tags,
+                    needs_links,
+                    path,
+                    meta,
+                );
+            }
+        }
+        return (rows, errors);
+    }
+    for (_node_id, path, meta) in vault.notes() {
+        push_note(
+            vault,
+            pool,
+            &mut rows,
+            &mut errors,
+            source,
+            projected_frontmatter,
+            projected_ids,
+            needs_tags,
+            needs_links,
+            path,
+            meta,
+        );
+    }
+    (rows, errors)
+}
+
 /// Build one row per task across every note matching `source`.
 pub fn build_task_rows(
     vault: &Vault,
@@ -74,6 +482,43 @@ pub fn build_task_rows(
 /// page row cannot be built contributes one error and is skipped, so a
 /// single corrupt note never empties a whole tasks result.
 pub fn build_task_rows_collecting(
+    vault: &Vault,
+    source: Option<&SourceFilter>,
+    projected_frontmatter: Option<&HashSet<String>>,
+    projected_ids: Option<&HashSet<u32>>,
+    needs_tags: bool,
+    needs_links: bool,
+    outgoing: Option<&OutgoingMap>,
+) -> (Vec<PageRow>, Vec<PageRowError>) {
+    let compiled = CompiledSource::compile(vault, source);
+    if outgoing.is_some() && source.is_some() {
+        // Legacy callers (Bases passes `None`) may still supply a pre-resolved
+        // outgoing map; fall back to the full-scan matcher in that case.
+        return build_task_rows_collecting_legacy(
+            vault,
+            source,
+            projected_frontmatter,
+            projected_ids,
+            needs_tags,
+            needs_links,
+            outgoing,
+        );
+    }
+    let (refs, errors) = build_task_row_refs_collecting(
+        vault,
+        compiled.as_ref(),
+        None,
+        projected_frontmatter,
+        projected_ids,
+        needs_tags,
+        needs_links,
+    );
+    let rows = refs.iter().map(TaskRowRef::to_page_row).collect();
+    (rows, errors)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn build_task_rows_collecting_legacy(
     vault: &Vault,
     source: Option<&SourceFilter>,
     projected_frontmatter: Option<&HashSet<String>>,

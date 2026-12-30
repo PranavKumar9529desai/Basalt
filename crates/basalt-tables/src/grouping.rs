@@ -1,4 +1,5 @@
 use basalt_parser::query::{Expr, FieldRef};
+use chrono::NaiveDate;
 use basalt_types::TypedValue;
 
 use crate::engine::WorkRow;
@@ -14,7 +15,12 @@ use crate::page_row::PageRow;
 /// type-and-value equality, so `Number(3)` and `Text("3")` are *not* the same
 /// group — matching Dataview semantics (the old `compare_typed == Equal` test
 /// conflated unrelated cross-type values, per ADR-023 §3).
-pub(crate) fn group_rows(rows: Vec<WorkRow>, expr: &Expr) -> Vec<WorkRow> {
+pub(crate) fn group_rows<'a>(
+    rows: Vec<WorkRow<'a>>,
+    expr: &Expr,
+    today: NaiveDate,
+    key_ids: &std::collections::HashMap<String, u32>,
+) -> Vec<WorkRow<'a>> {
     // A simple-field GROUP BY lets that field resolve to the group key in the
     // output (Dataview swizzling); computed GROUP BY exposes only `key`.
     let group_by_path: Option<Vec<String>> = match expr {
@@ -24,25 +30,31 @@ pub(crate) fn group_rows(rows: Vec<WorkRow>, expr: &Expr) -> Vec<WorkRow> {
     let mut groups: Vec<(GroupKey, TypedValue, Vec<PageRow>)> = Vec::new();
     // Maps a group's identity to its position in `groups` (first-seen order).
     let mut index: std::collections::HashMap<GroupKey, usize> = std::collections::HashMap::new();
-    let mut carried: Vec<WorkRow> = Vec::new();
+    let mut carried: Vec<WorkRow<'a>> = Vec::new();
     for row in rows {
-        match row {
-            WorkRow::Page(page) => {
-                let key = eval_to_typed(expr, &EvalCtx::Page(&page));
-                let id = GroupKey::from_typed(&key);
-                match index.get(&id) {
-                    Some(&pos) => groups[pos].2.push(page),
-                    None => {
-                        let pos = groups.len();
-                        groups.push((id.clone(), key, vec![page]));
-                        index.insert(id, pos);
-                    }
-                }
+        let page = match row {
+            WorkRow::Page(page) => page,
+            WorkRow::Task(task) => task.to_page_row(),
+            other @ WorkRow::Group { .. } => {
+                carried.push(other);
+                continue;
             }
-            other => carried.push(other),
+        };
+        let key = eval_to_typed(
+            expr,
+            &EvalCtx::page_with_key_ids_at(&page, key_ids, today),
+        );
+        let id = GroupKey::from_typed(&key);
+        match index.get(&id) {
+            Some(&pos) => groups[pos].2.push(page),
+            None => {
+                let pos = groups.len();
+                groups.push((id.clone(), key, vec![page]));
+                index.insert(id, pos);
+            }
         }
     }
-    let mut out: Vec<WorkRow> = groups
+    let mut out: Vec<WorkRow<'a>> = groups
         .into_iter()
         .map(|(_id, key, members)| WorkRow::Group {
             key,

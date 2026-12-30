@@ -39,7 +39,17 @@ pub struct FormulaEvalOutput {
 /// Compiled formulas in dependency order.
 #[derive(Debug, Clone, Default)]
 pub struct FormulaSet {
-    ordered: Vec<(String, Expr)>,
+    ordered: Vec<CompiledFormula>,
+}
+
+#[derive(Debug, Clone)]
+struct CompiledFormula {
+    name: String,
+    expression: Expr,
+    has_html: bool,
+    /// Indices into `FormulaSet::ordered` for direct formula references. All
+    /// entries precede the dependent formula (topological order).
+    dep_indices: Vec<usize>,
 }
 
 impl FormulaSet {
@@ -84,7 +94,11 @@ impl FormulaSet {
     }
 
     pub fn names(&self) -> impl Iterator<Item = &str> {
-        self.ordered.iter().map(|(name, _)| name.as_str())
+        self.ordered.iter().map(|formula| formula.name.as_str())
+    }
+
+    pub(crate) fn expressions(&self) -> impl Iterator<Item = &Expr> {
+        self.ordered.iter().map(|formula| &formula.expression)
     }
 
     /// Evaluate every formula for one row. Later formulas can reference
@@ -94,32 +108,59 @@ impl FormulaSet {
     }
 
     /// Evaluate every formula for one row, returning both the bound `Scope` and
-    /// any non-fatal per-cell runtime/cycle errors.
+    /// any non-fatal per-cell runtime errors.
     pub fn scope_with_errors(&self, ctx: &EvalCtx) -> FormulaEvalOutput {
+        if self.ordered.is_empty() {
+            return FormulaEvalOutput {
+                scope: Scope::default(),
+                errors: BTreeMap::new(),
+            };
+        }
         let mut values: Vec<(String, Value)> = Vec::with_capacity(self.ordered.len());
         let mut errors = BTreeMap::new();
-        let mut active = HashSet::new();
-        for (name, expression) in &self.ordered {
-            let scope = scope_from(&values);
-            active.insert(name.as_str());
-            let value = match eval_formula_guarded(expression, ctx, &scope, &active, 0) {
+        for formula in &self.ordered {
+            // Only direct dependencies are bound while evaluating this
+            // formula: a formula with no references needs no scope at all,
+            // and a chain of single-dependency formulas stays O(F) instead
+            // of cloning every earlier result into every later scope.
+            let dep_scope = if formula.dep_indices.is_empty() {
+                None
+            } else {
+                let pairs: Vec<(String, Value)> = formula
+                    .dep_indices
+                    .iter()
+                    .map(|&index| {
+                        let (name, value) = &values[index];
+                        (name.clone(), value.clone())
+                    })
+                    .collect();
+                Some(Scope::root_var("formula", Value::Object(pairs)))
+            };
+            let empty_scope = Scope::default();
+            let scope = dep_scope.as_ref().unwrap_or(&empty_scope);
+            let value = match eval_formula_guarded(
+                &formula.expression,
+                ctx,
+                scope,
+                formula.has_html,
+                0,
+            ) {
                 Ok(val) => val,
                 Err(msg) => {
                     errors.insert(
-                        name.clone(),
+                        formula.name.clone(),
                         FormulaCellError {
-                            formula: name.clone(),
+                            formula: formula.name.clone(),
                             message: msg,
                         },
                     );
                     Value::Null
                 }
             };
-            active.remove(name.as_str());
-            values.push((name.clone(), value));
+            values.push((formula.name.clone(), value));
         }
         FormulaEvalOutput {
-            scope: scope_from(&values),
+            scope: scope_from_owned(values),
             errors,
         }
     }
@@ -149,7 +190,15 @@ fn topo_order(
                 .get(name)
                 .is_none_or(|deps| deps.iter().all(|dep| done.contains(dep)));
             if ready {
-                ordered.push((name.clone(), expression.clone()));
+                ordered.push((
+                    name.clone(),
+                    CompiledFormula {
+                        name: name.clone(),
+                        has_html: contains_html_call(expression),
+                        expression: expression.clone(),
+                        dep_indices: Vec::new(),
+                    },
+                ));
                 done.insert(name.clone());
                 progressed = true;
             }
@@ -176,37 +225,48 @@ fn topo_order(
             return Err(FormulaError::Circular(stuck.join(", ")));
         }
     }
+    let index_by_name: HashMap<String, usize> = ordered
+        .iter()
+        .enumerate()
+        .map(|(index, (name, _))| (name.clone(), index))
+        .collect();
+    for (_, formula) in &mut ordered {
+        let dep_indices = dependencies
+            .get(&formula.name)
+            .map(|deps| {
+                deps.iter()
+                    .filter_map(|dep| index_by_name.get(dep).copied())
+                    .collect()
+            })
+            .unwrap_or_default();
+        formula.dep_indices = dep_indices;
+    }
+    let ordered = ordered.into_iter().map(|(_, formula)| formula).collect();
     Ok(FormulaSet { ordered })
+}
+
+/// Whether `expr` reads any `formula.*` binding. Used to decide whether a
+/// filter has to run after formulas or can prefilter rows first.
+pub(crate) fn expr_references_formula(expr: &Expr) -> bool {
+    let mut refs = HashSet::new();
+    collect_formula_refs(expr, &mut refs);
+    !refs.is_empty()
 }
 
 fn eval_formula_guarded(
     expr: &Expr,
     ctx: &EvalCtx,
     scope: &Scope,
-    active: &HashSet<&str>,
+    has_html: bool,
     depth: usize,
 ) -> Result<Value, String> {
     if depth > MAX_FORMULA_EVAL_DEPTH {
         return Err("formula evaluation exceeded maximum recursion depth".into());
     }
-    if let Some(cyc) = find_active_formula_ref(expr, active) {
-        return Err(format!("circular formula reference: {cyc}"));
-    }
-    if !contains_html_call(expr) {
+    if !has_html {
         return Ok(eval_with_scope(expr, ctx, scope));
     }
-    eval_with_html(expr, ctx, scope, active, depth)
-}
-
-fn find_active_formula_ref<'a>(expr: &Expr, active: &HashSet<&'a str>) -> Option<&'a str> {
-    let mut refs = HashSet::new();
-    collect_formula_refs(expr, &mut refs);
-    for r in refs {
-        if let Some(&found) = active.get(r.as_str()) {
-            return Some(found);
-        }
-    }
-    None
+    eval_with_html(expr, ctx, scope, depth)
 }
 
 fn contains_html_call(expr: &Expr) -> bool {
@@ -233,23 +293,22 @@ fn eval_with_html(
     expr: &Expr,
     ctx: &EvalCtx,
     scope: &Scope,
-    active: &HashSet<&str>,
     depth: usize,
 ) -> Result<Value, String> {
     match expr {
         Expr::Func { name, args } if name == "html" => {
             let val = match args.first() {
-                Some(arg) => eval_formula_guarded(arg, ctx, scope, active, depth + 1)?,
+                Some(arg) => eval_html_arg(arg, ctx, scope, depth + 1)?,
                 None => Value::Null,
             };
             Ok(Value::Text(sanitize_html(&val.to_text())))
         }
         Expr::Func { name, args } if name == "if" && args.len() >= 2 => {
-            let cond = eval_formula_guarded(&args[0], ctx, scope, active, depth + 1)?;
+            let cond = eval_html_arg(&args[0], ctx, scope, depth + 1)?;
             if cond.truthy() {
-                eval_formula_guarded(&args[1], ctx, scope, active, depth + 1)
+                eval_html_arg(&args[1], ctx, scope, depth + 1)
             } else if let Some(else_arm) = args.get(2) {
-                eval_formula_guarded(else_arm, ctx, scope, active, depth + 1)
+                eval_html_arg(else_arm, ctx, scope, depth + 1)
             } else {
                 Ok(Value::Null)
             }
@@ -257,12 +316,27 @@ fn eval_with_html(
         Expr::List { items } => {
             let mut out = Vec::with_capacity(items.len());
             for item in items {
-                out.push(eval_formula_guarded(item, ctx, scope, active, depth + 1)?);
+                out.push(eval_html_arg(item, ctx, scope, depth + 1)?);
             }
             Ok(Value::List(out))
         }
         _ => Ok(eval_with_scope(expr, ctx, scope)),
     }
+}
+
+fn eval_html_arg(
+    expr: &Expr,
+    ctx: &EvalCtx,
+    scope: &Scope,
+    depth: usize,
+) -> Result<Value, String> {
+    if depth > MAX_FORMULA_EVAL_DEPTH {
+        return Err("formula evaluation exceeded maximum recursion depth".into());
+    }
+    if !contains_html_call(expr) {
+        return Ok(eval_with_scope(expr, ctx, scope));
+    }
+    eval_with_html(expr, ctx, scope, depth)
 }
 
 /// Sanitize HTML returned by `html()` formulas against XSS (scripts, event
@@ -425,14 +499,10 @@ fn is_unsafe_url(val: &str) -> bool {
         || compact.starts_with("data:text/html")
 }
 
-fn scope_from(values: &[(String, Value)]) -> Scope {
+fn scope_from_owned(values: Vec<(String, Value)>) -> Scope {
     // Only the `formula` namespace is bound. Bare names stay note properties:
     // a formula named `status` must not shadow the frontmatter `status` key.
-    Scope::bind(
-        &Scope::default(),
-        &["formula".to_string()],
-        &[Value::Object(values.to_vec())],
-    )
+    Scope::root_var("formula", Value::Object(values))
 }
 
 fn collect_formula_refs(expression: &Expr, out: &mut HashSet<String>) {
@@ -539,7 +609,7 @@ mod tests {
         )]))
         .unwrap();
         let page = basalt_tables::PageRow::default();
-        let ctx = EvalCtx::Page(&page);
+        let ctx = EvalCtx::page(&page);
         let out = set.scope_with_errors(&ctx);
         assert!(out.errors.is_empty());
         let rendered = eval_with_scope(
@@ -570,7 +640,7 @@ mod tests {
         assert!(compile_errors.contains_key("cyc_b"));
 
         let page = basalt_tables::PageRow::default();
-        let ctx = EvalCtx::Page(&page);
+        let ctx = EvalCtx::page(&page);
         let out = set.scope_with_errors(&ctx);
         let ok_val = eval_with_scope(&lower_expression("formula.ok").unwrap(), &ctx, &out.scope);
         assert!(matches!(ok_val, Value::Number(n) if (n - 3.0).abs() < f64::EPSILON));

@@ -117,7 +117,7 @@ fn literal(expr: &Expr) -> Option<TypedValue> {
 
 fn literal_value(literal: &Literal) -> TypedValue {
     let page = PageRow::default();
-    let ctx = EvalCtx::Page(&page);
+    let ctx = EvalCtx::page(&page);
     eval_to_typed(&Expr::Literal(literal.clone()), &ctx)
 }
 
@@ -265,7 +265,7 @@ pub fn plan_matches(
         frontmatter,
         ..PageRow::default()
     };
-    Ok(basalt_tables::eval_expr(&expr, &EvalCtx::Page(&row)))
+    Ok(basalt_tables::eval_expr(&expr, &EvalCtx::page(&row)))
 }
 
 /// Render derived properties as a YAML frontmatter block (without the `---`

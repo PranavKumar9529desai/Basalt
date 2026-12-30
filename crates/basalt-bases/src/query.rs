@@ -7,10 +7,19 @@
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use basalt_parser::query::Expr;
-use basalt_tables::{build_page_row_full, eval_with_scope, EvalCtx, PageRow, PageRowError, Value};
-use basalt_types::TypedValue;
+use basalt_parser::canonical_inline_key;
+use basalt_parser::query::{Expr, FieldRef, Literal};
+use basalt_tables::{
+    build_page_row_full, build_page_row_projected_full, eval_with_scope, EvalCtx, PageRow,
+    PageRowError, Value,
+};
+use basalt_types::link_key::{link_keys_into, normalize_link_target};
+use basalt_types::{
+    inline_str_to_typed, FrontmatterPool, TagKey, TagPattern, TypedValue, BLOB_VERSION, TAG_CHECKBOX,
+    TAG_DATE, TAG_DATETIME, TAG_LINK, TAG_LIST, TAG_NULL, TAG_NUMBER, TAG_TEXT,
+};
 use basalt_vault::Vault;
+use basalt_tables::NaiveDate;
 use serde::Serialize;
 use serde_yaml_ng::Value as YamlValue;
 
@@ -18,7 +27,7 @@ use crate::catalog::{build_catalog, identity_property, resolve_order, PropertyDe
 use crate::columns::{BaseColumn, ColumnKind};
 use crate::config::{BaseConfig, BaseSort, BaseSource, SortDirection};
 use crate::filter::{lower_expression, lower_filter, FilterError};
-use crate::formula::{FormulaError, FormulaSet};
+use crate::formula::{expr_references_formula, FormulaError, FormulaSet};
 use crate::groups::{BaseGroup, GroupError, GroupedResult};
 use crate::summaries::compute_summaries_rows;
 
@@ -268,25 +277,294 @@ pub(crate) fn insert_task_aggregates(row: &mut PageRow, tasks: &[basalt_types::T
     }
 }
 
+/// Frontmatter/file-field projection for a stateless Bases query. Rows decode
+/// only the keys referenced by filters, formulas, sort, grouping, and output
+/// columns; the catalog itself comes from the metadata-blob scan.
+struct RowProjection {
+    keys: HashSet<String>,
+    ids: HashSet<u32>,
+    needs_tags: bool,
+    needs_links: bool,
+    needs_stats: bool,
+}
+
+fn add_projection_field(
+    parts: &[String],
+    keys: &mut HashSet<String>,
+    needs_tags: &mut bool,
+    needs_links: &mut bool,
+    needs_stats: &mut bool,
+) -> bool {
+    if parts.is_empty() {
+        return false;
+    }
+    let mut index = 0;
+    if parts[0] == "this" {
+        if parts.len() == 1 {
+            return false;
+        }
+        index = 1;
+    }
+    match parts[index].as_str() {
+        "file" => {
+            let Some(second) = parts.get(index + 1).map(String::as_str) else {
+                return false;
+            };
+            match second {
+                "tags" | "etags" => *needs_tags = true,
+                "links" | "outlinks" => *needs_links = true,
+                "embeds" | "size" | "mtime" | "ctime" | "mday" | "cday" => {
+                    *needs_stats = true;
+                }
+                "day" => {
+                    keys.insert("date".to_string());
+                    keys.insert("day".to_string());
+                }
+                "frontmatter" => {
+                    if index + 2 >= parts.len() {
+                        return false;
+                    }
+                    keys.insert(parts[index + 2..].join("."));
+                }
+                "name" | "basename" | "fullname" | "path" | "folder" | "ext" | "link"
+                | "backlinks" | "inlinks" | "lists" | "tasks" | "aliases" => {}
+                _ => return false,
+            }
+        }
+        "frontmatter" => {
+            if index + 1 >= parts.len() {
+                return false;
+            }
+            keys.insert(parts[index + 1..].join("."));
+        }
+        "tags" | "etags" => *needs_tags = true,
+        "links" | "outlinks" => *needs_links = true,
+        "formula" => {}
+        "rows" | "note" => return false,
+        _ => {
+            keys.insert(parts[index..].join("."));
+            if parts.len() > index + 1 {
+                keys.insert(parts[index].clone());
+            }
+        }
+    }
+    true
+}
+
+fn collect_projection_expr(
+    expr: &Expr,
+    fields: &mut Vec<FieldRef>,
+    needs_tags: &mut bool,
+    needs_links: &mut bool,
+) -> bool {
+    match expr {
+        Expr::Field(field) => fields.push(field.clone()),
+        Expr::Literal(_) => {}
+        Expr::Comparison { left, right, .. }
+        | Expr::Binary { left, right, .. }
+        | Expr::And(left, right)
+        | Expr::Or(left, right) => {
+            if !collect_projection_expr(left, fields, needs_tags, needs_links)
+                || !collect_projection_expr(right, fields, needs_tags, needs_links)
+            {
+                return false;
+            }
+        }
+        Expr::Not(inner) | Expr::Negate(inner) | Expr::Lambda { body: inner, .. } => {
+            if !collect_projection_expr(inner, fields, needs_tags, needs_links) {
+                return false;
+            }
+        }
+        Expr::Func { name, args } => {
+            match name.to_ascii_lowercase().as_str() {
+                "hastag" => *needs_tags = true,
+                "haslink" => *needs_links = true,
+                "hasproperty" => return false,
+                _ => {}
+            }
+            for arg in args {
+                if !collect_projection_expr(arg, fields, needs_tags, needs_links) {
+                    return false;
+                }
+            }
+        }
+        Expr::Call { target, args } => {
+            if !collect_projection_expr(target, fields, needs_tags, needs_links) {
+                return false;
+            }
+            for arg in args {
+                if !collect_projection_expr(arg, fields, needs_tags, needs_links) {
+                    return false;
+                }
+            }
+        }
+        Expr::Index { target, index } => {
+            if !collect_projection_expr(target, fields, needs_tags, needs_links)
+                || !collect_projection_expr(index, fields, needs_tags, needs_links)
+            {
+                return false;
+            }
+        }
+        Expr::Object { entries } => {
+            for (_, value) in entries {
+                if !collect_projection_expr(value, fields, needs_tags, needs_links) {
+                    return false;
+                }
+            }
+        }
+        Expr::List { items } => {
+            for item in items {
+                if !collect_projection_expr(item, fields, needs_tags, needs_links) {
+                    return false;
+                }
+            }
+        }
+    }
+    true
+}
+
+fn build_row_projection(
+    vault: &Vault,
+    config: &BaseConfig,
+    view: &crate::config::BaseViewConfig,
+    filter: Option<&Expr>,
+    formulas: &FormulaSet,
+) -> Option<RowProjection> {
+    let mut fields: Vec<FieldRef> = Vec::new();
+    let mut needs_tags = false;
+    let mut needs_links = false;
+    let mut needs_stats = false;
+    if let Some(expr) = filter {
+        if !collect_projection_expr(
+            expr,
+            &mut fields,
+            &mut needs_tags,
+            &mut needs_links,
+        ) {
+            return None;
+        }
+    }
+    for expression in formulas.expressions() {
+        if !collect_projection_expr(
+            expression,
+            &mut fields,
+            &mut needs_tags,
+            &mut needs_links,
+        ) {
+            return None;
+        }
+    }
+    let specs = effective_sort_specs(view);
+    if specs.is_empty() {
+        fields.push(FieldRef(vec!["file".to_string(), "name".to_string()]));
+    } else {
+        for spec in &specs {
+            let expression = lower_expression(&spec.property).ok()?;
+            if !collect_projection_expr(
+                &expression,
+                &mut fields,
+                &mut needs_tags,
+                &mut needs_links,
+            ) {
+                return None;
+            }
+        }
+    }
+    let source = config.effective_source(view);
+    for id in resolve_order(source, view.order.as_ref()) {
+        fields.push(FieldRef(id.split('.').map(str::to_string).collect()));
+    }
+    if let Some(group_by) = &view.group_by {
+        let expression = lower_expression(&group_by.property).ok()?;
+        if !collect_projection_expr(
+            &expression,
+            &mut fields,
+            &mut needs_tags,
+            &mut needs_links,
+        ) {
+            return None;
+        }
+    }
+    let mut keys = HashSet::new();
+    for field in &fields {
+        if !add_projection_field(
+            &field.0,
+            &mut keys,
+            &mut needs_tags,
+            &mut needs_links,
+            &mut needs_stats,
+        ) {
+            return None;
+        }
+    }
+    let pool = vault.frontmatter_pool();
+    let ids = keys.iter().filter_map(|key| pool.get(key)).collect();
+    Some(RowProjection {
+        keys,
+        ids,
+        needs_tags,
+        needs_links,
+        needs_stats,
+    })
+}
+
 /// Materialize rows for the base source, in vault order, with backlinks
 /// enriched when the caller computed the reverse-link map.
 fn collect_vault_rows(
     vault: &Vault,
     source: BaseSource,
     backlinks: Option<&HashMap<String, Vec<String>>>,
+    candidate_paths: Option<&HashSet<String>>,
+    projection: Option<&RowProjection>,
 ) -> (Vec<CollectedRow>, Vec<BaseRowError>) {
     if matches!(source, BaseSource::Tasks) {
-        return collect_task_rows(vault, backlinks);
+        if candidate_paths.is_none() {
+            return collect_task_rows(vault, backlinks);
+        }
+        let mut collected = Vec::new();
+        let mut errors = Vec::new();
+        for (_id, path, _meta) in vault.notes() {
+            if !candidate_paths.is_some_and(|paths| paths.contains(path)) {
+                continue;
+            }
+            let (rows, path_errors) = collect_task_rows_for_path(vault, path, backlinks);
+            collected.extend(rows);
+            errors.extend(path_errors);
+        }
+        return (collected, errors);
     }
     let mut collected = Vec::new();
     let mut errors = Vec::new();
-    let mut note_paths = HashSet::new();
+    let mut note_paths: HashSet<&str> = HashSet::with_capacity(vault.note_count());
     for (_id, path, meta) in vault.notes() {
-        note_paths.insert(path.to_string());
+        note_paths.insert(path);
+        if candidate_paths.is_some_and(|paths| !paths.contains(path)) {
+            continue;
+        }
         let fp = vault.note_revision(path).unwrap_or(0);
-        match build_page_row_full(vault, path, Some(meta)) {
+        let built = match projection {
+            Some(projection) => build_page_row_projected_full(
+                vault,
+                path,
+                Some(meta),
+                Some(&projection.keys),
+                Some(&projection.ids),
+                projection.needs_tags,
+                projection.needs_links,
+                projection.needs_stats,
+            ),
+            None => build_page_row_full(vault, path, Some(meta)),
+        };
+        match built {
             Ok(mut row) => {
-                insert_task_aggregates(&mut row, meta.tasks());
+                let needs_task_aggregates = projection.is_none_or(|projection| {
+                    projection.keys.contains("tasks.total")
+                        || projection.keys.contains("tasks.done")
+                        || projection.keys.contains("tasks.open")
+                });
+                if needs_task_aggregates {
+                    insert_task_aggregates(&mut row, meta.tasks());
+                }
                 if let Some(bl) = backlinks {
                     if let Some(sources) = bl.get(path) {
                         row.backlinks = sources.clone();
@@ -306,11 +584,26 @@ fn collect_vault_rows(
         }
     }
     for asset in vault.asset_index.iter() {
-        if note_paths.contains(asset.path.as_str()) {
+        if note_paths.contains(asset.path.as_str())
+            || candidate_paths.is_some_and(|paths| !paths.contains(asset.path.as_str()))
+        {
             continue;
         }
         let fp = asset_revision_key(vault, asset);
-        match build_page_row_full(vault, &asset.path, None) {
+        let built = match projection {
+            Some(projection) => build_page_row_projected_full(
+                vault,
+                &asset.path,
+                None,
+                Some(&projection.keys),
+                Some(&projection.ids),
+                projection.needs_tags,
+                projection.needs_links,
+                projection.needs_stats,
+            ),
+            None => build_page_row_full(vault, &asset.path, None),
+        };
+        match built {
             Ok(mut row) => {
                 if let Some(bl) = backlinks {
                     if let Some(sources) = bl.get(asset.path.as_str()) {
@@ -335,6 +628,330 @@ fn collect_vault_rows(
     (collected, errors)
 }
 
+fn blob_tag_kind(tag: u8) -> ColumnKind {
+    match tag {
+        TAG_NULL => ColumnKind::Other,
+        TAG_NUMBER => ColumnKind::Number,
+        TAG_DATE | TAG_DATETIME => ColumnKind::Date,
+        TAG_CHECKBOX => ColumnKind::Bool,
+        TAG_LINK => ColumnKind::Link,
+        TAG_LIST => ColumnKind::List,
+        _ => ColumnKind::Text,
+    }
+}
+
+fn read_blob_u32(bytes: &[u8], pos: &mut usize) -> Option<u32> {
+    let end = pos.checked_add(4)?;
+    let slice = bytes.get(*pos..end)?;
+    *pos = end;
+    Some(u32::from_le_bytes(slice.try_into().ok()?))
+}
+
+fn skip_blob_value(bytes: &[u8], pos: &mut usize, tag: u8) -> Option<()> {
+    match tag {
+        TAG_NULL => Some(()),
+        TAG_TEXT | TAG_DATE | TAG_DATETIME => {
+            read_blob_u32(bytes, pos)?;
+            Some(())
+        }
+        TAG_NUMBER => {
+            let end = pos.checked_add(8)?;
+            bytes.get(*pos..end)?;
+            *pos = end;
+            Some(())
+        }
+        TAG_CHECKBOX => {
+            bytes.get(*pos)?;
+            *pos += 1;
+            Some(())
+        }
+        TAG_LINK => {
+            read_blob_u32(bytes, pos)?;
+            read_blob_u32(bytes, pos)?;
+            Some(())
+        }
+        TAG_LIST => {
+            let count = read_blob_u32(bytes, pos)? as usize;
+            for _ in 0..count {
+                let tag = *bytes.get(*pos)?;
+                *pos += 1;
+                skip_blob_value(bytes, pos, tag)?;
+            }
+            Some(())
+        }
+        _ => None,
+    }
+}
+
+fn lookup_prop_index(idx: &HashMap<String, usize>, key: &str) -> Option<usize> {
+    if key.bytes().any(|byte| byte.is_ascii_uppercase()) {
+        idx.get(&key.to_ascii_lowercase()).copied()
+    } else {
+        idx.get(key).copied()
+    }
+}
+
+fn record_discovered_prop(
+    out: &mut Vec<(String, ColumnKind)>,
+    idx: &mut HashMap<String, usize>,
+    key: &str,
+    kind: ColumnKind,
+) {
+    let lower_key;
+    let lower = if key.bytes().any(|byte| byte.is_ascii_uppercase()) {
+        lower_key = key.to_ascii_lowercase();
+        lower_key.as_str()
+    } else {
+        key
+    };
+    if let Some(&position) = idx.get(lower) {
+        if out[position].1 == ColumnKind::Other && kind != ColumnKind::Other {
+            out[position].1 = kind;
+        }
+    } else {
+        let position = out.len();
+        idx.insert(lower.to_string(), position);
+        out.push((key.to_string(), kind));
+    }
+}
+
+fn scan_note_metadata_props(
+    meta: basalt_vault::MetadataRef<'_>,
+    pool: &FrontmatterPool,
+    source: BaseSource,
+    vault_props: &mut Vec<(String, ColumnKind)>,
+    vault_prop_idx: &mut HashMap<String, usize>,
+    inline_keys: &mut HashSet<String>,
+) {
+    let mut fm_keys: Vec<&str> = Vec::new();
+    if let Some(blob) = meta.frontmatter() {
+        let bytes = blob.as_slice();
+        if bytes.first() == Some(&BLOB_VERSION) {
+            let mut pos = 1;
+            if let Some(count) = read_blob_u32(bytes, &mut pos) {
+                for _ in 0..count {
+                    let Some(key_id) = read_blob_u32(bytes, &mut pos) else {
+                        break;
+                    };
+                    let Some(key) = pool.get_str(key_id) else {
+                        break;
+                    };
+                    if !meta.inline_fields().is_empty() {
+                        fm_keys.push(key);
+                    }
+                    let Some(&tag) = bytes.get(pos) else {
+                        break;
+                    };
+                    pos += 1;
+                    record_discovered_prop(vault_props, vault_prop_idx, key, blob_tag_kind(tag));
+                    if skip_blob_value(bytes, &mut pos, tag).is_none() {
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    for (raw_key, raw_val) in meta.inline_fields() {
+        let raw = raw_key.as_str();
+        let canon = canonical_inline_key(raw);
+        for key in if canon == raw {
+            vec![raw]
+        } else {
+            vec![raw, canon.as_str()]
+        } {
+            if fm_keys
+                .iter()
+                .any(|fm| *fm == key || canonical_inline_key(fm) == key)
+            {
+                continue;
+            }
+            let value = inline_str_to_typed(raw_val.as_str());
+            let kind = ColumnKind::of(&value);
+            record_discovered_prop(vault_props, vault_prop_idx, key, kind);
+            if source == BaseSource::Files {
+                inline_keys.insert(key.to_string());
+            }
+        }
+    }
+    if source == BaseSource::Tasks {
+        for task in meta.tasks() {
+            for (raw_key, raw_val) in task.inline_fields() {
+                let raw = raw_key.as_str();
+                let canon = canonical_inline_key(raw);
+                let value = inline_str_to_typed(raw_val.as_str());
+                let kind = ColumnKind::of(&value);
+                record_discovered_prop(vault_props, vault_prop_idx, raw, kind);
+                inline_keys.insert(raw.to_string());
+                if canon != raw {
+                    record_discovered_prop(vault_props, vault_prop_idx, &canon, kind);
+                    inline_keys.insert(canon);
+                }
+            }
+        }
+    }
+    if source == BaseSource::Files {
+        for key in ["tasks.total", "tasks.done", "tasks.open"] {
+            record_discovered_prop(vault_props, vault_prop_idx, key, ColumnKind::Number);
+        }
+    }
+}
+
+/// Derive the vault-wide property catalog from compact metadata blobs and
+/// inline-field keys without decoding full `PageRow`s.
+fn scan_vault_catalog(
+    vault: &Vault,
+    source: BaseSource,
+) -> (Vec<(String, ColumnKind)>, HashSet<String>) {
+    let mut vault_props = Vec::new();
+    let mut vault_prop_idx = HashMap::new();
+    let mut inline_keys = HashSet::new();
+    let pool = vault.frontmatter_pool();
+    for (_id, _path, meta) in vault.notes() {
+        scan_note_metadata_props(
+            meta,
+            pool,
+            source,
+            &mut vault_props,
+            &mut vault_prop_idx,
+            &mut inline_keys,
+        );
+    }
+    (vault_props, inline_keys)
+}
+
+fn tag_pattern_paths(vault: &Vault, pattern: &TagPattern) -> HashSet<String> {
+    let mut out = HashSet::new();
+    match pattern {
+        TagPattern::Subtree(key) => {
+            out.extend(vault.tag_notes_including_children(key.as_str()));
+        }
+        TagPattern::Descendants(key) => {
+            out.extend(vault.tag_notes_including_children(key.as_str()));
+            for path in vault.tag_notes(key.as_str()) {
+                out.remove(&path);
+            }
+        }
+        TagPattern::Leaf(segment) => {
+            for tag in vault.all_tags() {
+                if let Ok(key) = TagKey::parse(&tag) {
+                    if key.last_segment() == segment.as_str() {
+                        out.extend(vault.tag_notes(&tag));
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+fn in_folder_path(path: &str, folder: &str) -> bool {
+    let folder = folder.trim_matches('/');
+    if folder.is_empty() {
+        return !path.contains('/');
+    }
+    path.len() > folder.len()
+        && path.as_bytes()[folder.len()] == b'/'
+        && path.starts_with(folder)
+}
+
+fn has_link_candidates(vault: &Vault, target: &str) -> Option<HashSet<String>> {
+    let normalized = normalize_link_target(target);
+    if normalized.is_empty() {
+        return Some(HashSet::new());
+    }
+    let mut target_paths = Vec::new();
+    let mut keys = Vec::new();
+    for (_id, path, meta) in vault.notes() {
+        link_keys_into(path, false, &mut keys);
+        let key_match = keys.iter().any(|entry| entry.key == normalized);
+        let alias_match = meta
+            .aliases()
+            .iter()
+            .any(|alias| normalize_link_target(alias) == normalized);
+        if key_match || alias_match {
+            target_paths.push(path.to_string());
+        }
+    }
+    if target_paths.is_empty() {
+        return None;
+    }
+    let backlinks = vault.backlinks_for_paths(target_paths.iter().map(String::as_str));
+    let mut out = HashSet::new();
+    for sources in backlinks.into_values() {
+        out.extend(sources);
+    }
+    Some(out)
+}
+
+fn pushdown_node(vault: &Vault, expr: &Expr) -> Option<HashSet<String>> {
+    match expr {
+        Expr::And(left, right) => {
+            match (pushdown_node(vault, left), pushdown_node(vault, right)) {
+                (Some(mut left), Some(right)) => {
+                    left.retain(|path| right.contains(path));
+                    Some(left)
+                }
+                (Some(set), None) | (None, Some(set)) => Some(set),
+                (None, None) => None,
+            }
+        }
+        Expr::Func { name, args } if name.eq_ignore_ascii_case("hastag") => {
+            let [Expr::Literal(Literal::Text(raw) | Literal::Tag(raw))] = args.as_slice() else {
+                return None;
+            };
+            Some(match TagPattern::parse(raw) {
+                Ok(pattern) => tag_pattern_paths(vault, &pattern),
+                Err(_) => HashSet::new(),
+            })
+        }
+        Expr::Func { name, args } if name.eq_ignore_ascii_case("infolder") => {
+            let [Expr::Literal(Literal::Text(folder))] = args.as_slice() else {
+                return None;
+            };
+            let mut out = HashSet::new();
+            for (_id, path, _meta) in vault.notes() {
+                if in_folder_path(path, folder) {
+                    out.insert(path.to_string());
+                }
+            }
+            for asset in vault.asset_index.iter() {
+                if in_folder_path(&asset.path, folder) {
+                    out.insert(asset.path.to_string());
+                }
+            }
+            Some(out)
+        }
+        Expr::Func { name, args } if name.eq_ignore_ascii_case("haslink") => {
+            let [Expr::Literal(Literal::Text(target))] = args.as_slice() else {
+                return None;
+            };
+            has_link_candidates(vault, target)
+        }
+        _ => None,
+    }
+}
+
+/// Candidate note/asset paths for top-level positive `file.hasTag`,
+/// `file.inFolder`, and `file.hasLink` conjunctions. `None` means unpushable.
+fn filter_pushdown_paths(vault: &Vault, filter: Option<&Expr>) -> Option<HashSet<String>> {
+    pushdown_node(vault, filter?)
+}
+
+fn lower_view_filter(
+    config: &BaseConfig,
+    view: &crate::config::BaseViewConfig,
+) -> Result<Option<Expr>, BaseError> {
+    Ok(match (config.global_filters(), view.filters.as_ref()) {
+        (Some(global), Some(local)) => Some(Expr::And(
+            Box::new(lower_filter(global)?),
+            Box::new(lower_filter(local)?),
+        )),
+        (Some(global), None) => Some(lower_filter(global)?),
+        (None, Some(local)) => Some(lower_filter(local)?),
+        (None, None) => None,
+    })
+}
+
 /// Same as [`run_base`], with an in-base search applied before limit and paging.
 pub fn run_base_with_search(
     vault: &Vault,
@@ -348,6 +965,19 @@ pub fn run_base_with_search(
     let config = BaseConfig::parse(source)?;
     let selected_view = select_view(&config, view_name)?;
     let needs_backlinks = view_references_backlinks(&config, selected_view);
+    let effective_source = config.effective_source(selected_view);
+    let filter = lower_view_filter(&config, selected_view)?;
+    let formulas = FormulaSet::compile(config.formulas())?;
+    let today = basalt_tables::current_today();
+
+    let pushdown_paths = filter_pushdown_paths(vault, filter.as_ref());
+    let (vault_props, inline_keys) = scan_vault_catalog(vault, effective_source);
+    let projection = if effective_source == BaseSource::Files {
+        build_row_projection(vault, &config, selected_view, filter.as_ref(), &formulas)
+    } else {
+        None
+    };
+    let rows_projected = projection.is_some();
 
     let mut this = this_row(vault, base_path);
 
@@ -358,12 +988,13 @@ pub fn run_base_with_search(
     } else {
         None
     };
-    let (collected, errors) =
-        collect_vault_rows(vault, config.effective_source(selected_view), backlinks.as_ref());
-    let inline_keys: HashSet<String> = collected
-        .iter()
-        .flat_map(|c| c.row.inline_field_keys.iter().cloned())
-        .collect();
+    let (collected, errors) = collect_vault_rows(
+        vault,
+        effective_source,
+        backlinks.as_ref(),
+        pushdown_paths.as_ref(),
+        projection.as_ref(),
+    );
     let candidates: Vec<CandidateRow> = collected
         .into_iter()
         .map(|c| CandidateRow {
@@ -379,14 +1010,20 @@ pub fn run_base_with_search(
     }
 
     evaluate_base(
-        source,
+        &config,
         view_name,
+        filter,
+        formulas,
+        today,
+        Some(vault),
+        rows_projected,
         this,
         candidates,
         errors,
         page,
         page_size,
         search,
+        vault_props,
         &inline_keys,
     )
 }
@@ -473,14 +1110,20 @@ fn effective_sort_specs(view: &crate::config::BaseViewConfig) -> Vec<BaseSort> {
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn evaluate_base(
-    source: &str,
+    config: &BaseConfig,
     view_name: Option<&str>,
+    filter: Option<Expr>,
+    formulas: FormulaSet,
+    today: NaiveDate,
+    vault: Option<&Vault>,
+    rows_projected: bool,
     this: PageRow,
     candidates: Vec<CandidateRow>,
     errors: Vec<BaseRowError>,
     page: usize,
     page_size: usize,
     search: Option<&str>,
+    vault_props: Vec<(String, ColumnKind)>,
     inline_keys: &HashSet<String>,
 ) -> Result<BaseResult, BaseError> {
     let page_size = if page_size == 0 {
@@ -490,8 +1133,13 @@ pub(crate) fn evaluate_base(
     };
     let start = page.saturating_mul(page_size);
     evaluate_base_slice(
-        source,
+        config,
         view_name,
+        filter,
+        formulas,
+        today,
+        vault,
+        rows_projected,
         this,
         candidates,
         errors,
@@ -500,27 +1148,32 @@ pub(crate) fn evaluate_base(
         page,
         page_size,
         search,
+        vault_props,
         inline_keys,
     )
 }
 
 #[allow(clippy::too_many_arguments)]
 fn evaluate_base_slice(
-    source: &str,
+    config: &BaseConfig,
     view_name: Option<&str>,
+    filter: Option<Expr>,
+    formulas: FormulaSet,
+    today: NaiveDate,
+    vault: Option<&Vault>,
+    rows_projected: bool,
     this: PageRow,
     candidates: Vec<CandidateRow>,
-    errors: Vec<BaseRowError>,
+    mut errors: Vec<BaseRowError>,
     start: usize,
     count: usize,
     page: usize,
     page_size: usize,
     search: Option<&str>,
+    vault_props: Vec<(String, ColumnKind)>,
     inline_keys: &HashSet<String>,
 ) -> Result<BaseResult, BaseError> {
-    let config = BaseConfig::parse(source)?;
-    let formulas = FormulaSet::compile(config.formulas())?;
-    let view = select_view(&config, view_name)?;
+    let view = select_view(config, view_name)?;
     // The same row pipeline powers every view; the renderer dispatches on this
     // type. Obsidian's table view is the default of the supported set.
     if !is_supported_view_type(&view.view_type) {
@@ -530,17 +1183,6 @@ fn evaluate_base_slice(
         ));
     }
     let reported_sort = effective_sort_specs(view);
-
-    // Obsidian merges global and per-view filters with AND.
-    let filter = match (config.global_filters(), view.filters.as_ref()) {
-        (Some(global), Some(local)) => Some(Expr::And(
-            Box::new(lower_filter(global)?),
-            Box::new(lower_filter(local)?),
-        )),
-        (Some(global), None) => Some(lower_filter(global)?),
-        (None, Some(local)) => Some(lower_filter(local)?),
-        (None, None) => None,
-    };
 
     // A view with no explicit sort uses the documented `file.name ASC`.
     let sort: Vec<(String, Expr, bool)> = if reported_sort.is_empty() {
@@ -563,40 +1205,29 @@ fn evaluate_base_slice(
             .collect::<Result<_, BaseError>>()?
     };
 
+    let filter_needs_formulas = filter.as_ref().is_some_and(expr_references_formula);
     let mut leaf_kinds: HashMap<String, basalt_types::DocumentKind> = HashMap::new();
     let mut matched: Vec<(Vec<Value>, PageRow, basalt_tables::Scope, String)> = Vec::new();
-    let mut vault_props: Vec<(String, ColumnKind)> = Vec::new();
-    let mut vault_prop_idx: HashMap<String, usize> = HashMap::new();
     for candidate in candidates {
-        for property in &candidate.row.frontmatter {
-            let lower = property.key.to_ascii_lowercase();
-            let kind = ColumnKind::of(&property.value);
-            if let Some(&idx) = vault_prop_idx.get(&lower) {
-                if vault_props[idx].1 == ColumnKind::Other && kind != ColumnKind::Other {
-                    vault_props[idx].1 = kind;
-                }
-            } else {
-                let idx = vault_props.len();
-                vault_prop_idx.insert(lower, idx);
-                vault_props.push((property.key.clone(), kind));
-            }
-        }
         if let Some(kind) = candidate.leaf_kind {
             leaf_kinds.insert(candidate.row.path.clone(), kind);
         }
         let row_id = candidate.row_id;
         let row = candidate.row;
-        let ctx = EvalCtx::PageWithThis {
-            page: &row,
-            this: &this,
-        };
-        let scope = formulas.scope(&ctx);
-        if filter
-            .as_ref()
-            .is_some_and(|expr| !eval_with_scope(expr, &ctx, &scope).truthy())
-        {
-            continue;
+        let ctx = EvalCtx::page_with_this_at(&row, &this, today);
+        let mut scope = None;
+        if let Some(expr) = &filter {
+            if filter_needs_formulas {
+                let computed = formulas.scope(&ctx);
+                if !eval_with_scope(expr, &ctx, &computed).truthy() {
+                    continue;
+                }
+                scope = Some(computed);
+            } else if !eval_with_scope(expr, &ctx, &basalt_tables::Scope::default()).truthy() {
+                continue;
+            }
         }
+        let scope = scope.unwrap_or_else(|| formulas.scope(&ctx));
         let keys = sort
             .iter()
             .map(|(_, expr, _)| eval_with_scope(expr, &ctx, &scope))
@@ -606,12 +1237,52 @@ fn evaluate_base_slice(
 
     if let Some(tokens) = search_tokens(search) {
         let formula_names: Vec<String> = formulas.names().map(str::to_string).collect();
-        matched.retain(|(_, row, scope, _)| {
-            let values = searchable_values(row, scope, &formula_names);
-            tokens
-                .iter()
-                .all(|token| values.iter().any(|value| value.contains(token)))
-        });
+        if rows_projected {
+            if let Some(vault) = vault {
+                let mut search_errors = Vec::new();
+                matched.retain_mut(|(_, row, scope, row_id)| {
+                    let search_row = match build_page_row_projected_full(
+                        vault,
+                        &row.path,
+                        vault.metadata(&row.path),
+                        None,
+                        None,
+                        false,
+                        false,
+                        false,
+                    ) {
+                        Ok(mut full) => {
+                            let meta = vault.metadata(&row.path);
+                            if let Some(meta) = meta {
+                                insert_task_aggregates(&mut full, meta.tasks());
+                            }
+                            full
+                        }
+                        Err(error) => {
+                            search_errors.push(BaseRowError {
+                                path: row.path.clone(),
+                                message: error.to_string(),
+                            });
+                            return false;
+                        }
+                    };
+                    let values = searchable_values(&search_row, scope, &formula_names);
+                    let keep = tokens
+                        .iter()
+                        .all(|token| values.iter().any(|value| value.contains(token)));
+                    let _ = row_id;
+                    keep
+                });
+                errors.extend(search_errors);
+            }
+        } else {
+            matched.retain(|(_, row, scope, _)| {
+                let values = searchable_values(row, scope, &formula_names);
+                tokens
+                    .iter()
+                    .all(|token| values.iter().any(|value| value.contains(token)))
+            });
+        }
     }
 
     matched.sort_by(
@@ -628,10 +1299,11 @@ fn evaluate_base_slice(
     );
 
     build_evaluated_result(EvaluatedResultInput {
-        config: &config,
+        config,
         view,
         formulas: &formulas,
         reported_sort,
+        today,
         this,
         matched,
         vault_props,
@@ -650,6 +1322,7 @@ struct EvaluatedResultInput<'a> {
     view: &'a crate::config::BaseViewConfig,
     formulas: &'a FormulaSet,
     reported_sort: Vec<BaseSort>,
+    today: NaiveDate,
     this: PageRow,
     matched: Vec<(Vec<Value>, PageRow, basalt_tables::Scope, String)>,
     vault_props: Vec<(String, ColumnKind)>,
@@ -695,6 +1368,7 @@ fn group_limited(
     view: &crate::config::BaseViewConfig,
     limited_refs: &[(&PageRow, &basalt_tables::Scope)],
     this: &PageRow,
+    today: NaiveDate,
 ) -> Result<GroupedResult, BaseError> {
     if let Some(group_by) = &view.group_by {
         Ok(crate::groups::group_matched_rows(
@@ -702,6 +1376,7 @@ fn group_limited(
             group_by,
             view.group_order.as_ref(),
             this,
+            today,
         )?)
     } else {
         Ok((
@@ -714,19 +1389,22 @@ fn group_limited(
 }
 
 /// Project one evaluated row into its wire shape.
+#[allow(clippy::too_many_arguments)]
 fn project_row(
     row: &PageRow,
     scope: &basalt_tables::Scope,
     columns: &[BaseColumn],
+    column_exprs: &[Expr],
     this: &PageRow,
+    today: NaiveDate,
     row_id: &str,
     group: Option<String>,
     leaf_kind: Option<basalt_types::DocumentKind>,
 ) -> BaseRow {
-    let ctx = EvalCtx::PageWithThis { page: row, this };
+    let ctx = EvalCtx::page_with_this_at(row, this, today);
     let mut cells = BTreeMap::new();
-    for column in columns {
-        let value = eval_with_scope(&column.expr(), &ctx, scope).to_typed();
+    for (column, expr) in columns.iter().zip(column_exprs.iter()) {
+        let value = eval_with_scope(expr, &ctx, scope).to_typed();
         cells.insert(column.id.clone(), value);
     }
     let line_description = if row_id != row.path {
@@ -757,6 +1435,7 @@ fn build_evaluated_result(input: EvaluatedResultInput<'_>) -> Result<BaseResult,
         view,
         formulas,
         reported_sort,
+        today,
         this,
         matched,
         vault_props,
@@ -783,7 +1462,7 @@ fn build_evaluated_result(input: EvaluatedResultInput<'_>) -> Result<BaseResult,
         .iter()
         .map(|(_, row, scope, _)| (row, scope))
         .collect();
-    let (groups, grouped) = group_limited(view, &limited_refs, &this)?;
+    let (groups, grouped) = group_limited(view, &limited_refs, &this, today)?;
 
     let page_rows = grouped.len();
     let start = start.min(page_rows);
@@ -792,9 +1471,16 @@ fn build_evaluated_result(input: EvaluatedResultInput<'_>) -> Result<BaseResult,
 
     let (mut columns, properties) =
         derive_columns(config, view, formulas, &vault_props, inline_keys);
-    infer_kinds(&mut columns, &matched, &this);
-    let summaries =
-        compute_summaries_rows(config, &view.summaries, &columns, &limited_refs, &this)?;
+    let column_exprs: Vec<Expr> = columns.iter().map(BaseColumn::expr).collect();
+    infer_kinds(&mut columns, &column_exprs, &matched, &this, today);
+    let summaries = compute_summaries_rows(
+        config,
+        &view.summaries,
+        &columns,
+        &limited_refs,
+        &this,
+        today,
+    )?;
 
     let mut rows = Vec::with_capacity(end.saturating_sub(start));
     if start < end {
@@ -805,7 +1491,9 @@ fn build_evaluated_result(input: EvaluatedResultInput<'_>) -> Result<BaseResult,
                 row,
                 scope,
                 &columns,
+                &column_exprs,
                 &this,
+                today,
                 row_id,
                 if view.group_by.is_some() {
                     Some(group_id.clone())
@@ -896,8 +1584,10 @@ pub(crate) fn this_row(vault: &Vault, base_path: Option<&str>) -> PageRow {
 /// column has a concrete type, so a large vault does not evaluate every cell.
 fn infer_kinds(
     columns: &mut [BaseColumn],
+    exprs: &[Expr],
     matched: &[(Vec<Value>, PageRow, basalt_tables::Scope, String)],
     this: &PageRow,
+    today: NaiveDate,
 ) {
     let mut resolved: Vec<bool> = columns
         .iter()
@@ -906,9 +1596,8 @@ fn infer_kinds(
     if resolved.iter().all(|done| *done) {
         return;
     }
-    let exprs: Vec<Expr> = columns.iter().map(BaseColumn::expr).collect();
     'rows: for (_, row, scope, _) in matched.iter().take(500) {
-        let ctx = EvalCtx::PageWithThis { page: row, this };
+        let ctx = EvalCtx::page_with_this_at(row, this, today);
         for index in 0..columns.len() {
             if resolved[index] {
                 continue;
@@ -1069,8 +1758,8 @@ struct SessionCandidate {
     revision: u64,
     leaf_kind: Option<basalt_types::DocumentKind>,
     passes_filter: bool,
-    formula_values: Vec<(String, TypedValue)>,
-    sort_keys: Vec<TypedValue>,
+    formula_scope: basalt_tables::Scope,
+    sort_keys: Vec<Value>,
     search_values: Vec<String>,
 }
 
@@ -1081,6 +1770,7 @@ struct CompiledStage1 {
     formula_names: Vec<String>,
     needs_backlinks: bool,
     filter: Option<Expr>,
+    filter_needs_formulas: bool,
     sort: Vec<(String, Expr, bool)>,
 }
 
@@ -1093,13 +1783,16 @@ pub struct BaseQuerySession {
     search: Option<String>,
     vault_revision: basalt_vault::VaultGraphRevision,
     stage1: CompiledStage1,
+    today: NaiveDate,
     this: PageRow,
     candidates: Vec<SessionCandidate>,
     row_index: HashMap<String, usize>,
     vault_props: Vec<(String, ColumnKind)>,
     vault_prop_idx: HashMap<String, usize>,
+    inline_keys: HashSet<String>,
     errors: Vec<BaseRowError>,
     last_rebuilt_count: usize,
+    props_maybe_stale: bool,
     stage3_dirty: bool,
     limited_indices: Vec<usize>,
     total_matched: usize,
@@ -1127,13 +1820,16 @@ impl BaseQuerySession {
             search: search.map(str::to_string),
             vault_revision: vault.graph_revision(),
             stage1,
+            today: basalt_tables::current_today(),
             this: this_row(vault, base_path),
             candidates: Vec::new(),
             row_index: HashMap::new(),
             vault_props: Vec::new(),
             vault_prop_idx: HashMap::new(),
+            inline_keys: HashSet::new(),
             errors: Vec::new(),
             last_rebuilt_count: 0,
+            props_maybe_stale: false,
             stage3_dirty: true,
             limited_indices: Vec::new(),
             total_matched: 0,
@@ -1163,6 +1859,7 @@ impl BaseQuerySession {
         search: Option<&str>,
     ) -> Result<(), BaseError> {
         self.last_rebuilt_count = 0;
+        self.today = basalt_tables::current_today();
         let new_hash = hash_str(source);
         let config_changed = new_hash != self.source_hash
             || self.requested_view.as_deref() != view_name
@@ -1210,6 +1907,11 @@ impl BaseQuerySession {
 
         if self.search.as_deref() != search {
             self.search = search.map(str::to_string);
+            if search_tokens(search).is_none() {
+                for candidate in &mut self.candidates {
+                    candidate.search_values = Vec::new();
+                }
+            }
             self.stage3_dirty = true;
         }
         Ok(())
@@ -1218,13 +1920,31 @@ impl BaseQuerySession {
     /// Apply an incremental 1-file delta without scanning the rest of the vault.
     pub fn apply_file_delta(&mut self, vault: &Vault, path: &str) -> Result<(), BaseError> {
         self.last_rebuilt_count = 0;
+        self.today = basalt_tables::current_today();
+        let search_active = search_tokens(self.search.as_deref()).is_some();
+        let candidate_paths = filter_pushdown_paths(vault, self.stage1.filter.as_ref());
+        let path_is_candidate =
+            candidate_paths.as_ref().is_none_or(|paths| paths.contains(path));
         if self.stage1.effective_source == BaseSource::Tasks {
             self.apply_task_file_delta(vault, path);
             self.vault_revision = vault.graph_revision();
             self.stage3_dirty = true;
             return Ok(());
         }
-        if let Some(meta) = vault.metadata(path) {
+        if !path_is_candidate {
+            // A pushed-down filter excludes this path; drop any stale candidate.
+            if let Some(idx) = self.row_index.remove(path) {
+                let removed = self.candidates.swap_remove(idx);
+                if !removed.row.frontmatter.is_empty() {
+                    self.props_maybe_stale = true;
+                }
+                if idx < self.candidates.len() {
+                    let moved_row_id = self.candidates[idx].row_id.clone();
+                    self.row_index.insert(moved_row_id, idx);
+                }
+                self.last_rebuilt_count = 1;
+            }
+        } else if let Some(meta) = vault.metadata(path) {
             let fp = vault.note_revision(path).unwrap_or(0);
             let mut row = build_page_row_full(vault, path, Some(meta))
                 .map_err(|e| BaseError::ViewNotFound(format!("row error for {path}: {e}")))?;
@@ -1239,6 +1959,8 @@ impl BaseQuerySession {
                 fp,
                 meta.leaf_kind(),
                 path.to_string(),
+                self.today,
+                search_active,
             );
             self.record_props(&candidate.row);
             self.upsert_candidate(candidate);
@@ -1258,12 +1980,17 @@ impl BaseQuerySession {
                 fp,
                 leaf_kind,
                 path.to_string(),
+                self.today,
+                search_active,
             );
             self.record_props(&candidate.row);
             self.upsert_candidate(candidate);
             self.last_rebuilt_count = 1;
         } else if let Some(idx) = self.row_index.remove(path) {
-            self.candidates.swap_remove(idx);
+            let removed = self.candidates.swap_remove(idx);
+            if !removed.row.frontmatter.is_empty() {
+                self.props_maybe_stale = true;
+            }
             if idx < self.candidates.len() {
                 let moved_row_id = self.candidates[idx].row_id.clone();
                 self.row_index.insert(moved_row_id, idx);
@@ -1289,9 +2016,25 @@ impl BaseQuerySession {
         } else {
             None
         };
+        let candidate_paths = filter_pushdown_paths(vault, self.stage1.filter.as_ref());
+        let path_is_candidate =
+            candidate_paths.as_ref().is_none_or(|paths| paths.contains(path));
+        if !path_is_candidate {
+            let stale: Vec<String> = self
+                .candidates
+                .iter()
+                .filter(|c| c.row.path == path)
+                .map(|c| c.row_id.clone())
+                .collect();
+            let rebuilt = self.remove_candidate_row_ids(&stale);
+            self.errors.retain(|existing| existing.path != path);
+            self.last_rebuilt_count = rebuilt;
+            return;
+        }
         let (collected, errors) = collect_task_rows_for_path(vault, path, backlinks.as_ref());
         self.errors.retain(|existing| existing.path != path);
         self.errors.extend(errors);
+        let search_active = search_tokens(self.search.as_deref()).is_some();
 
         let mut new_ids: HashSet<String> = HashSet::new();
         let mut rebuilt = 0usize;
@@ -1304,6 +2047,8 @@ impl BaseQuerySession {
                 c.revision,
                 c.leaf_kind,
                 c.row_id,
+                self.today,
+                search_active,
             );
             self.record_props(&cand.row);
             self.upsert_candidate(cand);
@@ -1321,6 +2066,7 @@ impl BaseQuerySession {
 
     /// Serve a continuous `(offset, count)` viewport window over the evaluated result.
     pub fn window(&mut self, offset: usize, count: usize) -> Result<BaseResult, BaseError> {
+        self.today = basalt_tables::current_today();
         if self.stage3_dirty {
             self.run_stage3()?;
         }
@@ -1338,15 +2084,17 @@ impl BaseQuerySession {
         let available = self.limited_indices.len();
         let truncated = limit > 0 && self.total_matched > limit;
 
+        let column_exprs: Vec<Expr> = self.columns.iter().map(BaseColumn::expr).collect();
         let mut rows = Vec::with_capacity(end.saturating_sub(start));
         for (group_id, candidate_idx) in &self.grouped[start..end] {
             let cand = &self.candidates[*candidate_idx];
-            let scope = row_scope(&cand.formula_values);
             rows.push(project_row(
                 &cand.row,
-                &scope,
+                &cand.formula_scope,
                 &self.columns,
+                &column_exprs,
                 &self.this,
+                self.today,
                 &cand.row_id,
                 if view.group_by.is_some() {
                     Some(group_id.clone())
@@ -1419,18 +2167,35 @@ impl BaseQuerySession {
         self.row_index.clear();
         self.vault_props.clear();
         self.vault_prop_idx.clear();
+        self.inline_keys.clear();
         self.errors.clear();
         if !self.this.path.is_empty() {
             self.this.backlinks = vault.backlink_sources(&self.this.path);
         }
+        let (props, inline_keys) = scan_vault_catalog(vault, self.stage1.effective_source);
+        for (index, (id, _)) in props.iter().enumerate() {
+            self.vault_prop_idx
+                .insert(id.to_ascii_lowercase(), index);
+        }
+        self.vault_props = props;
+        self.inline_keys = inline_keys;
+        self.props_maybe_stale = false;
         let backlinks = if self.stage1.needs_backlinks {
             Some(vault.all_backlinks())
         } else {
             None
         };
-        let (collected, errors) =
-            collect_vault_rows(vault, self.stage1.effective_source, backlinks.as_ref());
+        let candidate_paths = filter_pushdown_paths(vault, self.stage1.filter.as_ref());
+        let (collected, errors) = collect_vault_rows(
+            vault,
+            self.stage1.effective_source,
+            backlinks.as_ref(),
+            candidate_paths.as_ref(),
+            None,
+        );
         self.errors = errors;
+        let today = self.today;
+        let search_active = search_tokens(self.search.as_deref()).is_some();
         for c in collected {
             let cand = evaluate_candidate(
                 &self.stage1,
@@ -1439,8 +2204,9 @@ impl BaseQuerySession {
                 c.revision,
                 c.leaf_kind,
                 c.row_id,
+                today,
+                search_active,
             );
-            self.record_props(&cand.row);
             self.upsert_candidate(cand);
         }
         self.last_rebuilt_count = self.candidates.len();
@@ -1462,6 +2228,9 @@ impl BaseQuerySession {
             self.sync_task_candidates(vault, new_rev, reevaluate_existing);
             return;
         }
+        let today = self.today;
+        let search_active = search_tokens(self.search.as_deref()).is_some();
+        let candidate_paths = filter_pushdown_paths(vault, self.stage1.filter.as_ref());
         let links_changed = self.stage1.needs_backlinks
             && new_rev.link_revision != self.vault_revision.link_revision;
         let backlinks = if links_changed {
@@ -1474,11 +2243,17 @@ impl BaseQuerySession {
             self.this.backlinks = vault.backlink_sources(&self.this.path);
         }
 
-        let mut live_paths = HashSet::with_capacity(self.candidates.len());
+        let mut live_paths: HashSet<&str> = HashSet::with_capacity(self.candidates.len());
         let mut rebuilt = 0usize;
 
         for (_id, path, meta) in vault.notes() {
-            live_paths.insert(path.to_string());
+            if candidate_paths
+                .as_ref()
+                .is_some_and(|paths| !paths.contains(path))
+            {
+                continue;
+            }
+            live_paths.insert(path);
             let rev = vault.note_revision(path).unwrap_or(0);
             if let Some(&idx) = self.row_index.get(path) {
                 if self.candidates[idx].revision == rev {
@@ -1514,6 +2289,8 @@ impl BaseQuerySession {
                         rev,
                         meta.leaf_kind(),
                         path.to_string(),
+                        today,
+                        search_active,
                     );
                     self.record_props(&cand.row);
                     self.upsert_candidate(cand);
@@ -1531,10 +2308,14 @@ impl BaseQuerySession {
         }
 
         for asset in vault.asset_index.iter() {
-            if live_paths.contains(asset.path.as_str()) {
+            if live_paths.contains(asset.path.as_str())
+                || candidate_paths
+                    .as_ref()
+                    .is_some_and(|paths| !paths.contains(asset.path.as_str()))
+            {
                 continue;
             }
-            live_paths.insert(asset.path.to_string());
+            live_paths.insert(asset.path.as_str());
             let rev = asset_revision_key(vault, asset);
             if let Some(&idx) = self.row_index.get(asset.path.as_str()) {
                 if self.candidates[idx].revision == rev {
@@ -1569,6 +2350,8 @@ impl BaseQuerySession {
                         rev,
                         leaf_kind,
                         asset.path.to_string(),
+                        today,
+                        search_active,
                     );
                     self.record_props(&cand.row);
                     self.upsert_candidate(cand);
@@ -1588,7 +2371,7 @@ impl BaseQuerySession {
         let removed: Vec<String> = self
             .row_index
             .keys()
-            .filter(|p| !live_paths.contains(*p))
+            .filter(|p| !live_paths.contains(p.as_str()))
             .cloned()
             .collect();
         rebuilt += self.remove_candidate_row_ids(&removed);
@@ -1612,6 +2395,9 @@ impl BaseQuerySession {
         new_rev: basalt_vault::VaultGraphRevision,
         reevaluate_existing: bool,
     ) {
+        let today = self.today;
+        let search_active = search_tokens(self.search.as_deref()).is_some();
+        let candidate_paths = filter_pushdown_paths(vault, self.stage1.filter.as_ref());
         let links_changed = self.stage1.needs_backlinks
             && new_rev.link_revision != self.vault_revision.link_revision;
         let backlinks = if links_changed {
@@ -1624,18 +2410,24 @@ impl BaseQuerySession {
             self.this.backlinks = vault.backlink_sources(&self.this.path);
         }
 
-        let mut by_path: HashMap<String, Vec<usize>> = HashMap::new();
+        let mut by_path: HashMap<&str, Vec<usize>> = HashMap::with_capacity(self.candidates.len());
         for (idx, candidate) in self.candidates.iter().enumerate() {
             by_path
-                .entry(candidate.row.path.clone())
+                .entry(candidate.row.path.as_str())
                 .or_default()
                 .push(idx);
         }
-        let mut live_paths: HashSet<String> = HashSet::new();
-        let mut dirty_paths: HashSet<String> = HashSet::new();
-        let mut unchanged_paths: Vec<String> = Vec::new();
+        let mut live_paths: HashSet<&str> = HashSet::with_capacity(vault.note_count());
+        let mut dirty_paths: HashSet<&str> = HashSet::new();
+        let mut unchanged_indices: Vec<(usize, &str)> = Vec::new();
         for (_id, path, meta) in vault.notes() {
-            live_paths.insert(path.to_string());
+            if candidate_paths
+                .as_ref()
+                .is_some_and(|paths| !paths.contains(path))
+            {
+                continue;
+            }
+            live_paths.insert(path);
             let rev = vault.note_revision(path).unwrap_or(0);
             match by_path.get(path) {
                 Some(indices)
@@ -1643,36 +2435,34 @@ impl BaseQuerySession {
                         .iter()
                         .all(|&idx| self.candidates[idx].revision == rev) =>
                 {
-                    unchanged_paths.push(path.to_string());
+                    for &idx in indices {
+                        unchanged_indices.push((idx, path));
+                    }
                 }
                 Some(_) => {
-                    dirty_paths.insert(path.to_string());
+                    dirty_paths.insert(path);
                 }
                 None => {
                     if !meta.tasks().is_empty() {
-                        dirty_paths.insert(path.to_string());
+                        dirty_paths.insert(path);
                     }
                 }
             }
         }
+        drop(by_path);
 
         let mut rebuilt = 0usize;
-        for path in &unchanged_paths {
-            let Some(indices) = by_path.get(path) else {
-                continue;
-            };
-            for &idx in indices {
-                if reevaluate_existing {
-                    if let Some(bl) = &backlinks {
-                        self.candidates[idx].row.backlinks =
-                            bl.get(path).cloned().unwrap_or_default();
-                    }
-                    self.reevaluate_candidate_at(idx);
-                } else if let Some(bl) = &backlinks {
-                    let fresh = bl.get(path).cloned().unwrap_or_default();
-                    if self.refresh_candidate_backlinks(idx, &fresh) {
-                        rebuilt += 1;
-                    }
+        for &(idx, path) in &unchanged_indices {
+            if reevaluate_existing {
+                if let Some(bl) = &backlinks {
+                    self.candidates[idx].row.backlinks =
+                        bl.get(path).cloned().unwrap_or_default();
+                }
+                self.reevaluate_candidate_at(idx);
+            } else if let Some(bl) = &backlinks {
+                let fresh = bl.get(path).cloned().unwrap_or_default();
+                if self.refresh_candidate_backlinks(idx, &fresh) {
+                    rebuilt += 1;
                 }
             }
         }
@@ -1680,14 +2470,14 @@ impl BaseQuerySession {
         if !dirty_paths.is_empty() {
             let mut collected = Vec::new();
             let mut errors = Vec::new();
-            for path in &dirty_paths {
+            for &path in &dirty_paths {
                 let (path_rows, path_errors) =
                     collect_task_rows_for_path(vault, path, backlinks.as_ref());
                 collected.extend(path_rows);
                 errors.extend(path_errors);
             }
             self.errors
-                .retain(|existing| !dirty_paths.contains(&existing.path));
+                .retain(|existing| !dirty_paths.contains(existing.path.as_str()));
             self.errors.extend(errors);
             let new_ids: HashSet<String> = collected.iter().map(|c| c.row_id.clone()).collect();
             for c in collected {
@@ -1698,6 +2488,8 @@ impl BaseQuerySession {
                     c.revision,
                     c.leaf_kind,
                     c.row_id,
+                    today,
+                    search_active,
                 );
                 self.record_props(&cand.row);
                 self.upsert_candidate(cand);
@@ -1706,7 +2498,7 @@ impl BaseQuerySession {
             let stale: Vec<String> = self
                 .candidates
                 .iter()
-                .filter(|c| dirty_paths.contains(&c.row.path) && !new_ids.contains(&c.row_id))
+                .filter(|c| dirty_paths.contains(c.row.path.as_str()) && !new_ids.contains(&c.row_id))
                 .map(|c| c.row_id.clone())
                 .collect();
             rebuilt += self.remove_candidate_row_ids(&stale);
@@ -1715,7 +2507,7 @@ impl BaseQuerySession {
         let stale: Vec<String> = self
             .candidates
             .iter()
-            .filter(|c| !live_paths.contains(&c.row.path))
+            .filter(|c| !live_paths.contains(c.row.path.as_str()))
             .map(|c| c.row_id.clone())
             .collect();
         rebuilt += self.remove_candidate_row_ids(&stale);
@@ -1733,8 +2525,18 @@ impl BaseQuerySession {
         let row_id = std::mem::take(&mut self.candidates[idx].row_id);
         let revision = self.candidates[idx].revision;
         let leaf_kind = self.candidates[idx].leaf_kind;
-        self.candidates[idx] =
-            evaluate_candidate(&self.stage1, &self.this, row, revision, leaf_kind, row_id);
+        let today = self.today;
+        let search_active = search_tokens(self.search.as_deref()).is_some();
+        self.candidates[idx] = evaluate_candidate(
+            &self.stage1,
+            &self.this,
+            row,
+            revision,
+            leaf_kind,
+            row_id,
+            today,
+            search_active,
+        );
     }
 
     /// Replace a candidate's backlinks and re-evaluate it in place when
@@ -1752,7 +2554,10 @@ impl BaseQuerySession {
         let mut removed = 0;
         for row_id in row_ids {
             if let Some(idx) = self.row_index.remove(row_id) {
-                self.candidates.swap_remove(idx);
+                let stale = self.candidates.swap_remove(idx);
+                if !stale.row.frontmatter.is_empty() {
+                    self.props_maybe_stale = true;
+                }
                 if idx < self.candidates.len() {
                     let moved = self.candidates[idx].row_id.clone();
                     self.row_index.insert(moved, idx);
@@ -1766,6 +2571,16 @@ impl BaseQuerySession {
     fn upsert_candidate(&mut self, cand: SessionCandidate) {
         let row_id = cand.row_id.clone();
         if let Some(&idx) = self.row_index.get(&row_id) {
+            let old = &self.candidates[idx].row;
+            if old.frontmatter.iter().any(|property| {
+                !cand
+                    .row
+                    .frontmatter
+                    .iter()
+                    .any(|next| next.key.eq_ignore_ascii_case(&property.key))
+            }) {
+                self.props_maybe_stale = true;
+            }
             self.candidates[idx] = cand;
         } else {
             let idx = self.candidates.len();
@@ -1775,16 +2590,25 @@ impl BaseQuerySession {
     }
 
     fn record_props(&mut self, row: &PageRow) {
+        for key in &row.inline_field_keys {
+            self.inline_keys.insert(key.clone());
+        }
         for property in &row.frontmatter {
-            let lower = property.key.to_ascii_lowercase();
             let kind = ColumnKind::of(&property.value);
-            if let Some(&idx) = self.vault_prop_idx.get(&lower) {
+            let lower_storage;
+            let lower = if property.key.bytes().any(|byte| byte.is_ascii_uppercase()) {
+                lower_storage = property.key.to_ascii_lowercase();
+                lower_storage.as_str()
+            } else {
+                property.key.as_str()
+            };
+            if let Some(&idx) = self.vault_prop_idx.get(lower) {
                 if self.vault_props[idx].1 == ColumnKind::Other && kind != ColumnKind::Other {
                     self.vault_props[idx].1 = kind;
                 }
             } else {
                 let idx = self.vault_props.len();
-                self.vault_prop_idx.insert(lower, idx);
+                self.vault_prop_idx.insert(lower.to_string(), idx);
                 self.vault_props.push((property.key.clone(), kind));
             }
         }
@@ -1794,28 +2618,44 @@ impl BaseQuerySession {
     /// delta-rebuilt session must derive the same column set a fresh session
     /// would, so a cleared inline field cannot linger as a `Null` column.
     fn prune_discovered_props(&mut self) {
-        let mut live: HashSet<String> = HashSet::new();
+        let mut live = vec![false; self.vault_props.len()];
         for candidate in &self.candidates {
             for property in &candidate.row.frontmatter {
-                live.insert(property.key.to_ascii_lowercase());
+                if let Some(idx) = lookup_prop_index(&self.vault_prop_idx, &property.key) {
+                    live[idx] = true;
+                }
             }
         }
-        self.vault_props
-            .retain(|(id, _)| live.contains(&id.to_ascii_lowercase()));
-        self.vault_prop_idx = self
-            .vault_props
-            .iter()
-            .enumerate()
-            .map(|(index, (id, _))| (id.to_ascii_lowercase(), index))
-            .collect();
+        let old_props = std::mem::take(&mut self.vault_props);
+        let mut kept = Vec::new();
+        let mut next_idx = HashMap::new();
+        for (index, (id, kind)) in old_props.into_iter().enumerate() {
+            if live.get(index).copied().unwrap_or(false) {
+                let lower = id.to_ascii_lowercase();
+                next_idx.insert(lower, kept.len());
+                kept.push((id, kind));
+            }
+        }
+        self.vault_props = kept;
+        self.vault_prop_idx = next_idx;
     }
 
     fn run_stage3(&mut self) -> Result<(), BaseError> {
-        if self.last_rebuilt_count > 0 {
+        if self.props_maybe_stale {
             self.prune_discovered_props();
+            self.props_maybe_stale = false;
         }
         let view = select_view(&self.stage1.config, self.requested_view.as_deref())?;
         let tokens = search_tokens(self.search.as_deref());
+        if tokens.is_some() {
+            let formula_names = &self.stage1.formula_names;
+            for cand in &mut self.candidates {
+                if cand.passes_filter && cand.search_values.is_empty() {
+                    cand.search_values =
+                        searchable_values(&cand.row, &cand.formula_scope, formula_names);
+                }
+            }
+        }
         let mut matched_indices: Vec<usize> = self
             .candidates
             .iter()
@@ -1842,8 +2682,8 @@ impl BaseQuerySession {
             let right = &candidates[b];
             for (index, (_, _, asc)) in sort_specs.iter().enumerate() {
                 let ord = compare_values(
-                    &Value::from_typed(&left.sort_keys[index]),
-                    &Value::from_typed(&right.sort_keys[index]),
+                    &left.sort_keys[index],
+                    &right.sort_keys[index],
                     *asc,
                 );
                 if ord != Ordering::Equal {
@@ -1862,44 +2702,62 @@ impl BaseQuerySession {
         matched_indices.truncate(available);
         self.limited_indices = matched_indices;
 
-        let limited_scopes: Vec<basalt_tables::Scope> = self
-            .limited_indices
-            .iter()
-            .map(|&idx| row_scope(&self.candidates[idx].formula_values))
-            .collect();
-        let limited_refs: Vec<(&PageRow, &basalt_tables::Scope)> = self
-            .limited_indices
-            .iter()
-            .zip(limited_scopes.iter())
-            .map(|(&idx, scope)| (&self.candidates[idx].row, scope))
-            .collect();
-
-        let (groups, grouped_rel) = group_limited(view, &limited_refs, &self.this)?;
-        self.groups = groups;
-        self.grouped = grouped_rel
-            .into_iter()
-            .map(|(gid, rel_idx)| (gid, self.limited_indices[rel_idx]))
-            .collect();
-
-        let inline_keys: HashSet<String> = self
-            .candidates
-            .iter()
-            .flat_map(|candidate| candidate.row.inline_field_keys.iter().cloned())
-            .collect();
         let (columns, properties) = derive_columns(
             &self.stage1.config,
             view,
             &self.stage1.formulas,
             &self.vault_props,
-            &inline_keys,
+            &self.inline_keys,
         );
-        self.summaries = crate::summaries::compute_summaries_rows(
-            &self.stage1.config,
-            &view.summaries,
-            &columns,
-            &limited_refs,
-            &self.this,
-        )?;
+
+        let (groups, grouped_rel, summaries) =
+            if view.group_by.is_some() || !view.summaries.is_empty() {
+                let limited_refs: Vec<(&PageRow, &basalt_tables::Scope)> = self
+                    .limited_indices
+                    .iter()
+                    .map(|&idx| {
+                        let cand = &self.candidates[idx];
+                        (&cand.row, &cand.formula_scope)
+                    })
+                    .collect();
+                let (groups, grouped_rel) = if view.group_by.is_some() {
+                    group_limited(view, &limited_refs, &self.this, self.today)?
+                } else {
+                    (
+                        Vec::new(),
+                        (0..self.limited_indices.len())
+                            .map(|index| (String::new(), index))
+                            .collect(),
+                    )
+                };
+                let summaries = if view.summaries.is_empty() {
+                    BTreeMap::new()
+                } else {
+                    crate::summaries::compute_summaries_rows(
+                        &self.stage1.config,
+                        &view.summaries,
+                        &columns,
+                        &limited_refs,
+                        &self.this,
+                        self.today,
+                    )?
+                };
+                (groups, grouped_rel, summaries)
+            } else {
+                (
+                    Vec::new(),
+                    (0..self.limited_indices.len())
+                        .map(|index| (String::new(), index))
+                        .collect(),
+                    BTreeMap::new(),
+                )
+            };
+        self.groups = groups;
+        self.grouped = grouped_rel
+            .into_iter()
+            .map(|(gid, rel_idx)| (gid, self.limited_indices[rel_idx]))
+            .collect();
+        self.summaries = summaries;
         self.columns = columns;
         self.properties = properties;
         self.stage3_dirty = false;
@@ -1918,15 +2776,8 @@ fn compile_stage1(source: &str, view_name: Option<&str>) -> Result<CompiledStage
         ));
     }
     let needs_backlinks = view_references_backlinks(&config, view);
-    let filter = match (config.global_filters(), view.filters.as_ref()) {
-        (Some(global), Some(local)) => Some(Expr::And(
-            Box::new(lower_filter(global)?),
-            Box::new(lower_filter(local)?),
-        )),
-        (Some(global), None) => Some(lower_filter(global)?),
-        (None, Some(local)) => Some(lower_filter(local)?),
-        (None, None) => None,
-    };
+    let filter = lower_view_filter(&config, view)?;
+    let filter_needs_formulas = filter.as_ref().is_some_and(expr_references_formula);
     let specs = effective_sort_specs(view);
     let sort = if specs.is_empty() {
         vec![(
@@ -1956,23 +2807,9 @@ fn compile_stage1(source: &str, view_name: Option<&str>) -> Result<CompiledStage
         formula_names,
         needs_backlinks,
         filter,
+        filter_needs_formulas,
         sort,
     })
-}
-
-fn row_scope(formula_values: &[(String, TypedValue)]) -> basalt_tables::Scope {
-    if formula_values.is_empty() {
-        return basalt_tables::Scope::default();
-    }
-    let pairs: Vec<(String, Value)> = formula_values
-        .iter()
-        .map(|(k, v)| (k.clone(), Value::from_typed(v)))
-        .collect();
-    basalt_tables::Scope::bind(
-        &basalt_tables::Scope::default(),
-        &["formula".to_string()],
-        &[Value::Object(pairs)],
-    )
 }
 
 fn evaluate_candidate(
@@ -1982,48 +2819,58 @@ fn evaluate_candidate(
     revision: u64,
     leaf_kind: Option<basalt_types::DocumentKind>,
     row_id: String,
+    today: NaiveDate,
+    search_active: bool,
 ) -> SessionCandidate {
-    let ctx = EvalCtx::PageWithThis { page: &row, this };
-    let scope = stage1.formulas.scope(&ctx);
-    let passes_filter = stage1
-        .filter
-        .as_ref()
-        .is_none_or(|expr| eval_with_scope(expr, &ctx, &scope).truthy());
-    let (formula_values, sort_keys, search_values) = if passes_filter {
-        let formula_entries = formula_map_from_scope(&scope);
-        let fvals: Vec<(String, TypedValue)> = stage1
-            .formula_names
-            .iter()
-            .filter_map(|name| {
-                formula_entries
-                    .as_deref()
-                    .and_then(|entries| {
-                        entries
-                            .iter()
-                            .find(|(k, _)| k == name)
-                            .map(|(_, v)| v.clone())
-                    })
-                    .or_else(|| scope.get(name))
-                    .map(|v| (name.clone(), v.to_typed()))
-            })
-            .collect();
-        let keys = stage1
-            .sort
-            .iter()
-            .map(|(_, expr, _)| eval_with_scope(expr, &ctx, &scope).to_typed())
-            .collect();
-        let search_vals = searchable_values(&row, &scope, &stage1.formula_names);
-        (fvals, keys, search_vals)
+    let ctx = EvalCtx::page_with_this_at(&row, this, today);
+    let mut scope = None;
+    if let Some(expr) = &stage1.filter {
+        if stage1.filter_needs_formulas {
+            let computed = stage1.formulas.scope(&ctx);
+            if !eval_with_scope(expr, &ctx, &computed).truthy() {
+                return SessionCandidate {
+                    row,
+                    row_id,
+                    revision,
+                    leaf_kind,
+                    passes_filter: false,
+                    formula_scope: basalt_tables::Scope::default(),
+                    sort_keys: Vec::new(),
+                    search_values: Vec::new(),
+                };
+            }
+            scope = Some(computed);
+        } else if !eval_with_scope(expr, &ctx, &basalt_tables::Scope::default()).truthy() {
+            return SessionCandidate {
+                row,
+                row_id,
+                revision,
+                leaf_kind,
+                passes_filter: false,
+                formula_scope: basalt_tables::Scope::default(),
+                sort_keys: Vec::new(),
+                search_values: Vec::new(),
+            };
+        }
+    }
+    let scope = scope.unwrap_or_else(|| stage1.formulas.scope(&ctx));
+    let sort_keys = stage1
+        .sort
+        .iter()
+        .map(|(_, expr, _)| eval_with_scope(expr, &ctx, &scope))
+        .collect();
+    let search_values = if search_active {
+        searchable_values(&row, &scope, &stage1.formula_names)
     } else {
-        (Vec::new(), Vec::new(), Vec::new())
+        Vec::new()
     };
     SessionCandidate {
         row,
         row_id,
         revision,
         leaf_kind,
-        passes_filter,
-        formula_values,
+        passes_filter: true,
+        formula_scope: scope,
         sort_keys,
         search_values,
     }

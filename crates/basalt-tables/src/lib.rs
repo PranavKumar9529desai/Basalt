@@ -8,8 +8,13 @@ mod source_resolve;
 mod task_query;
 mod task_row;
 
-pub use expr::{eval_expr, eval_to_typed, eval_to_value, eval_with_scope, EvalCtx, Scope, Value};
-pub use page_row::{build_page_row_full, project_inline_values, PageRow, PageRowError};
+pub use expr::{
+    collect_expr_fields, current_today, eval_expr, eval_to_typed, eval_to_value, eval_with_scope,
+    EvalCtx, NaiveDate, Scope, Value,
+};
+pub use page_row::{
+    build_page_row_full, build_page_row_projected_full, project_inline_values, PageRow, PageRowError,
+};
 pub use task_row::{build_task_rows, build_task_rows_collecting, collect_task_rows_for_path};
 
 pub use engine::{execute_query, DqlError};

@@ -6,7 +6,7 @@
 
 use std::cmp::Ordering;
 use std::fmt::Write as _;
-use std::rc::Rc;
+use std::sync::Arc;
 
 use basalt_parser::query::{DurationLit, Expr, LinkType};
 use basalt_types::TypedValue;
@@ -26,7 +26,7 @@ pub enum Value {
     Link(LinkValue),
     List(Vec<Value>),
     Object(Vec<(String, Value)>),
-    Function(Rc<Lambda>),
+    Function(Arc<Lambda>),
 }
 
 /// A date (`YYYY-MM-DD`) or date-time (`YYYY-MM-DDTHH:MM:SS`), zone ignored.

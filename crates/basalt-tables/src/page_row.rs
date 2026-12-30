@@ -62,7 +62,7 @@ impl PageRow {
 /// first occurrence stays scalar, repeats collapse into a list in document
 /// order. Shared by row projection and the mutator's post-edit projection.
 #[must_use]
-fn append_inline_value(existing: Option<TypedValue>, next: TypedValue) -> TypedValue {
+pub(crate) fn append_inline_value(existing: Option<TypedValue>, next: TypedValue) -> TypedValue {
     match existing {
         None => next,
         Some(TypedValue::List { mut items }) => {
@@ -300,34 +300,103 @@ pub fn build_page_row_full(
     })
 }
 
-pub(crate) fn build_page_rows_projected(
+/// Build one page row with an optional frontmatter projection. Shared by
+/// Bases' filter pushdown: rows decode only referenced frontmatter ids while
+/// `file.*` flags request tags/links/stats on demand.
+#[allow(clippy::too_many_arguments)]
+pub fn build_page_row_projected_full(
     vault: &Vault,
-    source: Option<&SourceFilter>,
+    path: &str,
+    meta: Option<MetadataRef<'_>>,
     projected_frontmatter: Option<&HashSet<String>>,
     projected_ids: Option<&HashSet<u32>>,
     needs_tags: bool,
     needs_links: bool,
-    outgoing: Option<&OutgoingMap>,
+    needs_stats: bool,
+) -> Result<PageRow, PageRowError> {
+    if let Some(meta) = meta {
+        return build_page_row(
+            vault,
+            path,
+            meta,
+            projected_frontmatter,
+            projected_ids,
+            needs_tags,
+            needs_links,
+            needs_stats,
+        );
+    }
+    let (embeds, size, mtime, ctime) = if needs_stats {
+        let (mtime, ctime) = vault.get_timestamps(path).unwrap_or((None, None));
+        (
+            Vec::new(),
+            vault.asset_index.get(path).map(|info| info.size_bytes),
+            mtime,
+            ctime,
+        )
+    } else {
+        (Vec::new(), None, None, None)
+    };
+    Ok(PageRow {
+        path: path.to_string(),
+        embeds,
+        size,
+        mtime,
+        ctime,
+        ..PageRow::default()
+    })
+}
+
+pub(crate) fn build_page_rows_projected(
+    vault: &Vault,
+    source: Option<&crate::source_resolve::CompiledSource>,
+    candidate_paths: Option<&[String]>,
+    projected_frontmatter: Option<&HashSet<String>>,
+    projected_ids: Option<&HashSet<u32>>,
+    needs_tags: bool,
+    needs_links: bool,
 ) -> Result<Vec<PageRow>, PageRowError> {
-    let capacity = if source.is_none() {
+    let capacity = if candidate_paths.is_some() {
+        64
+    } else if source.is_none() {
         vault.note_count()
     } else {
         64
     };
     let mut pages = Vec::with_capacity(capacity);
+    if let Some(paths) = candidate_paths {
+        let needs_match = source.is_some_and(|source| !source.candidates_are_exact());
+        for path in paths {
+            let Some(meta) = vault.metadata(path) else {
+                continue;
+            };
+            if needs_match {
+                let folder = path.rfind('/').map(|i| &path[..i]).unwrap_or("");
+                let tags = meta.tags();
+                let links = meta.links();
+                if source.is_some_and(|source| !source.matches(path, folder, &tags, &links)) {
+                    continue;
+                }
+            }
+            pages.push(build_page_row(
+                vault,
+                path,
+                meta,
+                projected_frontmatter,
+                projected_ids,
+                needs_tags,
+                needs_links,
+                false,
+            )?);
+        }
+        return Ok(pages);
+    }
     for (_node_id, path, meta) in vault.notes() {
         let folder = path.rfind('/').map(|i| &path[..i]).unwrap_or("");
         let tags = meta.tags();
         let links = meta.links();
         if source.is_some_and(|source| {
-            !matches_source_with(
-                Some(path),
-                folder,
-                &tags,
-                &links,
-                source,
-                outgoing,
-            )
+            !source.matches(path, folder, &tags, &links)
         }) {
             continue;
         }

@@ -7,8 +7,10 @@
 
 use std::collections::{BTreeMap, HashSet};
 
+use basalt_parser::query::Expr;
 use basalt_tables::{eval_with_scope, EvalCtx, PageRow, Scope, Value};
 use basalt_types::TypedValue;
+use basalt_tables::NaiveDate;
 
 use crate::columns::BaseColumn;
 use crate::config::BaseConfig;
@@ -20,32 +22,33 @@ pub(crate) fn compute_summaries_rows(
     columns: &[BaseColumn],
     rows: &[(&PageRow, &Scope)],
     this: &PageRow,
+    today: NaiveDate,
 ) -> Result<BTreeMap<String, TypedValue>, crate::filter::FilterError> {
+    if view_summaries.is_empty() {
+        return Ok(BTreeMap::new());
+    }
     let mut custom = BTreeMap::new();
     for (name, source) in config.summaries() {
         custom.insert(name.clone(), crate::filter::lower_expression(source)?);
     }
 
     let mut out = BTreeMap::new();
-    for column in columns {
+    let exprs: Vec<Expr> = columns.iter().map(BaseColumn::expr).collect();
+    for (column, expr) in columns.iter().zip(exprs.iter()) {
         let Some(name) = view_summaries.get(&column.id) else {
             continue;
         };
         let values: Vec<Value> = rows
             .iter()
             .map(|(row, scope)| {
-                let ctx = EvalCtx::PageWithThis { page: row, this };
-                eval_with_scope(&column.expr(), &ctx, scope)
+                let ctx = EvalCtx::page_with_this_at(row, this, today);
+                eval_with_scope(expr, &ctx, scope)
             })
             .collect();
 
         let value = if let Some(expression) = custom.get(name) {
-            let scope = Scope::bind(
-                &Scope::default(),
-                &["values".to_string()],
-                &[Value::List(values.clone())],
-            );
-            eval_with_scope(expression, &EvalCtx::Page(this), &scope).to_typed()
+            let scope = Scope::root_var("values", Value::List(values));
+            eval_with_scope(expression, &EvalCtx::page_at(this, today), &scope).to_typed()
         } else {
             default_summary(name, &values)
         };
