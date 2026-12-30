@@ -12,6 +12,9 @@ basalt-canvas = { path = "../basalt-canvas" }
 basalt-drawing = { path = "../basalt-drawing" }
 basalt-kanban = { path = "../basalt-kanban" }
 tantivy = "0.22"
+rust-stemmers = "1.2"
+parking_lot = "0.12"
+rayon = "1.11"
 nucleo-matcher = "0.3"
 aho-corasick = "1.1"
 regex = "1"

@@ -1,3 +1,4 @@
+use super::analyzer::BASALT_EN_STEM;
 use tantivy::schema::{
     Field, IndexRecordOption, Schema, TextFieldIndexing, TextOptions, FAST, STORED, STRING,
 };
@@ -21,7 +22,7 @@ pub fn build_schema() -> IndexFields {
 
     let indexed_text = TextOptions::default().set_indexing_options(
         TextFieldIndexing::default()
-            .set_tokenizer("en_stem")
+            .set_tokenizer(BASALT_EN_STEM)
             .set_index_option(IndexRecordOption::WithFreqsAndPositions),
     );
     let stored_text = indexed_text.clone().set_stored();

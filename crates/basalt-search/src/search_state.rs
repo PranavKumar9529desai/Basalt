@@ -5,6 +5,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use basalt_vault::Vault;
+use rayon::prelude::*;
 
 use crate::error::SearchError;
 use crate::tantivy::TantivyIndex;
@@ -22,6 +23,8 @@ type BodyLoader<'a> = &'a (dyn Fn(&[String]) -> HashMap<String, Option<String>> 
 /// never reads uncommitted documents (ADR-0140 §13).
 const IDLE_COMMIT_DELAY: Duration = Duration::from_secs(10);
 const PATH_FORMAT_MARKER: &str = ".vault-relative-paths-v1";
+const DISK_INDEX_CHUNK: usize = 64;
+const PARALLEL_BULK_FEED_MIN_DOCS: usize = 8;
 
 /// One document update at the search seam, typed by provenance (ADR-0140
 /// §14). The two variants are not interchangeable — mixing them up is the
@@ -105,6 +108,69 @@ fn tags_for_index(vault: &Vault, path: &str, content: &str) -> String {
     basalt_parser::extract_metadata(content).tags.join(" ")
 }
 
+fn index_one_path_from_disk(
+    tantivy: &TantivyIndex,
+    vault_root: &Path,
+    vault: &Vault,
+    path: &str,
+    fail_on_io_error: bool,
+) -> Result<bool> {
+    let path_ref = Path::new(path);
+    let is_canvas = is_canvas_path(path_ref);
+    let disk_path = vault_root.join(path);
+    let title = stem_of(path).unwrap_or(path);
+    let content = match std::fs::read_to_string(&disk_path) {
+        Ok(content) => content,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound && fail_on_io_error => {
+            return Ok(false)
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound && is_canvas => String::new(),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(error) if fail_on_io_error => return Err(error.into()),
+        Err(_) if is_canvas => String::new(),
+        Err(_) => return Ok(false),
+    };
+
+    // Canvas tags live in card text, which the extracted body already
+    // holds; scanning the raw JSON would only see escaped strings.
+    let (tags, has_task) = if is_canvas {
+        (String::new(), false)
+    } else {
+        let tags = tags_for_index(vault, path, &content);
+        let has_task = vault
+            .metadata(path)
+            .map(|meta| !meta.tasks().is_empty())
+            .unwrap_or_else(|| !basalt_parser::extract_metadata(&content).tasks.is_empty());
+        (tags, has_task)
+    };
+    let (body, kind) = basalt_vault::indexer::search_projection(path_ref, content);
+    let tags = if is_canvas {
+        basalt_parser::extract_metadata(&body).tags.join(" ")
+    } else {
+        tags
+    };
+    let store_body = should_store_body(path, kind);
+    if let Err(error) = tantivy.bulk_insert_document_prepared(
+        path,
+        title,
+        &body,
+        &tags,
+        kind,
+        Some(has_task),
+        store_body,
+    ) {
+        if fail_on_io_error {
+            return Err(error);
+        }
+        if is_canvas {
+            eprintln!("[search] failed to index canvas {path}: {error}");
+        } else {
+            eprintln!("[search] failed to index {path}: {error}");
+        }
+    }
+    Ok(true)
+}
+
 /// Read note contents from the active vault while storing only relative IDs.
 fn index_paths_from_disk(
     tantivy: &TantivyIndex,
@@ -113,64 +179,22 @@ fn index_paths_from_disk(
     paths: &[String],
     fail_on_io_error: bool,
 ) -> Result<bool> {
+    let chunk_results: Vec<Vec<Result<bool>>> = paths
+        .par_chunks(DISK_INDEX_CHUNK)
+        .map(|chunk| {
+            chunk
+                .iter()
+                .map(|path| {
+                    index_one_path_from_disk(tantivy, vault_root, vault, path, fail_on_io_error)
+                })
+                .collect()
+        })
+        .collect();
     let mut any_indexed = false;
-    for path in paths {
-        let path_ref = Path::new(path);
-        let is_canvas = is_canvas_path(path_ref);
-        let disk_path = vault_root.join(path);
-        let title = stem_of(path).unwrap_or(path.as_str()).to_string();
-        let content = match std::fs::read_to_string(&disk_path) {
-            Ok(content) => content,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound && fail_on_io_error => {
-                continue
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound && is_canvas => {
-                String::new()
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
-            Err(error) if fail_on_io_error => return Err(error.into()),
-            Err(_) if is_canvas => String::new(),
-            Err(_) => continue,
-        };
-
-        // Canvas tags live in card text, which the extracted body already
-        // holds; scanning the raw JSON would only see escaped strings.
-        let (tags, has_task) = if is_canvas {
-            (String::new(), false)
-        } else {
-            let tags = tags_for_index(vault, path, &content);
-            let has_task = vault
-                .metadata(path)
-                .map(|meta| !meta.tasks().is_empty())
-                .unwrap_or_else(|| !basalt_parser::extract_metadata(&content).tasks.is_empty());
-            (tags, has_task)
-        };
-        let (body, kind) = basalt_vault::indexer::search_projection(path_ref, content);
-        let tags = if is_canvas {
-            basalt_parser::extract_metadata(&body).tags.join(" ")
-        } else {
-            tags
-        };
-        let store_body = should_store_body(path, kind);
-        if let Err(error) = tantivy.bulk_insert_document_prepared(
-            path,
-            &title,
-            &body,
-            &tags,
-            kind,
-            Some(has_task),
-            store_body,
-        ) {
-            if fail_on_io_error {
-                return Err(error);
-            }
-            if is_canvas {
-                eprintln!("[search] failed to index canvas {path}: {error}");
-            } else {
-                eprintln!("[search] failed to index {path}: {error}");
-            }
+    for chunk in chunk_results {
+        for outcome in chunk {
+            any_indexed |= outcome?;
         }
-        any_indexed = true;
     }
     Ok(any_indexed)
 }
@@ -341,7 +365,8 @@ impl SearchState {
         Ok(state)
     }
 
-    /// Enter bulk Tantivy ingestion mode (NoMergePolicy, one final commit).
+    /// Enter bulk Tantivy ingestion mode (transient multi-thread writer,
+    /// NoMergePolicy, one final commit).
     pub fn begin_bulk_ingest(&self) {
         self.tantivy.begin_bulk_ingest();
     }
@@ -369,7 +394,7 @@ impl SearchState {
 
     /// Upsert an already-prepared (body, kind) pair verbatim — no projection.
     fn upsert_prepared_unmarked(
-        &mut self,
+        &self,
         path: &str,
         title: &str,
         body: &str,
@@ -384,22 +409,21 @@ impl SearchState {
                 path, title, body, tags, kind, has_task, store_body,
             )?;
         } else {
-            self.tantivy.update_document_prepared(
-                path, title, body, tags, kind, has_task, store_body,
-            )?;
+            self.tantivy
+                .update_document_prepared(path, title, body, tags, kind, has_task, store_body)?;
         }
         Ok(())
     }
 
     fn apply_update_unmarked(&mut self, path: &str, update: SearchUpdate<'_>) -> Result<()> {
-        let title = stem_of(path).unwrap_or(path).to_string();
+        let title = stem_of(path).unwrap_or(path);
         match update {
             SearchUpdate::Prepared { body, kind, tags } => {
-                self.upsert_prepared_unmarked(path, &title, body, tags, kind, None, false)
+                self.upsert_prepared_unmarked(path, title, body, tags, kind, None, false)
             }
             SearchUpdate::Raw { content, tags } => {
                 let (body, kind) = prepare_document_search_body(Path::new(path), content);
-                self.upsert_prepared_unmarked(path, &title, &body, tags, kind, None, false)
+                self.upsert_prepared_unmarked(path, title, &body, tags, kind, None, false)
             }
         }
     }
@@ -445,16 +469,28 @@ impl SearchState {
     }
 
     /// Batch variant for already-projected `PreparedNote`s that carry the
-    /// parsed `has_task` flag (no body re-scan per note).
+    /// parsed `has_task` flag (no body re-scan per note). During bulk ingest
+    /// the document construction and writer submission fan out over Rayon.
     pub fn update_batch_prepared<'a>(
-        &mut self,
+        &self,
         updates: impl IntoIterator<Item = (&'a str, &'a str, &'a str, Option<DocumentKind>, bool)>,
     ) -> Result<()> {
+        let updates: Vec<_> = updates.into_iter().collect();
+        let apply = |entry: &(&str, &str, &str, Option<DocumentKind>, bool)| -> Result<()> {
+            let (path, body, tags, kind, has_task) = *entry;
+            let title = stem_of(path).unwrap_or(path);
+            self.upsert_prepared_unmarked(path, title, body, tags, kind, Some(has_task), true)
+        };
+        let results: Vec<Result<()>> =
+            if self.tantivy.is_bulk_ingest() && updates.len() >= PARALLEL_BULK_FEED_MIN_DOCS {
+                updates.par_iter().map(apply).collect()
+            } else {
+                updates.iter().map(apply).collect()
+            };
         let mut updated_any = false;
         let mut first_err: Option<SearchError> = None;
-        for (path, body, tags, kind, has_task) in updates {
-            let title = stem_of(path).unwrap_or(path).to_string();
-            match self.upsert_prepared_unmarked(path, &title, body, tags, kind, Some(has_task), true) {
+        for result in results {
+            match result {
                 Ok(()) => updated_any = true,
                 Err(error) => {
                     if first_err.is_none() {
@@ -1601,8 +1637,7 @@ mod tests {
         std::fs::create_dir_all(&vault_root).unwrap();
         std::fs::write(vault_root.join("bulk.md"), "bulk bulkquixote prose\n").unwrap();
 
-        let mut state =
-            SearchState::open_fast(&dir.path().join("index"), &vault_root, vec![]).unwrap();
+        let state = SearchState::open_fast(&dir.path().join("index"), &vault_root, vec![]).unwrap();
         state.begin_bulk_ingest();
         state
             .update_batch_prepared(std::iter::once((

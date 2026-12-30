@@ -17,7 +17,6 @@ use basalt_vault::{
 use ignore::{ParallelVisitor, ParallelVisitorBuilder, WalkBuilder, WalkState};
 use serde::Serialize;
 
-const YIELD_SLEEP_MS: u64 = 5;
 /// Index batch size derived from the machine's parallelism: 32 files per
 /// available core, folded into [64, 1024]. Weak machines get smaller batches
 /// (bounded peak memory, more frequent IPC slots); big machines amortize
@@ -204,7 +203,7 @@ impl Drop for BulkIngestGuard {
 /// re-reading their files from disk (the warm mtime-sync path parsed them
 /// once already).
 fn feed_prepared_search<'a>(
-    search: &mut basalt_search::SearchState,
+    search: &basalt_search::SearchState,
     notes: impl IntoIterator<Item = &'a PreparedNote>,
 ) {
     let _ = search.update_batch_prepared(notes.into_iter().map(|note| {
@@ -220,9 +219,8 @@ fn feed_prepared_search<'a>(
 
 /// Feed `paths` into the installed tantivy index — THE batch loop. The fused
 /// indexer and the mtime-sync tail used to each carry a near-identical copy
-/// (parse batch → tantivy upsert → commit every COMMIT_INTERVAL_DOCS → 5 ms
-/// adaptive yield → final commit), so a commit-policy change had to land in
-/// two places. Now it lands here.
+/// (parse batch → tantivy upsert → commit → final commit), so a commit-policy
+/// change had to land in two places. Now it lands here.
 ///
 /// Shape preserved from the fused loop: double-buffered (batch N+1 parses on
 /// the pool while batch N feeds), generation-checked per batch, progress
@@ -262,7 +260,6 @@ pub(crate) fn feed_tantivy<F>(
             return;
         }
 
-        let batch_start = Instant::now();
         let next_chunk = chunks.next();
 
         let next_parsed = rayon::join(
@@ -270,12 +267,12 @@ pub(crate) fn feed_tantivy<F>(
             // extraction, no locks held.
             || next_chunk.map(|c| prepare_note_batch(c, vault_root)),
             // Phases 2+3 (current batch): side work (no locks held), then the
-            // serial tantivy upserts under a short write lock, overlapping the
-            // next batch's parse on the pool.
+            // parallel tantivy upserts under a shared read lock, overlapping
+            // the next batch's parse on the pool.
             || {
                 on_batch(&mut prepared_batch);
-                let mut search_guard = search_slot.write();
-                if let Some(search) = &mut *search_guard {
+                let search_guard = search_slot.read();
+                if let Some(search) = search_guard.as_ref() {
                     feed_prepared_search(search, prepared_batch.iter());
                 }
             },
@@ -285,15 +282,7 @@ pub(crate) fn feed_tantivy<F>(
 
         indexed += prepared_batch.len();
         emit_indexing_progress_throttled(&mut last_emit, total, indexed, "indexing");
-
-        // Adaptive yield: keep batch iterations bounded at ~1 per 5ms so
-        // concurrent IPC/UI reads always get a slot, but never sleep longer
-        // than the work already took.
-        let elapsed = batch_start.elapsed();
-        let floor = Duration::from_millis(YIELD_SLEEP_MS);
-        if elapsed < floor {
-            std::thread::sleep(floor - elapsed);
-        }
+        std::thread::yield_now();
     }
 
     if token.is_stale() || is_cancelled.load(Ordering::Relaxed) || session_token.is_stale() {
@@ -353,7 +342,7 @@ pub(crate) fn emit_indexing_progress_throttled(
 /// 2. Parse once, feed both: reads file content and parses metadata once with Rayon,
 ///    feeding both `state.vault` (NoteGraph) and Tantivy.
 /// 3. Progressive mutation: updates `state.vault` batch-by-batch under short write locks.
-/// 4. Cooperative yielding: sleeps 5ms between batches so UI/IPC event loops maintain 60 FPS.
+/// 4. Cooperative yielding: short batch lock scopes and generation checks so UI/IPC event loops stay responsive.
 /// 5. Generation-counted: cancels cleanly if user switches vaults.
 pub fn start_fused_indexing(
     session: &Arc<VaultSession>,
@@ -1070,8 +1059,8 @@ pub fn start_background_mtime_sync(
                         tantivy_feed_total = total_prepared;
                         let bulk = BulkIngestGuard::begin(&search_arc);
                         {
-                            let mut search_guard = search_arc.write();
-                            if let Some(search) = &mut *search_guard {
+                            let search_guard = search_arc.read();
+                            if let Some(search) = search_guard.as_ref() {
                                 feed_prepared_search(
                                     search,
                                     prepared_for_sync

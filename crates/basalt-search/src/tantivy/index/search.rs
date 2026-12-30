@@ -15,9 +15,12 @@ use tantivy::{DocAddress, TantivyDocument};
 const MAX_MATCHES_PER_FILE: usize = 30;
 
 impl TantivyIndex {
-    /// Extract the stemmed root using the index's "en_stem" tokenizer.
+    /// Extract the stemmed root using the index's cached English tokenizer.
     fn stem_word(&self, word: &str) -> Option<String> {
-        let mut analyzer = self.index.tokenizers().get("en_stem")?;
+        let mut analyzer = self
+            .index
+            .tokenizers()
+            .get(super::super::analyzer::BASALT_EN_STEM)?;
         let mut stream = analyzer.token_stream(word);
         if stream.advance() {
             let stemmed = stream.token().text.clone();

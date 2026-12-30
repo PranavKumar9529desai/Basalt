@@ -1,34 +1,23 @@
 use std::collections::HashMap;
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Mutex;
 
+use super::analyzer::{basalt_en_stem_analyzer, BASALT_EN_STEM};
 use super::schema::build_schema;
+use super::writer::WriterSlot;
 use crate::error::SearchError;
 use tantivy::directory::MmapDirectory;
-use tantivy::indexer::{LogMergePolicy, NoMergePolicy};
-use tantivy::{Index, IndexWriter, ReloadPolicy, TantivyError};
+use tantivy::{Index, ReloadPolicy, TantivyError};
 
 type Result<T, E = SearchError> = std::result::Result<T, E>;
-
-/// Bulk ingest arena budget: 64 MB across the writer threads (each writer
-/// thread needs Tantivy's 15 MB minimum arena). Normal small writes reuse the
-/// same writer; the policy switch is what bulk mode changes.
-const INDEX_WRITER_BUFFER_BYTES: usize = 64_000_000;
-const MIN_WRITER_BYTES_PER_THREAD: usize = 15_000_000;
-const MAX_TANTIVY_WRITER_THREADS: usize = 8;
 
 /// Wraps a tantivy index storing `path`, `title`, indexed `body`, extracted
 /// `stored_body` (non-Markdown only), `tag_path`, `tag_leaf`, `tag_text`,
 /// `leaf_kind`, and `has_task` per note.
 pub struct TantivyIndex {
     index: Index,
-    /// Behind a mutex so `commit` (which needs `&mut IndexWriter`) can run
-    /// from the `&self` query path: `SearchState` flushes pending writes
-    /// itself before searching (ADR-0140 §13), and the caller's session
-    /// lock may be a read lock at that point. The mutex also serializes
-    /// delete+add pairs against a concurrent commit.
-    writer: Mutex<IndexWriter>,
+    /// Shared writer slot: concurrent bulk adds hold a read guard while
+    /// commits and bulk/steady writer transitions serialize on the write guard.
+    writer: WriterSlot,
     reader: tantivy::IndexReader,
     pub(crate) path_field: tantivy::schema::Field,
     pub(crate) title_field: tantivy::schema::Field,
@@ -39,8 +28,6 @@ pub struct TantivyIndex {
     pub(crate) tag_text_field: tantivy::schema::Field,
     pub(crate) leaf_kind_field: tantivy::schema::Field,
     pub(crate) has_task_field: tantivy::schema::Field,
-    bulk_ingest: AtomicBool,
-    skip_delete_term: AtomicBool,
 }
 
 impl TantivyIndex {
@@ -92,9 +79,14 @@ impl TantivyIndex {
             index = Index::create_in_dir(dir, schema)?;
         }
 
-        // `tag_text` is tokenized by name; register the analyzer on the final
-        // index instance (the mismatch path above recreates the Index, which
-        // has its own tokenizer manager).
+        // Custom analyzers are not persisted in the index directory; register
+        // them on the final index instance (the mismatch path above recreates
+        // the Index, which has its own tokenizer manager).
+        if index.tokenizers().get(BASALT_EN_STEM).is_none() {
+            index
+                .tokenizers()
+                .register(BASALT_EN_STEM, basalt_en_stem_analyzer());
+        }
         if index.tokenizers().get("basalt_tag").is_none() {
             index.tokenizers().register(
                 "basalt_tag",
@@ -113,17 +105,11 @@ impl TantivyIndex {
             .reload_policy(ReloadPolicy::Manual)
             .try_into()?;
 
-        // Coordinate writer threads with the host Rayon pool, capped by the
-        // 64 MB arena budget / Tantivy's per-thread minimum and Tantivy's
-        // 8-thread ceiling.
-        let ideal_threads = basalt_vault::indexer::indexing_parallelism()
-            .min(MAX_TANTIVY_WRITER_THREADS)
-            .clamp(1, INDEX_WRITER_BUFFER_BYTES / MIN_WRITER_BYTES_PER_THREAD);
-        let writer = index.writer_with_num_threads(ideal_threads, INDEX_WRITER_BUFFER_BYTES)?;
+        let writer = WriterSlot::new(&index)?;
 
         Ok(Self {
             index,
-            writer: Mutex::new(writer),
+            writer,
             reader,
             path_field: fields.path,
             title_field: fields.title,
@@ -134,53 +120,38 @@ impl TantivyIndex {
             tag_text_field: fields.tag_text,
             leaf_kind_field: fields.leaf_kind,
             has_task_field: fields.has_task,
-            bulk_ingest: AtomicBool::new(false),
-            skip_delete_term: AtomicBool::new(false),
         })
     }
 
-    /// Enter bulk ingestion mode: disable segment merges until the single
-    /// final commit, and skip redundant `delete_term` calls while ingesting
-    /// into an empty index.
+    /// Enter bulk ingestion mode with a transient multi-thread writer:
+    /// disable segment merges until the single final commit, and skip
+    /// redundant `delete_term` calls while ingesting into an empty index.
     pub fn begin_bulk_ingest(&self) {
-        {
-            let writer = self.writer();
-            writer.set_merge_policy(Box::new(NoMergePolicy));
-        }
         let fresh = self.reader.searcher().num_docs() == 0;
-        self.skip_delete_term.store(fresh, Ordering::Release);
-        self.bulk_ingest.store(true, Ordering::Release);
+        if let Err(error) = self.writer.begin_bulk(fresh) {
+            eprintln!("[search] failed to enter bulk ingest: {error}");
+        }
     }
 
-    /// Commit once, restore `LogMergePolicy`, and reload the manual reader.
-    /// Always restores `LogMergePolicy` and clears bulk-ingest flags even if
-    /// `commit()` fails, so the writer never stays stuck in `NoMergePolicy`.
+    /// Commit once, restore the compact steady-state writer, and reload the
+    /// manual reader. Always restores a writer and clears bulk-ingest flags
+    /// even if `commit()` fails, so the slot never stays stuck in bulk mode.
     pub fn finish_bulk_ingest(&self) -> Result<()> {
-        let commit_result = {
-            let mut writer = self.writer();
-            let result = writer.commit();
-            writer.set_merge_policy(Box::new(LogMergePolicy::default()));
-            result
-        };
-        self.skip_delete_term.store(false, Ordering::Release);
-        self.bulk_ingest.store(false, Ordering::Release);
-        commit_result?;
+        self.writer.finish_bulk()?;
         self.reader.reload()?;
         Ok(())
     }
 
-    /// Restore normal writer policy without committing (cancelled ingest).
+    /// Restore the compact steady-state writer without committing (cancelled
+    /// ingest), preserving live edits that landed during bulk ingest.
     pub fn abort_bulk_ingest(&self) {
-        {
-            let writer = self.writer();
-            writer.set_merge_policy(Box::new(LogMergePolicy::default()));
+        if let Err(error) = self.writer.abort_bulk() {
+            eprintln!("[search] failed to abort bulk ingest: {error}");
         }
-        self.skip_delete_term.store(false, Ordering::Release);
-        self.bulk_ingest.store(false, Ordering::Release);
     }
 
     pub fn is_bulk_ingest(&self) -> bool {
-        self.bulk_ingest.load(Ordering::Acquire)
+        self.writer.is_bulk_ingest()
     }
 
     /// Add or replace a document using its canonical vault-relative path. Call after any file save.
@@ -227,12 +198,14 @@ impl TantivyIndex {
         has_task: Option<bool>,
         store_body: bool,
     ) -> Result<()> {
-        self.write_document_prepared(path, title, body, tags, leaf_kind, has_task, store_body, false)
+        self.write_document_prepared(
+            path, title, body, tags, leaf_kind, has_task, store_body, false,
+        )
     }
 
     /// Bulk-ingest variant of [`Self::update_document_prepared`]: skips the
-    /// redundant `delete_term` while ingesting into a fresh empty index with
-    /// no concurrent live mutations.
+    /// redundant `delete_term` while ingesting into a fresh empty index;
+    /// concurrent live mutations clear the skip flag.
     #[allow(clippy::too_many_arguments)]
     pub fn bulk_insert_document_prepared(
         &self,
@@ -244,7 +217,9 @@ impl TantivyIndex {
         has_task: Option<bool>,
         store_body: bool,
     ) -> Result<()> {
-        self.write_document_prepared(path, title, body, tags, leaf_kind, has_task, store_body, true)
+        self.write_document_prepared(
+            path, title, body, tags, leaf_kind, has_task, store_body, true,
+        )
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -285,33 +260,18 @@ impl TantivyIndex {
             document.add_text(self.tag_path_field, key.as_str());
             document.add_text(self.tag_leaf_field, key.last_segment());
         }
-        let writer = self.writer();
-        let skip_delete = if allow_skip_delete {
-            self.skip_delete_term.load(Ordering::Acquire)
+        let path_term = tantivy::Term::from_field_text(self.path_field, path);
+        if allow_skip_delete {
+            self.writer.add_bulk_document(path_term, document)
         } else {
-            self.skip_delete_term.store(false, Ordering::Release);
-            false
-        };
-        if !skip_delete {
-            let path_term = tantivy::Term::from_field_text(self.path_field, path);
-            writer.delete_term(path_term);
+            self.writer.upsert_live_document(path_term, document)
         }
-        writer.add_document(document)?;
-
-        Ok(())
-    }
-
-    fn writer(&self) -> std::sync::MutexGuard<'_, IndexWriter> {
-        self.writer.lock().expect("tantivy writer lock poisoned")
     }
 
     /// Remove a document by its canonical vault-relative path. Call when a file is deleted.
     pub fn remove_document(&self, path: &str) -> Result<()> {
-        let writer = self.writer();
-        self.skip_delete_term.store(false, Ordering::Release);
         let path_term = tantivy::Term::from_field_text(self.path_field, path);
-        writer.delete_term(path_term);
-        Ok(())
+        self.writer.remove_document(path_term)
     }
 
     /// Every distinct canonical vault-relative path that has a term in the index's `path` field.
@@ -352,19 +312,15 @@ impl TantivyIndex {
 
     /// Flush pending adds/deletes to the index so they become visible to searchers.
     /// Call once after a batch of `update_document`/`remove_document` calls.
-    /// Takes `&self` (writer behind a mutex) so the query path can flush
+    /// Takes `&self` (writer behind a shared slot) so the query path can flush
     /// pending writes before searching without a write upgrade on the
     /// caller's lock (ADR-0140 §13).
     pub fn commit(&self) -> Result<()> {
         // Bulk ingest commits exactly once in `finish_bulk_ingest`; a query
         // flush arriving mid-feed must not split the batch into extra segments.
-        if self.bulk_ingest.load(Ordering::Acquire) {
-            return Ok(());
+        if self.writer.commit_if_not_bulk()? {
+            self.reader.reload()?;
         }
-        let mut writer = self.writer();
-        writer.commit()?;
-        drop(writer);
-        self.reader.reload()?;
         Ok(())
     }
 

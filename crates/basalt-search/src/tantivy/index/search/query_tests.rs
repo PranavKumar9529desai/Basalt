@@ -1115,6 +1115,54 @@ four",
     }
 
     #[test]
+    fn abort_bulk_ingest_restores_steady_writer_and_preserves_live_edit() {
+        let dir = tempdir().unwrap();
+        let idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+        idx.begin_bulk_ingest();
+        idx.bulk_insert_document_prepared(
+            "bulk.md",
+            "bulk",
+            "abortbulk partial prose",
+            "",
+            Some(basalt_types::DocumentKind::Markdown),
+            Some(false),
+            true,
+        )
+        .unwrap();
+        idx.update_document_prepared(
+            "live.md",
+            "live",
+            "livesurvive concurrent edit",
+            "",
+            Some(basalt_types::DocumentKind::Markdown),
+            Some(false),
+            true,
+        )
+        .unwrap();
+        idx.abort_bulk_ingest();
+
+        idx.update_document_prepared(
+            "after.md",
+            "after",
+            "afterabort steady write",
+            "",
+            Some(basalt_types::DocumentKind::Markdown),
+            Some(false),
+            true,
+        )
+        .unwrap();
+        idx.commit().unwrap();
+        let (live, _) = idx
+            .search_with_options("livesurvive", 10, Default::default())
+            .unwrap();
+        assert_eq!(live.len(), 1);
+        let (after, _) = idx
+            .search_with_options("afterabort", 10, Default::default())
+            .unwrap();
+        assert_eq!(after.len(), 1);
+    }
+
+    #[test]
     fn negated_term_does_not_fuzzily_exclude_edit_distance_one_neighbors() {
         let dir = tempdir().unwrap();
         let idx = TantivyIndex::open_or_create(dir.path()).unwrap();
