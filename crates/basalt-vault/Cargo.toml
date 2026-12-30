@@ -24,6 +24,7 @@ thiserror = "2"
 parking_lot = "0.12"
 postcard = { version = "1", default-features = false, features = ["alloc"] }
 rustc-hash = "2"
+simdutf8 = "0.1"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 ignore = "0.4.23"

@@ -4,18 +4,23 @@ use crate::asset_index::{infer_file_type, infer_mime_type};
 use crate::vault::Vault;
 use basalt_canvas::extract_text_from_json;
 use basalt_drawing::parse_drawing_content;
-use basalt_parser::extract_metadata_with_frontmatter_bounds;
+use basalt_parser::extract_metadata_with_sink;
+use basalt_types::frontmatter::{
+    FrontmatterEncoder, FrontmatterMarkers, LocalFrontmatter, LocalStringTable,
+};
 use basalt_types::{
-    encode_typed_pairs, is_canvas_path, is_drawing_path, is_md_path, is_office_doc_path,
-    is_pdf_path, is_searchable_path, stem_of, AssetInfo, DocumentKind, FileMetadata,
-    FrontmatterPool, TypedValue, VaultPath,
+    is_canvas_path, is_drawing_path, is_md_path, is_office_doc_path, is_pdf_path,
+    is_searchable_path, stem_of, AssetInfo, DocumentKind, FileMetadata, FrontmatterPool, VaultPath,
 };
 use ignore::WalkBuilder;
 use rayon::prelude::*;
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
+use std::fs::File;
+use std::io::Read;
+use std::path::{Path, PathBuf};
 
-use crate::leaf::classify_document;
+use crate::leaf::{classify_document, classify_document_with_bounds};
 
 /// Parallelism available to the indexing pipeline (the host Rayon pool).
 /// Tantivy writer threads are sized from this so parse and index share one
@@ -150,15 +155,8 @@ where
     build_asset_info_from_meta(abs_path, vault_root, &meta)
 }
 
-fn build_asset_info_from_meta(
-    abs_path: &Path,
-    vault_root: &Path,
-    meta: &std::fs::Metadata,
-) -> Option<AssetInfo> {
-    let path = VaultPath::from_fs_path(vault_root, abs_path)
-        .ok()?
-        .into_inner();
-    Some(AssetInfo {
+fn asset_info_for_rel_path(abs_path: &Path, path: String, meta: &std::fs::Metadata) -> AssetInfo {
+    AssetInfo {
         path: path.into(),
         file_type: infer_file_type(&abs_path.to_string_lossy()),
         mime_type: infer_mime_type(&abs_path.to_string_lossy())
@@ -170,7 +168,18 @@ fn build_asset_info_from_meta(
         height: None,
         embeds_by: Vec::new().into(),
         linked_by: Vec::new().into(),
-    })
+    }
+}
+
+fn build_asset_info_from_meta(
+    abs_path: &Path,
+    vault_root: &Path,
+    meta: &std::fs::Metadata,
+) -> Option<AssetInfo> {
+    let path = VaultPath::from_fs_path(vault_root, abs_path)
+        .ok()?
+        .into_inner();
+    Some(asset_info_for_rel_path(abs_path, path, meta))
 }
 
 /// One prepared note from a batch: parallel disk-read content + zero-AST
@@ -181,10 +190,9 @@ fn build_asset_info_from_meta(
 pub struct PreparedNote {
     pub path: String,
     pub meta: Option<FileMetadata>,
-    /// Frontmatter `(key, TypedValue)` pairs from the SAME parse that produced
-    /// `meta` — interning into the vault pool happens in note order on the
-    /// serial phase (pool ids are insertion-ordered).
-    pub frontmatter: Option<Vec<(String, TypedValue)>>,
+    /// Compact per-note frontmatter encoded on the parse worker; remapped
+    /// into the vault's shared pool in note order during reduce.
+    pub frontmatter: Option<LocalFrontmatter>,
     pub title: String,
     pub content: String,
     pub tags: String,
@@ -193,21 +201,33 @@ pub struct PreparedNote {
     pub has_task: bool,
     pub mtime: Option<u64>,
     pub ctime: Option<u64>,
+    /// Exact `(mtime_ns, size)` observed while reading this note; reused by
+    /// `VaultDb::persist_vault` so it need not re-stat the file.
+    pub stamp: Option<FileStamp>,
 }
 
 impl PreparedNote {
     /// Resolved metadata with the indexed `leaf_kind` injected and the
-    /// frontmatter pairs interned into `pool`. TAKES `meta`: the reduce phase
-    /// owns the note, so cloning it per note was pure waste.
+    /// local frontmatter string IDs remapped into `pool`. TAKES `meta`: the
+    /// reduce phase owns the note, so cloning it per note was pure waste.
     ///
     /// `pool` is required, not optional, because interning MUST happen in
     /// note order (pool ids are insertion-ordered), which is why this is a
     /// single shared helper rather than four copies.
     pub fn take_resolved_metadata(&mut self, pool: &mut FrontmatterPool) -> FileMetadata {
+        let mut scratch = Vec::new();
+        self.take_resolved_metadata_with_scratch(pool, &mut scratch)
+    }
+
+    fn take_resolved_metadata_with_scratch(
+        &mut self,
+        pool: &mut FrontmatterPool,
+        scratch: &mut Vec<u32>,
+    ) -> FileMetadata {
         let mut meta = self.meta.take().unwrap_or_default();
         meta.leaf_kind = self.leaf_kind;
-        if let Some(pairs) = &self.frontmatter {
-            meta.frontmatter = Some(encode_typed_pairs(pairs, pool));
+        if let Some(local) = self.frontmatter.take() {
+            meta.frontmatter = Some(local.into_pool_blob(pool, scratch));
         }
         meta
     }
@@ -250,10 +270,35 @@ pub struct PreparedBatch {
 /// [`PreparedBatch::unreadable`]. Losing the file from search and the graph
 /// would be a worse outcome than missing its text.
 pub fn prepare_note_batch(paths: &[String], vault_root: &Path) -> PreparedBatch {
-    prepare_note_batch_with(paths, vault_root, &|_, meta| is_dataless_metadata(meta))
+    prepare_note_batch_core(
+        paths,
+        vault_root,
+        &|_, meta| is_dataless_metadata(meta),
+        DEFAULT_OPEN_FIRST,
+        true,
+    )
 }
 
+#[cfg(not(target_os = "macos"))]
+const DEFAULT_OPEN_FIRST: bool = true;
+#[cfg(target_os = "macos")]
+const DEFAULT_OPEN_FIRST: bool = false;
+
+#[cfg(test)]
 fn prepare_note_batch_with<F>(paths: &[String], vault_root: &Path, is_dataless: &F) -> PreparedBatch
+where
+    F: Fn(&Path, &std::fs::Metadata) -> bool + Sync,
+{
+    prepare_note_batch_core(paths, vault_root, is_dataless, false, true)
+}
+
+fn prepare_note_batch_core<F>(
+    paths: &[String],
+    vault_root: &Path,
+    is_dataless: &F,
+    open_first: bool,
+    wants_content: bool,
+) -> PreparedBatch
 where
     F: Fn(&Path, &std::fs::Metadata) -> bool + Sync,
 {
@@ -267,7 +312,7 @@ where
     for chunk in paths.chunks(PREPARE_CHUNK_SIZE) {
         let mut chunk_prepared: Vec<(Option<PreparedNote>, Option<UnreadableDoc>)> = chunk
             .par_iter()
-            .map(|path| prepare_one_with(path, vault_root, is_dataless))
+            .map(|path| prepare_one_with(path, vault_root, is_dataless, open_first, wants_content))
             .collect();
         prepared.append(&mut chunk_prepared);
     }
@@ -298,6 +343,7 @@ fn dataless_placeholder_note(
     title: String,
     mtime: Option<u64>,
     ctime: Option<u64>,
+    stamp: Option<FileStamp>,
 ) -> PreparedNote {
     let leaf_kind = if is_pdf_path(path_ref) || is_office_doc_path(path_ref) {
         Some(DocumentKind::Markdown)
@@ -315,33 +361,99 @@ fn dataless_placeholder_note(
         has_task: false,
         mtime,
         ctime,
+        stamp,
     }
+}
+
+// Reusable per-worker read buffer; validated with `simdutf8` and never
+// turned into an owned `String` unless the caller needs indexed content.
+thread_local! {
+    static READ_BUFFER: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
+}
+
+fn with_file_text<R>(
+    abs_path: &Path,
+    opened: Option<File>,
+    size_bytes: u64,
+    f: impl FnOnce(Option<&str>) -> R,
+) -> R {
+    let file = match opened {
+        Some(file) => Some(file),
+        None => File::open(abs_path).ok(),
+    };
+    let Some(mut file) = file else {
+        return f(None);
+    };
+    READ_BUFFER.with(|cell| {
+        let mut buf = cell.borrow_mut();
+        buf.clear();
+        let hint = usize::try_from(size_bytes)
+            .unwrap_or(usize::MAX)
+            .min(64 * 1024 * 1024);
+        if buf.capacity() < hint {
+            buf.reserve(hint);
+        }
+        let read_ok = file.read_to_end(&mut buf).is_ok();
+        let text = if read_ok {
+            simdutf8::basic::from_utf8(&buf).ok()
+        } else {
+            None
+        };
+        f(text)
+    })
 }
 
 /// Inspect `symlink_metadata` first; if evicted (`SF_DATALESS`), return a
 /// lightweight placeholder without opening or reading file bytes. Otherwise
-/// read and parse the local file.
+/// read and parse the local file. On non-macOS default calls (`open_first`)
+/// metadata comes from the already-opened descriptor, avoiding a duplicate
+/// pre-open `statx` syscall; custom hooks and macOS keep the exact pre-open
+/// symlink-metadata check.
 fn prepare_one_with<F>(
     path: &str,
     vault_root: &Path,
     is_dataless: &F,
+    open_first: bool,
+    wants_content: bool,
 ) -> (Option<PreparedNote>, Option<UnreadableDoc>)
 where
     F: Fn(&Path, &std::fs::Metadata) -> bool,
 {
-    let title = stem_of(path).unwrap_or(path).to_string();
+    let title = if wants_content {
+        stem_of(path).unwrap_or(path).to_string()
+    } else {
+        String::new()
+    };
     let abs_path = vault_root.join(path);
     let path_ref = abs_path.as_path();
 
-    let Some((entry_meta, dataless)) = inspect_entry_metadata(path_ref, is_dataless) else {
-        return (None, None);
+    let (entry_meta, dataless, opened) = if open_first {
+        let Some(file) = File::open(path_ref).ok() else {
+            return (None, None);
+        };
+        let Some(entry_meta) = file.metadata().ok() else {
+            return (None, None);
+        };
+        let dataless = is_dataless(path_ref, &entry_meta);
+        (entry_meta, dataless, Some(file))
+    } else {
+        let Some((entry_meta, dataless)) = inspect_entry_metadata(path_ref, is_dataless) else {
+            return (None, None);
+        };
+        (entry_meta, dataless, None)
     };
     let (mtime, ctime) = metadata_timestamps(&entry_meta);
+    let stamp = Some(FileStamp::from_metadata(&entry_meta));
 
     if dataless {
+        let title = if wants_content {
+            title
+        } else {
+            stem_of(path).unwrap_or(path).to_string()
+        };
         return (
             Some(dataless_placeholder_note(
-                path, path_ref, title, mtime, ctime,
+                path, path_ref, title, mtime, ctime, stamp,
             )),
             Some(UnreadableDoc {
                 path: path.to_string(),
@@ -350,7 +462,17 @@ where
         );
     }
 
-    match prepare_local_note(path, &abs_path, title, mtime, ctime, entry_meta.len()) {
+    match prepare_local_note(
+        path,
+        &abs_path,
+        title,
+        mtime,
+        ctime,
+        entry_meta.len(),
+        stamp,
+        opened,
+        wants_content,
+    ) {
         None => (None, None),
         Some((note, skip)) => (
             Some(note),
@@ -367,20 +489,24 @@ where
 /// Takes owned text so plain Markdown moves through with zero clones.
 pub fn search_projection(path: &Path, content: String) -> (String, Option<DocumentKind>) {
     let bounds = basalt_types::frontmatter_bounds(&content);
-    let kind = crate::leaf::classify_document_with_bounds(path, Some(&content), bounds);
-    let body = project_body(content, kind, bounds);
+    let markers = bounds
+        .map(|b| basalt_parser::frontmatter_markers(&content[b.open_end..b.close_start]))
+        .unwrap_or_else(FrontmatterMarkers::empty);
+    let kind = crate::leaf::classify_document_with_bounds(path, Some(&content), bounds, markers);
+    let body = project_body(content, kind, bounds, markers);
     (body, kind)
 }
 
 /// Project an already-classified owned note body without re-running
-/// classification or scanning the whole body for format markers.
+/// classification or rescanning frontmatter for format markers.
 pub fn project_body(
     content: String,
     kind: Option<DocumentKind>,
     bounds: Option<basalt_types::FrontmatterBounds>,
+    markers: FrontmatterMarkers,
 ) -> String {
     let tldraw = if matches!(kind, Some(DocumentKind::Markdown) | None) {
-        frontmatter_has_tldraw_marker(bounds.map(|b| &content[..b.body_start]))
+        markers.contains(FrontmatterMarkers::TLDRAW)
             || (bounds.is_none()
                 && (content.contains("tldraw-file: true")
                     || content.contains("START_OF_TLDRAW_DATA")))
@@ -394,16 +520,6 @@ pub fn project_body(
         _ if tldraw => extract_tldraw_text(&content),
         _ => content,
     }
-}
-
-fn frontmatter_has_tldraw_marker(frontmatter: Option<&str>) -> bool {
-    frontmatter.is_some_and(|fm| {
-        fm.lines().any(|line| {
-            let line = line.trim();
-            line.strip_prefix("tldraw-file:")
-                .is_some_and(|value| value.trim() == "true")
-        })
-    })
 }
 
 fn extract_tldraw_text(content: &str) -> String {
@@ -467,6 +583,7 @@ fn extract_kanban_text(content: &str) -> String {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn prepare_local_note(
     path: &str,
     abs_path: &Path,
@@ -474,48 +591,65 @@ fn prepare_local_note(
     mtime: Option<u64>,
     ctime: Option<u64>,
     size_bytes: u64,
+    stamp: Option<FileStamp>,
+    opened_file: Option<File>,
+    wants_content: bool,
 ) -> Option<(PreparedNote, Option<String>)> {
     if is_canvas_path(abs_path) {
-        let content = std::fs::read_to_string(abs_path).ok()?;
-        let extracted = extract_text_from_json(&content);
-        let content = extracted.join("\n");
-        Some((
-            PreparedNote {
-                path: path.to_string(),
-                meta: None,
-                frontmatter: None,
-                title,
-                content,
-                tags: String::new(),
-                leaf_kind: Some(DocumentKind::Canvas),
-                has_task: false,
-                mtime,
-                ctime,
-            },
-            None,
-        ))
+        with_file_text(abs_path, opened_file, size_bytes, |text| {
+            let text = text?;
+            let content = if wants_content {
+                extract_text_from_json(text).join("\n")
+            } else {
+                String::new()
+            };
+            Some((
+                PreparedNote {
+                    path: path.to_string(),
+                    meta: None,
+                    frontmatter: None,
+                    title,
+                    content,
+                    tags: String::new(),
+                    leaf_kind: Some(DocumentKind::Canvas),
+                    has_task: false,
+                    mtime,
+                    ctime,
+                    stamp,
+                },
+                None,
+            ))
+        })
     } else if is_drawing_path(abs_path) && !is_md_path(abs_path) {
         // Standalone `.excalidraw` — tracked as a note (tree/graph),
         // extension-truth kind, no markdown parsing.
-        let content = std::fs::read_to_string(abs_path).ok().unwrap_or_default();
-        let payload = parse_drawing_content(&content);
-        let content = payload.text_elements.join("\n");
-        Some((
-            PreparedNote {
-                path: path.to_string(),
-                meta: None,
-                frontmatter: None,
-                title,
-                content,
-                tags: String::new(),
-                leaf_kind: Some(DocumentKind::Drawing),
-                has_task: false,
-                mtime,
-                ctime,
-            },
-            None,
-        ))
+        with_file_text(abs_path, opened_file, size_bytes, |text| {
+            let content = if wants_content {
+                parse_drawing_content(text.unwrap_or(""))
+                    .text_elements
+                    .join("\n")
+            } else {
+                String::new()
+            };
+            Some((
+                PreparedNote {
+                    path: path.to_string(),
+                    meta: None,
+                    frontmatter: None,
+                    title,
+                    content,
+                    tags: String::new(),
+                    leaf_kind: Some(DocumentKind::Drawing),
+                    has_task: false,
+                    mtime,
+                    ctime,
+                    stamp,
+                },
+                None,
+            ))
+        })
     } else if is_pdf_path(abs_path) || is_office_doc_path(abs_path) {
+        drop(opened_file);
         // ponytail: VaultDb mtimes + on-disk Tantivy index skip unchanged docs on warm boot/sync; dedicated text cache table only if non-Tantivy callers need raw text.
         let (content, skip) = document_text(abs_path, abs_path, size_bytes);
         Some((
@@ -530,32 +664,52 @@ fn prepare_local_note(
                 has_task: false,
                 mtime,
                 ctime,
+                stamp,
             },
             skip,
         ))
     } else {
-        let content = std::fs::read_to_string(abs_path).ok()?;
-        let (mut meta, frontmatter, bounds) = extract_metadata_with_frontmatter_bounds(&content);
-        let kind = crate::leaf::classify_document_with_bounds(abs_path, Some(&content), bounds);
-        let has_task = !meta.tasks.is_empty();
-        meta.leaf_kind = kind;
-        let tags = meta.tags.join(" ");
-        let indexed_content = project_body(content, kind, bounds);
-        Some((
-            PreparedNote {
-                path: path.to_string(),
-                meta: Some(meta),
-                frontmatter,
-                title,
-                content: indexed_content,
-                tags,
-                leaf_kind: kind,
-                has_task,
-                mtime,
-                ctime,
-            },
-            None,
-        ))
+        with_file_text(abs_path, opened_file, size_bytes, |text| {
+            let content = text?;
+            let mut encoder = FrontmatterEncoder::new(LocalStringTable::new());
+            let extracted = extract_metadata_with_sink(content, &mut encoder);
+            let (blob, strings) = encoder.into_parts();
+            let frontmatter = extracted
+                .has_frontmatter
+                .then(|| LocalFrontmatter::new(strings, blob));
+            let bounds = extracted.bounds;
+            let markers = extracted.markers;
+            let mut meta = extracted.meta;
+            let kind = classify_document_with_bounds(abs_path, Some(content), bounds, markers);
+            let has_task = !meta.tasks.is_empty();
+            meta.leaf_kind = kind;
+            let tags = if wants_content {
+                meta.tags.join(" ")
+            } else {
+                String::new()
+            };
+            let indexed_content = if wants_content {
+                project_body(content.to_owned(), kind, bounds, markers)
+            } else {
+                String::new()
+            };
+            Some((
+                PreparedNote {
+                    path: path.to_string(),
+                    meta: Some(meta),
+                    frontmatter,
+                    title,
+                    content: indexed_content,
+                    tags,
+                    leaf_kind: kind,
+                    has_task,
+                    mtime,
+                    ctime,
+                    stamp,
+                },
+                None,
+            ))
+        })
     }
 }
 
@@ -582,50 +736,77 @@ fn document_text(path: &Path, abs_path: &Path, size_bytes: u64) -> (String, Opti
     }
 }
 
+fn canonical_walk_root(path: &Path) -> PathBuf {
+    basalt_types::path_utils::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+}
+
 /// Convert a walked filesystem path into its canonical vault-relative identity.
-fn relative_path(path: &Path, vault_root: &Path) -> Option<String> {
-    VaultPath::from_fs_path(vault_root, path)
+fn relative_path(canonical_root: &Path, path: &Path, is_symlink: bool) -> Option<String> {
+    VaultPath::from_walk_entry(canonical_root, path, is_symlink)
         .ok()
         .map(|v| v.into_inner())
 }
 
 /// Build a vault whose note and asset identities are relative to `path`.
 pub fn index_directory(path: &Path) -> Vault {
-    index_directory_with(path, &|_, meta| is_dataless_metadata(meta))
+    index_directory_core(
+        path,
+        &|_, meta| is_dataless_metadata(meta),
+        DEFAULT_OPEN_FIRST,
+    )
 }
 
+#[cfg(test)]
 fn index_directory_with<F>(path: &Path, is_dataless: &F) -> Vault
 where
     F: Fn(&Path, &std::fs::Metadata) -> bool + Sync,
 {
-    let mut vault = Vault::new();
+    index_directory_core(path, is_dataless, false)
+}
 
-    let walker = WalkBuilder::new(path).build();
+fn index_directory_core<F>(path: &Path, is_dataless: &F, open_first: bool) -> Vault
+where
+    F: Fn(&Path, &std::fs::Metadata) -> bool + Sync,
+{
+    let mut vault = Vault::new();
+    let canonical_root = canonical_walk_root(path);
+
+    let walker = WalkBuilder::new(&canonical_root).build();
     let mut note_files: Vec<String> = Vec::new();
 
     for entry in walker.flatten() {
-        if entry.file_type().is_some_and(|ft| ft.is_file()) {
-            let entry_path = entry.path();
-            if let Some(path_str) = relative_path(entry_path, path) {
-                if is_searchable_path(entry_path) {
-                    note_files.push(path_str);
-                } else if let Some(info) = build_asset_info_with(entry_path, path, is_dataless) {
-                    // Every other file: register in the asset index.
-                    vault.asset_index.upsert(info);
-                }
-            }
+        let Some(file_type) = entry.file_type() else {
+            continue;
+        };
+        if !file_type.is_file() {
+            continue;
+        }
+        let entry_path = entry.path();
+        let is_symlink = file_type.is_symlink();
+        let Ok(vault_path) = VaultPath::from_walk_entry(&canonical_root, entry_path, is_symlink)
+        else {
+            continue;
+        };
+        let path_str = vault_path.into_inner();
+        if is_searchable_path(entry_path) {
+            note_files.push(path_str);
+        } else if let Some((meta, _)) = inspect_entry_metadata(entry_path, is_dataless) {
+            // Every other file: register in the asset index.
+            vault
+                .asset_index
+                .upsert(asset_info_for_rel_path(entry_path, path_str, &meta));
         }
     }
 
     // Phase 1+2: prepare and reduce in bounded chunks (ADR-0140 §53) so a
-    // 25k-note cold index never holds every prepared note (with its content
-    // strings) resident at once. Preparation stays parallel within a chunk;
-    // the reduce stays sequential in path order, so pool ids are identical
-    // to the whole-batch reduce.
+    // 25k-note cold index never holds every prepared note resident at once.
+    // Preparation stays parallel within a chunk; reduce stays sequential in
+    // path order, so pool ids are identical to the whole-batch reduce.
     note_files.sort_unstable();
     vault.begin_note_batch();
     for chunk in note_files.chunks(PREPARE_CHUNK_SIZE) {
-        let mut prepared = prepare_note_batch_with(chunk, path, is_dataless);
+        let mut prepared =
+            prepare_note_batch_core(chunk, &canonical_root, is_dataless, open_first, false);
         reduce_prepared_notes(&mut vault, &mut prepared.notes);
     }
     vault.end_note_batch();
@@ -652,11 +833,16 @@ pub fn incremental_reindex(
     vault: &mut Vault,
     cached_mtimes: &HashMap<String, u64>,
 ) -> HashMap<String, u64> {
-    incremental_reindex_with(vault_path, vault, cached_mtimes, &|_, meta| {
-        is_dataless_metadata(meta)
-    })
+    incremental_reindex_core(
+        vault_path,
+        vault,
+        cached_mtimes,
+        &|_, meta| is_dataless_metadata(meta),
+        DEFAULT_OPEN_FIRST,
+    )
 }
 
+#[cfg(test)]
 fn incremental_reindex_with<F>(
     vault_path: &Path,
     vault: &mut Vault,
@@ -666,16 +852,34 @@ fn incremental_reindex_with<F>(
 where
     F: Fn(&Path, &std::fs::Metadata) -> bool + Sync,
 {
+    incremental_reindex_core(vault_path, vault, cached_mtimes, is_dataless, false)
+}
+
+fn incremental_reindex_core<F>(
+    vault_path: &Path,
+    vault: &mut Vault,
+    cached_mtimes: &HashMap<String, u64>,
+    is_dataless: &F,
+    open_first: bool,
+) -> HashMap<String, u64>
+where
+    F: Fn(&Path, &std::fs::Metadata) -> bool + Sync,
+{
     let mut new_mtimes: HashMap<String, u64> = HashMap::new();
+    let canonical_root = canonical_walk_root(vault_path);
 
     let mut notes_to_reindex: Vec<String> = Vec::new();
-    let walker = WalkBuilder::new(vault_path).build();
+    let walker = WalkBuilder::new(&canonical_root).build();
     for entry in walker.flatten() {
-        if !entry.file_type().is_some_and(|ft| ft.is_file()) {
+        let Some(file_type) = entry.file_type() else {
+            continue;
+        };
+        if !file_type.is_file() {
             continue;
         }
         let abs_path = entry.path();
-        let Some(path_str) = relative_path(abs_path, vault_path) else {
+        let Some(path_str) = relative_path(&canonical_root, abs_path, file_type.is_symlink())
+        else {
             continue;
         };
 
@@ -696,16 +900,22 @@ where
         } else if stale {
             // Non-note: register/update in asset index if modified.
             if let Some((meta, _)) = entry_meta {
-                if let Some(info) = build_asset_info_from_meta(abs_path, vault_path, &meta) {
-                    vault.asset_index.upsert(info);
-                }
+                vault
+                    .asset_index
+                    .upsert(asset_info_for_rel_path(abs_path, path_str, &meta));
             }
         }
     }
 
     // Phase 1: Parallel map for modified notes (md, canvas, drawing).
     notes_to_reindex.sort_unstable();
-    let mut prepared = prepare_note_batch_with(&notes_to_reindex, vault_path, is_dataless);
+    let mut prepared = prepare_note_batch_core(
+        &notes_to_reindex,
+        &canonical_root,
+        is_dataless,
+        open_first,
+        true,
+    );
 
     apply_incremental_updates(vault, &mut prepared.notes, &new_mtimes, cached_mtimes);
 
@@ -724,16 +934,22 @@ pub fn incremental_reindex_exact(
 ) -> HashMap<String, FileStamp> {
     let mut new_stamps: HashMap<String, FileStamp> = HashMap::new();
     let mut notes_to_reindex: Vec<String> = Vec::new();
-    let walker = WalkBuilder::new(vault_path).build();
+    let canonical_root = canonical_walk_root(vault_path);
+    let is_dataless = |_: &Path, meta: &std::fs::Metadata| is_dataless_metadata(meta);
+    let walker = WalkBuilder::new(&canonical_root).build();
     for entry in walker.flatten() {
-        if !entry.file_type().is_some_and(|ft| ft.is_file()) {
+        let Some(file_type) = entry.file_type() else {
+            continue;
+        };
+        if !file_type.is_file() {
             continue;
         }
         let abs_path = entry.path();
-        let Some(path_str) = relative_path(abs_path, vault_path) else {
+        let Some(path_str) = relative_path(&canonical_root, abs_path, file_type.is_symlink())
+        else {
             continue;
         };
-        let entry_meta = inspect_entry_metadata(abs_path, &|_, meta| is_dataless_metadata(meta));
+        let entry_meta = inspect_entry_metadata(abs_path, &is_dataless);
         let Some((meta, _dataless)) = entry_meta.as_ref() else {
             continue;
         };
@@ -747,13 +963,21 @@ pub fn incremental_reindex_exact(
         }
         if is_searchable_path(abs_path) {
             notes_to_reindex.push(path_str);
-        } else if let Some(info) = build_asset_info_from_meta(abs_path, vault_path, meta) {
-            vault.asset_index.upsert(info);
+        } else {
+            vault
+                .asset_index
+                .upsert(asset_info_for_rel_path(abs_path, path_str, meta));
         }
     }
 
     notes_to_reindex.sort_unstable();
-    let mut prepared = prepare_note_batch(&notes_to_reindex, vault_path);
+    let mut prepared = prepare_note_batch_core(
+        &notes_to_reindex,
+        &canonical_root,
+        &is_dataless,
+        DEFAULT_OPEN_FIRST,
+        true,
+    );
     apply_incremental_updates_exact(vault, &mut prepared.notes, &new_stamps);
     new_stamps
 }
@@ -762,12 +986,15 @@ pub fn incremental_reindex_exact(
 /// metadata into the frontmatter pool, record its timestamps, then register
 /// it. Batch bracketing stays with the caller.
 pub fn reduce_prepared_notes(vault: &mut Vault, notes: &mut [PreparedNote]) {
-    for note in notes {
-        let meta = note.take_resolved_metadata(&mut vault.frontmatter_pool);
+    let mut remap_scratch = Vec::new();
+    for note in &mut *notes {
+        let meta = note
+            .take_resolved_metadata_with_scratch(&mut vault.frontmatter_pool, &mut remap_scratch);
         if note.mtime.is_some() || note.ctime.is_some() {
             vault.set_timestamps(&note.path, note.mtime, note.ctime);
         }
         vault.add_note_metadata(&note.path, meta);
+        vault.set_observed_stamp(&note.path, note.stamp);
     }
 }
 
@@ -838,6 +1065,7 @@ pub fn apply_incremental_updates_exact(
 
     for (path, stamp) in disk_stamps {
         vault.set_mtime(path, stamp.mtime_ns / 1_000_000_000);
+        vault.set_observed_stamp(path, Some(*stamp));
     }
     let stale_paths: Vec<String> = vault
         .note_paths()
@@ -949,15 +1177,19 @@ pub fn reconcile_assets_from_disk(
     vault_root: &Path,
 ) -> (Vec<String>, Vec<String>) {
     let mut disk_files = HashSet::new();
-    for entry in WalkBuilder::new(vault_root).build().flatten() {
-        if !entry.file_type().is_some_and(|ft| ft.is_file()) {
+    let canonical_root = canonical_walk_root(vault_root);
+    for entry in WalkBuilder::new(&canonical_root).build().flatten() {
+        let Some(file_type) = entry.file_type() else {
+            continue;
+        };
+        if !file_type.is_file() {
             continue;
         }
-        if let Some(rel) = relative_path(entry.path(), vault_root) {
+        if let Some(rel) = relative_path(&canonical_root, entry.path(), file_type.is_symlink()) {
             disk_files.insert(rel);
         }
     }
-    reconcile_assets(vault, vault_root, &disk_files)
+    reconcile_assets(vault, &canonical_root, &disk_files)
 }
 
 /// Sync incremental note changes and deletions, keyed by canonical relative paths.
@@ -1712,7 +1944,8 @@ mod tests {
         fs::write(&locked, "# Hidden").unwrap();
         fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
 
-        let (note, unreadable) = prepare_one_with("locked.md", &temp_dir, &|_, _| true);
+        let (note, unreadable) =
+            prepare_one_with("locked.md", &temp_dir, &|_, _| true, false, true);
         let note = note.expect("dataless placeholder must preserve entry without opening");
         assert_eq!(note.path, "locked.md");
         assert_eq!(note.title, "locked");
@@ -1726,7 +1959,7 @@ mod tests {
         // When non-dataless and the OS forbids reading (non-root), prepare_one fails to open.
         if fs::File::open(&locked).is_err() {
             let (non_dataless_note, non_dataless_unreadable) =
-                prepare_one_with("locked.md", &temp_dir, &|_, _| false);
+                prepare_one_with("locked.md", &temp_dir, &|_, _| false, false, true);
             assert!(non_dataless_note.is_none());
             assert!(non_dataless_unreadable.is_none());
         }
@@ -1871,5 +2104,33 @@ mod tests {
         assert_eq!(asset.size_bytes, asset_bytes.len() as u64);
 
         fs::remove_dir_all(&temp_dir).unwrap();
+    }
+
+    #[test]
+    fn test_project_body_tldraw_markers_match_legacy_rescan() {
+        let tldraw_json =
+            "```json\n{\"raw\":{\"records\":[{\"props\":{\"text\":\"Hello tldraw\"}}]}}\n```\n";
+        let with_frontmatter = format!("---\ntldraw-file: true\ntitle: x\n---\n\n{tldraw_json}");
+        let (body, kind) = search_projection(Path::new("note.md"), with_frontmatter);
+        assert_eq!(kind, Some(DocumentKind::Markdown));
+        assert_eq!(body, "Hello tldraw");
+
+        let malformed_frontmatter =
+            format!("---\ntldraw-file: true\nbad: [unclosed\n---\n\n{tldraw_json}");
+        let (body, kind) = search_projection(Path::new("note.md"), malformed_frontmatter);
+        assert_eq!(kind, Some(DocumentKind::Markdown));
+        assert_eq!(body, "Hello tldraw");
+
+        let no_frontmatter_json = format!("STICKY\ntldraw-file: true\n{tldraw_json}");
+        let (body, _) = search_projection(Path::new("note.md"), no_frontmatter_json);
+        assert_eq!(body, "Hello tldraw");
+
+        let raw_start = format!("START_OF_TLDRAW_DATA\n{tldraw_json}");
+        let (body, _) = search_projection(Path::new("note.md"), raw_start);
+        assert_eq!(body, "Hello tldraw");
+
+        let plain_with_extra_blank = "---\ntitle: x\n---\n\nnot tldraw JSON".to_string();
+        let (body, _) = search_projection(Path::new("note.md"), plain_with_extra_blank.clone());
+        assert_eq!(body, plain_with_extra_blank);
     }
 }

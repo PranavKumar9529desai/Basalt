@@ -9,7 +9,7 @@ pub mod subpath;
 pub mod task_scan;
 mod utf16;
 
-pub use frontmatter::parse_frontmatter;
+pub use frontmatter::{frontmatter_markers, parse_frontmatter};
 pub use link_rewrite::{
     rewrite_markdown_links, rewrite_wikilinks, rewrite_wikilinks_path, scan_wikilinks, NoteRename,
     PathRename, WikilinkSpec,
@@ -17,8 +17,8 @@ pub use link_rewrite::{
 pub use markdown_links::{markdown_note_target, scan_markdown_link, MarkdownLinkSpec};
 pub use metadata::{
     canonical_inline_key, extract_metadata, extract_metadata_with_frontmatter,
-    extract_metadata_with_frontmatter_bounds, locate_inline_fields, InlineFieldForm,
-    InlineFieldMatch,
+    extract_metadata_with_frontmatter_bounds, extract_metadata_with_sink, locate_inline_fields,
+    InlineFieldForm, InlineFieldMatch, MetadataExtraction,
 };
 pub use query::{parse_query, ParseError};
 pub use subpath::{

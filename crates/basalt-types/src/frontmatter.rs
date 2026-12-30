@@ -90,6 +90,463 @@ pub struct FrontmatterModel {
     /// reparses to the frontmatter region (ADR-015 rule 3).
     pub block_span: Option<Span>,
 }
+
+/// Compact format markers collected during the single frontmatter parse so
+/// document classification and body projection never rescan the YAML header.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub struct FrontmatterMarkers(u8);
+
+impl FrontmatterMarkers {
+    pub const EXCALIDRAW: Self = Self(1 << 0);
+    pub const KANBAN: Self = Self(1 << 1);
+    pub const CALENDAR: Self = Self(1 << 2);
+    pub const TLDRAW: Self = Self(1 << 3);
+
+    #[inline]
+    #[must_use]
+    pub const fn empty() -> Self {
+        Self(0)
+    }
+
+    #[inline]
+    #[must_use]
+    pub const fn is_empty(self) -> bool {
+        self.0 == 0
+    }
+
+    #[inline]
+    #[must_use]
+    pub const fn contains(self, marker: Self) -> bool {
+        (self.0 & marker.0) == marker.0
+    }
+
+    #[inline]
+    pub fn insert(&mut self, marker: Self) {
+        self.0 |= marker.0;
+    }
+
+    #[inline]
+    #[must_use]
+    pub const fn union(self, other: Self) -> Self {
+        Self(self.0 | other.0)
+    }
+}
+
+impl std::ops::BitOr for FrontmatterMarkers {
+    type Output = Self;
+
+    #[inline]
+    fn bitor(self, rhs: Self) -> Self {
+        self.union(rhs)
+    }
+}
+
+impl std::ops::BitOrAssign for FrontmatterMarkers {
+    #[inline]
+    fn bitor_assign(&mut self, rhs: Self) {
+        self.insert(rhs);
+    }
+}
+
+/// Borrowed streaming frontmatter event sink. The YAML fast path and the
+/// `serde_yaml_ng` fallback both feed this same interface; implementations
+/// encode directly into a blob/pool or a compact local staging table without
+/// materializing intermediate key/value vectors.
+pub trait FrontmatterSink {
+    /// Start a new frontmatter document.
+    fn start(&mut self);
+    /// Discard everything emitted since [`Self::start`].
+    fn abort(&mut self);
+    /// Finalize the current frontmatter document.
+    fn finish(&mut self);
+    fn begin_property(&mut self, key: &str);
+    fn value_null(&mut self);
+    fn value_checkbox(&mut self, value: bool);
+    fn value_number(&mut self, value: f64);
+    fn value_text(&mut self, value: &str);
+    fn value_date(&mut self, value: &str);
+    fn value_datetime(&mut self, value: &str);
+    fn value_link(&mut self, name: &str, path: &str);
+    fn begin_list(&mut self);
+    fn end_list(&mut self);
+}
+
+/// String interning backend for [`FrontmatterEncoder`].
+pub trait FrontmatterStringSink {
+    fn intern(&mut self, value: &str) -> u32;
+    fn string_count(&self) -> usize;
+    fn truncate_strings(&mut self, count: usize);
+}
+
+impl FrontmatterStringSink for FrontmatterPool {
+    #[inline]
+    fn intern(&mut self, value: &str) -> u32 {
+        self.get_or_insert(value)
+    }
+
+    #[inline]
+    fn string_count(&self) -> usize {
+        self.len()
+    }
+
+    #[inline]
+    fn truncate_strings(&mut self, count: usize) {
+        self.truncate_to(count);
+    }
+}
+
+impl FrontmatterStringSink for &mut FrontmatterPool {
+    #[inline]
+    fn intern(&mut self, value: &str) -> u32 {
+        FrontmatterPool::get_or_insert(self, value)
+    }
+
+    #[inline]
+    fn string_count(&self) -> usize {
+        FrontmatterPool::len(self)
+    }
+
+    #[inline]
+    fn truncate_strings(&mut self, count: usize) {
+        FrontmatterPool::truncate_to(self, count);
+    }
+}
+
+/// Flat per-note string table used on parallel Rayon workers. Strings are
+/// appended in first-emission order (duplicates included) so remapping them
+/// into the shared pool in order reproduces direct-pool insertion order
+/// byte-for-byte, with zero per-pair `String`/`TypedValue` allocations.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LocalStringTable {
+    bytes: String,
+    offsets: Vec<u32>,
+}
+
+impl LocalStringTable {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            bytes: String::new(),
+            offsets: Vec::new(),
+        }
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.offsets.len()
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.offsets.is_empty()
+    }
+
+    #[inline]
+    pub fn get(&self, id: u32) -> Option<&str> {
+        let i = id as usize;
+        let start = if i == 0 {
+            0
+        } else {
+            *self.offsets.get(i - 1)? as usize
+        };
+        let end = *self.offsets.get(i)? as usize;
+        self.bytes.get(start..end)
+    }
+
+    #[inline]
+    fn push(&mut self, value: &str) -> u32 {
+        let id = self.len() as u32;
+        self.bytes.push_str(value);
+        self.offsets.push(self.bytes.len() as u32);
+        id
+    }
+}
+
+impl FrontmatterStringSink for LocalStringTable {
+    #[inline]
+    fn intern(&mut self, value: &str) -> u32 {
+        self.push(value)
+    }
+
+    #[inline]
+    fn string_count(&self) -> usize {
+        self.len()
+    }
+
+    #[inline]
+    fn truncate_strings(&mut self, count: usize) {
+        if count >= self.len() {
+            return;
+        }
+        self.offsets.truncate(count);
+        let byte_end = self.offsets.last().copied().unwrap_or(0) as usize;
+        self.bytes.truncate(byte_end);
+    }
+}
+
+/// Streams frontmatter bytecode directly into a `ThinVec<u8>` while interning
+/// strings into any [`FrontmatterStringSink`]. The blob layout is byte-identical
+/// to [`encode_typed_pairs`].
+pub struct FrontmatterEncoder<S: FrontmatterStringSink> {
+    strings: S,
+    out: ThinVec<u8>,
+    pair_count: u32,
+    list_frames: Vec<(usize, u32)>,
+    checkpoint: usize,
+}
+
+impl<S: FrontmatterStringSink> FrontmatterEncoder<S> {
+    pub fn new(strings: S) -> Self {
+        Self {
+            strings,
+            out: ThinVec::new(),
+            pair_count: 0,
+            list_frames: Vec::new(),
+            checkpoint: 0,
+        }
+    }
+
+    #[must_use]
+    pub fn strings(&self) -> &S {
+        &self.strings
+    }
+
+    pub fn into_parts(self) -> (FrontmatterBlob, S) {
+        (FrontmatterBlob(self.out), self.strings)
+    }
+
+    #[inline]
+    fn put_string(&mut self, value: &str) {
+        let id = self.strings.intern(value);
+        put_u32(&mut self.out, id);
+    }
+
+    #[inline]
+    fn bump_parent_list(&mut self) {
+        if let Some((_, count)) = self.list_frames.last_mut() {
+            *count = count.saturating_add(1);
+        }
+    }
+
+    #[inline]
+    fn patch_u32(out: &mut [u8], pos: usize, value: u32) {
+        if let Some(slot) = out.get_mut(pos..pos + 4) {
+            slot.copy_from_slice(&value.to_le_bytes());
+        }
+    }
+}
+
+impl<S: FrontmatterStringSink> FrontmatterSink for FrontmatterEncoder<S> {
+    fn start(&mut self) {
+        self.checkpoint = self.strings.string_count();
+        self.out.clear();
+        self.out.push(BLOB_VERSION);
+        put_u32(&mut self.out, 0);
+        self.pair_count = 0;
+        self.list_frames.clear();
+    }
+
+    fn abort(&mut self) {
+        self.out.clear();
+        self.strings.truncate_strings(self.checkpoint);
+        self.pair_count = 0;
+        self.list_frames.clear();
+    }
+
+    fn finish(&mut self) {
+        let bytes = &mut self.out[..];
+        Self::patch_u32(bytes, 1, self.pair_count);
+    }
+
+    fn begin_property(&mut self, key: &str) {
+        self.put_string(key);
+        self.pair_count = self.pair_count.saturating_add(1);
+    }
+
+    fn value_null(&mut self) {
+        self.bump_parent_list();
+        self.out.push(TAG_NULL);
+    }
+
+    fn value_checkbox(&mut self, value: bool) {
+        self.bump_parent_list();
+        self.out.push(TAG_CHECKBOX);
+        self.out.push(u8::from(value));
+    }
+
+    fn value_number(&mut self, value: f64) {
+        self.bump_parent_list();
+        self.out.push(TAG_NUMBER);
+        self.out.extend_from_slice(&value.to_le_bytes());
+    }
+
+    fn value_text(&mut self, value: &str) {
+        self.bump_parent_list();
+        self.out.push(TAG_TEXT);
+        self.put_string(value);
+    }
+
+    fn value_date(&mut self, value: &str) {
+        self.bump_parent_list();
+        self.out.push(TAG_DATE);
+        self.put_string(value);
+    }
+
+    fn value_datetime(&mut self, value: &str) {
+        self.bump_parent_list();
+        self.out.push(TAG_DATETIME);
+        self.put_string(value);
+    }
+
+    fn value_link(&mut self, name: &str, path: &str) {
+        self.bump_parent_list();
+        self.out.push(TAG_LINK);
+        self.put_string(name);
+        self.put_string(path);
+    }
+
+    fn begin_list(&mut self) {
+        self.bump_parent_list();
+        self.out.push(TAG_LIST);
+        let pos = self.out.len();
+        put_u32(&mut self.out, 0);
+        self.list_frames.push((pos, 0));
+    }
+
+    fn end_list(&mut self) {
+        if let Some((pos, count)) = self.list_frames.pop() {
+            let bytes = &mut self.out[..];
+            Self::patch_u32(bytes, pos, count);
+        }
+    }
+}
+
+/// Compact per-note local frontmatter produced on parallel workers and
+/// remapped into the vault's shared [`FrontmatterPool`] in note order.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LocalFrontmatter {
+    strings: LocalStringTable,
+    blob: FrontmatterBlob,
+}
+
+impl LocalFrontmatter {
+    pub fn new(strings: LocalStringTable, blob: FrontmatterBlob) -> Self {
+        Self { strings, blob }
+    }
+
+    #[must_use]
+    pub fn blob(&self) -> &FrontmatterBlob {
+        &self.blob
+    }
+
+    #[must_use]
+    pub fn strings(&self) -> &LocalStringTable {
+        &self.strings
+    }
+
+    /// Remap local string IDs into `pool` (in local first-emission order) and
+    /// rewrite the blob's IDs in place. Returns the finalized blob.
+    pub fn into_pool_blob(
+        self,
+        pool: &mut FrontmatterPool,
+        scratch: &mut Vec<u32>,
+    ) -> FrontmatterBlob {
+        let Self { strings, mut blob } = self;
+        let count = strings.len();
+        scratch.clear();
+        scratch.reserve(count);
+        for id in 0..count as u32 {
+            let text = strings.get(id).unwrap_or("");
+            scratch.push(pool.get_or_insert(text));
+        }
+        if remap_blob_ids(blob.0.as_mut_slice(), scratch).is_err() {
+            // Local encoder output is always valid; keep the blob intact if
+            // a caller ever hands in a malformed local payload.
+        }
+        blob
+    }
+}
+
+fn remap_id(bytes: &mut [u8], pos: &mut usize, map: &[u32]) -> Result<(), FrontmatterDecodeError> {
+    let raw = bytes
+        .get(*pos..*pos + 4)
+        .ok_or(FrontmatterDecodeError::Truncated)?;
+    let old = u32::from_le_bytes(raw.try_into().expect("4-byte slice"));
+    let new = map.get(old as usize).copied().unwrap_or(old);
+    bytes[*pos..*pos + 4].copy_from_slice(&new.to_le_bytes());
+    *pos += 4;
+    Ok(())
+}
+
+fn remap_value_ids(
+    bytes: &mut [u8],
+    pos: &mut usize,
+    map: &[u32],
+) -> Result<(), FrontmatterDecodeError> {
+    let tag = *bytes.get(*pos).ok_or(FrontmatterDecodeError::Truncated)?;
+    *pos += 1;
+    match tag {
+        TAG_NULL => Ok(()),
+        TAG_TEXT | TAG_DATE | TAG_DATETIME => remap_id(bytes, pos, map),
+        TAG_NUMBER => {
+            let end = pos
+                .checked_add(8)
+                .ok_or(FrontmatterDecodeError::Truncated)?;
+            if end > bytes.len() {
+                return Err(FrontmatterDecodeError::Truncated);
+            }
+            *pos = end;
+            Ok(())
+        }
+        TAG_CHECKBOX => {
+            if *pos >= bytes.len() {
+                return Err(FrontmatterDecodeError::Truncated);
+            }
+            *pos += 1;
+            Ok(())
+        }
+        TAG_LINK => {
+            remap_id(bytes, pos, map)?;
+            remap_id(bytes, pos, map)
+        }
+        TAG_LIST => {
+            let raw = bytes
+                .get(*pos..*pos + 4)
+                .ok_or(FrontmatterDecodeError::Truncated)?;
+            let count = u32::from_le_bytes(raw.try_into().expect("4-byte slice")) as usize;
+            *pos += 4;
+            for _ in 0..count {
+                remap_value_ids(bytes, pos, map)?;
+            }
+            Ok(())
+        }
+        other => Err(FrontmatterDecodeError::InvalidTag(other)),
+    }
+}
+
+fn remap_blob_ids(bytes: &mut [u8], map: &[u32]) -> Result<(), FrontmatterDecodeError> {
+    let mut pos = 0usize;
+    let version = *bytes.get(pos).ok_or(FrontmatterDecodeError::Truncated)?;
+    pos += 1;
+    if version != BLOB_VERSION {
+        return Err(FrontmatterDecodeError::VersionMismatch(version));
+    }
+    let raw = bytes
+        .get(pos..pos + 4)
+        .ok_or(FrontmatterDecodeError::Truncated)?;
+    let count = u32::from_le_bytes(raw.try_into().expect("4-byte slice")) as usize;
+    pos += 4;
+    for _ in 0..count {
+        remap_id(bytes, &mut pos, map)?;
+        remap_value_ids(bytes, &mut pos, map)?;
+    }
+    if pos != bytes.len() {
+        return Err(FrontmatterDecodeError::Truncated);
+    }
+    Ok(())
+}
 use hashbrown::{DefaultHashBuilder, HashTable};
 use std::hash::BuildHasher;
 use thin_vec::ThinVec;
@@ -133,8 +590,7 @@ impl Default for FrontmatterPool {
 
 impl PartialEq for FrontmatterPool {
     fn eq(&self, other: &Self) -> bool {
-        self.len() == other.len()
-            && self.values().eq(other.values())
+        self.len() == other.len() && self.values().eq(other.values())
     }
 }
 
@@ -216,7 +672,9 @@ impl FrontmatterPool {
                 let bytes = &pool.bytes;
                 let offsets = &pool.offsets;
                 pool.ids
-                    .find(hash, |&id| pool_str_at(bytes, offsets, id) == Some(value.as_str()))
+                    .find(hash, |&id| {
+                        pool_str_at(bytes, offsets, id) == Some(value.as_str())
+                    })
                     .copied()
             };
             if existing.is_none() {
@@ -261,6 +719,19 @@ impl FrontmatterPool {
         id
     }
 
+    /// Truncate the dictionary back to `count` entries, restoring a
+    /// [`FrontmatterEncoder`] checkpoint after a failed fast-path parse.
+    pub fn truncate_to(&mut self, count: usize) {
+        if count >= self.len() {
+            return;
+        }
+        let byte_end = self.offsets[count] as usize;
+        self.offsets.truncate(count + 1);
+        self.bytes.truncate(byte_end);
+        let id_limit = count as u32;
+        self.ids.retain(|id| *id < id_limit);
+    }
+
     /// Release excess capacity after a bulk load.
     pub fn shrink_to_fit(&mut self) {
         self.bytes.shrink_to_fit();
@@ -268,9 +739,8 @@ impl FrontmatterPool {
         let bytes = &self.bytes;
         let offsets = &self.offsets;
         let hasher = &self.hasher;
-        self.ids.shrink_to_fit(|&id| {
-            hasher.hash_one(pool_str_at(bytes, offsets, id).unwrap_or(""))
-        });
+        self.ids
+            .shrink_to_fit(|&id| hasher.hash_one(pool_str_at(bytes, offsets, id).unwrap_or("")));
     }
 
     pub fn get(&self, s: &str) -> Option<u32> {
@@ -291,9 +761,8 @@ impl FrontmatterPool {
         self.len() == 0
     }
     pub fn values(&self) -> impl Iterator<Item = &str> + '_ {
-        (0..self.len() as u32).map(move |id| {
-            pool_str_at(&self.bytes, &self.offsets, id).unwrap_or("")
-        })
+        (0..self.len() as u32)
+            .map(move |id| pool_str_at(&self.bytes, &self.offsets, id).unwrap_or(""))
     }
 }
 

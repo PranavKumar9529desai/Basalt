@@ -1,5 +1,6 @@
 //! Frontmatter parsing: typed, span-annotated property model for CodeMirror.
 
+use basalt_types::frontmatter::FrontmatterMarkers;
 use basalt_types::{
     frontmatter_bounds, yaml_to_typed, yaml_to_typed_pairs, FrontmatterDiagnostic,
     FrontmatterDiagnosticKind, FrontmatterEntry, FrontmatterModel, FrontmatterValue, Span,
@@ -166,6 +167,43 @@ pub fn parse_frontmatter(input: &str) -> FrontmatterModel {
 /// `close_start` is the byte where the closing `---`/`...` begins.
 pub(crate) fn fm_bounds(input: &str) -> Option<(usize, usize)> {
     frontmatter_bounds(input).map(|bounds| (bounds.open_end, bounds.close_start))
+}
+
+/// Record the format marker carried by one trimmed frontmatter line.
+/// Mirrors the format crates' line rules exactly; the parser runs this while
+/// scanning frontmatter so classification never rescans the YAML header.
+#[inline]
+pub(crate) fn apply_marker_line(line: &str, markers: &mut FrontmatterMarkers) {
+    let line = line.trim();
+    if let Some(value) = line.strip_prefix("excalidraw-plugin:") {
+        if value.trim() == "parsed" {
+            markers.insert(FrontmatterMarkers::EXCALIDRAW);
+        }
+    } else if let Some(value) = line.strip_prefix("kanban-plugin:") {
+        if matches!(value.trim(), "board" | "list" | "table") {
+            markers.insert(FrontmatterMarkers::KANBAN);
+        }
+    } else if let Some(value) = line.strip_prefix("calendar-plugin:") {
+        if value.trim() == "calendar" {
+            markers.insert(FrontmatterMarkers::CALENDAR);
+        }
+    } else if let Some(value) = line.strip_prefix("tldraw-file:") {
+        if value.trim() == "true" {
+            markers.insert(FrontmatterMarkers::TLDRAW);
+        }
+    }
+}
+
+/// Scan a frontmatter slice once for the compact format-marker bitflag.
+/// Callers that already ran metadata extraction should use the markers from
+/// that parse instead.
+#[must_use]
+pub fn frontmatter_markers(frontmatter: &str) -> FrontmatterMarkers {
+    let mut markers = FrontmatterMarkers::empty();
+    for line in frontmatter.lines() {
+        apply_marker_line(line, &mut markers);
+    }
+    markers
 }
 
 /// Parse a top-level `key: value` line. Returns the key, the (untrimmed)

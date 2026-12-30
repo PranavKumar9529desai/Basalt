@@ -113,10 +113,19 @@ impl NoteHeader {
 
 type ParsedNote = (NoteRecord, bool, NoteHeader, u32, u32);
 
+fn encode_note_row_into(
+    header: NoteHeader,
+    record: &NoteRecord,
+    buf: &mut Vec<u8>,
+) -> Result<(), postcard::Error> {
+    buf.clear();
+    buf.extend_from_slice(&header.to_bytes());
+    record.encode_row(buf)
+}
+
 fn encode_note_row(header: NoteHeader, record: &NoteRecord) -> Result<Vec<u8>, postcard::Error> {
     let mut buf = Vec::with_capacity(NOTE_HEADER_LEN + 128);
-    buf.extend_from_slice(&header.to_bytes());
-    record.encode_row(&mut buf)?;
+    encode_note_row_into(header, record, &mut buf)?;
     Ok(buf)
 }
 
@@ -274,9 +283,7 @@ pub struct VaultDb {
     db: Arc<Mutex<Database>>,
 }
 
-fn read_pool_from_txn(
-    read_txn: &redb::ReadTransaction,
-) -> Result<FrontmatterPool, VaultDbError> {
+fn read_pool_from_txn(read_txn: &redb::ReadTransaction) -> Result<FrontmatterPool, VaultDbError> {
     let pool_table = read_txn.open_table(FRONTMATTER_POOL_TABLE)?;
     let mut pool = FrontmatterPool::with_capacity_hint(pool_table.len()? as usize, 0);
     for item in pool_table.iter()? {
@@ -534,7 +541,9 @@ impl VaultDb {
                         .unwrap_or(0)
                         .saturating_add(1);
                     seq_table.insert("", counter)?;
-                    let is_protected = |seq_table: &redb::Table<'_, &str, u64>, path: &str| -> Result<bool, VaultDbError> {
+                    let is_protected = |seq_table: &redb::Table<'_, &str, u64>,
+                                        path: &str|
+                     -> Result<bool, VaultDbError> {
                         Ok(match baseline {
                             Some(baseline) => {
                                 seq_table.get(path)?.map(|v| v.value())
@@ -561,7 +570,8 @@ impl VaultDb {
 
                     // Note rows: update or clear header stamps.
                     let mut note_updates: Vec<(String, Vec<u8>)> = Vec::new();
-                    let mut note_paths: HashSet<String> = HashSet::with_capacity(notes_table.len()? as usize);
+                    let mut note_paths: HashSet<String> =
+                        HashSet::with_capacity(notes_table.len()? as usize);
                     for item in notes_table.iter()? {
                         let (k, v) = item?;
                         let path = k.value().to_string();
@@ -773,33 +783,30 @@ impl VaultDb {
                     if path_ends.is_empty() {
                         break;
                     }
-                    let parsed: Result<Vec<ParsedNote>, VaultDbError> =
-                        (0..path_ends.len())
-                            .into_par_iter()
-                            .map(|i| {
-                                let pstart = if i == 0 { 0 } else { path_ends[i - 1] };
-                                let pend = path_ends[i];
-                                let vstart = if i == 0 { 0 } else { val_ends[i - 1] } as usize;
-                                let vend = val_ends[i] as usize;
-                                let bytes = &vals_buf[vstart..vend];
-                                let Some(header) = NoteHeader::from_bytes(bytes) else {
-                                    return Err(VaultDbError::Serialization(
-                                        postcard::Error::DeserializeUnexpectedEnd,
-                                    ));
-                                };
-                                let mut record = NoteRecord::decode_row(&bytes[NOTE_HEADER_LEN..])?;
-                                let mut invalid = false;
-                                if let Some(blob) = record.frontmatter() {
-                                    if basalt_types::validate_blob(blob.as_slice(), pool_len)
-                                        .is_err()
-                                    {
-                                        record.clear_invalid_frontmatter();
-                                        invalid = true;
-                                    }
+                    let parsed: Result<Vec<ParsedNote>, VaultDbError> = (0..path_ends.len())
+                        .into_par_iter()
+                        .map(|i| {
+                            let pstart = if i == 0 { 0 } else { path_ends[i - 1] };
+                            let pend = path_ends[i];
+                            let vstart = if i == 0 { 0 } else { val_ends[i - 1] } as usize;
+                            let vend = val_ends[i] as usize;
+                            let bytes = &vals_buf[vstart..vend];
+                            let Some(header) = NoteHeader::from_bytes(bytes) else {
+                                return Err(VaultDbError::Serialization(
+                                    postcard::Error::DeserializeUnexpectedEnd,
+                                ));
+                            };
+                            let mut record = NoteRecord::decode_row(&bytes[NOTE_HEADER_LEN..])?;
+                            let mut invalid = false;
+                            if let Some(blob) = record.frontmatter() {
+                                if basalt_types::validate_blob(blob.as_slice(), pool_len).is_err() {
+                                    record.clear_invalid_frontmatter();
+                                    invalid = true;
                                 }
-                                Ok((record, invalid, header, pstart, pend))
-                            })
-                            .collect();
+                            }
+                            Ok((record, invalid, header, pstart, pend))
+                        })
+                        .collect();
                     for (record, invalid, header, pstart, pend) in parsed? {
                         let path = &paths_buf[pstart as usize..pend as usize];
                         if invalid {
@@ -810,6 +817,7 @@ impl VaultDb {
                             record,
                             Some(header.mtime),
                             header.ctime,
+                            header.stamp,
                             &mut hydrate_scratch,
                         );
                     }
@@ -856,13 +864,12 @@ impl VaultDb {
         vault: &crate::Vault,
         vault_root: &Path,
     ) -> Result<(), VaultDbError> {
-        let mut note_records: Vec<(&str, &NoteRecord)> = Vec::with_capacity(vault.note_count());
-        let mut active_notes: HashSet<&str> = HashSet::with_capacity(vault.note_count());
-        for (_id, path, record) in vault.note_records() {
-            note_records.push((path, record));
-            active_notes.insert(path);
+        let mut note_records: Vec<(basalt_graph::NodeId, &str, &NoteRecord)> =
+            Vec::with_capacity(vault.note_count());
+        for (id, path, record) in vault.note_records() {
+            note_records.push((id, path, record));
         }
-        note_records.sort_unstable_by_key(|entry| entry.0);
+        note_records.sort_unstable_by_key(|entry| entry.1);
 
         let mut assets: Vec<&AssetInfo> = vault.asset_index.iter().collect();
         assets.sort_unstable_by(|a, b| a.path.as_str().cmp(b.path.as_str()));
@@ -873,50 +880,47 @@ impl VaultDb {
         let mut dirs: Vec<&str> = vault.empty_dirs().collect();
         dirs.sort_unstable();
 
-        let mut stamp_paths: Vec<&str> = Vec::with_capacity(note_records.len() + assets.len());
-        stamp_paths.extend(note_records.iter().map(|entry| entry.0));
-        stamp_paths.extend(assets.iter().map(|asset| asset.path.as_str()));
-        stamp_paths.sort_unstable();
-
-        let stamps: Vec<(&str, NoteHeader)> = stamp_paths
+        let asset_stamp_keys: HashSet<&str> = assets
+            .iter()
+            .map(|asset| asset.path.as_str())
+            .filter(|path| vault.note_id_for_path(path).is_none())
+            .collect();
+        let asset_headers: Vec<(&str, NoteHeader)> = assets
             .par_iter()
-            .map(|&path| {
+            .filter_map(|asset| {
+                let path = asset.path.as_str();
+                if !asset_stamp_keys.contains(path) {
+                    return None;
+                }
                 let fs_path = match VaultPath::new(path) {
                     Ok(vp) => vp.to_fs_path(vault_root),
                     Err(_) => vault_root.join(path),
                 };
-                let stamp = crate::indexer::file_stamp(&fs_path);
                 let (mtime, ctime) = match vault.get_timestamps(path) {
                     Some(pair) => pair,
                     None => crate::tree::path_timestamps(&fs_path),
                 };
-                let stamp = stamp.unwrap_or(FileStamp {
+                let stamp = crate::indexer::file_stamp(&fs_path).unwrap_or(FileStamp {
                     mtime_ns: mtime.unwrap_or(0).saturating_mul(1_000_000_000),
                     size: 0,
                 });
-                (
+                Some((
                     path,
                     NoteHeader {
                         mtime: mtime.unwrap_or(0),
                         ctime,
                         stamp: Some(stamp),
                     },
-                )
+                ))
             })
             .collect();
-        let header_for = |path: &str| -> NoteHeader {
-            stamps
+        let header_for_asset = |path: &str| -> NoteHeader {
+            asset_headers
                 .binary_search_by(|entry| entry.0.cmp(path))
                 .ok()
-                .map(|idx| stamps[idx].1)
+                .map(|idx| asset_headers[idx].1)
                 .unwrap_or_default()
         };
-        let asset_stamp_keys: HashSet<&str> = assets
-            .iter()
-            .map(|asset| asset.path.as_str())
-            .filter(|path| !active_notes.contains(path))
-            .collect();
-
         let db = self.db.lock();
         let mut write_txn = db.begin_write()?;
         write_txn.set_durability(redb::Durability::Eventual);
@@ -932,24 +936,52 @@ impl VaultDb {
             drop(pool_table);
 
             let mut meta_table = write_txn.open_table(NOTES_METADATA_TABLE)?;
-            let stale_notes: Vec<String> = {
-                let mut stale = Vec::new();
-                for item in meta_table.iter()? {
-                    let (k, _) = item?;
-                    let key = k.value();
-                    if !active_notes.contains(key) {
-                        stale.push(key.to_owned());
+            if meta_table.len()? > 0 {
+                let active_notes: HashSet<&str> =
+                    note_records.iter().map(|entry| entry.1).collect();
+                let stale_notes: Vec<String> = {
+                    let mut stale = Vec::new();
+                    for item in meta_table.iter()? {
+                        let (k, _) = item?;
+                        let key = k.value();
+                        if !active_notes.contains(key) {
+                            stale.push(key.to_owned());
+                        }
                     }
+                    stale
+                };
+                for path in stale_notes {
+                    meta_table.remove(path.as_str())?;
                 }
-                stale
-            };
-            for path in stale_notes {
-                meta_table.remove(path.as_str())?;
             }
-            for (path, record) in &note_records {
-                let header = header_for(path);
-                let row = encode_note_row(header, record)?;
-                meta_table.insert(*path, row.as_slice())?;
+            let mut row_buf = Vec::with_capacity(NOTE_HEADER_LEN + 128);
+            for (id, path, record) in &note_records {
+                let timestamps = vault.timestamps_for_id(*id);
+                let (mut mtime, mut ctime) = timestamps.unwrap_or((None, None));
+                let stamp = if let Some(stamp) = vault.observed_stamp_for_id(*id) {
+                    stamp
+                } else {
+                    let fs_path = match VaultPath::new(path) {
+                        Ok(vp) => vp.to_fs_path(vault_root),
+                        Err(_) => vault_root.join(path),
+                    };
+                    if timestamps.is_none() {
+                        let (mtime_fb, ctime_fb) = crate::tree::path_timestamps(&fs_path);
+                        mtime = mtime_fb;
+                        ctime = ctime_fb;
+                    }
+                    crate::indexer::file_stamp(&fs_path).unwrap_or(FileStamp {
+                        mtime_ns: mtime.unwrap_or(0).saturating_mul(1_000_000_000),
+                        size: 0,
+                    })
+                };
+                let header = NoteHeader {
+                    mtime: mtime.unwrap_or(0),
+                    ctime,
+                    stamp: Some(stamp),
+                };
+                encode_note_row_into(header, record, &mut row_buf)?;
+                meta_table.insert(*path, row_buf.as_slice())?;
             }
             drop(meta_table);
 
@@ -971,7 +1003,7 @@ impl VaultDb {
             for asset in &assets {
                 let path = asset.path.as_str();
                 if asset_stamp_keys.contains(path) {
-                    if let Some(header) = header_for(path).stamp {
+                    if let Some(header) = header_for_asset(path).stamp {
                         stamps_table.insert(path, (header.mtime_ns, header.size))?;
                     }
                 }
@@ -1359,11 +1391,10 @@ impl VaultDb {
                     };
                     symbol_cache.insert(s, id);
                 }
-                let record = NoteRecord::from_metadata_with_ids(
-                    NodeId::default(),
-                    meta.clone(),
-                    |s| *symbol_cache.get(s).expect("symbol interned above"),
-                );
+                let record =
+                    NoteRecord::from_metadata_with_ids(NodeId::default(), meta.clone(), |s| {
+                        *symbol_cache.get(s).expect("symbol interned above")
+                    });
                 let header = NoteHeader {
                     mtime,
                     ctime: ctime.or(old_header.ctime),
@@ -1590,10 +1621,12 @@ mod tests {
         );
 
         // Without a baseline, merge replaces/prunes every row directly.
-        let replaced: HashMap<String, crate::indexer::FileStamp> =
-            [("a.md".to_string(), a_old), ("d.md".to_string(), stamp(500, 5))]
-                .into_iter()
-                .collect();
+        let replaced: HashMap<String, crate::indexer::FileStamp> = [
+            ("a.md".to_string(), a_old),
+            ("d.md".to_string(), stamp(500, 5)),
+        ]
+        .into_iter()
+        .collect();
         db.replace_stamps_merging(&replaced, None).unwrap();
         let after = db.get_all_stamps().unwrap();
         assert_eq!(after.get("a.md"), Some(&a_old));
@@ -1799,6 +1832,30 @@ mod tests {
     }
 
     #[test]
+    fn persist_vault_reuses_observed_stamps_without_restatting_notes() {
+        let tmp = NamedTempFile::new().unwrap();
+        let db = VaultDb::open_or_create(tmp.path()).expect("open fresh db");
+        let dir = tempfile::tempdir().unwrap();
+        let note = dir.path().join("note.md");
+        std::fs::write(&note, "# Note\nbody").unwrap();
+        let vault = crate::indexer::index_directory(dir.path());
+        let observed = vault
+            .observed_stamp("note.md")
+            .expect("index records exact file stamp");
+        // Removing the file after indexing proves persist uses the carried
+        // stamp instead of re-statting the path on disk.
+        std::fs::remove_file(&note).unwrap();
+        db.persist_vault(&vault, dir.path()).expect("persist vault");
+        let stamps = db.get_all_stamps().expect("read stamps");
+        assert_eq!(stamps.get("note.md"), Some(&observed));
+
+        // Warm hydration carries the stored stamp back into the vault.
+        let mut restored = crate::Vault::new();
+        db.populate_vault(&mut restored).expect("hydrate vault");
+        assert_eq!(restored.observed_stamp("note.md"), Some(observed));
+    }
+
+    #[test]
     fn frontmatter_pool_and_blobs_survive_warm_boot() {
         let tmp = NamedTempFile::new().unwrap();
         let db = VaultDb::open_or_create(tmp.path()).expect("open fresh db");
@@ -1815,9 +1872,7 @@ mod tests {
         let meta = restored
             .metadata("note.md")
             .expect("hydrated note metadata");
-        let blob = meta
-            .frontmatter()
-            .expect("hydrated frontmatter blob");
+        let blob = meta.frontmatter().expect("hydrated frontmatter blob");
         let pairs = restored
             .frontmatter_pairs(blob)
             .expect("decode hydrated frontmatter");

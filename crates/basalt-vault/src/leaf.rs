@@ -12,6 +12,7 @@
 use basalt_calendar::parse::is_calendar_content_with_bounds;
 use basalt_drawing::is_drawing_content_with_frontmatter;
 use basalt_kanban::is_kanban_content_with_bounds;
+use basalt_types::frontmatter::FrontmatterMarkers;
 use basalt_types::{
     frontmatter_bounds, is_canvas_path, is_drawing_path, is_kanban_path, is_md_path, DocumentKind,
     FrontmatterBounds,
@@ -30,7 +31,10 @@ pub fn classify_document(path: &Path, content: Option<&str>) -> Option<DocumentK
     if is_md_path(path) {
         let content = content?;
         let bounds = frontmatter_bounds(content);
-        return Some(classify_md_with_bounds(content, bounds));
+        let markers = bounds
+            .map(|b| basalt_parser::frontmatter_markers(&content[b.open_end..b.close_start]))
+            .unwrap_or_else(FrontmatterMarkers::empty);
+        return Some(classify_md_with_bounds(content, bounds, markers));
     }
     if is_canvas_path(path) {
         Some(DocumentKind::Canvas)
@@ -43,18 +47,18 @@ pub fn classify_document(path: &Path, content: Option<&str>) -> Option<DocumentK
     }
 }
 
-/// Same as [`classify_document`], reusing the frontmatter bounds already
-/// computed by `basalt_parser::extract_metadata_with_frontmatter_bounds` so
-/// the cold indexer scans the frontmatter once and derives every marker from
-/// that slice instead of rescanning the body for each format.
+/// Same as [`classify_document`], reusing the frontmatter bounds and format
+/// markers already collected during the single `basalt_parser` frontmatter
+/// parse so the cold indexer never rescans the YAML header per format.
 pub fn classify_document_with_bounds(
     path: &Path,
     content: Option<&str>,
     bounds: Option<FrontmatterBounds>,
+    markers: FrontmatterMarkers,
 ) -> Option<DocumentKind> {
     if is_md_path(path) {
         let content = content?;
-        return Some(classify_md_with_bounds(content, bounds));
+        return Some(classify_md_with_bounds(content, bounds, markers));
     }
     if is_canvas_path(path) {
         Some(DocumentKind::Canvas)
@@ -67,16 +71,32 @@ pub fn classify_document_with_bounds(
     }
 }
 
-fn classify_md_with_bounds(content: &str, bounds: Option<FrontmatterBounds>) -> DocumentKind {
+fn classify_md_with_bounds(
+    content: &str,
+    bounds: Option<FrontmatterBounds>,
+    markers: FrontmatterMarkers,
+) -> DocumentKind {
     let bounds = bounds.or_else(|| frontmatter_bounds(content));
     let frontmatter = bounds.map(|b| &content[..b.body_start]);
-    if is_drawing_content_with_frontmatter(content, frontmatter) {
+    let drawing = if content.trim_start().starts_with('{') {
+        // Raw Excalidraw JSON is shape-checked on the body itself.
+        is_drawing_content_with_frontmatter(content, frontmatter)
+    } else if frontmatter.is_some() {
+        markers.contains(FrontmatterMarkers::EXCALIDRAW)
+    } else {
+        is_drawing_content_with_frontmatter(content, None)
+    };
+    if drawing {
         return DocumentKind::Drawing;
     }
-    if is_kanban_content_with_bounds(content, bounds) {
+    if markers.contains(FrontmatterMarkers::KANBAN)
+        && is_kanban_content_with_bounds(content, bounds)
+    {
         return DocumentKind::Kanban;
     }
-    if is_calendar_content_with_bounds(content, bounds) {
+    if markers.contains(FrontmatterMarkers::CALENDAR)
+        && is_calendar_content_with_bounds(content, bounds)
+    {
         return DocumentKind::Calendar;
     }
     DocumentKind::Markdown
@@ -175,12 +195,122 @@ mod tests {
         ];
         for content in samples {
             let bounds = frontmatter_bounds(content);
+            let markers = bounds
+                .map(|b| basalt_parser::frontmatter_markers(&content[b.open_end..b.close_start]))
+                .unwrap_or_else(FrontmatterMarkers::empty);
             let path = Path::new("doc.md");
             assert_eq!(
-                classify_document_with_bounds(path, Some(content), bounds),
+                classify_document_with_bounds(path, Some(content), bounds, markers),
                 classify_document(path, Some(content)),
                 "bounds classification must match for {content:?}"
             );
+        }
+    }
+
+    #[test]
+    fn collected_markers_match_format_crate_rules_and_malformed_yaml_classifies_like_full_scan() {
+        let kanban_body = "\n## To Do\n\n- [ ] Card\n";
+        let calendar = "```ics\nBEGIN:VCALENDAR\nVERSION:2.0\nEND:VCALENDAR\n```\n";
+        let samples = [
+            PLAIN_MD.to_string(),
+            KANBAN_MD.to_string(),
+            EXCALIDRAW_MD.to_string(),
+            RAW_DRAWING_JSON.to_string(),
+            format!("---\ncalendar-plugin: calendar\n---\n\n{calendar}"),
+            "---\nkanban-plugin: board\n---\n\n## To Do\n".to_string(),
+            "---\nkanban-plugin: list\n---\n\n## Archive\n".to_string(),
+            "---\nexcalidraw-plugin: parsed\n---\n\n# Excalidraw Data\n".to_string(),
+            "---\ncalendar-plugin: board\n---\n\nNo block\n".to_string(),
+            "---\ntldraw-file: true\n---\n\n```json\n{\"raw\":{\"records\":[]}}\n```\n".to_string(),
+            // Malformed YAML with valid marker lines: classification must still
+            // match a full frontmatter slice scan.
+            format!("---\nbad: [unclosed\nkanban-plugin: board\n---\n{kanban_body}"),
+            format!("---\nbad: [unclosed\ncalendar-plugin: calendar\n---\n\n{calendar}"),
+            "---\nbad: [unclosed\nexcalidraw-plugin: parsed\n---\n\n# Excalidraw Data\n"
+                .to_string(),
+            "---\nbad: [unclosed\n---\n\nplain body\n".to_string(),
+        ];
+        for content in &samples {
+            let bounds = frontmatter_bounds(content);
+            let markers = bounds
+                .map(|b| basalt_parser::frontmatter_markers(&content[b.open_end..b.close_start]))
+                .unwrap_or_else(FrontmatterMarkers::empty);
+            if let Some(b) = bounds {
+                let fm = &content[..b.body_start];
+                assert_eq!(
+                    markers.contains(FrontmatterMarkers::EXCALIDRAW),
+                    basalt_drawing::frontmatter_has_excalidraw_marker(fm),
+                    "excalidraw marker parity for {content:?}"
+                );
+                assert_eq!(
+                    markers.contains(FrontmatterMarkers::KANBAN),
+                    basalt_kanban::frontmatter_has_kanban_marker(fm),
+                    "kanban marker parity for {content:?}"
+                );
+                assert_eq!(
+                    markers.contains(FrontmatterMarkers::CALENDAR),
+                    basalt_calendar::frontmatter_has_calendar_marker(fm),
+                    "calendar marker parity for {content:?}"
+                );
+                let tldraw = fm.lines().any(|line| {
+                    let line = line.trim();
+                    line.strip_prefix("tldraw-file:")
+                        .is_some_and(|value| value.trim() == "true")
+                });
+                assert_eq!(
+                    markers.contains(FrontmatterMarkers::TLDRAW),
+                    tldraw,
+                    "tldraw marker parity for {content:?}"
+                );
+            }
+            let path = Path::new("doc.md");
+            assert_eq!(
+                classify_document_with_bounds(path, Some(content), bounds, markers),
+                classify_document(path, Some(content)),
+                "marker classification must match full classification for {content:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn parser_extraction_markers_match_scan_for_all_four_formats() {
+        use basalt_parser::extract_metadata_with_sink;
+        use basalt_types::frontmatter::FrontmatterSink;
+
+        struct NullSink;
+        impl FrontmatterSink for NullSink {
+            fn start(&mut self) {}
+            fn abort(&mut self) {}
+            fn finish(&mut self) {}
+            fn begin_property(&mut self, _: &str) {}
+            fn value_null(&mut self) {}
+            fn value_checkbox(&mut self, _: bool) {}
+            fn value_number(&mut self, _: f64) {}
+            fn value_text(&mut self, _: &str) {}
+            fn value_date(&mut self, _: &str) {}
+            fn value_datetime(&mut self, _: &str) {}
+            fn value_link(&mut self, _: &str, _: &str) {}
+            fn begin_list(&mut self) {}
+            fn end_list(&mut self) {}
+        }
+
+        let samples = [
+            "---\nexcalidraw-plugin: parsed\n---\nbody",
+            "---\nkanban-plugin: board\n---\nbody",
+            "---\ncalendar-plugin: calendar\n---\nbody",
+            "---\ntldraw-file: true\n---\nbody",
+            "---\nbad: [unclosed\nkanban-plugin: board\ntldraw-file: true\n---\nbody",
+            "---\ntitle: plain\n---\nbody",
+            PLAIN_MD,
+        ];
+        for content in samples {
+            let mut sink = NullSink;
+            let extracted = extract_metadata_with_sink(content, &mut sink);
+            let expected = match extracted.bounds {
+                Some(b) => basalt_parser::frontmatter_markers(&content[b.open_end..b.close_start]),
+                None => FrontmatterMarkers::empty(),
+            };
+            assert_eq!(extracted.markers, expected, "markers for {content:?}");
         }
     }
 

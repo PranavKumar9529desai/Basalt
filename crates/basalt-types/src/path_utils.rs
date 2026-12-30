@@ -340,6 +340,29 @@ impl VaultPath {
         vault_root.join(sanitize_path_for_fs(&self.0))
     }
 
+    /// Fast path for directory-walk entries under an already-canonical vault
+    /// root: strip the known canonical prefix and validate the relative path
+    /// directly, skipping the per-file `canonicalize` syscall.
+    ///
+    /// Symlinks and entries whose path does not start with `canonical_root`
+    /// delegate to [`Self::from_fs_path`] so outside-vault rejection and
+    /// symlink resolution stay identical to full canonicalization.
+    pub fn from_walk_entry(
+        canonical_root: &Path,
+        fs_path: &Path,
+        is_symlink: bool,
+    ) -> Result<Self, PathError> {
+        if !is_symlink {
+            if let Ok(relative) = fs_path.strip_prefix(canonical_root) {
+                return match relative.to_str() {
+                    Some(text) => Self::new(text),
+                    None => Self::new(&relative.to_string_lossy()),
+                };
+            }
+        }
+        Self::from_fs_path(canonical_root, fs_path)
+    }
+
     /// Convert an OS filesystem path to a `VaultPath` relative to `vault_root`.
     /// Supports deleted watcher paths by resolving the nearest existing parent.
     pub fn from_fs_path(vault_root: &Path, fs_path: &Path) -> Result<Self, PathError> {
@@ -897,6 +920,49 @@ mod tests {
                 .as_str(),
             "notes/daily.md"
         );
+    }
+
+    #[test]
+    fn walk_entry_fast_path_matches_full_canonicalization() {
+        let root = std::env::temp_dir().join(format!(
+            "basalt-walk-entry-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(root.join("docs")).unwrap();
+        let note = root.join("docs/intro.md");
+        std::fs::write(&note, "test").unwrap();
+        let canonical_root = canonicalize(&root).unwrap();
+
+        for (raw_entry, is_symlink) in
+            [(note.clone(), false), (root.join("docs/missing.md"), false)]
+        {
+            let fast = VaultPath::from_walk_entry(&canonical_root, &raw_entry, is_symlink);
+            let full = VaultPath::from_fs_path(&root, &raw_entry);
+            assert_eq!(fast, full, "entry: {raw_entry:?}");
+        }
+
+        let outside = root.with_extension("outside");
+        std::fs::write(&outside, "outside").unwrap();
+        assert!(matches!(
+            VaultPath::from_walk_entry(&canonical_root, &outside, false),
+            Err(PathError::OutsideVault(_))
+        ));
+        #[cfg(unix)]
+        {
+            let link = root.join("docs/linked.md");
+            std::os::unix::fs::symlink(&outside, &link).unwrap();
+            let fast = VaultPath::from_walk_entry(&canonical_root, &link, true);
+            let full = VaultPath::from_fs_path(&root, &link);
+            assert_eq!(fast, full);
+            assert!(fast.is_err(), "symlink to outside must be rejected");
+            std::fs::remove_file(link).unwrap();
+        }
+        std::fs::remove_file(outside).unwrap();
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

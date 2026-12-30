@@ -1,19 +1,174 @@
 use crate::asset_index::AssetIndex;
-use crate::leaf::classify_document;
+use crate::indexer::FileStamp;
+use crate::leaf::classify_document_with_bounds;
 use crate::note_record::NoteRecord;
 use basalt_graph::NodeId;
 use basalt_graph::NoteGraph;
 use basalt_graph::StringArena;
-use basalt_parser::extract_metadata_with_frontmatter;
+use basalt_parser::extract_metadata_with_sink;
+use basalt_types::frontmatter::FrontmatterEncoder;
 use basalt_types::{
-    decode_frontmatter_pairs, encode_typed_pairs, validate_blob, CompactString, FileMetadata,
-    FrontmatterBlob, FrontmatterPool, TagKey, TypedValue, VaultChange, VaultChangeKind,
+    decode_frontmatter_pairs, validate_blob, CompactString, FileMetadata, FrontmatterBlob,
+    FrontmatterPool, TagKey, TypedValue, VaultChange, VaultChangeKind,
 };
 use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::Arc;
+
+/// Cached asset lookup keys used to avoid per-link `resolve_asset` work when
+/// an extensionless wikilink cannot match any indexed asset filename/stem.
+#[derive(Debug, Clone)]
+struct AssetKeys {
+    name: String,
+    stem_lower: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+struct AssetTargetCache {
+    revision: u64,
+    all_ascii: bool,
+    keys: Vec<AssetKeys>,
+    names_lower: HashSet<String>,
+    stems_lower: HashSet<String>,
+    name_first: [bool; 128],
+    stem_first: [bool; 128],
+}
+
+impl AssetTargetCache {
+    fn build(asset_index: &AssetIndex) -> Self {
+        let mut keys = Vec::new();
+        let mut all_ascii = true;
+        let mut names_lower = HashSet::new();
+        let mut stems_lower = HashSet::new();
+        let mut name_first = [false; 128];
+        let mut stem_first = [false; 128];
+        for asset in asset_index.iter() {
+            let name = asset.file_name().to_string();
+            let stem_lower = basalt_types::stem_lower(&name).filter(|s| !s.is_empty());
+            all_ascii &= name.is_ascii();
+            if let Some(stem) = &stem_lower {
+                all_ascii &= stem.is_ascii();
+                stems_lower.insert(stem.clone());
+                if let Some(&first) = stem.as_bytes().first() {
+                    stem_first[first.to_ascii_lowercase() as usize] = true;
+                }
+            }
+            if let Some(&first) = name.as_bytes().first() {
+                name_first[first.to_ascii_lowercase() as usize] = true;
+            }
+            names_lower.insert(name.to_ascii_lowercase());
+            keys.push(AssetKeys { name, stem_lower });
+        }
+        Self {
+            revision: asset_index.revision(),
+            all_ascii,
+            keys,
+            names_lower,
+            stems_lower,
+            name_first,
+            stem_first,
+        }
+    }
+
+    /// Whether registering this link target against the asset index could
+    /// change anything. Extensionless note links only matter when they match
+    /// an indexed asset path/name/stem; asset-shaped targets always register
+    /// (they may become pending and flush when the asset arrives).
+    #[inline]
+    fn link_needs_registration(&self, target: &str) -> bool {
+        let raw = target.as_bytes();
+        let trimmed = if matches!(raw.first(), Some(b) if (b'!'..128).contains(b))
+            && matches!(raw.last(), Some(b) if (b'!'..128).contains(b))
+        {
+            target
+        } else {
+            target.trim()
+        };
+        if trimmed.is_empty() {
+            return false;
+        }
+        let bytes = trimmed.as_bytes();
+        let mut end = bytes.len();
+        if matches!(bytes[end - 1], b'/' | b'\\') {
+            while end > 0 && matches!(bytes[end - 1], b'/' | b'\\') {
+                end -= 1;
+            }
+        }
+        let scan = &bytes[..end];
+        let mut idx = scan.len();
+        let mut name_start = 0;
+        let mut last_dot: Option<usize> = None;
+        while idx > 0 {
+            idx -= 1;
+            let b = scan[idx];
+            if b == b'/' || b == b'\\' {
+                name_start = idx + 1;
+                break;
+            }
+            if b == b'.' && last_dot.is_none() {
+                last_dot = Some(idx);
+            }
+        }
+        let has_ext = match last_dot {
+            Some(dot) => dot > name_start && dot + 1 < scan.len(),
+            None => false,
+        };
+        if has_ext {
+            return true;
+        }
+        if self.keys.is_empty() {
+            return false;
+        }
+        if !self.all_ascii || !target.is_ascii() {
+            return true;
+        }
+        let name = if name_start < scan.len() {
+            &trimmed[name_start..end]
+        } else {
+            trimmed
+        };
+        let target_stem = if last_dot.is_some() || name.as_bytes().contains(&b'.') {
+            basalt_types::stem_of(name)
+        } else {
+            Some(name)
+        };
+        // Any matching asset path ends in `name`, so its filename matches
+        // `name`; stem matches compare against `target_stem`. Use first-byte
+        // bitmaps to reject the common case in one lookup.
+        let first_byte = scan.get(name_start).copied().unwrap_or(bytes[0]);
+        let name0 = first_byte.to_ascii_lowercase() as usize;
+        let stem0 = target_stem.map(|s| s.as_bytes()[0].to_ascii_lowercase() as usize);
+        if name0 >= 128
+            || !self.name_first[name0]
+                && !stem0.is_some_and(|idx| idx < 128 && self.stem_first[idx])
+        {
+            return false;
+        }
+        if self.keys.len() <= 8 {
+            for key in &self.keys {
+                if key.name.eq_ignore_ascii_case(name)
+                    || target_stem.is_some_and(|stem| {
+                        key.stem_lower
+                            .as_deref()
+                            .is_some_and(|asset_stem| stem.eq_ignore_ascii_case(asset_stem))
+                    })
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+        let name_lower = name.to_ascii_lowercase();
+        if self.names_lower.contains(&name_lower) {
+            return true;
+        }
+        target_stem
+            .and_then(basalt_types::stem_lower)
+            .is_some_and(|stem| self.stems_lower.contains(&stem))
+    }
+}
 
 /// Reusable scratch buffers/caches for bulk warm hydration.
 pub(crate) struct HydrateScratch {
@@ -173,6 +328,13 @@ pub struct Vault {
     note_revisions: Vec<u64>,
     /// Per-node seconds timestamps indexed by `NodeId`.
     timestamps: Vec<CompactStamps>,
+    /// Exact file stamps observed while reading notes (indexing / warm
+    /// hydration); reused by `VaultDb::persist_vault` to avoid re-statting.
+    #[serde(skip)]
+    observed_stamps: Vec<Option<FileStamp>>,
+    /// Cached asset lookup keys keyed by `asset_index.revision()`.
+    #[serde(skip)]
+    asset_target_cache: Option<AssetTargetCache>,
     /// Derived from `notes` on every add/remove; never serialized so it
     /// cannot disagree with the notes after a restore.
     #[serde(skip)]
@@ -204,6 +366,8 @@ impl Vault {
             node_slots: Vec::new(),
             note_revisions: Vec::new(),
             timestamps: Vec::new(),
+            observed_stamps: Vec::new(),
+            asset_target_cache: None,
             structure_revision: 0,
             tree_revision: 0,
             link_revision: 0,
@@ -231,6 +395,9 @@ impl Vault {
         if self.timestamps.len() < len {
             self.timestamps.resize(len, CompactStamps::default());
         }
+        if self.observed_stamps.len() < len {
+            self.observed_stamps.resize(len, None);
+        }
         if self.note_revisions.len() < len {
             self.note_revisions.resize(len, 0);
         }
@@ -247,7 +414,7 @@ impl Vault {
     }
 
     #[inline]
-    fn note_id_for_path(&self, path: &str) -> Option<NodeId> {
+    pub(crate) fn note_id_for_path(&self, path: &str) -> Option<NodeId> {
         let id = self.arena.get_id(path)?;
         self.note_slot(id)?;
         Some(id)
@@ -369,6 +536,7 @@ impl Vault {
     pub fn upsert_asset(&mut self, info: basalt_types::AssetInfo) {
         let path = info.path.clone();
         self.asset_index.upsert(info);
+        self.asset_target_cache = None;
         self.change_sink
             .emit(VaultChange::new(path, VaultChangeKind::Modified));
     }
@@ -380,8 +548,20 @@ impl Vault {
             return;
         }
         self.asset_index.remove(path);
+        self.asset_target_cache = None;
         self.change_sink
             .emit(VaultChange::new(path, VaultChangeKind::Removed));
+    }
+
+    fn ensure_asset_target_cache(&mut self) {
+        let revision = self.asset_index.revision();
+        if self
+            .asset_target_cache
+            .as_ref()
+            .is_none_or(|cache| cache.revision != revision)
+        {
+            self.asset_target_cache = Some(AssetTargetCache::build(&self.asset_index));
+        }
     }
 
     pub fn add_note_metadata(&mut self, path: &str, meta: FileMetadata) {
@@ -391,13 +571,30 @@ impl Vault {
             self.frontmatter_pool.len() as u32
         )
         .is_ok()));
-        self.asset_index
-            .register_embeds(path, meta.embeds.iter().map(|s| s.as_str()));
-        self.asset_index
-            .register_links(path, meta.links.iter().map(|s| s.as_str()));
         let previous_id = self.arena.get_id(path);
         let existing_slot = previous_id.and_then(|id| self.note_slot(id));
         let existed = existing_slot.is_some();
+        if !meta.embeds.is_empty() || existed {
+            self.asset_index
+                .register_embeds(path, meta.embeds.iter().map(|s| s.as_str()));
+        }
+        if !meta.links.is_empty() || existed {
+            self.ensure_asset_target_cache();
+            let cache = self.asset_target_cache.take();
+            if let Some(cache) = &cache {
+                let mut filtered: Vec<&str> = Vec::new();
+                for target in &meta.links {
+                    let target = target.as_str();
+                    if cache.link_needs_registration(target) {
+                        filtered.push(target);
+                    }
+                }
+                if !filtered.is_empty() || existed {
+                    self.asset_index.register_links(path, filtered);
+                }
+            }
+            self.asset_target_cache = cache;
+        }
         let (tags_changed, links_changed, structure_changed, aliases_changed, previous_tags) =
             if let Some(slot) = existing_slot {
                 let record = &self.notes[slot];
@@ -472,6 +669,7 @@ impl Vault {
         mut record: NoteRecord,
         mtime: Option<u64>,
         ctime: Option<u64>,
+        stamp: Option<FileStamp>,
         scratch: &mut HydrateScratch,
     ) {
         self.tags_clean = false;
@@ -537,6 +735,7 @@ impl Vault {
         self.link_key_cache.invalidate();
         self.tag_index.add_note(&scratch.tags, path_id);
         self.timestamps[path_id.index()] = CompactStamps::from_pair(mtime, ctime);
+        self.observed_stamps[path_id.index()] = stamp;
         self.structure_revision = self.structure_revision.wrapping_add(1);
         self.tree_revision = self.tree_revision.wrapping_add(1);
         if links_changed {
@@ -568,11 +767,18 @@ impl Vault {
     }
 
     pub fn add_note(&mut self, path: &str, content: &str) {
-        let (mut meta, frontmatter) = extract_metadata_with_frontmatter(content);
-        if let Some(pairs) = &frontmatter {
-            meta.frontmatter = Some(encode_typed_pairs(pairs, &mut self.frontmatter_pool));
-        }
-        meta.leaf_kind = classify_document(Path::new(path), Some(content));
+        let (mut meta, blob, bounds, markers) = {
+            let mut encoder = FrontmatterEncoder::new(&mut self.frontmatter_pool);
+            let extracted = extract_metadata_with_sink(content, &mut encoder);
+            let blob = extracted.has_frontmatter.then(|| {
+                let (blob, _) = encoder.into_parts();
+                blob
+            });
+            (extracted.meta, blob, extracted.bounds, extracted.markers)
+        };
+        meta.frontmatter = blob;
+        meta.leaf_kind =
+            classify_document_with_bounds(Path::new(path), Some(content), bounds, markers);
         self.add_note_metadata(path, meta);
     }
 
@@ -615,6 +821,9 @@ impl Vault {
         if let Some(stamp) = self.timestamps.get_mut(id.index()) {
             *stamp = CompactStamps::default();
         }
+        if let Some(stamp) = self.observed_stamps.get_mut(id.index()) {
+            *stamp = None;
+        }
         if let Some(revision) = self.note_revisions.get_mut(id.index()) {
             *revision = 0;
         }
@@ -625,6 +834,30 @@ impl Vault {
         self.link_revision = self.link_revision.wrapping_add(1);
         self.change_sink
             .emit(VaultChange::new(path, VaultChangeKind::Removed).with_flags(true, true, true));
+    }
+
+    /// Record the exact on-disk stamp observed while indexing/reading `path`.
+    pub(crate) fn set_observed_stamp(&mut self, path: &str, stamp: Option<FileStamp>) {
+        let Some(id) = self.note_id_for_path(path) else {
+            return;
+        };
+        if self.observed_stamps.len() <= id.index() {
+            self.observed_stamps.resize(id.index() + 1, None);
+        }
+        self.observed_stamps[id.index()] = stamp;
+    }
+
+    /// Exact stamp observed for a note, when one was carried from indexing or
+    /// warm hydration.
+    #[cfg(test)]
+    pub(crate) fn observed_stamp(&self, path: &str) -> Option<FileStamp> {
+        let id = self.note_id_for_path(path)?;
+        self.observed_stamps.get(id.index()).copied().flatten()
+    }
+
+    /// Exact observed stamp for an interned note id.
+    pub(crate) fn observed_stamp_for_id(&self, id: NodeId) -> Option<FileStamp> {
+        self.observed_stamps.get(id.index()).copied().flatten()
     }
 
     pub fn get_timestamps(&self, path: &str) -> Option<(Option<u64>, Option<u64>)> {

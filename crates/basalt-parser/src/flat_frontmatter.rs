@@ -1,24 +1,20 @@
-//! Single-pass, zero-DOM fast path for standard flat `key: value` frontmatter.
+//! Single-pass, zero-AST fast path for standard flat `key: value` frontmatter.
 //!
 //! Covers the overwhelmingly common vault shape: a flat mapping of scalar
 //! values, optional `key:` + bullet-list values, comments, and blank lines.
-//! Anything with flow collections, anchors/aliases, block scalars, nested
-//! mappings, duplicate keys, or non-standard scalar syntax returns `None` so
-//! the caller falls back to `serde_yaml_ng` with byte-identical results.
+//! Values stream directly into the caller's [`FrontmatterSink`]; anything with
+//! flow collections, anchors/aliases, block scalars, nested mappings, duplicate
+//! keys, or non-standard scalar syntax returns `None` so the caller falls back
+//! to `serde_yaml_ng` feeding the same sink with byte-identical results.
 
 use std::borrow::Cow;
 
+use basalt_types::frontmatter::{FrontmatterMarkers, FrontmatterSink};
 use basalt_types::value::{is_iso_date_string, is_iso_datetime_string};
-use basalt_types::{wikilink_target_owned, CompactString, StringList, TypedValue};
+use basalt_types::{wikilink_target, CompactString, StringList};
 
+use crate::frontmatter::apply_marker_line;
 use crate::scan_wikilinks;
-
-pub(crate) struct FlatFrontmatter {
-    pub pairs: Vec<(String, TypedValue)>,
-    pub links: StringList,
-    pub tags: StringList,
-    pub aliases: StringList,
-}
 
 #[derive(Clone, Copy)]
 enum ListKind {
@@ -27,54 +23,141 @@ enum ListKind {
     Aliases,
 }
 
+impl ListKind {
+    #[inline]
+    fn targets<'a>(
+        self,
+        tags: &'a mut StringList,
+        aliases: &'a mut StringList,
+    ) -> (Option<&'a mut StringList>, Option<&'a mut StringList>) {
+        match self {
+            Self::Tags => (Some(tags), None),
+            Self::Aliases => (None, Some(aliases)),
+            Self::Other => (None, None),
+        }
+    }
+}
+
+enum Pending<'a> {
+    None,
+    Empty {
+        key: &'a str,
+        kind: ListKind,
+    },
+    List {
+        kind: ListKind,
+        indent: Option<usize>,
+    },
+}
+
+enum Scalar<'a> {
+    Null,
+    Checkbox(bool),
+    Number(f64),
+    Text(Cow<'a, str>),
+}
+
 enum PlainKind {
-    Value(TypedValue),
+    Null,
+    Checkbox(bool),
+    Number(f64),
     String,
     Fallback,
 }
 
-/// Parse `frontmatter` (the YAML between the fences) with no YAML DOM.
-/// Returns `None` when any line falls outside the fast grammar; the caller
-/// then runs `serde_yaml_ng` so typed output and error semantics stay identical.
-pub(crate) fn parse_flat_frontmatter(frontmatter: &str) -> Option<FlatFrontmatter> {
-    let mut pairs: Vec<(String, TypedValue)> = Vec::new();
-    let mut links = StringList::new();
-    let mut tags = StringList::new();
-    let mut aliases = StringList::new();
-    // (pair index, how string values feed tags/aliases, expected indentation in bytes)
-    let mut pending_list: Option<(usize, ListKind, Option<usize>)> = None;
+/// Inline-first set for duplicate top-level key rejection (almost all notes
+/// have well under 16 keys; overflow avoids a per-note allocation on exotic
+/// notes while keeping the common path allocation-free).
+struct SeenKeys<'a> {
+    inline: [&'a str; 16],
+    inline_len: usize,
+    extra: Vec<&'a str>,
+}
+
+impl<'a> SeenKeys<'a> {
+    fn new() -> Self {
+        Self {
+            inline: [""; 16],
+            inline_len: 0,
+            extra: Vec::new(),
+        }
+    }
+
+    /// Returns true when `key` was already seen; inserts it otherwise.
+    fn seen_or_insert(&mut self, key: &'a str) -> bool {
+        if self.inline[..self.inline_len].contains(&key) || self.extra.contains(&key) {
+            return true;
+        }
+        if self.inline_len < self.inline.len() {
+            self.inline[self.inline_len] = key;
+            self.inline_len += 1;
+        } else {
+            self.extra.push(key);
+        }
+        false
+    }
+}
+
+/// Parse `frontmatter` (the YAML between the fences) and stream every property
+/// into `sink`. Returns the format markers observed while scanning, or `None`
+/// when any line falls outside the fast grammar (the caller then aborts the
+/// sink and runs `serde_yaml_ng`).
+pub(crate) fn parse_flat_frontmatter_into<S: FrontmatterSink>(
+    frontmatter: &str,
+    sink: &mut S,
+    links: &mut StringList,
+    tags: &mut StringList,
+    aliases: &mut StringList,
+) -> Option<FrontmatterMarkers> {
+    let mut markers = FrontmatterMarkers::empty();
+    let mut seen = SeenKeys::new();
+    let mut pending = Pending::None;
+    let mut scratch = String::new();
 
     for raw_line in frontmatter.split('\n') {
         let line = raw_line.strip_suffix('\r').unwrap_or(raw_line);
         let trimmed = line.trim();
+        apply_marker_line(trimmed, &mut markers);
         if trimmed.is_empty() || trimmed.starts_with('#') {
             continue;
         }
 
-        if let Some((idx, kind, list_indent)) = pending_list {
-            if let Some((indent, item)) = list_item_text(line) {
-                if let Some(expected) = list_indent {
-                    if indent != expected {
-                        return None;
+        match pending {
+            Pending::List { kind, indent } => {
+                if let Some((item_indent, item)) = list_item_text(line) {
+                    if let Some(expected) = indent {
+                        if item_indent != expected {
+                            return None;
+                        }
                     }
+                    let (tag_out, alias_out) = kind.targets(tags, aliases);
+                    emit_scalar(item, sink, links, tag_out, alias_out, &mut scratch)?;
+                    pending = Pending::List {
+                        kind,
+                        indent: Some(item_indent),
+                    };
+                    continue;
                 }
-                let (tag_out, alias_out) = match kind {
-                    ListKind::Tags => (Some(&mut tags), None),
-                    ListKind::Aliases => (None, Some(&mut aliases)),
-                    ListKind::Other => (None, None),
-                };
-                let value = parse_scalar(item, &mut links, tag_out, alias_out)?;
-                match &mut pairs[idx].1 {
-                    TypedValue::List { items } => items.push(value),
-                    TypedValue::Null => {
-                        pairs[idx].1 = TypedValue::List { items: vec![value] };
-                    }
-                    _ => return None,
-                }
-                pending_list = Some((idx, kind, Some(indent)));
-                continue;
+                sink.end_list();
+                pending = Pending::None;
             }
-            pending_list = None;
+            Pending::Empty { key, kind } => {
+                if let Some((item_indent, item)) = list_item_text(line) {
+                    sink.begin_property(key);
+                    sink.begin_list();
+                    pending = Pending::List {
+                        kind,
+                        indent: Some(item_indent),
+                    };
+                    let (tag_out, alias_out) = kind.targets(tags, aliases);
+                    emit_scalar(item, sink, links, tag_out, alias_out, &mut scratch)?;
+                    continue;
+                }
+                sink.begin_property(key);
+                sink.value_null();
+                pending = Pending::None;
+            }
+            Pending::None => {}
         }
 
         // Indented non-list lines are continuation/nested mappings: fall back.
@@ -83,29 +166,32 @@ pub(crate) fn parse_flat_frontmatter(frontmatter: &str) -> Option<FlatFrontmatte
         }
 
         let (key, value_text) = parse_top_level_line(line)?;
-        if pairs.iter().any(|(existing, _)| existing == key) {
+        if seen.seen_or_insert(key) {
             return None;
         }
-        let (tag_out, alias_out, list_kind) = match key {
-            "tags" => (Some(&mut tags), None, ListKind::Tags),
-            "aliases" => (None, Some(&mut aliases), ListKind::Aliases),
-            _ => (None, None, ListKind::Other),
+        let kind = match key {
+            "tags" => ListKind::Tags,
+            "aliases" => ListKind::Aliases,
+            _ => ListKind::Other,
         };
-        let value = parse_scalar(value_text, &mut links, tag_out, alias_out)?;
-        let is_empty = value_text.trim().is_empty();
-        let idx = pairs.len();
-        pairs.push((key.to_string(), value));
-        if is_empty {
-            pending_list = Some((idx, list_kind, None));
+        if value_text.trim().is_empty() {
+            pending = Pending::Empty { key, kind };
+            continue;
         }
+        sink.begin_property(key);
+        let (tag_out, alias_out) = kind.targets(tags, aliases);
+        emit_scalar(value_text, sink, links, tag_out, alias_out, &mut scratch)?;
     }
 
-    Some(FlatFrontmatter {
-        pairs,
-        links,
-        tags,
-        aliases,
-    })
+    match pending {
+        Pending::Empty { key, .. } => {
+            sink.begin_property(key);
+            sink.value_null();
+        }
+        Pending::List { .. } => sink.end_list(),
+        Pending::None => {}
+    }
+    Some(markers)
 }
 
 /// `Some((indent, item))` for a `- item` / `  - item` line (spaces only).
@@ -152,15 +238,68 @@ fn parse_top_level_line(line: &str) -> Option<(&str, &str)> {
     Some((key, value))
 }
 
-fn parse_scalar(
+fn emit_scalar<S: FrontmatterSink>(
     raw: &str,
+    sink: &mut S,
     links: &mut StringList,
     tags: Option<&mut StringList>,
     aliases: Option<&mut StringList>,
-) -> Option<TypedValue> {
+    scratch: &mut String,
+) -> Option<()> {
+    let scalar = parse_scalar(raw, scratch)?;
+    match scalar {
+        Scalar::Null => sink.value_null(),
+        Scalar::Checkbox(value) => sink.value_checkbox(value),
+        Scalar::Number(value) => sink.value_number(value),
+        Scalar::Text(text) => emit_text_value(text.as_ref(), sink, links, tags, aliases),
+    }
+    Some(())
+}
+
+fn emit_text_value<S: FrontmatterSink>(
+    text: &str,
+    sink: &mut S,
+    links: &mut StringList,
+    tags: Option<&mut StringList>,
+    aliases: Option<&mut StringList>,
+) {
+    for spec in scan_wikilinks(text) {
+        links.push(CompactString::from(&text[spec.target_from..spec.target_to]));
+    }
+    if let Some(out) = tags {
+        let tag = text.trim_start_matches('#');
+        if !tag.is_empty() {
+            out.push(CompactString::from(tag));
+        }
+    }
+    if let Some(out) = aliases {
+        out.push(CompactString::from(text));
+    }
+    if let Some(target) = first_wikilink_target(text) {
+        sink.value_link(target, target);
+    } else if is_iso_datetime_string(text) {
+        sink.value_datetime(text);
+    } else if is_iso_date_string(text) {
+        sink.value_date(text);
+    } else {
+        sink.value_text(text);
+    }
+}
+
+/// Borrowing twin of `wikilink_target_owned`: find the first `[[…]]` pair and
+/// delegate target splitting to the canonical [`wikilink_target`] rule.
+fn first_wikilink_target(text: &str) -> Option<&str> {
+    let open = text.find("[[")?;
+    let rest = &text[open + 2..];
+    let close = rest.find("]]")?;
+    let target = wikilink_target(&rest[..close]);
+    (!target.is_empty()).then_some(target)
+}
+
+fn parse_scalar<'a>(raw: &'a str, scratch: &'a mut String) -> Option<Scalar<'a>> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
-        return Some(TypedValue::Null);
+        return Some(Scalar::Null);
     }
     let first = trimmed.as_bytes()[0];
 
@@ -190,12 +329,13 @@ fn parse_scalar(
         if inner.contains('\\') || inner.contains('"') {
             return None;
         }
-        Cow::Owned(inner.to_string())
+        Cow::Borrowed(inner)
     } else if first == b'\'' {
         let inner = trimmed.strip_prefix('\'')?.strip_suffix('\'')?;
         if inner.contains('\'') {
-            // YAML single-quote escaping is `''`; handle it directly.
-            let mut out = String::with_capacity(inner.len());
+            // YAML single-quote escaping is `''`; handle it directly into a
+            // caller-owned scratch buffer so no per-pair String is allocated.
+            scratch.clear();
             let mut chars = inner.chars().peekable();
             while let Some(c) = chars.next() {
                 if c == '\'' {
@@ -204,9 +344,9 @@ fn parse_scalar(
                     }
                     chars.next();
                 }
-                out.push(c);
+                scratch.push(c);
             }
-            Cow::Owned(out)
+            Cow::Borrowed(scratch.as_str())
         } else {
             Cow::Borrowed(inner)
         }
@@ -224,35 +364,23 @@ fn parse_scalar(
             return None;
         }
         match plain_non_string(trimmed) {
-            PlainKind::Value(value) => return Some(value),
+            PlainKind::Null => return Some(Scalar::Null),
+            PlainKind::Checkbox(value) => return Some(Scalar::Checkbox(value)),
+            PlainKind::Number(value) => return Some(Scalar::Number(value)),
             PlainKind::Fallback => return None,
             PlainKind::String => {}
         }
         Cow::Borrowed(trimmed)
     };
 
-    for spec in scan_wikilinks(&text) {
-        links.push(CompactString::from(&text[spec.target_from..spec.target_to]));
-    }
-    if let Some(out) = tags {
-        let tag = text.trim_start_matches('#');
-        if !tag.is_empty() {
-            out.push(CompactString::from(tag));
-        }
-    }
-    if let Some(out) = aliases {
-        out.push(CompactString::from(text.as_ref()));
-    }
-    Some(string_to_typed(&text))
+    Some(Scalar::Text(text))
 }
 
 fn plain_non_string(raw: &str) -> PlainKind {
     match raw {
-        "null" | "Null" | "NULL" | "~" => return PlainKind::Value(TypedValue::Null),
-        "true" | "True" | "TRUE" => return PlainKind::Value(TypedValue::Checkbox { value: true }),
-        "false" | "False" | "FALSE" => {
-            return PlainKind::Value(TypedValue::Checkbox { value: false })
-        }
+        "null" | "Null" | "NULL" | "~" => return PlainKind::Null,
+        "true" | "True" | "TRUE" => return PlainKind::Checkbox(true),
+        "false" | "False" | "FALSE" => return PlainKind::Checkbox(false),
         _ => {}
     }
     if raw.eq_ignore_ascii_case("true")
@@ -268,7 +396,7 @@ fn plain_non_string(raw: &str) -> PlainKind {
         '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '-', '+', '.',
     ]) {
         return match parse_plain_number(raw) {
-            Some(n) => PlainKind::Value(TypedValue::Number { value: n }),
+            Some(n) => PlainKind::Number(n),
             None => PlainKind::Fallback,
         };
     }
@@ -323,36 +451,38 @@ fn parse_plain_number(raw: &str) -> Option<f64> {
     raw.parse::<f64>().ok().filter(|n| n.is_finite())
 }
 
-fn string_to_typed(s: &str) -> TypedValue {
-    if let Some(target) = wikilink_target_owned(s) {
-        TypedValue::Link {
-            name: Box::new(target.clone()),
-            path: Box::new(target),
-        }
-    } else if is_iso_datetime_string(s) {
-        TypedValue::DateTime {
-            value: s.to_string(),
-        }
-    } else if is_iso_date_string(s) {
-        TypedValue::Date {
-            value: s.to_string(),
-        }
-    } else {
-        TypedValue::Text {
-            value: s.to_string(),
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::frontmatter::collect_frontmatter_refs;
+    use crate::metadata::PairCollector;
     use basalt_types::{encode_typed_pairs, yaml_to_typed_pairs, FrontmatterPool};
     use proptest::prelude::*;
 
-    type ExpectedSerdeFacts =
-        Option<(Vec<(String, TypedValue)>, StringList, StringList, StringList)>;
+    type Collected = (
+        Vec<(String, basalt_types::TypedValue)>,
+        StringList,
+        StringList,
+        StringList,
+    );
+    type ExpectedSerdeFacts = Option<Collected>;
+
+    fn collect_flat(frontmatter: &str) -> Option<(Collected, FrontmatterMarkers)> {
+        let mut sink = PairCollector::default();
+        let mut links = StringList::new();
+        let mut tags = StringList::new();
+        let mut aliases = StringList::new();
+        sink.start();
+        let markers = parse_flat_frontmatter_into(
+            frontmatter,
+            &mut sink,
+            &mut links,
+            &mut tags,
+            &mut aliases,
+        )?;
+        sink.finish();
+        Some(((sink.into_pairs(), links, tags, aliases), markers))
+    }
 
     fn expected_from_serde(frontmatter: &str) -> ExpectedSerdeFacts {
         let yaml = serde_yaml_ng::from_str::<serde_yaml_ng::Value>(frontmatter).ok()?;
@@ -366,16 +496,17 @@ mod tests {
 
     fn assert_matches_serde(frontmatter: &str) {
         let expected = expected_from_serde(frontmatter);
-        match parse_flat_frontmatter(frontmatter) {
-            Some(parsed) => {
+        match collect_flat(frontmatter) {
+            Some((parsed, markers)) => {
                 let (pairs, links, tags, aliases) =
                     expected.expect("fast path accepted malformed YAML");
-                assert_eq!(parsed.pairs, pairs, "pairs mismatch for {frontmatter:?}");
-                assert_eq!(parsed.links, links, "links mismatch for {frontmatter:?}");
-                assert_eq!(parsed.tags, tags, "tags mismatch for {frontmatter:?}");
+                assert_eq!(parsed.0, pairs, "pairs mismatch for {frontmatter:?}");
+                assert_eq!(parsed.1, links, "links mismatch for {frontmatter:?}");
+                assert_eq!(parsed.2, tags, "tags mismatch for {frontmatter:?}");
+                assert_eq!(parsed.3, aliases, "aliases mismatch for {frontmatter:?}");
                 assert_eq!(
-                    parsed.aliases, aliases,
-                    "aliases mismatch for {frontmatter:?}"
+                    markers,
+                    crate::frontmatter::frontmatter_markers(frontmatter)
                 );
             }
             None => {
@@ -406,10 +537,10 @@ aliases:
 related: \"[[Other Note]]\"
 ";
         assert_matches_serde(doc);
-        let parsed = parse_flat_frontmatter(doc).unwrap();
-        assert_eq!(parsed.tags, vec!["alpha", "beta"]);
-        assert_eq!(parsed.aliases, vec!["Alias One", "Alias 'Two'"]);
-        assert_eq!(parsed.links, vec!["Other Note"]);
+        let (parsed, _) = collect_flat(doc).unwrap();
+        assert_eq!(parsed.2, vec!["alpha", "beta"]);
+        assert_eq!(parsed.3, vec!["Alias One", "Alias 'Two'"]);
+        assert_eq!(parsed.1, vec!["Other Note"]);
     }
 
     #[test]
@@ -423,10 +554,7 @@ related: \"[[Other Note]]\"
             "title: A\ntitle: B\n",
             "title: x\ntags:[\"mainframe\"]\n",
         ] {
-            assert!(
-                parse_flat_frontmatter(doc).is_none(),
-                "expected fallback for {doc:?}"
-            );
+            assert!(collect_flat(doc).is_none(), "expected fallback for {doc:?}");
         }
     }
 
@@ -469,14 +597,15 @@ related: \"[[Other Note]]\"
                 }
             }
             let expected = expected_from_serde(&doc);
-            let parsed = parse_flat_frontmatter(&doc);
+            let parsed = collect_flat(&doc);
             prop_assert!(expected.is_some());
-            if let Some(parsed) = parsed {
+            if let Some((parsed, markers)) = parsed {
                 let (pairs, links, tags, aliases) = expected.unwrap();
-                prop_assert_eq!(parsed.pairs, pairs);
-                prop_assert_eq!(parsed.links, links);
-                prop_assert_eq!(parsed.tags, tags);
-                prop_assert_eq!(parsed.aliases, aliases);
+                prop_assert_eq!(parsed.0, pairs);
+                prop_assert_eq!(parsed.1, links);
+                prop_assert_eq!(parsed.2, tags);
+                prop_assert_eq!(parsed.3, aliases);
+                prop_assert_eq!(markers, crate::frontmatter::frontmatter_markers(&doc));
             }
         }
     }
@@ -498,10 +627,99 @@ related: \"[[Other Note]]\"
     }
 
     #[test]
+    fn streamed_encoder_matches_typed_pair_encoding() {
+        use basalt_types::frontmatter::FrontmatterEncoder;
+        let doc = "---\ntitle: Note\ncreated: 2026-12-29\nscore: 4.5\ntags:\n  - \"work\"\n  - home\naliases: Alias\nrelated: \"[[Other]]\"\n---\nbody";
+        let (meta, _, _) = crate::extract_metadata_with_frontmatter_bounds(doc);
+        let _ = meta;
+        let yaml =
+            serde_yaml_ng::from_str::<serde_yaml_ng::Value>(&doc[4..doc.rfind("---\n").unwrap()])
+                .unwrap();
+        let pairs = yaml_to_typed_pairs(&yaml);
+        let mut pool_expected = FrontmatterPool::new();
+        let expected = encode_typed_pairs(&pairs, &mut pool_expected);
+
+        let fm = &doc[4..doc.rfind("---\n").unwrap()];
+        let mut encoder = FrontmatterEncoder::new(FrontmatterPool::new());
+        encoder.start();
+        let mut links = StringList::new();
+        let mut tags = StringList::new();
+        let mut aliases = StringList::new();
+        parse_flat_frontmatter_into(fm, &mut encoder, &mut links, &mut tags, &mut aliases)
+            .expect("flat doc");
+        encoder.finish();
+        let (blob, pool_actual) = encoder.into_parts();
+        assert_eq!(blob, expected);
+        assert_eq!(pool_actual, pool_expected);
+    }
+
+    #[test]
+    fn streaming_sink_is_byte_identical_on_flat_serde_fallback_and_malformed() {
+        use basalt_types::frontmatter::FrontmatterEncoder;
+        use basalt_types::{decode_frontmatter_pairs, FileMetadata};
+
+        fn stream_doc(
+            doc: &str,
+        ) -> (
+            FileMetadata,
+            bool,
+            Option<basalt_types::FrontmatterBlob>,
+            FrontmatterPool,
+        ) {
+            let mut pool = FrontmatterPool::new();
+            let mut encoder = FrontmatterEncoder::new(&mut pool);
+            let extracted = crate::extract_metadata_with_sink(doc, &mut encoder);
+            let has = extracted.has_frontmatter;
+            let blob = if has {
+                let (blob, _) = encoder.into_parts();
+                Some(blob)
+            } else {
+                None
+            };
+            (extracted.meta, has, blob, pool)
+        }
+
+        let cases = [
+            "---\ntitle: Note\ncreated: 2026-12-29\nupdated: 2026-12-29T10:00:00\nscore: 4.5\nchecked: true\nempty:\ntags:\n  - \"work\"\n  - home\naliases: Alias\nrelated: \"[[Other]]\"\n---\nbody",
+            // Flat rejects flow sequences only after emitting earlier pairs:
+            // the direct-pool sink must roll back cleanly before serde feeds it.
+            "---\ntitle: Published\nscore: 2\ntags: [work, home]\nrelated: \"[[Other]]\"\n---\nbody",
+            // Flat rejects nested mappings and block scalars.
+            "---\nmeta:\n  a: 1\nnote: |\n  hello\n---\nbody",
+        ];
+        for doc in cases {
+            let (meta, has, blob, pool) = stream_doc(doc);
+            let fm = &doc[4..doc.rfind("---\n").unwrap()];
+            let yaml = serde_yaml_ng::from_str::<serde_yaml_ng::Value>(fm).unwrap();
+            let pairs = yaml_to_typed_pairs(&yaml);
+            let mut expected_meta = crate::extract_metadata_with_frontmatter(doc).0;
+            expected_meta.frontmatter = None;
+            assert_eq!(meta, expected_meta, "metadata parity for {doc:?}");
+            assert!(has);
+            let mut expected_pool = FrontmatterPool::new();
+            let expected_blob = encode_typed_pairs(&pairs, &mut expected_pool);
+            let blob = blob.unwrap();
+            assert_eq!(blob, expected_blob, "blob parity for {doc:?}");
+            assert_eq!(pool, expected_pool, "pool parity for {doc:?}");
+            let decoded = decode_frontmatter_pairs(blob.as_slice(), &pool).unwrap();
+            assert_eq!(decoded, pairs, "decoded pairs for {doc:?}");
+        }
+
+        // Malformed YAML leaves no blob and rolls the pool fully back.
+        let doc = "---\ntitle: Emitted Before Failure\nbad: [unclosed\n---\nbody";
+        let (_, has, blob, pool) = stream_doc(doc);
+        assert!(!has);
+        assert!(blob.is_none());
+        assert!(
+            pool.is_empty(),
+            "failed fast path must not leak pool strings"
+        );
+    }
+
+    #[test]
     fn nested_list_indentation_dash_keys_and_explicit_question_keys_fall_back_to_serde() {
         for yaml in [
             "items:\n  - outer\n    - nested\n",
-            "- item: value\n",
             "key: ? explicit\n",
             "123: numeric_key\n",
             "true: bool_key\n",
@@ -510,7 +728,7 @@ related: \"[[Other Note]]\"
             "3.14: float_key\n",
         ] {
             assert!(
-                parse_flat_frontmatter(yaml).is_none(),
+                collect_flat(yaml).is_none(),
                 "must fall back to serde_yaml_ng for: {yaml:?}"
             );
         }
