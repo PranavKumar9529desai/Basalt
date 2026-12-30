@@ -12,9 +12,7 @@ use crate::error::{AppError, AppResult};
 
 use super::rename_attachments::rename_attachments_for_note;
 use super::RenameNoteResult;
-use crate::commands::common::{
-    canonical_vault_path, index_remove, index_upsert, resolve_md_path, validate_name,
-};
+use crate::commands::common::{canonical_vault_path, resolve_md_path, validate_name};
 use basalt_parser::{rewrite_markdown_links, rewrite_wikilinks, NoteRename};
 use basalt_types::path_utils::{leaf_suffix, stem_of};
 use basalt_types::VaultPath;
@@ -40,18 +38,11 @@ struct PlannedRewrite {
 
 fn rekey_committed_note(
     session: &std::sync::Arc<crate::core::session::VaultSession>,
-    state: &AppState,
     from_key: &str,
     to_key: &str,
     content: &str,
 ) {
-    {
-        let mut vault = session.vault.write();
-        vault.remove_note(from_key);
-        vault.add_note(to_key, content);
-    }
-    index_remove(state, from_key);
-    index_upsert(state, to_key, content);
+    WriteState::from_session(session).rekey_note_index(from_key, to_key, content);
 }
 
 /// Rename a note and keep the vault consistent with itself: the note file
@@ -196,9 +187,7 @@ fn rename_note_impl(
         && (session.vault.read().metadata(&old_path_str).is_some()
             || session.get_cached_note(&old_path_str).is_some());
     if had_absolute_alias {
-        session.invalidate_cached_note(&old_path_str);
-        session.vault.write().remove_note(&old_path_str);
-        index_remove(state, &old_path_str);
+        WriteState::from_session(&session).remove_note_alias(&old_path_str);
     }
 
     // 3. Plan the rewrites (no vault lock held): candidates whose text will
@@ -282,7 +271,6 @@ fn rename_note_impl(
             }
             rekey_committed_note(
                 &session,
-                state,
                 &applied.relative_path,
                 &plan.key,
                 &applied.content,
@@ -294,7 +282,7 @@ fn rename_note_impl(
     // after the lane committed it under its canonical relative key.
     if !target_rewrite_planned && preferred_key != committed_rel {
         let content = std::fs::read_to_string(&new_abs).unwrap_or_default();
-        rekey_committed_note(&session, state, &committed_rel, &preferred_key, &content);
+        rekey_committed_note(&session, &committed_rel, &preferred_key, &content);
     }
 
     Ok(RenameNoteResult {

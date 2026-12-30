@@ -200,6 +200,36 @@ impl WriteState {
     pub(crate) fn remove_note_from_db(&self, path_str: &str) {
         remove_note_from_vault_db(&self.vault_db, &self.vault_path, path_str);
     }
+
+    /// Drop a stale legacy absolute-path alias from the vault cache, body cache
+    /// and search index.
+    pub(crate) fn remove_note_alias(&self, path: &str) {
+        self.vault.write().remove_note(path);
+        self.body_cache.invalidate(path);
+        self.body_revision
+            .fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+        index_remove_on(&self.search, path);
+    }
+
+    /// Re-key one already-committed note in the vault cache and search index
+    /// (legacy absolute-path aliases). Keeps command handlers off the raw
+    /// search/vault mutation helpers.
+    pub(crate) fn rekey_note_index(&self, from_key: &str, to_key: &str, content: &str) {
+        {
+            let mut vault = self.vault.write();
+            vault.remove_note(from_key);
+            vault.add_note(to_key, content);
+        }
+        index_remove_on(&self.search, from_key);
+        let tags = {
+            let vault = self.vault.read();
+            vault.metadata(to_key).map(|meta| meta.tags().join(" "))
+        };
+        match tags {
+            Some(tags) => index_upsert_with_tags_on(&self.search, to_key, content, &tags),
+            None => index_upsert_on(&self.search, to_key, content),
+        }
+    }
 }
 
 pub(crate) fn resolve_or_open_vault_db(
@@ -343,6 +373,27 @@ pub(crate) fn index_remove_on(search: &Arc<RwLock<Option<SearchState>>>, path: &
             let _ = search.remove_document(path);
         }
     }
+    flush_search_if_due(search);
+}
+
+/// One search write lock for a batch of removals, then a single flush check.
+pub(crate) fn index_remove_batch_on<I, S>(search: &Arc<RwLock<Option<SearchState>>>, paths: I)
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<str>,
+{
+    {
+        let mut guard = search.write();
+        if let Some(search) = guard.as_mut() {
+            for path in paths {
+                let _ = search.remove_document(path.as_ref());
+            }
+        }
+    }
+    flush_search_if_due(search);
+}
+
+fn flush_search_if_due(search: &Arc<RwLock<Option<SearchState>>>) {
     let guard = search.read();
     if let Some(search) = guard.as_ref() {
         let _ = search.flush_if_due();

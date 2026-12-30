@@ -19,11 +19,11 @@ use crate::error::{AppError, AppResult};
 
 use super::args::ExpectedRev;
 use super::common::{
-    canonical_vault_path, ensure_inside_vault, register_self_write, relative_vault_path,
-    resolve_md_path, resolve_vault_path, rollback_self_write,
+    canonical_vault_path, ensure_inside_vault, relative_vault_path, resolve_md_path,
+    resolve_vault_path,
 };
 use crate::core::write_choke::WriteState;
-use crate::core::write_lane::{atomic_write_bytes, CommitRequest, IndexPolicy};
+use crate::core::write_lane::{BinaryAssetRequest, CommitRequest, IndexPolicy};
 use crate::ipc::contract::BinaryBodyBytes;
 use basalt_vault::linter::{lint_note, LintOptions};
 
@@ -120,11 +120,10 @@ fn next_sibling_copy_path(
 /// Duplicate any vault file (Markdown, Canvas, `.base`, PDF, images, etc.) in the
 /// same folder with collision-safe `<stem> copy[.<ext>]` / `copy N` naming.
 ///
-/// Text leaves commit through the write lane (per-path lock, atomic write,
-/// vault/search/VaultDb updates, body-cache refresh). Binary attachments cannot
-/// ride the text lane, so they keep the canonical asset-write primitives under
-/// the shared structural guard: a self-write marker before the atomic byte
-/// copy, then an asset-index refresh.
+/// Text leaves and binary attachments both commit through the write lane
+/// (per-path lock, atomic write, self-write suppression, vault/VaultDb/index
+/// updates, revision bumps and Base notification). Binary bytes use
+/// [`WriteState::commit_asset_bytes`], which shares the canonical asset tail.
 pub fn duplicate_file(path: String, state: &AppState) -> AppResult<DuplicateFileResult> {
     let vault_root = canonical_vault_path(state)?;
     let src_abs = resolve_vault_path(&path, state)?;
@@ -177,26 +176,13 @@ pub fn duplicate_file(path: String, state: &AppState) -> AppResult<DuplicateFile
                 .relative_path
         }
         Err(error) => {
-            // Binary leaf: exact bytes, never lossy text. Take the structural
-            // guard before the per-path lock (same order as lane writes) so a
-            // concurrent folder rename cannot move the subtree mid-write.
+            // Binary leaf: exact bytes, never lossy text. The lane owns the
+            // atomic write and the asset/VaultDb/revision/Base tail.
             let bytes = error.into_bytes();
-            let _structural = session.structural_lock.read();
-            let _guard = lock.lock();
-            register_self_write(state, &dst_abs);
-            if let Err(write_error) = atomic_write_bytes(&dst_abs, &bytes) {
-                rollback_self_write(state, &dst_abs);
-                return Err(AppError::Io(format!(
-                    "failed to duplicate file: {write_error}"
-                )));
-            }
-            let dst_abs = basalt_types::path_utils::canonicalize(&dst_abs)
-                .map_err(|e| AppError::Io(format!("canonicalize failed: {e}")))?;
-            let dst_rel = relative_vault_path(&dst_abs, &vault_root)?;
-            if let Some(info) = basalt_vault::build_asset_info(&dst_abs, &vault_root) {
-                session.vault.write().upsert_asset(info);
-            }
-            dst_rel
+            let req = BinaryAssetRequest::new(dst_abs.clone())
+                .expected(ExpectedRev::Absent)
+                .noun("file");
+            st.commit_asset_bytes(&lock, req, &bytes)?.relative_path
         }
     };
 
@@ -766,6 +752,16 @@ mod tests {
         assert!(vault.asset_index.get("docs/docs copy.base").is_some());
         assert!(vault.asset_index.get("docs/report copy.pdf").is_some());
         drop(vault);
+        let db = crate::core::write_choke::resolve_or_open_vault_db(&session.vault_db, &root)
+            .expect("vault db opens");
+        let stamps = db.get_all_stamps().unwrap();
+        assert_eq!(
+            stamps.get("docs/report copy.pdf"),
+            basalt_vault::indexer::file_stamp(&root.join("docs/report copy.pdf")).as_ref(),
+            "binary duplication persists the asset stamp through the write lane"
+        );
+        let assets_bytes = std::fs::read(root.join("docs/report copy.pdf")).unwrap();
+        assert_eq!(assets_bytes, b"%PDF-1.4\n\x00\xff");
 
         let folder_state = state
             .current_workspace_db()

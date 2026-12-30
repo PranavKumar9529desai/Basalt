@@ -510,6 +510,56 @@ fn lane_commit_rolls_back_parent_dir_markers_when_write_fails() {
     );
 }
 
+#[test]
+fn binary_asset_commit_runs_atomic_write_asset_db_revision_and_notify_tail() {
+    let (root, state) = temp_vault();
+    let session = state.session().unwrap();
+    let mut st = WriteState::from_session(&session);
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let sink = Arc::clone(&seen);
+    st.notify_base_paths = Some(Arc::new(move |paths: &[String]| {
+        sink.lock().extend(paths.iter().cloned());
+    }));
+
+    let abs = root.join("attachment.pdf");
+    let bytes = b"%PDF-1.4\n\x00\xff".to_vec();
+    let lock = session.note_write_lock(&abs);
+    let rev_before = session.body_revision();
+    let outcome = st
+        .commit_asset_bytes(
+            &lock,
+            BinaryAssetRequest::new(abs.clone()).expected(ExpectedRev::Absent),
+            &bytes,
+        )
+        .unwrap();
+
+    assert_eq!(outcome.relative_path, "attachment.pdf");
+    assert_eq!(std::fs::read(&abs).unwrap(), bytes);
+    assert!(session.vault.read().asset_index.get("attachment.pdf").is_some());
+    assert!(
+        st.self_writes
+            .lock()
+            .contains(&basalt_types::path_utils::canonicalize(&abs).unwrap())
+    );
+    assert_eq!(session.body_revision(), rev_before + 1);
+    assert_eq!(*seen.lock(), vec!["attachment.pdf".to_string()]);
+    let stamps = stamps_for(&state, &root);
+    assert_eq!(
+        stamps.get("attachment.pdf"),
+        basalt_vault::indexer::file_stamp(&abs).as_ref()
+    );
+
+    let err = st
+        .commit_asset_bytes(
+            &lock,
+            BinaryAssetRequest::new(abs.clone()).expected(ExpectedRev::Absent),
+            b"overwrite".as_slice(),
+        )
+        .unwrap_err();
+    assert!(matches!(err, AppError::Conflict(_)), "{err}");
+    assert_eq!(std::fs::read(&abs).unwrap(), bytes);
+}
+
 /// Atomicity behavior: when the atomic write cannot create its temp
 /// file (read-only directory), the lane commit fails and the original
 /// bytes survive untouched — `std::fs::write` would have truncated

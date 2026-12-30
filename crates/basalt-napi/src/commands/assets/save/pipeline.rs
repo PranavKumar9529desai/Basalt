@@ -3,7 +3,6 @@ use std::path::Path;
 use crate::app_state::AppState;
 use crate::commands::assets::infer::{infer_ext_from_data, infer_ext_from_name};
 use crate::commands::assets::{resolve_at, Request, SaveAttachmentResult, Settings};
-use crate::commands::common::register_self_writes;
 use crate::error::{AppError, AppResult};
 
 /// Largest external file a paste may import. A `file://` URI is chosen by
@@ -153,13 +152,17 @@ pub(crate) fn save_attachment_impl(
         }
     };
 
-    register_self_writes(state, std::slice::from_ref(&final_path));
+    if let Ok(session) = state.session() {
+        session.register_self_write_path(&final_path);
+    }
 
     if let Err(e) = std::fs::write(&final_path, data) {
         // The name was reserved by creating the file; a failed write would leave
         // an empty attachment in the vault.
         let _ = std::fs::remove_file(&final_path);
-        crate::commands::common::rollback_self_write(state, &final_path);
+        if let Ok(session) = state.session() {
+            session.rollback_self_write_path(&final_path);
+        }
         return Err(AppError::Io(format!("failed to write attachment: {e}")));
     }
 

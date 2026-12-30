@@ -97,6 +97,9 @@ export const LEGACY_EXCEPTIONS = new Map([
 const RAW_CALL_RE =
   /(?<![\w:])(?:(?:std|tokio)::)?fs::(write|remove_file|rename|copy)\s*\(/g;
 
+/** Low-level atomic write helpers are private to the write-lane module. */
+const ATOMIC_WRITE_RE = /(?<![\w])atomic_write_(?:file|bytes)\s*\(/g;
+
 function normalizeRelative(root, file) {
   return path.relative(root, file).split(path.sep).join("/");
 }
@@ -333,13 +336,25 @@ export function findRawFsMutations(root) {
     const relative = normalizeRelative(root, file);
     if (isSanctioned(relative)) continue;
     if (isTestPath(relative)) continue;
-    if (LEGACY_EXCEPTIONS.has(relative)) continue;
     const source = readFileSync(file, "utf8");
     const stripped = stripRustNonCode(source);
     const code = maskTestItems(stripped);
-    RAW_CALL_RE.lastIndex = 0;
+    if (!LEGACY_EXCEPTIONS.has(relative)) {
+      RAW_CALL_RE.lastIndex = 0;
+      let match;
+      while ((match = RAW_CALL_RE.exec(code))) {
+        const { line, column } = lineColumn(code, match.index);
+        violations.push({
+          file: relative,
+          line,
+          column,
+          api: match[0].replace(/\s*\($/, ""),
+        });
+      }
+    }
+    ATOMIC_WRITE_RE.lastIndex = 0;
     let match;
-    while ((match = RAW_CALL_RE.exec(code))) {
+    while ((match = ATOMIC_WRITE_RE.exec(code))) {
       const { line, column } = lineColumn(code, match.index);
       violations.push({
         file: relative,

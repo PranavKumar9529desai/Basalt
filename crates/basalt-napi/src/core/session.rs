@@ -38,6 +38,32 @@ pub const BODY_CACHE_MAX_NOTE_BYTES: usize = 512 * 1024;
 /// set that swallows a real external edit hours later.
 pub(crate) const SELF_WRITE_TTL: Duration = Duration::from_secs(3);
 
+/// Lifetime of a prepared trash-delete plan. Plans live on the owning
+/// `VaultSession`, so a vault switch drops every pending plan with the
+/// session.
+pub(crate) const PENDING_DELETE_PLAN_TTL: Duration = Duration::from_secs(300);
+
+pub(crate) struct PendingDeleteTarget {
+    pub target_key: String,
+    pub rel_path: String,
+    pub is_dir: bool,
+    pub self_write_paths: Vec<PathBuf>,
+    pub text_leaves: Vec<(String, String)>,
+}
+
+pub(crate) struct PendingDeletePlan {
+    pub targets: Vec<PendingDeleteTarget>,
+    pub created_at: Instant,
+}
+
+pub(crate) fn prune_expired_delete_plans(
+    plans: &mut HashMap<String, PendingDeletePlan>,
+    now: Instant,
+    ttl: Duration,
+) {
+    plans.retain(|_, plan| now.saturating_duration_since(plan.created_at) < ttl);
+}
+
 /// Per-session in-memory throttle for 5-minute file-recovery captures.
 #[derive(Default)]
 struct RecoveryThrottle {
@@ -297,6 +323,10 @@ pub struct VaultSession {
         Mutex<Option<(GraphSnapshotRevision, Arc<basalt_vault::GraphSnapshot>)>>,
     /// Small LRU cache of Louvain community labels keyed by `(revision, topology_hash)`.
     pub(crate) graph_community_cache: Mutex<VecDeque<GraphCommunityCacheEntry>>,
+    /// Session-scoped prepared trash-delete plans; dropped on vault switch
+    /// and cleared on cancel so a stale plan can never target another vault.
+    pending_delete_plans: Mutex<HashMap<String, PendingDeletePlan>>,
+    next_delete_plan_id: AtomicU64,
 }
 fn raise_atomic_usize(target: &AtomicUsize, len: usize) {
     let mut current = target.load(Ordering::Acquire);
@@ -360,7 +390,43 @@ impl VaultSession {
             graph_sessions,
             graph_snapshot_cache: Mutex::new(None),
             graph_community_cache: Mutex::new(VecDeque::with_capacity(4)),
+            pending_delete_plans: Mutex::new(HashMap::new()),
+            next_delete_plan_id: AtomicU64::new(1),
         }
+    }
+
+    /// Store a prepared delete plan under a generation-fenced id. Expired
+    /// plans are pruned on every insert.
+    pub(crate) fn store_delete_plan(
+        &self,
+        targets: Vec<PendingDeleteTarget>,
+        now: Instant,
+    ) -> String {
+        let seq = self.next_delete_plan_id.fetch_add(1, Ordering::Relaxed);
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        self.token.hash(&mut hasher);
+        (self as *const Self as usize).hash(&mut hasher);
+        let plan_id = format!("del-{:x}-{seq}", hasher.finish());
+        let mut plans = self.pending_delete_plans.lock();
+        prune_expired_delete_plans(&mut plans, now, PENDING_DELETE_PLAN_TTL);
+        plans.insert(
+            plan_id.clone(),
+            PendingDeletePlan {
+                targets,
+                created_at: now,
+            },
+        );
+        plan_id
+    }
+
+    /// Take a prepared delete plan from this session. A stale generation can
+    /// never hand out a plan, even if the session handle outlives the switch.
+    pub(crate) fn take_delete_plan(&self, plan_id: &str) -> Option<PendingDeletePlan> {
+        let mut plans = self.pending_delete_plans.lock();
+        if self.token.is_stale() {
+            return None;
+        }
+        plans.remove(plan_id)
     }
 
     /// Per-channel content-search ticket (ADR-0140 decision 40): a query on
@@ -752,6 +818,7 @@ impl VaultSession {
         self.is_cancelled.store(true, Ordering::Relaxed);
         self.clear_base_sessions();
         self.clear_graph_sessions();
+        self.pending_delete_plans.lock().clear();
     }
 
     /// Open and retain the workspace database for the session's vault path.

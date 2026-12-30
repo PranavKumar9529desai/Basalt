@@ -1,20 +1,21 @@
 //! Folder lifecycle commands: create, delete, move, and rename (with wikilink
 //! path rewriting).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Mutex, OnceLock};
 
 use serde::Serialize;
 
 use crate::app_state::AppState;
+use crate::core::session::PendingDeleteTarget;
 use crate::core::workspace::is_recovery_text_leaf;
+use crate::core::write_choke::WriteState;
+use crate::core::write_lane::{PreparedDeleteRequest, PreparedDeleteTarget};
 use crate::error::{AppError, AppResult};
 
 use super::common::{
-    canonical_vault_path, ensure_inside_vault, index_remove, prune_nested_paths,
-    register_self_writes, relative_vault_path, resolve_parent_dir, rollback_self_writes,
+    canonical_vault_path, ensure_inside_vault, prune_nested_paths, relative_vault_path,
+    resolve_parent_dir,
 };
 use basalt_types::path_utils::resolve_creation_path;
 
@@ -70,7 +71,7 @@ pub fn create_folder(
     // keeps the watcher silent, and the frontend re-derives the tree from the
     // generation-keyed redb bytes (ADR-038), so this call emits nothing and
     // the tree update is one cache-consistent read.
-    register_self_writes(&state, std::slice::from_ref(&folder_path));
+    session.register_self_write_path(&folder_path);
     std::fs::create_dir_all(&folder_path)
         .map_err(|e| AppError::Io(format!("failed to create folder: {e}")))?;
 
@@ -97,36 +98,6 @@ fn is_target_dir(abs: &std::path::Path, rel: &str, vault: &basalt_vault::Vault) 
 pub struct PrepareDeleteResult {
     pub plan_id: String,
     pub targets: Vec<String>,
-}
-
-struct PendingTarget {
-    target_key: String,
-    rel_path: String,
-    is_dir: bool,
-    self_write_paths: Vec<PathBuf>,
-    text_leaves: Vec<(String, String)>,
-}
-
-struct PendingDeletePlan {
-    targets: Vec<PendingTarget>,
-    created_at: std::time::Instant,
-}
-
-const PENDING_DELETE_PLAN_TTL: std::time::Duration = std::time::Duration::from_secs(300);
-
-static PENDING_DELETE_PLANS: OnceLock<Mutex<HashMap<String, PendingDeletePlan>>> = OnceLock::new();
-static NEXT_PLAN_ID: AtomicU64 = AtomicU64::new(1);
-
-fn pending_delete_plans() -> &'static Mutex<HashMap<String, PendingDeletePlan>> {
-    PENDING_DELETE_PLANS.get_or_init(|| Mutex::new(HashMap::new()))
-}
-
-fn prune_expired_plans(
-    plans: &mut HashMap<String, PendingDeletePlan>,
-    now: std::time::Instant,
-    ttl: std::time::Duration,
-) {
-    plans.retain(|_, plan| now.saturating_duration_since(plan.created_at) < ttl);
 }
 
 fn resolve_canonical_delete_target(raw: &str, vault_root: &Path) -> AppResult<PathBuf> {
@@ -231,7 +202,8 @@ pub fn prepare_delete_paths(
         return Err(AppError::Validation("no paths provided".to_string()));
     }
 
-    let vault_root = canonical_vault_path(state)?;
+    let session = state.session()?;
+    let vault_root = session.path.clone();
     let mut canonical: Vec<PathBuf> = Vec::with_capacity(raw_paths.len());
     for raw in &raw_paths {
         canonical.push(resolve_canonical_delete_target(raw, &vault_root)?);
@@ -240,10 +212,9 @@ pub fn prepare_delete_paths(
     let mut targets = prune_nested_paths(canonical);
     targets.sort_by_key(|p| std::cmp::Reverse(p.components().count()));
 
-    let mut pending_targets: Vec<PendingTarget> = Vec::with_capacity(targets.len());
+    let mut pending_targets: Vec<PendingDeleteTarget> = Vec::with_capacity(targets.len());
     let mut all_self_writes: Vec<PathBuf> = Vec::new();
     {
-        let session = state.session()?;
         let vault = session.vault.read();
         for abs in &targets {
             let rel = relative_vault_path(abs, &vault_root)?;
@@ -295,7 +266,7 @@ pub fn prepare_delete_paths(
             }
 
             all_self_writes.extend(self_write_paths.iter().cloned());
-            pending_targets.push(PendingTarget {
+            pending_targets.push(PendingDeleteTarget {
                 target_key: abs.to_string_lossy().into_owned(),
                 rel_path: rel,
                 is_dir,
@@ -306,28 +277,14 @@ pub fn prepare_delete_paths(
     }
 
     if !all_self_writes.is_empty() {
-        register_self_writes(state, &all_self_writes);
+        session.register_self_write_paths(&all_self_writes);
     }
 
     let target_strings: Vec<String> = pending_targets
         .iter()
         .map(|t| t.target_key.clone())
         .collect();
-    let plan_id = format!("del-{}", NEXT_PLAN_ID.fetch_add(1, Ordering::Relaxed));
-    let now = std::time::Instant::now();
-    {
-        let mut guard = pending_delete_plans()
-            .lock()
-            .map_err(|_| AppError::LockPoisoned("pending_delete_plans"))?;
-        prune_expired_plans(&mut guard, now, PENDING_DELETE_PLAN_TTL);
-        guard.insert(
-            plan_id.clone(),
-            PendingDeletePlan {
-                targets: pending_targets,
-                created_at: now,
-            },
-        );
-    }
+    let plan_id = session.store_delete_plan(pending_targets, std::time::Instant::now());
 
     Ok(PrepareDeleteResult {
         plan_id,
@@ -340,22 +297,24 @@ pub fn finalize_delete_paths(
     trashed_paths: Vec<String>,
     state: &AppState,
 ) -> AppResult<()> {
-    let plan = {
-        let mut guard = pending_delete_plans()
-            .lock()
-            .map_err(|_| AppError::LockPoisoned("pending_delete_plans"))?;
-        guard
-            .remove(&plan_id)
-            .ok_or_else(|| AppError::Validation(format!("unknown delete plan '{plan_id}'")))?
+    let unknown_plan = || AppError::Validation(format!("unknown delete plan '{plan_id}'"));
+    let (session, plan) = match state.session() {
+        Ok(session) => {
+            let plan = session.take_delete_plan(&plan_id).ok_or_else(unknown_plan)?;
+            (session, plan)
+        }
+        Err(_) => return Err(unknown_plan()),
     };
 
     let trashed_set: HashSet<&str> = trashed_paths.iter().map(String::as_str).collect();
-    let mut trashed_targets: Vec<&PendingTarget> = Vec::new();
+    let mut trashed_targets: Vec<&PendingDeleteTarget> = Vec::new();
     for target in &plan.targets {
         if trashed_set.contains(target.target_key.as_str()) {
             trashed_targets.push(target);
-        } else if !target.self_write_paths.is_empty() {
-            rollback_self_writes(state, &target.self_write_paths);
+        } else {
+            for path in &target.self_write_paths {
+                session.rollback_self_write_path(path);
+            }
         }
     }
 
@@ -363,94 +322,22 @@ pub fn finalize_delete_paths(
         return Ok(());
     }
 
-    let trashed_leaves: Vec<(String, String)> = trashed_targets
+    let targets: Vec<PreparedDeleteTarget> = trashed_targets
         .iter()
-        .flat_map(|t| t.text_leaves.iter().cloned())
+        .map(|target| PreparedDeleteTarget {
+            rel_path: target.rel_path.clone(),
+            is_dir: target.is_dir,
+        })
         .collect();
-    if !trashed_leaves.is_empty() {
-        if let Some(db) = state.current_workspace_db() {
-            if let Err(error) = db.record_deleted_files(&trashed_leaves) {
-                eprintln!("[recovery] failed to record deletions: {error}");
-            }
-        }
-    }
-
-    if let Some(db) = state.current_workspace_db() {
-        let mut deleted_files: Vec<String> = Vec::new();
-        for target in &trashed_targets {
-            if let Err(error) = db.prune_deleted_folder_view_entry(&target.rel_path, target.is_dir) {
-                eprintln!(
-                    "[folder_view] failed to prune deleted {}: {error}",
-                    target.rel_path
-                );
-            }
-            if target.is_dir {
-                if let Err(error) = db.delete_file_view_state_prefix(&target.rel_path) {
-                    eprintln!(
-                        "[view_state] failed to prune deleted folder {}: {error}",
-                        target.rel_path
-                    );
-                }
-            } else {
-                deleted_files.push(target.rel_path.clone());
-            }
-        }
-        if !deleted_files.is_empty() {
-            if let Err(error) = db.delete_file_view_states(&deleted_files) {
-                eprintln!("[view_state] failed to prune deleted files: {error}");
-            }
-        }
-    }
-
-    let session = state.session()?;
-    let mut removed_index_paths: HashSet<String> = HashSet::new();
-    {
-        let mut vault = session.vault.write();
-        for target in &trashed_targets {
-            if target.is_dir {
-                vault.remove_empty_dir_prefix(&target.rel_path);
-                for path in vault.paths_under(&target.rel_path) {
-                    vault.remove_note(&path);
-                    removed_index_paths.insert(path);
-                }
-                let prefix = format!("{}/", target.rel_path);
-                let assets: Vec<String> = vault
-                    .asset_index
-                    .all()
-                    .into_iter()
-                    .filter(|asset| {
-                        asset.path.as_str() == target.rel_path || asset.path.starts_with(&prefix)
-                    })
-                    .map(|asset| asset.path.to_string())
-                    .collect();
-                for path in assets {
-                    vault.remove_asset(&path);
-                }
-            } else {
-                vault.remove_note(&target.rel_path);
-                vault.remove_asset(&target.rel_path);
-                removed_index_paths.insert(target.rel_path.clone());
-            }
-            if let Some(parent) = std::path::Path::new(&target.rel_path)
-                .parent()
-                .and_then(|p| p.to_str())
-                .filter(|p| !p.is_empty())
-            {
-                if session.path.join(parent).is_dir() {
-                    vault.add_empty_dir(parent);
-                }
-            }
-        }
-    }
-
-    for (path, _) in &trashed_leaves {
-        removed_index_paths.insert(path.clone());
-    }
-    for path in &removed_index_paths {
-        session.invalidate_cached_note(path);
-        index_remove(state, path);
-        state.remove_note_from_db(path);
-    }
+    let text_leaves: Vec<(String, String)> = trashed_targets
+        .iter()
+        .flat_map(|target| target.text_leaves.iter().cloned())
+        .collect();
+    let st = WriteState::from_session(&session);
+    st.finalize_prepared_deletes(PreparedDeleteRequest {
+        targets,
+        text_leaves,
+    })?;
     state.invalidate_tree_cache();
 
     Ok(())
@@ -738,6 +625,7 @@ mod tests {
         session.vault.write().add_note("cached.md", "# Cached");
         session.cache_note("cached.md".to_string(), "# Cached");
         assert!(session.get_cached_note("cached.md").is_some());
+        let body_revision_before = session.body_revision();
         *state.session.write() = Some(session.clone());
 
         let prepared =
@@ -748,6 +636,8 @@ mod tests {
             session.get_cached_note("cached.md").is_none(),
             "deleted note must be evicted from the Moka note cache"
         );
+        assert!(session.body_revision() > body_revision_before);
+        assert!(session.note_revision("cached.md") > 0);
     }
 
     #[test]
@@ -758,32 +648,66 @@ mod tests {
         let now = Instant::now();
         let ttl = Duration::from_secs(300);
         let mut plans = HashMap::new();
+        let make_plan = |created_at| crate::core::session::PendingDeletePlan {
+            targets: Vec::new(),
+            created_at,
+        };
         plans.insert(
             "expired-beyond".to_string(),
-            super::PendingDeletePlan {
-                targets: Vec::new(),
-                created_at: now - Duration::from_secs(301),
-            },
+            make_plan(now - Duration::from_secs(301)),
         );
         plans.insert(
             "expired-exact".to_string(),
-            super::PendingDeletePlan {
-                targets: Vec::new(),
-                created_at: now - ttl,
-            },
+            make_plan(now - ttl),
         );
         plans.insert(
             "fresh".to_string(),
-            super::PendingDeletePlan {
-                targets: Vec::new(),
-                created_at: now - Duration::from_secs(299),
-            },
+            make_plan(now - Duration::from_secs(299)),
         );
 
-        super::prune_expired_plans(&mut plans, now, ttl);
+        crate::core::session::prune_expired_delete_plans(&mut plans, now, ttl);
 
         assert!(!plans.contains_key("expired-beyond"));
         assert!(!plans.contains_key("expired-exact"));
         assert!(plans.contains_key("fresh"));
+    }
+
+    #[test]
+    fn delete_plan_prepared_before_vault_switch_cannot_finalize_against_new_vault() {
+        use std::sync::Arc;
+
+        let dir_a = tempfile::tempdir().unwrap();
+        let root_a = basalt_types::path_utils::canonicalize(dir_a.path()).unwrap();
+        std::fs::write(root_a.join("a.md"), "# A").unwrap();
+        let dir_b = tempfile::tempdir().unwrap();
+        let root_b = basalt_types::path_utils::canonicalize(dir_b.path()).unwrap();
+        std::fs::write(root_b.join("a.md"), "# B").unwrap();
+
+        let state = Arc::new(crate::app_state::AppState::default());
+        let session_a = Arc::new(crate::core::session::VaultSession::new(
+            root_a.clone(),
+            state.generation_token(),
+        ));
+        session_a.vault.write().add_note("a.md", "# A");
+        *state.session.write() = Some(session_a);
+        let prepared =
+            super::prepare_delete_paths(vec!["a.md".to_string()], &state).unwrap();
+
+        let token_b = state.generation_source.bump();
+        let session_b = Arc::new(crate::core::session::VaultSession::new(
+            root_b.clone(),
+            token_b,
+        ));
+        session_b.vault.write().add_note("a.md", "# B");
+        *state.session.write() = Some(Arc::clone(&session_b));
+
+        let err = super::finalize_delete_paths(prepared.plan_id, prepared.targets, &state)
+            .unwrap_err();
+        assert!(matches!(err, crate::error::AppError::Validation(_)));
+        assert_eq!(std::fs::read_to_string(root_b.join("a.md")).unwrap(), "# B");
+        assert!(
+            session_b.vault.read().metadata("a.md").is_some(),
+            "the new vault's note must survive a stale delete plan"
+        );
     }
 }

@@ -480,7 +480,9 @@ fn probe_4_structural_invariants() {
     let forbidden = [
         "invalidate_base_sessions",
         "pub(crate) use crate::core::write_lane::atomic_write_file",
+        "pub(crate) use crate::core::write_lane::atomic_write_bytes",
         "common::atomic_write_file",
+        "common::atomic_write_bytes",
     ];
     for source in napi_sources() {
         // This probe names the forbidden patterns; it is not a write path.
@@ -489,7 +491,9 @@ fn probe_4_structural_invariants() {
         }
         let text = std::fs::read_to_string(&source).expect("read source");
         // The lane itself is the one implementation of the tail.
-        let is_lane = source.file_name().and_then(|n| n.to_str()) == Some("write_lane.rs");
+        let relative = source.to_string_lossy().replace('\\', "/");
+        let is_lane = relative.ends_with("/core/write_lane.rs")
+            || relative.contains("/core/write_lane/");
         for pattern in forbidden {
             assert!(
                 !text.contains(pattern),
@@ -498,11 +502,13 @@ fn probe_4_structural_invariants() {
             );
         }
         if !is_lane {
-            assert!(
-                !text.contains("atomic_write_file("),
-                "{} bypasses the lane with a raw atomic_write_file call",
-                source.display()
-            );
+            for api in ["atomic_write_file(", "atomic_write_bytes("] {
+                assert!(
+                    !text.contains(api),
+                    "{} bypasses the lane with a raw {api} call",
+                    source.display()
+                );
+            }
         }
         // No module outside the lane calls its private tail helpers.
         for helper in ["fn commit_tail(", "fn sync_stamp_only("] {

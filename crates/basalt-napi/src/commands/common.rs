@@ -21,56 +21,6 @@ use crate::core::write_lane::{
 };
 use crate::error::{AppError, AppResult};
 
-pub(crate) use crate::core::write_choke::{
-    index_remove_on, index_upsert_on, index_upsert_with_tags_on,
-};
-
-pub(super) fn register_self_writes(state: &AppState, paths: &[PathBuf]) {
-    if let Ok(session) = state.session() {
-        session.register_self_write_paths(paths);
-    }
-}
-
-pub(super) fn register_self_write(state: &AppState, path: &Path) {
-    if let Ok(session) = state.session() {
-        session.register_self_write_path(path);
-    }
-}
-
-pub(super) fn rollback_self_write(state: &AppState, path: &Path) {
-    if let Ok(session) = state.session() {
-        session.rollback_self_write_path(path);
-    }
-}
-
-#[allow(dead_code)]
-pub(super) fn rollback_self_writes(state: &AppState, paths: &[PathBuf]) {
-    if let Ok(session) = state.session() {
-        for p in paths {
-            session.rollback_self_write_path(p);
-        }
-    }
-}
-
-pub(super) fn index_upsert(state: &AppState, path_str: &str, content: &str) {
-    if let Ok(session) = state.session() {
-        let tags = {
-            let vault = session.vault.read();
-            vault.metadata(path_str).map(|meta| meta.tags().join(" "))
-        };
-        match tags {
-            Some(tags) => index_upsert_with_tags_on(&session.search, path_str, content, &tags),
-            None => index_upsert_on(&session.search, path_str, content),
-        }
-    }
-}
-
-pub(super) fn index_remove(state: &AppState, path_str: &str) {
-    if let Ok(session) = state.session() {
-        index_remove_on(&session.search, path_str);
-    }
-}
-
 /// Rewrite `![[old]]` embeds to their moved asset paths across every note that
 /// references one, under the ADR-063 choke point: the whole rewrite set commits
 /// as one write-lane batch (sorted per-path locks, atomic writes, one batched

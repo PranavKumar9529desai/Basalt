@@ -49,15 +49,19 @@ use parking_lot::Mutex;
 use crate::core::write_choke::{ExpectedRev, WriteState};
 use crate::error::{AppError, AppResult};
 
+mod asset;
 mod batch;
+mod prepared_delete;
 mod structural;
 mod tail;
 
 #[cfg(test)]
 mod tests;
 
+pub(crate) use asset::BinaryAssetRequest;
 use batch::{rollback_pending_markers, rollback_written_files, BatchTarget, WrittenFile};
 pub(crate) use batch::{BatchCommitItem, BatchCommitOptions, BatchCommitRequest, PrepareOutcome};
+pub(crate) use prepared_delete::{PreparedDeleteRequest, PreparedDeleteTarget};
 pub(crate) use structural::{DeleteRequest, RenameRequest};
 use tail::run_commit_tail;
 
@@ -158,7 +162,7 @@ struct PreparedWrite {
 /// Atomically write raw bytes to disk: temp file in the same directory, then
 /// rename over the target. Kept byte-typed so a rollback can restore exact
 /// pre-batch bytes even when the old file was not valid UTF-8.
-pub(crate) fn atomic_write_bytes(path: &Path, content: &[u8]) -> std::io::Result<()> {
+fn atomic_write_bytes(path: &Path, content: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
     let parent = path.parent().unwrap_or_else(|| Path::new("."));
     if !parent.exists() {
@@ -181,7 +185,7 @@ pub(crate) fn atomic_write_bytes(path: &Path, content: &[u8]) -> std::io::Result
 /// permissions when it exists — a fresh `NamedTempFile` is 0600 on Unix, and
 /// persisting it over a note would silently tighten (or on Windows alter) the
 /// ACLs of a file the user chose.
-pub(crate) fn atomic_write_file(path: &Path, content: &str) -> std::io::Result<()> {
+fn atomic_write_file(path: &Path, content: &str) -> std::io::Result<()> {
     atomic_write_bytes(path, content.as_bytes())
 }
 
