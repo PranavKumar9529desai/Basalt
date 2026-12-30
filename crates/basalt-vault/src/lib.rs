@@ -14,7 +14,10 @@ pub mod tree;
 pub mod vault;
 pub mod watcher;
 pub use asset_index::{AssetAuditReport, AssetIndex};
-pub use db::{LocalGraph, VaultDb, VaultDbError, VaultDbOpenIfReady, VaultDbProbe, DB_VERSION};
+pub use db::{
+    DbBatch, LocalGraph, StampedUpsert, VaultDb, VaultDbError, VaultDbOpenIfReady, VaultDbProbe,
+    DB_VERSION,
+};
 pub use indexer::{
     apply_incremental_updates, assets_in_sync, build_asset_info, file_stamp, incremental_reindex,
     prepare_note_batch, reconcile_assets, reconcile_assets_from_disk,

@@ -53,9 +53,10 @@ tests]. `finish()` materializes the final text in one sorted byte-patch pass
 [derived: `batch.rs`; probe 1 measures the result at 0.134–0.373 ms p50 vs
 4.246–12.461 ms]. The crate depends only on `basalt-types`, `basalt-parser` and
 `basalt-task` — no filesystem, database or search code [derived: `Cargo.toml`;
-probe 4 finds 0 new external crates]. `basalt-bases` keeps its public mutator
-names as thin re-exports over this engine; no parallel mutator logic remains
-[derived: `basalt-bases/src/mutator.rs`].
+probe 4 finds 0 new external crates]. `basalt-bases` and `basalt-napi` consume
+the mutator directly from `basalt-mutate`; no parallel mutator logic or
+re-export shim remains [derived: `basalt-napi/src/commands/bases/write.rs`,
+`basalt-bases/src/lib.rs`].
 
 ### 2. One multi-file `write lane` (`WriteState::commit_batch`)
 

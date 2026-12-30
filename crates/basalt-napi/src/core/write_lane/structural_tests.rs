@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::commands::common::tests::temp_vault;
+use crate::core::write_choke::resolve_or_open_vault_db;
 use crate::core::write_lane::{CommitRequest, IndexPolicy};
 use basalt_search::SearchState;
 

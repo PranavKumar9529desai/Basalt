@@ -1,5 +1,5 @@
 use notify::{Config, Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
-use parking_lot::{Mutex, RwLock};
+use parking_lot::RwLock;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -49,10 +49,15 @@ pub fn is_visible_path(path: &Path, root: &Path) -> bool {
 }
 
 pub struct VaultWatcher {
-    #[allow(dead_code)]
-    watcher: Arc<Mutex<RecommendedWatcher>>,
+    shutdown_tx: std::sync::mpsc::Sender<WatchMsg>,
     // Store the thread handle so it doesn't drop
     _thread_handle: thread::JoinHandle<()>,
+}
+
+impl Drop for VaultWatcher {
+    fn drop(&mut self) {
+        let _ = self.shutdown_tx.send(WatchMsg::Shutdown);
+    }
 }
 
 /// Visible directories under `root`, never descending into hidden folders
@@ -108,6 +113,7 @@ fn watch_visible_tree(
 enum WatchMsg {
     Event(Event),
     Error(String),
+    Shutdown,
 }
 
 /// Forward one notify callback result to the worker, mapping backend
@@ -121,8 +127,9 @@ fn forward_notify_result(res: notify::Result<Event>, tx: &std::sync::mpsc::Sende
 }
 
 impl VaultWatcher {
-    /// Starts watching a directory recursively.
-    /// When a markdown file changes, it is read and parsed, updating the Vault.
+    /// Starts watching the visible directory tree non-recursively (one watch
+    /// per visible directory). When a markdown file changes, it is read and
+    /// parsed, updating the Vault.
     /// `on_change` is called ONCE PER BATCH with `(path, needs_tree_refresh)`
     /// pairs — the 100 ms debounce window already coalesces bursts, and the app
     /// side used to fire per-file search updates + IPC emits + plugin dispatch
@@ -143,23 +150,22 @@ impl VaultWatcher {
         G: Fn() + Send + 'static,
     {
         let (tx, rx) = std::sync::mpsc::channel();
+        let callback_tx = tx.clone();
 
         let mut watcher = notify::RecommendedWatcher::new(
-            move |res| forward_notify_result(res, &tx),
+            move |res| forward_notify_result(res, &callback_tx),
             Config::default().with_poll_interval(Duration::from_millis(500)),
         )?;
 
         let path_buf = path.as_ref().to_path_buf();
         let watched_dirs = watch_visible_tree(&mut watcher, &path_buf)?;
-        let watcher = Arc::new(Mutex::new(watcher));
-        let worker_watcher = Arc::clone(&watcher);
 
         let thread_handle = thread::spawn(move || {
             Self::run_loop(
                 rx,
                 path_buf,
                 vault_arc,
-                worker_watcher,
+                watcher,
                 watched_dirs,
                 &on_change,
                 &on_resync,
@@ -167,7 +173,7 @@ impl VaultWatcher {
         });
 
         Ok(Self {
-            watcher,
+            shutdown_tx: tx,
             _thread_handle: thread_handle,
         })
     }
@@ -179,7 +185,7 @@ impl VaultWatcher {
         rx: std::sync::mpsc::Receiver<WatchMsg>,
         path_buf: PathBuf,
         vault_arc: Arc<RwLock<Vault>>,
-        watcher: Arc<Mutex<RecommendedWatcher>>,
+        mut watcher: RecommendedWatcher,
         mut watched_dirs: HashSet<PathBuf>,
         on_change: &F,
         on_resync: &G,
@@ -242,7 +248,7 @@ impl VaultWatcher {
                     Self::register_new_visible_directories(
                         &event,
                         &path_buf,
-                        &watcher,
+                        &mut watcher,
                         &mut watched_dirs,
                         &mut pending_files,
                     );
@@ -267,6 +273,7 @@ impl VaultWatcher {
                         }
                     }
                 }
+                WatchMsg::Shutdown => break,
                 WatchMsg::Error(error) => {
                     eprintln!("[watcher] notify error; resyncing vault: {error}");
                     Self::flush_pending(&mut pending_files, &path_buf, &vault_arc, on_change);
@@ -300,7 +307,7 @@ impl VaultWatcher {
     fn register_new_visible_directories(
         event: &Event,
         root: &Path,
-        watcher: &Arc<Mutex<RecommendedWatcher>>,
+        watcher: &mut RecommendedWatcher,
         watched_dirs: &mut HashSet<PathBuf>,
         pending_files: &mut HashSet<PathBuf>,
     ) {
@@ -334,10 +341,9 @@ impl VaultWatcher {
                 }
             }
             if !to_evict.is_empty() {
-                let mut guard = watcher.lock();
                 for dir in to_evict {
                     watched_dirs.remove(&dir);
-                    let _ = guard.unwatch(&dir);
+                    let _ = watcher.unwatch(&dir);
                 }
             }
         }
@@ -352,15 +358,13 @@ impl VaultWatcher {
             // present (e.g. a folder moved in from outside the vault).
             let mut to_watch = vec![path.clone()];
             to_watch.extend(visible_directories(path));
-            let mut guard = watcher.lock();
             for dir in &to_watch {
                 if watched_dirs.insert(dir.clone())
-                    && guard.watch(dir, RecursiveMode::NonRecursive).is_err()
+                    && watcher.watch(dir, RecursiveMode::NonRecursive).is_err()
                 {
                     watched_dirs.remove(dir);
                 }
             }
-            drop(guard);
             // A folder created/moved in with files already inside can race
             // the new watch registration; queue those visible files now so
             // none are missed before the watch starts delivering events.
@@ -652,7 +656,9 @@ mod tests {
             WatchMsg::Error(message) => {
                 assert!(message.contains("boom"), "got: {message}");
             }
-            WatchMsg::Event(_) => panic!("an error must not become an event"),
+            WatchMsg::Event(_) | WatchMsg::Shutdown => {
+                panic!("an error must not become an event or shutdown")
+            }
         }
     }
 
@@ -667,9 +673,7 @@ mod tests {
         let batches_clone = Arc::clone(&batches);
         let resynced_clone = Arc::clone(&resynced);
         let root_path = root.path().to_path_buf();
-        let watcher = Arc::new(Mutex::new(
-            RecommendedWatcher::new(|_| {}, Config::default()).unwrap(),
-        ));
+        let watcher = RecommendedWatcher::new(|_| {}, Config::default()).unwrap();
         let handle = thread::spawn(move || {
             VaultWatcher::run_loop(
                 rx,
@@ -725,9 +729,7 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let sub = root.path().join("folder");
         std::fs::create_dir(&sub).unwrap();
-        let watcher = Arc::new(Mutex::new(
-            RecommendedWatcher::new(|_| {}, Config::default()).unwrap(),
-        ));
+        let mut watcher = RecommendedWatcher::new(|_| {}, Config::default()).unwrap();
         let mut watched_dirs = HashSet::new();
         watched_dirs.insert(root.path().to_path_buf());
         watched_dirs.insert(sub.clone());
@@ -738,7 +740,7 @@ mod tests {
         VaultWatcher::register_new_visible_directories(
             &event(EventKind::Remove(RemoveKind::Folder), vec![sub.clone()]),
             root.path(),
-            &watcher,
+            &mut watcher,
             &mut watched_dirs,
             &mut pending,
         );
@@ -754,7 +756,7 @@ mod tests {
         VaultWatcher::register_new_visible_directories(
             &event(EventKind::Create(CreateKind::Folder), vec![sub.clone()]),
             root.path(),
-            &watcher,
+            &mut watcher,
             &mut watched_dirs,
             &mut pending,
         );
@@ -795,9 +797,7 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let sub = root.path().join("swapped");
         std::fs::create_dir(&sub).unwrap();
-        let watcher = Arc::new(Mutex::new(
-            RecommendedWatcher::new(|_| {}, Config::default()).unwrap(),
-        ));
+        let mut watcher = RecommendedWatcher::new(|_| {}, Config::default()).unwrap();
         let mut watched_dirs = HashSet::new();
         watched_dirs.insert(root.path().to_path_buf());
         watched_dirs.insert(sub.clone());
@@ -808,13 +808,49 @@ mod tests {
         VaultWatcher::register_new_visible_directories(
             &event(EventKind::Remove(RemoveKind::Folder), vec![sub.clone()]),
             root.path(),
-            &watcher,
+            &mut watcher,
             &mut watched_dirs,
             &mut pending,
         );
         // Eviction runs unconditionally on Remove, then the recreate on the same
         // path is re-watched cleanly (still in watched_dirs, never left dead).
         assert!(watched_dirs.contains(&sub));
+    }
+
+    struct DropProbe(Arc<std::sync::atomic::AtomicBool>);
+
+    impl Drop for DropProbe {
+        fn drop(&mut self) {
+            self.0.store(true, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+
+    #[test]
+    fn dropping_watcher_stops_worker_and_drops_callbacks() {
+        let root = tempfile::tempdir().unwrap();
+        let dropped = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let probe = DropProbe(Arc::clone(&dropped));
+        let watcher = VaultWatcher::watch(
+            root.path(),
+            Arc::new(RwLock::new(Vault::new())),
+            move |_| {
+                let _ = &probe;
+            },
+            || {},
+        )
+        .expect("start watcher");
+
+        drop(watcher);
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while !dropped.load(std::sync::atomic::Ordering::SeqCst)
+            && std::time::Instant::now() < deadline
+        {
+            thread::sleep(Duration::from_millis(10));
+        }
+        assert!(
+            dropped.load(std::sync::atomic::Ordering::SeqCst),
+            "dropping VaultWatcher must stop the worker and drop its callbacks"
+        );
     }
 
     #[cfg(unix)]

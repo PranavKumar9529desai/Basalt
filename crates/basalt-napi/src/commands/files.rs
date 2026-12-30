@@ -724,6 +724,22 @@ mod tests {
             })
             .unwrap();
 
+        {
+            let session = state.session().unwrap();
+            let vault = session.vault.read();
+            session
+                .query_base_window(
+                    &vault,
+                    "docs/docs.base",
+                    "views:\n  - name: Grid\n    type: cards\n",
+                    None,
+                    None,
+                    0,
+                    50,
+                )
+                .expect("seed base session");
+        }
+
         let md1 = duplicate_file("docs/alpha.md".to_string(), &state).expect("dup md 1");
         assert_eq!(md1.path, "docs/alpha copy.md");
         assert_eq!(md1.name, "alpha copy.md");
@@ -759,6 +775,20 @@ mod tests {
             stamps.get("docs/report copy.pdf"),
             basalt_vault::indexer::file_stamp(&root.join("docs/report copy.pdf")).as_ref(),
             "binary duplication persists the asset stamp through the write lane"
+        );
+        let mut reloaded = basalt_vault::Vault::new();
+        db.populate_vault(&mut reloaded).expect("hydrate vault db");
+        assert!(
+            reloaded.asset_index.get("docs/report copy.pdf").is_some(),
+            "binary duplication persists the asset row through the write lane"
+        );
+        assert!(
+            session
+                .base_sessions
+                .lock()
+                .dirty_paths_for_test()
+                .contains(&"docs/report copy.pdf".to_string()),
+            "binary duplication notifies cached Base sessions"
         );
         let assets_bytes = std::fs::read(root.join("docs/report copy.pdf")).unwrap();
         assert_eq!(assets_bytes, b"%PDF-1.4\n\x00\xff");

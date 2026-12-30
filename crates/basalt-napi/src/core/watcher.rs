@@ -8,8 +8,7 @@ use basalt_vault::watcher::VaultWatcher;
 use crate::app_state::AppState;
 use crate::core::session::VaultSession;
 use crate::core::write_choke::{
-    apply_derived_state, DerivedNoteDb, DerivedNoteRow, DerivedSearchApply, DerivedSearchUpdate,
-    DerivedStateApply,
+    apply_derived_state, DerivedNoteDb, DerivedSearchApply, DerivedSearchUpdate, DerivedStateApply,
 };
 
 /// Periodically flushes pending search index updates (Tantivy commits).
@@ -117,14 +116,6 @@ impl PendingLane {
 /// Ingests an external watcher change batch: parses modified notes across Rayon worker
 /// threads, updates Tantivy search, flushes to VaultDb in a single ACID transaction,
 /// and emits a consolidated batch event to the renderer.
-type WatcherUpsert = (
-    usize,
-    u64,
-    Option<u64>,
-    Option<basalt_vault::indexer::FileStamp>,
-    basalt_types::FileMetadata,
-);
-
 struct ClassifiedBatch {
     upsert_paths: Vec<String>,
     removals: Vec<String>,
@@ -354,47 +345,15 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
             }
         }
 
-        // Snapshot note metadata and the unpersisted string suffixes under one
-        // coherent read guard so the redb transaction sees one vault snapshot.
-        let owned_upserts: Vec<WatcherUpsert> = if has_live_note_changes {
-            let vault = ctx.write_state.vault.read();
-            prepared_notes
-                .iter()
-                .enumerate()
-                .filter_map(|(index, note)| {
-                    let meta = vault.file_metadata(&note.path)?;
-                    let abs = ctx.write_state.vault_path.join(&note.path);
-                    let (mtime, ctime) = if let Some((m, c)) = vault.get_timestamps(&note.path) {
-                        (m.unwrap_or(0), c)
-                    } else {
-                        let (m, c) = basalt_vault::tree::path_timestamps(&abs);
-                        (m.unwrap_or(0), c)
-                    };
-                    // Exact stamp from disk, written in the same transaction
-                    // as the note rows (watcher-observed writes stamp
-                    // identically to app saves).
-                    let stamp = basalt_vault::indexer::file_stamp(&abs);
-                    Some((index, mtime, ctime, stamp, meta))
-                })
-                .collect()
-        } else {
-            Vec::new()
-        };
-        let note_rows: Vec<DerivedNoteRow<'_>> = owned_upserts
-            .iter()
-            .map(|(index, mtime, ctime, stamp, meta)| DerivedNoteRow {
-                path: prepared_notes[*index].path.as_str(),
-                mtime_secs: *mtime,
-                ctime_secs: *ctime,
-                stamp: *stamp,
-                meta,
-            })
-            .collect();
         let live_removal_paths: Vec<&str> = classified
             .removals
             .iter()
             .filter(|p| live_removals.contains(p.as_str()))
             .map(String::as_str)
+            .collect();
+        let upsert_paths: Vec<&str> = prepared_notes
+            .iter()
+            .map(|note| note.path.as_str())
             .collect();
         let search_updates: Vec<DerivedSearchUpdate<'_>> = prepared_notes
             .iter()
@@ -455,8 +414,8 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
             &ctx.write_state,
             DerivedStateApply {
                 note_db: if has_live_note_changes {
-                    DerivedNoteDb::Batch {
-                        upserts: &note_rows,
+                    DerivedNoteDb::Snapshot {
+                        paths: &upsert_paths,
                         deletions: &live_removal_paths,
                         stamp_baseline: None,
                     }
@@ -662,7 +621,7 @@ pub fn start_watcher_for_session(
     // desyncing. Pending-lane single-flighted like the folder refresh
     // below: an error arriving mid-pass queues exactly one rerun, which
     // re-reads the cached mtimes at its own start.
-    let resync_session = Arc::clone(session);
+    let resync_session = Arc::downgrade(session);
     let resync_path = vault_path_owned.clone();
     let resync_lane = Arc::new(PendingLane::new());
 
@@ -708,10 +667,13 @@ pub fn start_watcher_for_session(
             }
         },
         move || {
+            let Some(resync_session) = resync_session.upgrade() else {
+                return;
+            };
             if resync_lane.kick()
                 && !spawn_resync_thread(
                     Arc::clone(&resync_lane),
-                    Arc::clone(&resync_session),
+                    resync_session,
                     resync_path.clone(),
                 )
             {
@@ -1123,6 +1085,58 @@ mod tests {
         assert!(
             session.vault.read().metadata("note.md").is_some(),
             "the live note survives"
+        );
+    }
+
+    #[test]
+    fn cancel_releases_vault_db_lock_held_with_active_watcher() {
+        let (root, state) = crate::commands::common::tests::temp_vault();
+        let session = state.session().unwrap();
+        let db_file = root.join("vault.redb");
+        let db = basalt_vault::VaultDb::open_or_create(&db_file).expect("open vault db");
+        *session.vault_db.write() = Some(db);
+        start_watcher_for_session(&session, &state, &root.to_string_lossy())
+            .expect("watcher starts");
+        assert!(session.watcher.read().is_some(), "watcher installed");
+        assert!(matches!(
+            basalt_vault::VaultDb::open_if_ready(&db_file),
+            basalt_vault::VaultDbOpenIfReady::Busy
+        ));
+
+        session.cancel();
+
+        assert!(session.watcher.read().is_none(), "watcher disarmed");
+        assert!(session.vault_db.read().is_none(), "vault db slot cleared");
+        assert!(session.search.read().is_none(), "search slot cleared");
+        assert!(
+            session.workspace_db.read().is_none(),
+            "workspace db slot cleared"
+        );
+        assert!(
+            matches!(
+                basalt_vault::VaultDb::open_if_ready(&db_file),
+                basalt_vault::VaultDbOpenIfReady::Ready(_)
+            ),
+            "cancel must release the vault database lock even while the watcher thread unwinds"
+        );
+    }
+
+    #[test]
+    fn dropping_session_does_not_leave_the_watcher_holding_it() {
+        let (root, state) = crate::commands::common::tests::temp_vault();
+        let session = Arc::new(crate::core::session::VaultSession::new(
+            root.clone(),
+            state.generation_token(),
+        ));
+        start_watcher_for_session(&session, &state, &root.to_string_lossy())
+            .expect("watcher starts");
+        assert!(session.watcher.read().is_some(), "watcher installed");
+
+        let weak = Arc::downgrade(&session);
+        drop(session);
+        assert!(
+            weak.upgrade().is_none(),
+            "dropping last session handle must not be pinned by the watcher thread"
         );
     }
 

@@ -354,8 +354,8 @@ app-shell/                       main.ts · BasaltHost/VaultRuntime · imperativ
   visitor, link-key normalizer, ISO date check; parser helpers in
   `basalt-parser`). `basalt-bases` splits query projection/pushdown/eval,
   results, search, source, tasks, and session lifecycle into `query/` modules;
-  note property mutation lives only in `basalt-mutate`, and `basalt-bases`
-  re-exports only the mutator surface `basalt-napi` calls. Query `Vault` intent
+  note property mutation lives only in `basalt-mutate`; `basalt-napi` calls it
+  directly and `basalt-bases` keeps no mutator re-export. Query `Vault` intent
   methods; never reach into private arena/metadata internals from `commands/`.
 
 ## 9. Enforcement & deletion ledger

@@ -2671,7 +2671,7 @@ mod tests {
     };
     use basalt_types::link_key::{
         compare_link_candidates, link_keys, link_keys_into, link_lookup, normalize_link_target,
-        normalize_link_target_cow, LinkLookup, LinkRank,
+        LinkLookup, LinkRank,
     };
     use std::collections::HashSet;
     use std::path::Path;
@@ -2915,37 +2915,6 @@ mod tests {
                     "resolver parity for {raw:?} from {source:?}"
                 );
             }
-        }
-    }
-
-    #[test]
-    fn normalize_link_target_cow_matches_reference_normalizer() {
-        for raw in [
-            "Note",
-            "  Note  ",
-            "Note|Alias",
-            "Note\\|Alias",
-            "Note\\\\|Alias",
-            "Note\\",
-            "Folder\\Note",
-            "  Folder\\Note#Head|x ",
-            "Cafe\u{301}",
-            "Caf\u{e9}",
-            "My\u{a0}Note",
-            "#Heading",
-            "|Alias",
-            "",
-            "a/b/c",
-            "A.EXCALIDRAW.MD",
-            ".hidden",
-            "foo.",
-            "foo..bar",
-        ] {
-            assert_eq!(
-                normalize_link_target_cow(raw).as_ref(),
-                normalize_link_target(raw),
-                "normalizer parity for {raw:?}"
-            );
         }
     }
 

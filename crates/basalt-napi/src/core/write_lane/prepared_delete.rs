@@ -8,16 +8,12 @@
 
 use std::collections::BTreeSet;
 use std::path::Path;
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
 use crate::core::write_choke::{
-    index_remove_batch_on, resolve_or_open_vault_db, sync_assets_and_empty_dirs_to_vault_db,
-    WriteState,
+    apply_derived_state, DerivedNoteDb, DerivedSearchApply, DerivedStateApply, WriteState,
 };
 use crate::error::{AppError, AppResult};
-
-use super::tail::notify_changed_paths;
 
 /// One physically trashed vault target.
 pub(crate) struct PreparedDeleteTarget {
@@ -166,43 +162,39 @@ impl WriteState {
             .collect();
         let asset_removal_refs: Vec<&str> = asset_removals.iter().map(String::as_str).collect();
 
-        if !deletion_paths.is_empty() {
-            if let Some(db) = resolve_or_open_vault_db(&self.vault_db, &self.vault_path) {
-                let refs: Vec<&str> = deletion_paths.iter().map(String::as_str).collect();
-                let vault = self.vault.read();
-                if let Err(error) = db.apply_batch(
-                    &vault,
-                    basalt_vault::db::DbBatch {
-                        deletions: &refs,
-                        ..Default::default()
-                    },
-                ) {
-                    eprintln!("[vault-db] prepared delete failed: {error}");
-                }
-            }
-        }
-        sync_assets_and_empty_dirs_to_vault_db(
-            &self.vault_db,
-            &self.vault_path,
-            &self.vault,
-            &[],
-            &asset_removal_refs,
-        );
-        if !deletion_paths.is_empty() {
-            index_remove_batch_on(&self.search, &deletion_paths);
-        }
-
-        for path in &deletion_paths {
-            self.body_cache.invalidate(path);
-        }
-        self.body_revision.fetch_add(1, Ordering::AcqRel);
+        let deletion_refs: Vec<&str> = deletion_paths.iter().map(String::as_str).collect();
         let mut changed: BTreeSet<String> = deletion_paths.iter().cloned().collect();
         changed.extend(request.targets.iter().map(|target| target.rel_path.clone()));
         let changed_paths: Vec<String> = changed.into_iter().collect();
-        if let Some(session) = self.session.upgrade() {
-            session.bump_note_revisions(changed_paths.iter());
-        }
-        notify_changed_paths(self, &changed_paths, revision_from, revision_through);
+        let changed_refs: Vec<&str> = changed_paths.iter().map(String::as_str).collect();
+        let note_db = if deletion_refs.is_empty() {
+            DerivedNoteDb::Skip
+        } else {
+            DerivedNoteDb::Batch {
+                upserts: &[],
+                deletions: &deletion_refs,
+                stamp_baseline: None,
+            }
+        };
+        apply_derived_state(
+            self,
+            DerivedStateApply {
+                note_db,
+                sync_assets_and_dirs: true,
+                asset_stamp_removals: &asset_removal_refs,
+                search: DerivedSearchApply::Batch {
+                    updates: &[],
+                    removals: &deletion_refs,
+                },
+                invalidate_body_paths: &deletion_refs,
+                revision_paths: &changed_refs,
+                bump_body_revision: true,
+                changed_paths: &changed_paths,
+                revision_from: Some(revision_from),
+                revision_through: Some(revision_through),
+                ..Default::default()
+            },
+        );
         Ok(())
     }
 }

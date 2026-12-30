@@ -9,7 +9,6 @@
 //! rename migrates recovery/view state and leaves the moved bytes untouched.
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
 use basalt_search::SearchUpdate;
@@ -18,11 +17,11 @@ use parking_lot::{Mutex, RwLock};
 
 use crate::core::session::BODY_CACHE_MAX_NOTE_BYTES;
 use crate::core::write_choke::{
-    index_remove_on, resolve_or_open_vault_db, ExpectedRev, WriteState,
+    apply_derived_state, DerivedNoteDb, DerivedNoteRow, DerivedSearchApply, DerivedStateApply,
+    ExpectedRev, WriteState,
 };
 use crate::error::{AppError, AppResult};
 
-use super::tail::notify_changed_paths;
 use super::{
     canonical_write_path, capture_recovery_versions_on, cas_check, missing_parent_dirs,
     read_existing, register_self_writes, relative_from_canonical, rollback_self_write,
@@ -211,54 +210,6 @@ fn prune_workspace_delete(st: &WriteState, relative_path: &str) {
     }
 }
 
-fn apply_delete_vault_and_db(
-    st: &WriteState,
-    relative_path: &str,
-) -> (
-    basalt_vault::VaultGraphRevision,
-    basalt_vault::VaultGraphRevision,
-) {
-    let existing_parent = Path::new(relative_path)
-        .parent()
-        .and_then(|p| p.to_str())
-        .filter(|p| !p.is_empty() && st.vault_path.join(p).is_dir());
-    let (revision_from, revision_through, had_asset) = {
-        let mut vault = st.vault.write();
-        let revision_from = vault.graph_revision();
-        let had_asset = vault.asset_index.get(relative_path).is_some();
-        vault.remove_note(relative_path);
-        vault.remove_asset(relative_path);
-        if let Some(parent) = existing_parent {
-            vault.add_empty_dir(parent);
-        }
-        (revision_from, vault.graph_revision(), had_asset)
-    };
-    if let Some(db) = resolve_or_open_vault_db(&st.vault_db, &st.vault_path) {
-        let deletions = [relative_path];
-        let vault = st.vault.read();
-        if let Err(error) = db.apply_batch(
-            &vault,
-            basalt_vault::db::DbBatch {
-                deletions: &deletions,
-                ..Default::default()
-            },
-        ) {
-            eprintln!("[vault-db] note delete failed for {relative_path}: {error}");
-        }
-    }
-    if had_asset || existing_parent.is_some() {
-        let removals: &[&str] = if had_asset { &[relative_path] } else { &[] };
-        crate::core::write_choke::sync_assets_and_empty_dirs_to_vault_db(
-            &st.vault_db,
-            &st.vault_path,
-            &st.vault,
-            &[],
-            removals,
-        );
-    }
-    (revision_from, revision_through)
-}
-
 fn update_search_rename(st: &WriteState, from_rel: &str, to_rel: &str, note: Option<(&str, &str)>) {
     {
         let mut guard = st.search.write();
@@ -342,19 +293,51 @@ impl WriteState {
             )));
         }
 
-        let (revision_from, revision_through) = apply_delete_vault_and_db(self, &relative_path);
+        let existing_parent = Path::new(&relative_path)
+            .parent()
+            .and_then(|p| p.to_str())
+            .filter(|p| !p.is_empty() && self.vault_path.join(p).is_dir());
+        let (revision_from, revision_through, had_asset) = {
+            let mut vault = self.vault.write();
+            let revision_from = vault.graph_revision();
+            let had_asset = vault.asset_index.get(&relative_path).is_some();
+            vault.remove_note(&relative_path);
+            vault.remove_asset(&relative_path);
+            if let Some(parent) = existing_parent {
+                vault.add_empty_dir(parent);
+            }
+            (revision_from, vault.graph_revision(), had_asset)
+        };
         prune_workspace_delete(self, &relative_path);
-        index_remove_on(&self.search, &relative_path);
-        self.body_cache.invalidate(&relative_path);
-        self.body_revision.fetch_add(1, Ordering::AcqRel);
-        if let Some(session) = self.session.upgrade() {
-            session.bump_note_revision(&relative_path);
-        }
-        notify_changed_paths(
+        let deletions = [relative_path.as_str()];
+        let asset_removals: &[&str] = if had_asset {
+            &[relative_path.as_str()]
+        } else {
+            &[]
+        };
+        let changed_paths = [relative_path.clone()];
+        apply_derived_state(
             self,
-            std::slice::from_ref(&relative_path),
-            revision_from,
-            revision_through,
+            DerivedStateApply {
+                note_db: DerivedNoteDb::Batch {
+                    upserts: &[],
+                    deletions: &deletions,
+                    stamp_baseline: None,
+                },
+                sync_assets_and_dirs: had_asset || existing_parent.is_some(),
+                asset_stamp_removals: asset_removals,
+                search: DerivedSearchApply::Batch {
+                    updates: &[],
+                    removals: &deletions,
+                },
+                invalidate_body_paths: &deletions,
+                revision_paths: &deletions,
+                bump_body_revision: true,
+                changed_paths: &changed_paths,
+                revision_from: Some(revision_from),
+                revision_through: Some(revision_through),
+                ..Default::default()
+            },
         );
 
         Ok(DeleteOutcome {
@@ -524,101 +507,78 @@ impl WriteState {
             let revision_through = vault.graph_revision();
             (revision_from, revision_through, tags, moved_meta)
         };
-        if let Some(db) = resolve_or_open_vault_db(&self.vault_db, &self.vault_path) {
-            if note_content.is_some() {
-                let deletions = [from_rel.as_str()];
-                let vault = self.vault.read();
-                match moved_meta {
-                    Some(meta) => {
-                        let upserts = [(to_rel.as_str(), mtime.unwrap_or(0), ctime, stamp, &meta)];
-                        if let Err(error) = db.apply_batch(
-                            &vault,
-                            basalt_vault::db::DbBatch {
-                                upserts: &upserts,
-                                deletions: &deletions,
-                                ..Default::default()
-                            },
-                        ) {
-                            eprintln!(
-                                "[vault-db] rename write failed for {from_rel} -> {to_rel}: {error}"
-                            );
-                        }
-                    }
-                    None => {
-                        if let Err(error) = db.apply_batch(
-                            &vault,
-                            basalt_vault::db::DbBatch {
-                                deletions: &deletions,
-                                ..Default::default()
-                            },
-                        ) {
-                            eprintln!("[vault-db] rename delete failed for {from_rel}: {error}");
-                        }
-                    }
-                }
-            } else {
-                let deletions = [from_rel.as_str()];
-                let vault = self.vault.read();
-                if let Err(error) = db.apply_batch(
-                    &vault,
-                    basalt_vault::db::DbBatch {
-                        deletions: &deletions,
-                        ..Default::default()
-                    },
-                ) {
-                    eprintln!("[vault-db] asset rename delete failed for {from_rel}: {error}");
-                }
-                if let Err(error) = db.set_stamp(&to_rel, stamp) {
-                    eprintln!("[vault-db] asset rename stamp failed for {to_rel}: {error}");
-                }
-            }
-        }
-        if note_content.is_none() || empty_source_parent.is_some() {
-            crate::core::write_choke::sync_assets_and_empty_dirs_to_vault_db(
-                &self.vault_db,
-                &self.vault_path,
-                &self.vault,
-                &[],
-                &[],
-            );
-        }
-
-        migrate_workspace_rename(self, &from_rel, &to_rel, false);
-        if let (Some(reason), Some(content)) = (req.recovery_reason, note_content.as_deref()) {
-            capture_recovery_versions_on(self, &[(to_rel.as_str(), content)], reason);
-        }
-        update_search_rename(
-            self,
-            &from_rel,
-            &to_rel,
-            note_content
-                .as_deref()
-                .map(|content| (content, tags.as_deref().unwrap_or(""))),
-        );
-
-        self.body_cache.invalidate(&from_rel);
-        if let Some(content) = note_content.as_deref() {
-            if content.len() <= BODY_CACHE_MAX_NOTE_BYTES {
-                self.body_cache.insert(
-                    to_rel.clone(),
-                    crate::core::session::CachedNote::new(content),
-                );
-            } else {
-                self.body_cache.invalidate(&to_rel);
-            }
+        let note_rows: Vec<DerivedNoteRow<'_>> = if note_content.is_some() {
+            moved_meta
+                .as_ref()
+                .map(|meta| DerivedNoteRow {
+                    path: to_rel.as_str(),
+                    mtime_secs: mtime.unwrap_or(0),
+                    ctime_secs: ctime,
+                    stamp,
+                    meta,
+                })
+                .into_iter()
+                .collect()
         } else {
-            self.body_cache.invalidate(&to_rel);
-        }
-        self.body_revision.fetch_add(1, Ordering::AcqRel);
-        if let Some(session) = self.session.upgrade() {
-            session.bump_note_revision(&from_rel);
-            session.bump_note_revision(&to_rel);
-        }
-        notify_changed_paths(
+            Vec::new()
+        };
+        let deletions = [from_rel.as_str()];
+        let stamp_rows: Vec<(&str, basalt_vault::FileStamp)> = if note_content.is_none() {
+            stamp.map(|stamp| (to_rel.as_str(), stamp)).into_iter().collect()
+        } else {
+            Vec::new()
+        };
+        let changed_paths = [from_rel.clone(), to_rel.clone()];
+        let revision_paths = [from_rel.as_str(), to_rel.as_str()];
+        let note_content_ref = note_content.as_deref();
+        let tags_ref = tags.as_deref();
+        let recovery_reason = req.recovery_reason;
+        let after_search = |st: &WriteState| {
+            migrate_workspace_rename(st, &from_rel, &to_rel, false);
+            if let (Some(reason), Some(content)) = (recovery_reason, note_content_ref) {
+                capture_recovery_versions_on(st, &[(to_rel.as_str(), content)], reason);
+            }
+            if let Some(content) = note_content_ref {
+                if content.len() <= BODY_CACHE_MAX_NOTE_BYTES {
+                    st.body_cache.insert(
+                        to_rel.clone(),
+                        crate::core::session::CachedNote::new(content),
+                    );
+                } else {
+                    st.body_cache.invalidate(&to_rel);
+                }
+            } else {
+                st.body_cache.invalidate(&to_rel);
+            }
+        };
+        let mut search_apply = |st: &WriteState| {
+            update_search_rename(
+                st,
+                &from_rel,
+                &to_rel,
+                note_content_ref.map(|content| (content, tags_ref.unwrap_or(""))),
+            );
+        };
+        apply_derived_state(
             self,
-            &[from_rel.clone(), to_rel.clone()],
-            revision_from,
-            revision_through,
+            DerivedStateApply {
+                note_db: DerivedNoteDb::Batch {
+                    upserts: &note_rows,
+                    deletions: &deletions,
+                    stamp_baseline: None,
+                },
+                stamp_only: &stamp_rows,
+                sync_assets_and_dirs: note_content.is_none() || empty_source_parent.is_some(),
+                search: DerivedSearchApply::Custom(&mut search_apply),
+                after_search: Some(&after_search),
+                invalidate_body_paths: &[from_rel.as_str()],
+                revision_paths: &revision_paths,
+                bump_body_revision: true,
+                changed_paths: &changed_paths,
+                revision_from: Some(revision_from),
+                revision_through: Some(revision_through),
+                ..Default::default()
+            },
         );
 
         Ok(RenameOutcome {

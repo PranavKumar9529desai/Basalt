@@ -607,13 +607,6 @@ impl VaultSession {
             .unwrap_or(0)
     }
 
-    pub(crate) fn bump_note_revision(&self, path: &str) {
-        let mut revs = self.note_revisions.lock();
-        revs.next = revs.next.wrapping_add(1).max(1);
-        let next = revs.next;
-        revs.by_path.insert(path.to_string(), next);
-    }
-
     pub(crate) fn bump_note_revisions<I, S>(&self, paths: I)
     where
         I: IntoIterator<Item = S>,
@@ -784,8 +777,11 @@ impl VaultSession {
 
     /// Disarm watcher and flag the session as cancelled so background batches exit immediately.
     pub fn cancel(&self) {
-        *self.watcher.write() = None;
         self.is_cancelled.store(true, Ordering::Relaxed);
+        *self.watcher.write() = None;
+        *self.search.write() = None;
+        *self.vault_db.write() = None;
+        *self.workspace_db.write() = None;
         self.clear_base_sessions();
         self.clear_graph_sessions();
         self.pending_delete_plans.lock().clear();
@@ -1070,18 +1066,18 @@ mod tests {
             PathBuf::from("/vault"),
             basalt_types::GenerationSource::new(0).token(),
         );
-        session.bump_note_revision("a.md");
+        session.bump_note_revisions(["a.md"]);
         let before = session.link_cache_revision(["a.md", "b.md"]);
         assert!(session.note_revision("a.md") > 0);
 
-        session.bump_note_revision("unrelated.md");
+        session.bump_note_revisions(["unrelated.md"]);
         assert_eq!(
             session.link_cache_revision(["a.md", "b.md"]),
             before,
             "editing an unrelated note must not invalidate the cache key"
         );
 
-        session.bump_note_revision("b.md");
+        session.bump_note_revisions(["b.md"]);
         assert_ne!(session.link_cache_revision(["a.md", "b.md"]), before);
     }
 

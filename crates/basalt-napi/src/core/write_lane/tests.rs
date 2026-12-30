@@ -11,7 +11,7 @@ fn apply(_req: &BatchCommitRequest, _existing: Option<&[u8]>) -> AppResult<Prepa
 fn stamps_for(
     state: &crate::app_state::AppState,
     root: &Path,
-) -> std::collections::HashMap<String, basalt_vault::indexer::FileStamp> {
+) -> std::collections::HashMap<String, basalt_vault::FileStamp> {
     let session = state.session().unwrap();
     crate::core::write_choke::resolve_or_open_vault_db(&session.vault_db, root)
         .expect("vault db opens")

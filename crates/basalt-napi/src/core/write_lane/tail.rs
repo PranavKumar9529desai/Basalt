@@ -17,7 +17,7 @@ use super::{capture_recovery_versions_on, IndexPolicy, PreparedWrite};
 /// row.
 struct FileStat {
     timestamps: (Option<u64>, Option<u64>),
-    stamp: Option<basalt_vault::indexer::FileStamp>,
+    stamp: Option<basalt_vault::FileStamp>,
 }
 
 /// The vault-index pass result: note rows to index and the revision span the
@@ -151,7 +151,7 @@ fn stat_writes(writes: &[PreparedWrite]) -> Vec<FileStat> {
                 .unwrap_or((None, None));
             let stamp = metadata
                 .as_ref()
-                .map(basalt_vault::indexer::FileStamp::from_metadata);
+                .map(basalt_vault::FileStamp::from_metadata);
             FileStat { timestamps, stamp }
         })
         .collect()
@@ -245,24 +245,4 @@ fn refresh_body_cache(st: &WriteState, writes: &[PreparedWrite]) {
             st.body_cache.invalidate(&write.relative_path);
         }
     }
-}
-
-/// (f) lazy O(K) Base-session delta: queue the changed paths with the exact
-/// revision span this batch's writes cover, so a later query can tell its
-/// deltas account for every vault change since it last synced. Every written
-/// path is queued (assets included) because the span covers the vault's
-/// note, link and asset revisions alike. The plain callback stays as the
-/// detached/observable path.
-pub(super) fn notify_changed_paths(
-    st: &WriteState,
-    changed: &[String],
-    revision_from: basalt_vault::VaultGraphRevision,
-    revision_through: basalt_vault::VaultGraphRevision,
-) {
-    crate::core::write_choke::notify_derived_changed_paths(
-        st,
-        changed,
-        Some(revision_from),
-        Some(revision_through),
-    );
 }

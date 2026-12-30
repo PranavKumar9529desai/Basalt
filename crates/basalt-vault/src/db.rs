@@ -12,7 +12,6 @@ use rayon::prelude::*;
 use redb::{Database, DatabaseError, ReadableTable, ReadableTableMetadata, TableDefinition};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use thiserror::Error;
 
@@ -391,15 +390,21 @@ pub type StampedUpsert<'a> = (
     &'a FileMetadata,
 );
 
-/// Thread-safe handle to the persistent vault database.
-#[derive(Clone)]
-pub struct VaultDb {
-    db: Arc<Mutex<Database>>,
+/// Serialized database state: the redb handle and its persistence watermarks
+/// live under the same lock so they cannot diverge from committed rows.
+struct VaultDbInner {
+    db: Database,
     /// High-water marks of frontmatter-pool and string-arena entries already
     /// committed to redb. They advance strictly after a write transaction
     /// commits and reset to the persisted table lengths on open/populate.
-    persisted_frontmatter_pool_len: Arc<AtomicUsize>,
-    persisted_string_arena_len: Arc<AtomicUsize>,
+    persisted_frontmatter_pool_len: usize,
+    persisted_string_arena_len: usize,
+}
+
+/// Thread-safe handle to the persistent vault database.
+#[derive(Clone)]
+pub struct VaultDb {
+    inner: Arc<Mutex<VaultDbInner>>,
 }
 
 fn read_pool_from_txn(read_txn: &redb::ReadTransaction) -> Result<FrontmatterPool, VaultDbError> {
@@ -699,36 +704,36 @@ impl VaultDb {
 
     fn from_database(db: Database, pool_len: usize, arena_len: usize) -> Self {
         Self {
-            db: Arc::new(Mutex::new(db)),
-            persisted_frontmatter_pool_len: Arc::new(AtomicUsize::new(pool_len)),
-            persisted_string_arena_len: Arc::new(AtomicUsize::new(arena_len)),
+            inner: Arc::new(Mutex::new(VaultDbInner {
+                db,
+                persisted_frontmatter_pool_len: pool_len,
+                persisted_string_arena_len: arena_len,
+            })),
         }
     }
 
-    fn store_watermarks(&self, pool_len: usize, arena_len: usize) {
-        self.persisted_frontmatter_pool_len
-            .store(pool_len, Ordering::Release);
-        self.persisted_string_arena_len
-            .store(arena_len, Ordering::Release);
-    }
-
-    fn advance_watermarks(&self, pool_len: usize, arena_len: usize) {
-        self.persisted_frontmatter_pool_len
-            .fetch_max(pool_len, Ordering::AcqRel);
-        self.persisted_string_arena_len
-            .fetch_max(arena_len, Ordering::AcqRel);
+    #[cfg(test)]
+    fn watermark_lens(&self) -> (usize, usize) {
+        let inner = self.inner.lock();
+        (
+            inner.persisted_frontmatter_pool_len,
+            inner.persisted_string_arena_len,
+        )
     }
 
     /// Compact the redb file, reclaiming free pages after large deletions.
     pub fn compact(&self) -> Result<bool, VaultDbError> {
-        let mut db = self.db.lock();
-        db.compact()
+        let mut inner = self.inner.lock();
+        inner
+            .db
+            .compact()
             .map_err(|error| VaultDbError::Compaction(error.to_string()))
     }
 
     /// Read last-modified timestamp (seconds since Unix epoch) for a note.
     pub fn get_mtime(&self, path: &str) -> Result<Option<u64>, VaultDbError> {
-        let db = self.db.lock();
+        let inner = self.inner.lock();
+        let db = &inner.db;
         let read_txn = db.begin_read()?;
         let table = read_txn.open_table(NOTES_METADATA_TABLE)?;
         let Some(bytes) = table.get(path)? else {
@@ -739,7 +744,8 @@ impl VaultDb {
 
     /// Read all recorded mtimes across the entire vault.
     pub fn get_all_mtimes(&self) -> Result<HashMap<String, u64>, VaultDbError> {
-        let db = self.db.lock();
+        let inner = self.inner.lock();
+        let db = &inner.db;
         let read_txn = db.begin_read()?;
         let table = read_txn.open_table(NOTES_METADATA_TABLE)?;
         let mut map = HashMap::new();
@@ -754,7 +760,8 @@ impl VaultDb {
 
     /// Read all persisted exact file stamps `(mtime_ns, size)` per path.
     pub fn get_all_stamps(&self) -> Result<HashMap<String, FileStamp>, VaultDbError> {
-        let db = self.db.lock();
+        let inner = self.inner.lock();
+        let db = &inner.db;
         let read_txn = db.begin_read()?;
         let mut map = HashMap::new();
         {
@@ -781,7 +788,8 @@ impl VaultDb {
     pub fn replace_stamps(&self, stamps: &HashMap<String, FileStamp>) -> Result<(), VaultDbError> {
         let mut ordered: Vec<(&String, &FileStamp)> = stamps.iter().collect();
         ordered.sort_unstable_by(|a, b| a.0.cmp(b.0));
-        let db = self.db.lock();
+        let inner = self.inner.lock();
+        let db = &inner.db;
         let mut write_txn = db.begin_write()?;
         {
             let mut notes_table = write_txn.open_table(NOTES_METADATA_TABLE)?;
@@ -832,7 +840,8 @@ impl VaultDb {
 
     /// Snapshot of the stamp-write sequence map.
     pub fn stamp_seq_baseline(&self) -> Result<HashMap<String, u64>, VaultDbError> {
-        let db = self.db.lock();
+        let inner = self.inner.lock();
+        let db = &inner.db;
         let read_txn = db.begin_read()?;
         let table = read_txn.open_table(FILE_STAMP_SEQ_TABLE)?;
         let mut map = HashMap::new();
@@ -854,7 +863,8 @@ impl VaultDb {
     ) -> Result<(), VaultDbError> {
         let mut ordered: Vec<(&String, &FileStamp)> = stamps.iter().collect();
         ordered.sort_unstable_by(|a, b| a.0.cmp(b.0));
-        let db = self.db.lock();
+        let inner = self.inner.lock();
+        let db = &inner.db;
         let mut write_txn = db.begin_write()?;
         write_txn.set_durability(redb::Durability::Eventual);
         {
@@ -986,7 +996,8 @@ impl VaultDb {
         let Some(stamp) = stamp else {
             return Ok(());
         };
-        let db = self.db.lock();
+        let inner = self.inner.lock();
+        let db = &inner.db;
         let mut write_txn = db.begin_write()?;
         write_txn.set_durability(redb::Durability::Eventual);
         {
@@ -1011,7 +1022,8 @@ impl VaultDb {
 
     /// Read creation timestamp (seconds since Unix epoch) for a note, if recorded.
     pub fn get_ctime(&self, path: &str) -> Result<Option<u64>, VaultDbError> {
-        let db = self.db.lock();
+        let inner = self.inner.lock();
+        let db = &inner.db;
         let read_txn = db.begin_read()?;
         let table = read_txn.open_table(NOTES_METADATA_TABLE)?;
         let Some(bytes) = table.get(path)? else {
@@ -1022,7 +1034,8 @@ impl VaultDb {
 
     /// Read all recorded ctimes across the entire vault.
     pub fn get_all_ctimes(&self) -> Result<HashMap<String, u64>, VaultDbError> {
-        let db = self.db.lock();
+        let inner = self.inner.lock();
+        let db = &inner.db;
         let read_txn = db.begin_read()?;
         let table = read_txn.open_table(NOTES_METADATA_TABLE)?;
         let mut map = HashMap::new();
@@ -1037,7 +1050,8 @@ impl VaultDb {
 
     /// Get total count of indexed notes in the database.
     pub fn note_count(&self) -> Result<usize, VaultDbError> {
-        let db = self.db.lock();
+        let inner = self.inner.lock();
+        let db = &inner.db;
         let read_txn = db.begin_read()?;
         let table = read_txn.open_table(NOTES_METADATA_TABLE)?;
         Ok(table.len()? as usize)
@@ -1046,7 +1060,8 @@ impl VaultDb {
     /// Read metadata for a single note.
     pub fn get_note_metadata(&self, path: &str) -> Result<Option<FileMetadata>, VaultDbError> {
         let (row, arena) = {
-            let db = self.db.lock();
+            let inner = self.inner.lock();
+            let db = &inner.db;
             let read_txn = db.begin_read()?;
             let table = read_txn.open_table(NOTES_METADATA_TABLE)?;
             let Some(val) = table.get(path)? else {
@@ -1067,8 +1082,8 @@ impl VaultDb {
     /// Read all notes and populate an in-memory `Vault`.
     pub fn populate_vault(&self, vault: &mut crate::Vault) -> Result<(), VaultDbError> {
         let invalid_paths = {
-            let db_guard = self.db.lock();
-            let db_ref: &Database = &db_guard;
+            let mut inner = self.inner.lock();
+            let db_ref: &Database = &inner.db;
             let read_txn = db_ref.begin_read()?;
             let pool = read_pool_from_txn(&read_txn)?;
             let arena = read_arena_from_txn(&read_txn)?;
@@ -1076,7 +1091,6 @@ impl VaultDb {
             vault.arena = arena;
             let persisted_pool_len = vault.frontmatter_pool.len();
             let persisted_arena_len = vault.arena.len();
-            self.store_watermarks(persisted_pool_len, persisted_arena_len);
             let pool_len = persisted_pool_len as u32;
 
             let snapshot_plan = {
@@ -1338,6 +1352,9 @@ impl VaultDb {
                 vault.set_empty_dirs(dirs);
             }
 
+            drop(read_txn);
+            inner.persisted_frontmatter_pool_len = persisted_pool_len;
+            inner.persisted_string_arena_len = persisted_arena_len;
             invalid_paths
         };
         if !invalid_paths.is_empty() {
@@ -1421,7 +1438,8 @@ impl VaultDb {
                 .map(|idx| asset_headers[idx].1)
                 .unwrap_or_default()
         };
-        let db = self.db.lock();
+        let mut inner = self.inner.lock();
+        let db = &inner.db;
         let mut write_txn = db.begin_write()?;
         write_txn.set_durability(redb::Durability::Eventual);
         let persisted_pool_len;
@@ -1630,7 +1648,8 @@ impl VaultDb {
             drop(dirs_table);
         }
         write_txn.commit()?;
-        self.store_watermarks(persisted_pool_len, persisted_arena_len);
+        inner.persisted_frontmatter_pool_len = persisted_pool_len;
+        inner.persisted_string_arena_len = persisted_arena_len;
         Ok(())
     }
 
@@ -1657,7 +1676,8 @@ impl VaultDb {
         sorted_dirs.dedup();
         let dir_set: HashSet<&str> = sorted_dirs.iter().copied().collect();
 
-        let db = self.db.lock();
+        let inner = self.inner.lock();
+        let db = &inner.db;
         let mut write_txn = db.begin_write()?;
         write_txn.set_durability(redb::Durability::Eventual);
         {
@@ -1737,17 +1757,12 @@ impl VaultDb {
         let mut deletion_order: Vec<usize> = (0..deletions.len()).collect();
         deletion_order.sort_unstable_by(|&a, &b| deletions[a].cmp(deletions[b]));
 
-        let db = self.db.lock();
+        let mut inner = self.inner.lock();
+        let db = &inner.db;
         let vault_pool_len = vault.frontmatter_pool().len();
         let vault_arena_len = vault.interned_string_count();
-        let pool_start = self
-            .persisted_frontmatter_pool_len
-            .load(Ordering::Acquire)
-            .min(vault_pool_len);
-        let arena_start = self
-            .persisted_string_arena_len
-            .load(Ordering::Acquire)
-            .min(vault_arena_len);
+        let pool_start = inner.persisted_frontmatter_pool_len.min(vault_pool_len);
+        let arena_start = inner.persisted_string_arena_len.min(vault_arena_len);
         if upserts.is_empty()
             && deletions.is_empty()
             && pool_start == vault_pool_len
@@ -2043,7 +2058,10 @@ impl VaultDb {
             persisted_arena_len = next_arena_id as usize;
         }
         write_txn.commit()?;
-        self.advance_watermarks(persisted_pool_len, persisted_arena_len);
+        inner.persisted_frontmatter_pool_len =
+            inner.persisted_frontmatter_pool_len.max(persisted_pool_len);
+        inner.persisted_string_arena_len =
+            inner.persisted_string_arena_len.max(persisted_arena_len);
 
         Ok(())
     }
@@ -2421,28 +2439,16 @@ mod tests {
         vault.add_note("note2.md", "# Note 2\n#tag2");
 
         db.persist_vault(&vault, dir.path()).expect("persist vault");
-        assert_eq!(
-            db.persisted_frontmatter_pool_len.load(Ordering::Acquire),
-            vault.frontmatter_pool().len()
-        );
-        assert_eq!(
-            db.persisted_string_arena_len.load(Ordering::Acquire),
-            vault.interned_string_count()
-        );
+        assert_eq!(db.watermark_lens().0, vault.frontmatter_pool().len());
+        assert_eq!(db.watermark_lens().1, vault.interned_string_count());
         assert_eq!(db.note_count().unwrap(), 2);
         assert!(db.get_mtime("note1.md").unwrap().unwrap() > 0);
         assert!(db.get_mtime("note2.md").unwrap().unwrap() > 0);
 
         let mut restored = crate::Vault::new();
         db.populate_vault(&mut restored).expect("hydrate vault");
-        assert_eq!(
-            db.persisted_frontmatter_pool_len.load(Ordering::Acquire),
-            restored.frontmatter_pool().len()
-        );
-        assert_eq!(
-            db.persisted_string_arena_len.load(Ordering::Acquire),
-            restored.interned_string_count()
-        );
+        assert_eq!(db.watermark_lens().0, restored.frontmatter_pool().len());
+        assert_eq!(db.watermark_lens().1, restored.interned_string_count());
         assert_eq!(restored.backlink_sources("note2.md"), vec!["note1.md"]);
         assert!(restored.tag_counts().iter().any(|(t, _, _)| t == "tag1"));
         assert!(restored.tag_counts().iter().any(|(t, _, _)| t == "tag2"));
@@ -2647,12 +2653,15 @@ mod tests {
     fn non_contiguous_pool_ids_fail_closed_without_large_allocation() {
         let tmp = NamedTempFile::new().unwrap();
         let db = VaultDb::open_or_create(tmp.path()).unwrap();
-        let write_txn = db.db.lock().begin_write().unwrap();
         {
-            let mut table = write_txn.open_table(FRONTMATTER_POOL_TABLE).unwrap();
-            table.insert(u32::MAX, "corrupt").unwrap();
+            let guard = db.inner.lock();
+            let write_txn = guard.db.begin_write().unwrap();
+            {
+                let mut table = write_txn.open_table(FRONTMATTER_POOL_TABLE).unwrap();
+                table.insert(u32::MAX, "corrupt").unwrap();
+            }
+            write_txn.commit().unwrap();
         }
-        write_txn.commit().unwrap();
 
         let error = db.populate_vault(&mut crate::Vault::new()).unwrap_err();
         assert!(matches!(
@@ -2671,7 +2680,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
 
         let pool_len = |db: &VaultDb| -> u64 {
-            let txn = db.db.lock().begin_read().unwrap();
+            let guard = db.inner.lock();
+            let txn = guard.db.begin_read().unwrap();
             let table = txn.open_table(FRONTMATTER_POOL_TABLE).unwrap();
             table.len().unwrap()
         };
@@ -2743,12 +2753,15 @@ mod tests {
     fn corrupt_short_note_row_returns_error_instead_of_panicking() {
         let tmp = NamedTempFile::new().unwrap();
         let db = VaultDb::open_or_create(tmp.path()).unwrap();
-        let write_txn = db.db.lock().begin_write().unwrap();
         {
-            let mut table = write_txn.open_table(NOTES_METADATA_TABLE).unwrap();
-            table.insert("corrupt.md", &[1u8, 2, 3][..]).unwrap();
+            let guard = db.inner.lock();
+            let write_txn = guard.db.begin_write().unwrap();
+            {
+                let mut table = write_txn.open_table(NOTES_METADATA_TABLE).unwrap();
+                table.insert("corrupt.md", &[1u8, 2, 3][..]).unwrap();
+            }
+            write_txn.commit().unwrap();
         }
-        write_txn.commit().unwrap();
 
         let err = db.populate_vault(&mut crate::Vault::new()).unwrap_err();
         assert!(matches!(err, VaultDbError::Serialization(_)), "got {err}");
@@ -2823,8 +2836,8 @@ mod tests {
 
         db.persist_vault(&vault, dir.path()).unwrap();
         {
-            let guard = db.db.lock();
-            let txn = guard.begin_read().unwrap();
+            let guard = db.inner.lock();
+            let txn = guard.db.begin_read().unwrap();
             let snap = txn.open_table(NOTES_SNAPSHOT_META_TABLE).unwrap();
             assert!(snap.get(SNAPSHOT_CHUNKS_KEY).unwrap().is_some());
             assert_eq!(
@@ -2986,8 +2999,8 @@ mod tests {
         }
         db.persist_vault(&vault, dir.path()).unwrap();
         {
-            let guard = db.db.lock();
-            let txn = guard.begin_read().unwrap();
+            let guard = db.inner.lock();
+            let txn = guard.db.begin_read().unwrap();
             let snap_meta = txn.open_table(NOTES_SNAPSHOT_META_TABLE).unwrap();
             assert!(snap_meta.get(SNAPSHOT_CHUNKS_KEY).unwrap().unwrap().value() > 1);
             let snap_chunks = txn.open_table(NOTES_SNAPSHOT_CHUNKS_TABLE).unwrap();
@@ -3015,12 +3028,12 @@ mod tests {
         let tmp = NamedTempFile::new().unwrap();
         let db = VaultDb::open_or_create(tmp.path()).unwrap();
         assert_eq!(
-            db.persisted_frontmatter_pool_len.load(Ordering::Acquire),
+            db.watermark_lens().0,
             0,
             "fresh db starts with empty pool watermark"
         );
         assert_eq!(
-            db.persisted_string_arena_len.load(Ordering::Acquire),
+            db.watermark_lens().1,
             0,
             "fresh db starts with empty arena watermark"
         );
@@ -3046,14 +3059,8 @@ mod tests {
         )
         .unwrap();
 
-        assert_eq!(
-            db.persisted_frontmatter_pool_len.load(Ordering::Acquire),
-            vault.frontmatter_pool().len()
-        );
-        assert_eq!(
-            db.persisted_string_arena_len.load(Ordering::Acquire),
-            vault.interned_string_count()
-        );
+        assert_eq!(db.watermark_lens().0, vault.frontmatter_pool().len());
+        assert_eq!(db.watermark_lens().1, vault.interned_string_count());
 
         let mut hydrated = crate::Vault::new();
         db.populate_vault(&mut hydrated).unwrap();
@@ -3083,8 +3090,8 @@ mod tests {
         std::fs::write(dir.path().join("a.md"), "placeholder").unwrap();
 
         let persisted_lens = |db: &VaultDb| -> (usize, usize) {
-            let guard = db.db.lock();
-            let read_txn = guard.begin_read().unwrap();
+            let guard = db.inner.lock();
+            let read_txn = guard.db.begin_read().unwrap();
             let pool = read_txn.open_table(FRONTMATTER_POOL_TABLE).unwrap();
             let arena_meta = read_txn.open_table(STRING_ARENA_META_TABLE).unwrap();
             let arena_len = arena_meta
@@ -3115,14 +3122,8 @@ mod tests {
                 vault.interned_string_count()
             )
         );
-        assert_eq!(
-            db.persisted_frontmatter_pool_len.load(Ordering::Acquire),
-            first_lens.0
-        );
-        assert_eq!(
-            db.persisted_string_arena_len.load(Ordering::Acquire),
-            first_lens.1
-        );
+        assert_eq!(db.watermark_lens().0, first_lens.0);
+        assert_eq!(db.watermark_lens().1, first_lens.1);
 
         // Re-saving unchanged symbols appends nothing and leaves watermarks at
         // the persisted lengths.
@@ -3160,26 +3161,18 @@ mod tests {
                 vault.interned_string_count()
             )
         );
-        assert_eq!(
-            db.persisted_frontmatter_pool_len.load(Ordering::Acquire),
-            second_lens.0
-        );
-        assert_eq!(
-            db.persisted_string_arena_len.load(Ordering::Acquire),
-            second_lens.1
-        );
+        assert_eq!(db.watermark_lens().0, second_lens.0);
+        assert_eq!(db.watermark_lens().1, second_lens.1);
 
         drop(db);
         let reopened = VaultDb::open_or_create(db_path).unwrap();
         assert_eq!(
-            reopened
-                .persisted_frontmatter_pool_len
-                .load(Ordering::Acquire),
+            reopened.watermark_lens().0,
             second_lens.0,
             "open seeds watermarks from the persisted pool table"
         );
         assert_eq!(
-            reopened.persisted_string_arena_len.load(Ordering::Acquire),
+            reopened.watermark_lens().1,
             second_lens.1,
             "open seeds watermarks from persisted arena metadata"
         );
@@ -3196,7 +3189,8 @@ mod tests {
         // Corrupt the arena chunk metadata so appending the suffix fails after
         // the pool table has already been written inside the transaction.
         {
-            let write_txn = db.db.lock().begin_write().unwrap();
+            let guard = db.inner.lock();
+            let write_txn = guard.db.begin_write().unwrap();
             {
                 let mut arena_meta = write_txn.open_table(STRING_ARENA_META_TABLE).unwrap();
                 arena_meta.insert(ARENA_CHUNKS_KEY, 1u64).unwrap();
@@ -3219,16 +3213,17 @@ mod tests {
             "got {error}"
         );
         assert_eq!(
-            db.persisted_frontmatter_pool_len.load(Ordering::Acquire),
+            db.watermark_lens().0,
             0,
             "aborted transaction must not advance the pool watermark"
         );
         assert_eq!(
-            db.persisted_string_arena_len.load(Ordering::Acquire),
+            db.watermark_lens().1,
             0,
             "aborted transaction must not advance the arena watermark"
         );
-        let read_txn = db.db.lock().begin_read().unwrap();
+        let guard = db.inner.lock();
+        let read_txn = guard.db.begin_read().unwrap();
         let pool_table = read_txn.open_table(FRONTMATTER_POOL_TABLE).unwrap();
         assert_eq!(
             pool_table.len().unwrap(),

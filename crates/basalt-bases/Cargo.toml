@@ -13,6 +13,7 @@ basalt-types = { path = "../basalt-types" }
 basalt-vault = { path = "../basalt-vault" }
 serde = { version = "1", features = ["derive"] }
 serde_yaml_ng = "0.9"
+tracing = "0.1"
 ts-rs = { version = "10", features = ["serde-compat", "no-serde-warnings"] }
 thiserror = "2"
 

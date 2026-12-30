@@ -199,6 +199,14 @@ impl BaseSessionCache {
     pub(crate) fn clear(&mut self) {
         self.entries.clear();
     }
+
+    #[cfg(test)]
+    pub(crate) fn dirty_paths_for_test(&self) -> Vec<String> {
+        self.entries
+            .iter()
+            .flat_map(|entry| entry.dirty_paths.iter().cloned())
+            .collect()
+    }
 }
 
 fn normalize_paths<I, S>(paths: I) -> Option<Vec<String>>

@@ -25,10 +25,6 @@ mod new_item;
 mod query;
 mod summaries;
 
-pub use basalt_mutate::{
-    parse_row_id, MutatorError, PropertyMutationOp, PropertyTarget, PropertyUndoPayload,
-    RowPropertyRequest,
-};
 pub use catalog::{
     build_catalog, default_order, identity_property, is_source_compatible, resolve_order,
     seed_order, transition_view_for_source, PropertyDescriptor, PropertyGroup, PropertyOrigin,

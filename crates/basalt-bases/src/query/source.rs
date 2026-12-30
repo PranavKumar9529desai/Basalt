@@ -196,7 +196,7 @@ pub(crate) fn scan_note_metadata_props(
     if let Some(blob) = meta.frontmatter() {
         // VaultDb validates blobs on ingest; a malformed in-memory blob stops
         // the property scan without aborting inline-field discovery.
-        let _ = FrontmatterBlob::visit_property_kinds_bytes(blob, pool, |key, kind| {
+        if let Err(error) = FrontmatterBlob::visit_property_kinds_bytes(blob, pool, |key, kind| {
             if has_inline_fields {
                 fm_keys.push(key);
             }
@@ -206,7 +206,12 @@ pub(crate) fn scan_note_metadata_props(
                 key,
                 blob_value_column_kind(kind),
             );
-        });
+        }) {
+            tracing::warn!(
+                %error,
+                "skipping malformed frontmatter blob during Base property scan"
+            );
+        }
     }
     for (raw_key, raw_val) in meta.inline_fields() {
         let raw = raw_key.as_str();

@@ -74,11 +74,11 @@ pub struct NotePropertyMutation {
     #[serde(default)]
     pub expected_line: Option<String>,
     pub property: String,
-    pub op: basalt_bases::PropertyMutationOp,
+    pub op: basalt_mutate::PropertyMutationOp,
     /// Optional write-surface replay hint (undo/redo of inline edits).
     #[ts(optional = nullable)]
     #[serde(default)]
-    pub target: Option<basalt_bases::PropertyTarget>,
+    pub target: Option<basalt_mutate::PropertyTarget>,
 }
 
 #[derive(Debug, Deserialize, ts_rs::TS)]
@@ -139,8 +139,8 @@ impl From<basalt_mutate::MutationSkipCode> for PropertyMutationSkipCode {
     }
 }
 
-impl From<&basalt_bases::MutatorError> for PropertyMutationSkipCode {
-    fn from(error: &basalt_bases::MutatorError) -> Self {
+impl From<&basalt_mutate::MutatorError> for PropertyMutationSkipCode {
+    fn from(error: &basalt_mutate::MutatorError) -> Self {
         basalt_mutate::MutationSkipCode::from(error).into()
     }
 }
@@ -160,7 +160,7 @@ pub struct PropertyMutationSkip {
 #[serde(rename_all = "camelCase")]
 pub struct MutateBasePropertiesResult {
     pub applied: usize,
-    pub undo_entries: Vec<basalt_bases::PropertyUndoPayload>,
+    pub undo_entries: Vec<basalt_mutate::PropertyUndoPayload>,
     pub body_tags_read_only: Vec<BodyTagsReadOnlyNote>,
     pub skipped: Vec<PropertyMutationSkip>,
 }
@@ -178,7 +178,7 @@ struct NoteMutationPlan {
 /// mutations by note never reorders the response.
 struct MutationReport {
     skipped: Vec<Option<PropertyMutationSkip>>,
-    undo: Vec<Option<basalt_bases::PropertyUndoPayload>>,
+    undo: Vec<Option<basalt_mutate::PropertyUndoPayload>>,
     body_tags: BTreeMap<String, Vec<String>>,
 }
 
@@ -248,7 +248,7 @@ fn plan_note_mutations(
             .row_id
             .clone()
             .unwrap_or_else(|| mutation.path.clone());
-        let (file_path, line) = basalt_bases::parse_row_id(&row_id);
+        let (file_path, line) = basalt_mutate::parse_row_id(&row_id);
         if file_path != mutation.path {
             let message = format!("row id '{row_id}' does not belong to '{}'", mutation.path);
             report.skipped[index] = Some(PropertyMutationSkip {
@@ -385,7 +385,7 @@ fn apply_note_mutation(
         .row_id
         .clone()
         .unwrap_or_else(|| mutation.path.clone());
-    let request = basalt_bases::RowPropertyRequest {
+    let request = basalt_mutate::RowPropertyRequest {
         row_id: &row_id,
         property: &mutation.property,
         op: &mutation.op,
@@ -400,11 +400,11 @@ fn apply_note_mutation(
                     .insert(rel_path.to_string(), applied.read_only_body_tags);
             }
             if applied.changed {
-                report.undo[index] = Some(basalt_bases::PropertyUndoPayload {
+                report.undo[index] = Some(basalt_mutate::PropertyUndoPayload {
                     path: rel_path.to_string(),
                     row_id: mutation
                         .row_id
-                        .filter(|id| basalt_bases::parse_row_id(id).1.is_some()),
+                        .filter(|id| basalt_mutate::parse_row_id(id).1.is_some()),
                     expected_line: applied.line_description,
                     target: applied.target,
                     key: applied.key,
@@ -468,11 +468,11 @@ mod tests {
     #[test]
     fn skip_codes_match_mutator_error_codes() {
         let errors = [
-            basalt_bases::MutatorError::ReadOnlyProperty("file.name".to_string()),
-            basalt_bases::MutatorError::StaleRow("gone".to_string()),
-            basalt_bases::MutatorError::InvalidValue("bad".to_string()),
-            basalt_bases::MutatorError::InvalidFrontmatter("bad yaml".to_string()),
-            basalt_bases::MutatorError::EmptyProperty,
+            basalt_mutate::MutatorError::ReadOnlyProperty("file.name".to_string()),
+            basalt_mutate::MutatorError::StaleRow("gone".to_string()),
+            basalt_mutate::MutatorError::InvalidValue("bad".to_string()),
+            basalt_mutate::MutatorError::InvalidFrontmatter("bad yaml".to_string()),
+            basalt_mutate::MutatorError::EmptyProperty,
         ];
         for error in &errors {
             assert_eq!(
@@ -531,7 +531,7 @@ mod tests {
         row_id: Option<&str>,
         expected_line: Option<&str>,
         property: &str,
-        op: basalt_bases::PropertyMutationOp,
+        op: basalt_mutate::PropertyMutationOp,
     ) -> NotePropertyMutation {
         NotePropertyMutation {
             path: path.to_string(),
@@ -574,7 +574,7 @@ mod tests {
                     Some("tasks.md#1"),
                     Some("One"),
                     "description",
-                    basalt_bases::PropertyMutationOp::Set {
+                    basalt_mutate::PropertyMutationOp::Set {
                         value: text("Renamed"),
                     },
                 ),
@@ -583,7 +583,7 @@ mod tests {
                     Some("tasks.md#1"),
                     Some("One"),
                     "status",
-                    basalt_bases::PropertyMutationOp::Set {
+                    basalt_mutate::PropertyMutationOp::Set {
                         value: text("done"),
                     },
                 ),
@@ -630,7 +630,7 @@ mod tests {
                     None,
                     None,
                     "status",
-                    basalt_bases::PropertyMutationOp::Set {
+                    basalt_mutate::PropertyMutationOp::Set {
                         value: text("done"),
                     },
                 ),
@@ -639,7 +639,7 @@ mod tests {
                     None,
                     None,
                     "priority",
-                    basalt_bases::PropertyMutationOp::Set {
+                    basalt_mutate::PropertyMutationOp::Set {
                         value: basalt_types::TypedValue::Number { value: 2.0 },
                     },
                 ),
@@ -648,7 +648,7 @@ mod tests {
                     None,
                     None,
                     "owner",
-                    basalt_bases::PropertyMutationOp::Set { value: text("ada") },
+                    basalt_mutate::PropertyMutationOp::Set { value: text("ada") },
                 ),
             ],
             &state,
@@ -705,7 +705,7 @@ mod tests {
                     None,
                     None,
                     "status",
-                    basalt_bases::PropertyMutationOp::Set {
+                    basalt_mutate::PropertyMutationOp::Set {
                         value: text("done"),
                     },
                 ),
@@ -714,7 +714,7 @@ mod tests {
                     None,
                     None,
                     "status",
-                    basalt_bases::PropertyMutationOp::Set {
+                    basalt_mutate::PropertyMutationOp::Set {
                         value: text("archived"),
                     },
                 ),
@@ -747,7 +747,7 @@ mod tests {
                 None,
                 None,
                 "file.name",
-                basalt_bases::PropertyMutationOp::Set {
+                basalt_mutate::PropertyMutationOp::Set {
                     value: text("nope"),
                 },
             )],

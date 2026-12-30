@@ -20,7 +20,6 @@ use super::{
 pub(crate) struct BinaryAssetRequest {
     pub abs: PathBuf,
     pub expected: ExpectedRev,
-    pub force: bool,
     pub error_noun: &'static str,
 }
 
@@ -29,7 +28,6 @@ impl BinaryAssetRequest {
         Self {
             abs,
             expected: ExpectedRev::Blind,
-            force: false,
             error_noun: "file",
         }
     }
@@ -74,7 +72,7 @@ impl WriteState {
         let _guard = lock.lock();
         let existing = read_existing(&canonical_abs, req.error_noun)?;
         let disk_rev = existing.as_deref().map(compute_md5);
-        cas_check(disk_rev, &req.expected, req.force, &relative_path)?;
+        cas_check(disk_rev, &req.expected, false, &relative_path)?;
         if !self.session_token.is_current() {
             return Err(AppError::Other(
                 "vault session changed before write".to_string(),

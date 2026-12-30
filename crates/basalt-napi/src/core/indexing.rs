@@ -12,8 +12,9 @@ use crate::core::write_choke::{
     apply_derived_state, DerivedNoteDb, DerivedSearchApply, DerivedStateApply,
 };
 use basalt_types::{is_searchable_path, VaultPath};
-use basalt_vault::indexer::{CachedEntryStamp, FileStamp};
-use basalt_vault::{assets_in_sync, prepare_note_batch, reconcile_assets, PreparedNote};
+use basalt_vault::{
+    assets_in_sync, prepare_note_batch, reconcile_assets, CachedEntryStamp, FileStamp, PreparedNote,
+};
 use ignore::{ParallelVisitor, ParallelVisitorBuilder, WalkBuilder, WalkState};
 use serde::Serialize;
 
@@ -44,8 +45,8 @@ pub(crate) fn index_walk_threads() -> usize {
 /// Install the vault's `SearchState` into `slot` when it is missing — the
 /// single owner of search installation for every indexing entry point (cold
 /// boot loader, cold `set_vault`, `reindex_vault`, mtime-sync recovery).
-/// `open_fast` is a cheap persisted-index open (<10 ms at 25k), so installing
-/// here instead of at each caller keeps the failure path in one place.
+/// `open_fast` is a cheap persisted-index open, so installing here instead
+/// of at each caller keeps the failure path in one place.
 ///
 /// Returns false when the open failed. Callers that feed tantivy must stop in
 /// that case: every feed site is `if let Some(..)` guarded, so feeding a
@@ -1323,7 +1324,7 @@ mod tests {
         let vault = basalt_vault::Vault::new();
         db.apply_batch(
             &vault,
-            basalt_vault::db::DbBatch {
+            basalt_vault::DbBatch {
                 upserts: &upserts,
                 ..Default::default()
             },
