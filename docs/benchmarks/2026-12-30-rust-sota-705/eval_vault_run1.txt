@@ -1,0 +1,171 @@
+============================================================
+Basalt Search Benchmark & Scoring Validation
+Target Vault: /home/pranav/Documents/temp_vault_1
+============================================================
+[1/4] Building in-memory vault tree & metadata...
+      Indexed 25039 notes in 196.31ms (Vault Graph Arena RSS: 19.79 MB)
+[2/4] Indexing into Tantivy...
+      Indexing complete in 0.95s (26468.9 notes/sec)
+      Index disk footprint: 31.19 MB (32705839 bytes)
+      Peak RSS during bulk indexing (Vault Arena + Tantivy Writer): 245.97 MB
+
+[3/4] Validating search queries & BM25 scoring...
+
+------------------------------------------------------------
+Query: "ARC"
+Total Matching Documents: 23010 (returned top 5, query time: 3.928ms)
+
+  #1: [Elit Quidem Architecto Aliquip Iusto Modi Iusto Officia Dicta Sapiente.md] (score: 7.000, matches: 2)
+      [1] Line 0: § "Title"
+          "Elit Quidem Architecto Aliquip Iusto Modi Iusto Officia Dicta Sapiente"
+      [2] Line 16: § "<No heading>"
+          "...tium doloremque laudantium totam rem aperiam eaque ipsa quae. Ab illo inventore veritat"
+
+  #2: [Quos Architecto Sit Soluta Quas.md] (score: 7.000, matches: 5)
+      [1] Line 0: § "Title"
+          "Quos Architecto Sit Soluta Quas"
+      [2] Line 1: § "<No heading>"
+          "...ntium doloremque laudantium totam rem aperiam eaque ipsa quae. Ab illo inventore verita"
+      [3] Line 7: § "<No heading>"
+          "...ntium doloremque laudantium totam rem aperiam. Eaque ipsa quae ab illo inventore verita"
+
+  #3: [Ex Adipisci Corporis Architecto Nisi Laborum Aliquip Qui Nulla.md] (score: 7.000, matches: 3)
+      [1] Line 0: § "Title"
+          "Ex Adipisci Corporis Architecto Nisi Laborum Aliquip Qui Nulla"
+      [2] Line 16: § "<No heading>"
+          "...antium doloremque laudantium totam rem aperiam eaque ipsa quae ab illo inventore verita"
+      [3] Line 22: § "<No heading>"
+          "Eaque ipsa quae ab illo inventore veritatis et. Quasi architecto beatae vitae dicta sunt e"
+
+  #4: [Tempori Architecto Repellendus Ex Velit.md] (score: 7.000, matches: 6)
+      [1] Line 0: § "Title"
+          "Tempori Architecto Repellendus Ex Velit"
+      [2] Line 3: § "<No heading>"
+          "cssclass: archive"
+      [3] Line 12: § "<No heading>"
+          "...tium doloremque laudantium totam rem aperiam. Eaque ipsa quae ab illo inventore veritat"
+
+  #5: [Corrupti Necessitatibus Facere Architecto Ut Reprehenderit Saepe.md] (score: 7.000, matches: 6)
+      [1] Line 0: § "Title"
+          "Corrupti Necessitatibus Facere Architecto Ut Reprehenderit Saepe"
+      [2] Line 15: § "<No heading>"
+          "...ntium doloremque laudantium totam rem. Aperiam eaque ipsa quae ab illo inventore verita"
+      [3] Line 17: § "<No heading>"
+          "...optio cumque. Nihil impedit quo minus id quod maxime placeat facere possimus omnis. [[U"
+
+------------------------------------------------------------
+Query: "FastAPI"
+Total Matching Documents: 0 (returned top 0, query time: 5.355ms)
+
+------------------------------------------------------------
+Query: ":d Water"
+Total Matching Documents: 0 (returned top 0, query time: 5.412ms)
+
+------------------------------------------------------------
+Query: ":d ASCII"
+Total Matching Documents: 0 (returned top 0, query time: 5.433ms)
+
+------------------------------------------------------------
+Query: ":d"
+Total Matching Documents: 10 (returned top 5, query time: 0.245ms)
+
+  #1: [test drawing the last.excalidraw.md] (score: 8.777, matches: 0)
+
+  #2: [test drawing.excalidraw.md] (score: 8.777, matches: 0)
+
+  #3: [ExcaldiDraw best.excalidraw.md] (score: 8.777, matches: 0)
+
+  #4: [Smoke-Sample-Transclusion.excalidraw.md] (score: 8.777, matches: 0)
+
+  #5: [Untitled.excalidraw.md] (score: 8.777, matches: 0)
+
+------------------------------------------------------------
+Query: ":c Workout"
+Total Matching Documents: 0 (returned top 0, query time: 4.981ms)
+
+------------------------------------------------------------
+Query: ":c Goal"
+Total Matching Documents: 0 (returned top 0, query time: 5.025ms)
+
+------------------------------------------------------------
+Query: ":c"
+Total Matching Documents: 12 (returned top 5, query time: 0.231ms)
+
+  #1: [new canvas.canvas] (score: 8.603, matches: 0)
+
+  #2: [new terst canvas.canvas] (score: 8.603, matches: 0)
+
+  #3: [Untitled 7.canvas] (score: 8.603, matches: 0)
+
+  #4: [Untitled.canvas] (score: 8.603, matches: 0)
+
+  #5: [Untitled 2.canvas] (score: 8.603, matches: 0)
+
+------------------------------------------------------------
+Query: ":b future"
+Total Matching Documents: 0 (returned top 0, query time: 7.889ms)
+
+------------------------------------------------------------
+Query: ":b"
+Total Matching Documents: 3 (returned top 3, query time: 0.202ms)
+
+  #1: [Untitled 1.md] (score: 9.875, matches: 0)
+
+  #2: [Untitled 2.md] (score: 9.875, matches: 0)
+
+  #3: [test board.kanban.md] (score: 9.875, matches: 0)
+
+------------------------------------------------------------
+Query: "task-todo:Gym"
+Total Matching Documents: 0 (returned top 0, query time: 2.002ms)
+
+------------------------------------------------------------
+Query: ":m ARC"
+Total Matching Documents: 23010 (returned top 5, query time: 3.514ms)
+
+  #1: [Elit Quidem Architecto Aliquip Iusto Modi Iusto Officia Dicta Sapiente.md] (score: 7.001, matches: 2)
+      [1] Line 0: § "Title"
+          "Elit Quidem Architecto Aliquip Iusto Modi Iusto Officia Dicta Sapiente"
+      [2] Line 16: § "<No heading>"
+          "...tium doloremque laudantium totam rem aperiam eaque ipsa quae. Ab illo inventore veritat"
+
+  #2: [Quos Architecto Sit Soluta Quas.md] (score: 7.001, matches: 5)
+      [1] Line 0: § "Title"
+          "Quos Architecto Sit Soluta Quas"
+      [2] Line 1: § "<No heading>"
+          "...ntium doloremque laudantium totam rem aperiam eaque ipsa quae. Ab illo inventore verita"
+      [3] Line 7: § "<No heading>"
+          "...ntium doloremque laudantium totam rem aperiam. Eaque ipsa quae ab illo inventore verita"
+
+  #3: [Ex Adipisci Corporis Architecto Nisi Laborum Aliquip Qui Nulla.md] (score: 7.001, matches: 3)
+      [1] Line 0: § "Title"
+          "Ex Adipisci Corporis Architecto Nisi Laborum Aliquip Qui Nulla"
+      [2] Line 16: § "<No heading>"
+          "...antium doloremque laudantium totam rem aperiam eaque ipsa quae ab illo inventore verita"
+      [3] Line 22: § "<No heading>"
+          "Eaque ipsa quae ab illo inventore veritatis et. Quasi architecto beatae vitae dicta sunt e"
+
+  #4: [Tempori Architecto Repellendus Ex Velit.md] (score: 7.001, matches: 6)
+      [1] Line 0: § "Title"
+          "Tempori Architecto Repellendus Ex Velit"
+      [2] Line 3: § "<No heading>"
+          "cssclass: archive"
+      [3] Line 12: § "<No heading>"
+          "...tium doloremque laudantium totam rem aperiam. Eaque ipsa quae ab illo inventore veritat"
+
+  #5: [Corrupti Necessitatibus Facere Architecto Ut Reprehenderit Saepe.md] (score: 7.001, matches: 6)
+      [1] Line 0: § "Title"
+          "Corrupti Necessitatibus Facere Architecto Ut Reprehenderit Saepe"
+      [2] Line 15: § "<No heading>"
+          "...ntium doloremque laudantium totam rem. Aperiam eaque ipsa quae ab illo inventore verita"
+      [3] Line 17: § "<No heading>"
+          "...optio cumque. Nihil impedit quo minus id quod maxime placeat facere possimus omnis. [[U"
+
+============================================================
+Benchmark & Scoring Summary:
+- Total Notes: 25039
+- Index Disk Size: 31.19 MB
+- Peak RSS Memory: 242.33 MB
+- Enclosing Headings: Correctly extracted on all matching lines.
+- BM25 Scoring: Ranked titles & high-density files at the top.
+============================================================

@@ -58,57 +58,60 @@ Claims must come from those archives, not from this summary.
 - **No Obsidian head-to-head** benchmark is committed in the repo yet, so this
   page makes no “N× faster than Obsidian” claim.
 
-## Latest Rust backend archive (2026-12-30, Spec #694)
+## Latest Rust backend archive (2026-12-30, Spec #705 Phase 2)
 
 The latest Rust-engine archive is
-[`2026-12-30-rust-sota-694-report.md`](https://github.com/PranavKumar9529desai/Basalt/blob/main/docs/benchmarks/2026-12-30-rust-sota-694-report.md)
+[`2026-12-30-rust-sota-705-report.md`](https://github.com/PranavKumar9529desai/Basalt/blob/main/docs/benchmarks/2026-12-30-rust-sota-705-report.md)
 (raw runs and SHA-256 checksums under
-[`docs/benchmarks/2026-12-30-rust-sota-694/`](https://github.com/PranavKumar9529desai/Basalt/tree/main/docs/benchmarks/2026-12-30-rust-sota-694/))
-on post-review commit `51f6106f2` (Spec #694, Waves 0–5: `#695`–`#704`): Cargo
+[`docs/benchmarks/2026-12-30-rust-sota-705/`](https://github.com/PranavKumar9529desai/Basalt/tree/main/docs/benchmarks/2026-12-30-rust-sota-705/),
+following Phase 1 [`2026-12-30-rust-sota-694-report.md`](https://github.com/PranavKumar9529desai/Basalt/blob/main/docs/benchmarks/2026-12-30-rust-sota-694-report.md))
+on commit `4fedca423` (Spec #705, Tracks A–C: `#706`–`#708`): Cargo
 `--release` (`lto = "fat"`), serial multi-run measurements on `temp_vault_1`
 (25,039 notes, 362,946 graph edges, 138.20 MB raw Markdown). Every measured
-Rust backend surface improved against the `1fc9ce478` baseline:
+surface improves over the `1fc9ce478` baseline; against Phase 1 (`51f6106f2`),
+Phase 2 is a deliberate **trade** that halves cold indexing and pushes Vault
+RSS below 20 MB while trading transient 8-thread bulk writer RSS and `VaultDb`
+v10 disk size (`StringArena` persisted for zero-reintern warm hydration):
 
 <StatGrid
   stats={[
     {
-      value: "28.7–29.4 MB",
+      value: "19.3–19.7 MB",
       label: "Vault net RSS (25k)",
-      detail: "Down from 76.2–76.8 MB (−62%) via flat arenas, CSR graph, and compact layouts",
+      detail: "Down from 76.2–76.8 MB (−74.5%) via unified NodeId symbols & packed arenas",
     },
     {
-      value: "342–358 ms",
+      value: "184–234 ms",
       label: "Cold vault parse (25k)",
-      detail: "Down from 700–1,094 ms (~70k notes/s); serial extract_metadata 78–80 ms",
+      detail: "Median 193.6 ms (~130k notes/s), down from 700–1,094 ms via streaming FM & simdutf8",
     },
     {
-      value: "2.42 s",
+      value: "0.95–1.13 s",
       label: "Tantivy cold index",
-      detail: "Down from 8.71 s (3.60× faster, 10.35k notes/s); index disk 63.2 → 30.0 MB",
+      detail: "Down from 8.71 s (7.7–9.2× faster, 22k–26.5k notes/s) via cached stemming & 8 bulk threads",
     },
     {
-      value: "0.50–0.52 ms",
-      label: "Scoped task search",
-      detail: "task-todo:Gym down from 225–353 ms (431×–704× faster) via index pushdown",
+      value: "20.5–23.4 ms",
+      label: "Warm redb hydration",
+      detail: "Down from 264–554 ms (11–26× faster) via VaultDb v10 direct NodeId arenas",
     },
   ]}
 />
 
-| Rust surface (25k heavily linked, `--release`) | Baseline (`1fc9ce478`) | Final (`51f6106f2`, min–max) | Verdict |
-| --- | --- | --- | --- |
-| **Serial `extract_metadata` (25,027 `.md`)** | `299 ms` | `78–80 ms` (`n=2`) | Improved (3.7–3.8×) |
-| **Cold `index_directory`** | `700–1,094 ms` | `342.3–358.0 ms` (`n=4`) | Improved (2.0–3.2×) |
-| **Vault net RSS (`vault_profile`)** | `76.2–76.8 MB` | `28.68–29.35 MB` (`n=3`) | Improved (−62%) |
-| **Tantivy cold index (`eval_vault`)** | `8,710 ms` / `63.18 MB` | `2,420 ms` / `30.01 MB` (`n=2`) | Improved (3.60× / −52.5%) |
-| **Peak bulk indexing RSS (`eval_vault`)** | `247.39 MB` | `146.46–163.77 MB` (`n=2`) | Improved (−84 to −101 MB) |
-| **Scoped search (`task-todo:Gym`)** | `225.0 ms` (`352.9 ms` pre-Wave 2) | `0.501–0.522 ms` (`n=2`) | Improved (431×–704×) |
-| **Warm hydration (`populate_vault_redb`)** | `264–554 ms` | `33.31–37.57 ms` (`n=3`) | Improved (7.0–16.6×) |
-| **`VaultDb` v9 persist / disk (`postcard`)** | `417.9 ms` / `32.64 MB` | `86.68–89.70 ms` / `16.57 MB` (`n=3`) | Improved (4.7–4.8× / −49.2%) |
-| **`build_flat_tree` / `build_warm_flat_tree`** | `323.0 ms` / `235.8 ms` | `14.51–15.30 ms` / `11.16–12.94 ms` (`n=3`) | Improved (18–22×) |
-| **`build_graph_snapshot` (25k / 363k edges)** | `551.1 ms` | `24.03–26.27 ms` (`n=3`) | Improved (21–23×) |
-| **Tier 1 cold boot sync (`fast_scan` + `open_fast`)** | *not paired at `1fc9ce478`* | `49.98–51.80 ms` (`n=2`) | `< 55 ms` sync paint budget |
-| **Graph physics (`layout/25000` / `step_tagged/25000`)** | `18.27 ms` / `37.68 ms` | `9.92 ms` / `7.30 ms` (Wave 5a Criterion) | Improved (−45.7% / −80.6%) |
-| **Bases (`filter_and_sort` / `single_file_delta`)** | `84.88 ms` / `18.21 ms` | `40.76 ms` / `2.44 ms` (Wave 5d Criterion) | Improved (−52.0% / −86.6%) |
+| Rust surface (25k heavily linked, `--release`) | Baseline (`1fc9ce478`) | Phase 1 (`51f6106f2`) | Phase 2 (`4fedca423`, min–max) | Verdict vs Phase 1 |
+| --- | --- | --- | --- | --- |
+| **Vault net RSS (`vault_profile`)** | `76.2–76.8 MB` | `28.68–29.35 MB` | `19.26–19.70 MB` (`n=3`, USS `18.93–19.37 MB`) | Improved (−33%) |
+| **Cold `index_directory`** | `700–1,094 ms` | `342.3–358.0 ms` | `184–233.9 ms` (`n=7`, median `193.6 ms`) | Improved (~1.8×) |
+| **Tantivy cold index (`eval_vault`)** | `8,710 ms` / `63.18 MB` | `2,420 ms` / `30.01 MB` | `0.95–1.13 s` / `31.19–31.30 MB` (`n=2`) | Improved time (2.1–2.5×) / disk +1.2 MB |
+| **Peak bulk indexing RSS (`eval_vault`)** | `247.39 MB` | `146.46–163.77 MB` | `245.97–246.80 MB` (`n=2`, transient 8-thread writer) | Trade (+83–100 MB transient; 1-thread steady-state restored) |
+| **Scoped search (`task-todo:Gym`)** | `225.0 ms` (`352.9 ms` pre-Wave 2) | `0.501–0.522 ms` | `2.002–2.007 ms` (`n=2`, 8 unmerged segments) | Trade (+1.5 ms; still 112–176× faster than baseline) |
+| **Warm hydration (`populate_vault_redb`)** | `264–554 ms` | `33.31–37.57 ms` | `20.45–23.40 ms` (`n=3`) | Improved (~1.6×) |
+| **`VaultDb` persist / disk** | `417.9 ms` / `32.64 MB` | `86.68–89.70 ms` / `16.57 MB` (v9) | `102.28–103.45 ms` / `32.64 MB` (`n=3`, v10) | Trade (persists unified `StringArena`) |
+| **`build_flat_tree` / `build_warm_flat_tree`** | `323.0 ms` / `235.8 ms` | `14.51–15.30 ms` / `11.16–12.94 ms` | `18.48–21.86 ms` / `16.24–16.89 ms` (`n=3`) | Trade (+4–6 ms; still 14–17× faster than baseline) |
+| **`build_graph_snapshot` (25k / 363k edges)** | `551.1 ms` | `24.03–26.27 ms` | `32.08–32.57 ms` (`n=3`) | Trade (+6–8 ms; still 17× faster than baseline) |
+| **Tier 1 cold boot sync (`fast_scan` + `open_fast`)** | *not paired at `1fc9ce478`* | `49.98–51.80 ms` | `56.37–57.67 ms` (`n=2`) | Slightly slower (+5–6 ms) |
+| **Graph physics (`layout/25000` / `step_tagged/25000`)** | `18.27 ms` / `37.68 ms` | `9.92 ms` / `7.30 ms` (Wave 5a Criterion) | *unchanged in Phase 2* | Preserved |
+| **Bases (`filter_and_sort` / `single_file_delta`)** | `84.88 ms` / `18.21 ms` | `40.76 ms` / `2.44 ms` (Wave 5d Criterion) | *unchanged in Phase 2* | Preserved |
 
 Note: these are Rust-engine `--release` harness runs (`vault_profile`,
 `measure_parse`, `eval_vault`, `measure_boot`, and Criterion), separate from

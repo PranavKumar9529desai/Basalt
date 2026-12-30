@@ -1,0 +1,39 @@
+{
+  "assets_count": 1,
+  "db_expansion_ratio_pct": 23.616272179391824,
+  "db_size_bytes": 34222080,
+  "db_size_mb": 32.63671875,
+  "flat_tree_stats": {
+    "fast_nodes": 25041,
+    "nodes": 25041,
+    "warm_nodes": 25041
+  },
+  "graph_stats": {
+    "edges": 362946,
+    "nodes": 25247
+  },
+  "markdown_files_on_disk": 25027,
+  "memory_mb": {
+    "initial_pss": 2.0576171875,
+    "initial_rss": 3.796875,
+    "initial_uss": 2.03125,
+    "net_index_rss": 19.69921875,
+    "net_index_uss": 19.37109375,
+    "post_index_pss": 21.4375,
+    "post_index_rss": 23.49609375,
+    "post_index_uss": 21.40234375
+  },
+  "notes_count": 25039,
+  "raw_markdown_bytes": 144908899,
+  "raw_markdown_mb": 138.19589519500732,
+  "timings_ms": {
+    "build_flat_tree": 20.725075999999998,
+    "build_warm_flat_tree": 16.753332999999998,
+    "cold_index": 197.04287200000002,
+    "fast_scan_flat_tree": 46.20683,
+    "graph_snapshot": 32.570659,
+    "persist_vault_redb": 102.282951,
+    "populate_vault_redb": 23.395985
+  },
+  "vault_path": "/home/pranav/Documents/temp_vault_1"
+}

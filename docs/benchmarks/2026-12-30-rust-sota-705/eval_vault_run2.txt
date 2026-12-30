@@ -1,0 +1,175 @@
+============================================================
+Basalt Search Benchmark & Scoring Validation
+Target Vault: /home/pranav/Documents/temp_vault_1
+============================================================
+[1/4] Building in-memory vault tree & metadata...
+      Indexed 25039 notes in 236.78ms (Vault Graph Arena RSS: 19.70 MB)
+[2/4] Indexing into Tantivy...
+      Indexing complete in 1.13s (22213.7 notes/sec)
+      Index disk footprint: 31.30 MB (32819844 bytes)
+      Peak RSS during bulk indexing (Vault Arena + Tantivy Writer): 246.80 MB
+
+[3/4] Validating search queries & BM25 scoring...
+
+------------------------------------------------------------
+Query: "ARC"
+Total Matching Documents: 23010 (returned top 5, query time: 4.127ms)
+
+  #1: [Duis Necessitatibus Architecto Aliquam Explicabo Omnis Sed Tempora Velit.md] (score: 7.000, matches: 4)
+      [1] Line 0: § "Title"
+          "Duis Necessitatibus Architecto Aliquam Explicabo Omnis Sed Tempora Velit"
+      [2] Line 15: § "<No heading>"
+          "...antium doloremque laudantium totam rem aperiam eaque ipsa quae ab illo inventore verita"
+      [3] Line 21: § "<No heading>"
+          "...ntium doloremque laudantium totam. Rem aperiam eaque ipsa quae ab illo inventore verita"
+
+  #2: [Voluptatem Similique Et Architecto Nisi Modi Omnis Earum Aperiam At.md] (score: 7.000, matches: 4)
+      [1] Line 0: § "Title"
+          "Voluptatem Similique Et Architecto Nisi Modi Omnis Earum Aperiam At"
+      [2] Line 16: § "<No heading>"
+          "...ntium doloremque laudantium totam rem. Aperiam eaque ipsa quae ab illo inventore verita"
+      [3] Line 22: § "<No heading>"
+          "...ntium doloremque laudantium totam rem aperiam. Eaque ipsa quae ab illo inventore verita"
+
+  #3: [Laborum Nam Veritatis Architecto Natus Excepteur Ullam Qui Sequi Iste.md] (score: 7.000, matches: 5)
+      [1] Line 0: § "Title"
+          "Laborum Nam Veritatis Architecto Natus Excepteur Ullam Qui Sequi Iste"
+      [2] Line 18: § "<No heading>"
+          "...ntium doloremque laudantium totam rem aperiam eaque ipsa quae ab. Illo inventore verita"
+      [3] Line 22: § "<No heading>"
+          "...ntium doloremque laudantium totam rem aperiam eaque ipsa quae ab illo inventore. Verita"
+
+  #4: [Ipsum Voluptate Architecto Possimus Laboriosam Enim Consectetur Voluptas Quaerat.md] (score: 7.000, matches: 5)
+      [1] Line 0: § "Title"
+          "Ipsum Voluptate Architecto Possimus Laboriosam Enim Consectetur Voluptas Quaerat"
+      [2] Line 15: § "<No heading>"
+          "...ntium doloremque laudantium totam rem aperiam eaque ipsa quae ab. Illo inventore verita"
+      [3] Line 19: § "<No heading>"
+          "...ntium doloremque laudantium totam. Rem aperiam eaque ipsa quae ab illo inventore verita"
+
+  #5: [Qui Architecto Est Qui In Occaecat Ut Nemo Facere Est.md] (score: 7.000, matches: 3)
+      [1] Line 0: § "Title"
+          "Qui Architecto Est Qui In Occaecat Ut Nemo Facere Est"
+      [2] Line 16: § "<No heading>"
+          "...tium doloremque laudantium totam. Rem aperiam eaque ipsa quae ab illo inventore veritat"
+      [3] Line 18: § "<No heading>"
+          "...ntium doloremque laudantium totam rem aperiam eaque ipsa quae ab. Illo inventore verita"
+
+------------------------------------------------------------
+Query: "FastAPI"
+Total Matching Documents: 0 (returned top 0, query time: 5.473ms)
+
+------------------------------------------------------------
+Query: ":d Water"
+Total Matching Documents: 0 (returned top 0, query time: 5.570ms)
+
+------------------------------------------------------------
+Query: ":d ASCII"
+Total Matching Documents: 0 (returned top 0, query time: 5.806ms)
+
+------------------------------------------------------------
+Query: ":d"
+Total Matching Documents: 10 (returned top 5, query time: 0.255ms)
+
+  #1: [Untitled.excalidraw.md] (score: 8.777, matches: 0)
+
+  #2: [new drawing 2.excalidraw.md] (score: 8.777, matches: 0)
+
+  #3: [test drawing the last.excalidraw.md] (score: 8.777, matches: 0)
+
+  #4: [Untitled 5.excalidraw.md] (score: 8.777, matches: 0)
+
+  #5: [test drawing.excalidraw.md] (score: 8.777, matches: 0)
+
+------------------------------------------------------------
+Query: ":c Workout"
+Total Matching Documents: 0 (returned top 0, query time: 5.497ms)
+
+------------------------------------------------------------
+Query: ":c Goal"
+Total Matching Documents: 0 (returned top 0, query time: 5.353ms)
+
+------------------------------------------------------------
+Query: ":c"
+Total Matching Documents: 12 (returned top 5, query time: 0.225ms)
+
+  #1: [Untitled 6.canvas] (score: 8.603, matches: 0)
+
+  #2: [Untitled.canvas] (score: 8.603, matches: 0)
+
+  #3: [Untitled 1.canvas] (score: 8.603, matches: 0)
+
+  #4: [Untitled 2.canvas] (score: 8.603, matches: 0)
+
+  #5: [Untitled 3.canvas] (score: 8.603, matches: 0)
+
+------------------------------------------------------------
+Query: ":b future"
+Total Matching Documents: 0 (returned top 0, query time: 8.277ms)
+
+------------------------------------------------------------
+Query: ":b"
+Total Matching Documents: 3 (returned top 3, query time: 0.185ms)
+
+  #1: [test board.kanban.md] (score: 9.875, matches: 0)
+
+  #2: [Untitled 2.md] (score: 9.875, matches: 0)
+
+  #3: [Untitled 1.md] (score: 9.875, matches: 0)
+
+------------------------------------------------------------
+Query: "task-todo:Gym"
+Total Matching Documents: 0 (returned top 0, query time: 2.007ms)
+
+------------------------------------------------------------
+Query: ":m ARC"
+Total Matching Documents: 23010 (returned top 5, query time: 3.491ms)
+
+  #1: [Duis Necessitatibus Architecto Aliquam Explicabo Omnis Sed Tempora Velit.md] (score: 7.001, matches: 4)
+      [1] Line 0: § "Title"
+          "Duis Necessitatibus Architecto Aliquam Explicabo Omnis Sed Tempora Velit"
+      [2] Line 15: § "<No heading>"
+          "...antium doloremque laudantium totam rem aperiam eaque ipsa quae ab illo inventore verita"
+      [3] Line 21: § "<No heading>"
+          "...ntium doloremque laudantium totam. Rem aperiam eaque ipsa quae ab illo inventore verita"
+
+  #2: [Voluptatem Similique Et Architecto Nisi Modi Omnis Earum Aperiam At.md] (score: 7.001, matches: 4)
+      [1] Line 0: § "Title"
+          "Voluptatem Similique Et Architecto Nisi Modi Omnis Earum Aperiam At"
+      [2] Line 16: § "<No heading>"
+          "...ntium doloremque laudantium totam rem. Aperiam eaque ipsa quae ab illo inventore verita"
+      [3] Line 22: § "<No heading>"
+          "...ntium doloremque laudantium totam rem aperiam. Eaque ipsa quae ab illo inventore verita"
+
+  #3: [Laborum Nam Veritatis Architecto Natus Excepteur Ullam Qui Sequi Iste.md] (score: 7.001, matches: 5)
+      [1] Line 0: § "Title"
+          "Laborum Nam Veritatis Architecto Natus Excepteur Ullam Qui Sequi Iste"
+      [2] Line 18: § "<No heading>"
+          "...ntium doloremque laudantium totam rem aperiam eaque ipsa quae ab. Illo inventore verita"
+      [3] Line 22: § "<No heading>"
+          "...ntium doloremque laudantium totam rem aperiam eaque ipsa quae ab illo inventore. Verita"
+
+  #4: [Ipsum Voluptate Architecto Possimus Laboriosam Enim Consectetur Voluptas Quaerat.md] (score: 7.001, matches: 5)
+      [1] Line 0: § "Title"
+          "Ipsum Voluptate Architecto Possimus Laboriosam Enim Consectetur Voluptas Quaerat"
+      [2] Line 15: § "<No heading>"
+          "...ntium doloremque laudantium totam rem aperiam eaque ipsa quae ab. Illo inventore verita"
+      [3] Line 19: § "<No heading>"
+          "...ntium doloremque laudantium totam. Rem aperiam eaque ipsa quae ab illo inventore verita"
+
+  #5: [Qui Architecto Est Qui In Occaecat Ut Nemo Facere Est.md] (score: 7.001, matches: 3)
+      [1] Line 0: § "Title"
+          "Qui Architecto Est Qui In Occaecat Ut Nemo Facere Est"
+      [2] Line 16: § "<No heading>"
+          "...tium doloremque laudantium totam. Rem aperiam eaque ipsa quae ab illo inventore veritat"
+      [3] Line 18: § "<No heading>"
+          "...ntium doloremque laudantium totam rem aperiam eaque ipsa quae ab. Illo inventore verita"
+
+============================================================
+Benchmark & Scoring Summary:
+- Total Notes: 25039
+- Index Disk Size: 31.30 MB
+- Peak RSS Memory: 243.41 MB
+- Enclosing Headings: Correctly extracted on all matching lines.
+- BM25 Scoring: Ranked titles & high-density files at the top.
+============================================================

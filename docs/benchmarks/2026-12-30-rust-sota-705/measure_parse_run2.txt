@@ -1,0 +1,4 @@
+disk read 25027 files to string: 151 ms  (144908899 bytes / 138.2 MB)
+extract_metadata over 25027 docs: 100 ms
+parse_frontmatter over 25027 docs: 264 ms
+index_directory (full vault parse): 184 ms  (25039 notes)

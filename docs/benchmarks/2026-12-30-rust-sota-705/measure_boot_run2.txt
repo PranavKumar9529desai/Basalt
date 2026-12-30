@@ -1,0 +1,19 @@
+============================================================
+  Two-Tier Boot Benchmark for: /home/pranav/Documents/temp_vault_1
+============================================================
+
+[Tier 1: Cold Boot - Synchronous Path]
+  1. fast_scan_flat_tree:    53.19 ms  (25041 entries)
+  2. search open_fast:        4.48 ms  (25040 note paths)
+  -> Tier 1 Cold Boot Total: 57.67 ms  (Window paints immediately!)
+
+[Tier 2: Background Progressive Ingestion (Parallel Rayon)]
+  Full vault parse (Rayon): 193.55 ms  (25039 notes, 129367 notes/sec)
+
+[Tier 1: Warm Boot - redb Cache Hit]
+  1. VaultDb populate_vault:  21.01 ms  (25039 notes in cache)
+  2. fast_scan_flat_tree:    49.57 ms
+
+thread 'main' (510199) panicked at crates/basalt-search/examples/measure_boot.rs:107:66:
+search fast open: Tantivy(LockFailure(LockBusy, Some("Failed to acquire index lock. If you are using a regular directory, this means there is already an `IndexWriter` working on this `Directory`, in this process or in a different process.")))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
