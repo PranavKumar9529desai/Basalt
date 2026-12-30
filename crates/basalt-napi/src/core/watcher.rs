@@ -7,6 +7,10 @@ use basalt_vault::watcher::VaultWatcher;
 
 use crate::app_state::AppState;
 use crate::core::session::VaultSession;
+use crate::core::write_choke::{
+    apply_derived_state, DerivedNoteDb, DerivedNoteRow, DerivedSearchApply, DerivedSearchUpdate,
+    DerivedStateApply,
+};
 
 /// Periodically flushes pending search index updates (Tantivy commits).
 ///
@@ -264,8 +268,9 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
     let has_live_note_changes = !prepared_notes.is_empty() || !live_removals.is_empty();
 
     if has_notes || has_assets || has_dirs {
-        {
+        let revision_span = {
             let mut vault = ctx.write_state.vault.write();
+            let revision_from = vault.graph_revision();
             let _app_guard = ctx.change_publisher.suspend_app();
             vault.begin_note_batch();
             for dir in &classified.dir_upserts {
@@ -315,27 +320,8 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
             if (has_assets || links_changed) && relationships_complete {
                 vault.asset_index.mark_relationships_complete();
             }
-        }
-        if has_live_note_changes {
-            let session = ctx.write_state.session.upgrade();
-            for note in &prepared_notes {
-                ctx.write_state.body_cache.invalidate(&note.path);
-                if let Some(session) = session.as_ref() {
-                    session.bump_note_revision(&note.path);
-                }
-            }
-            for path in &classified.removals {
-                if live_removals.contains(path.as_str()) {
-                    ctx.write_state.body_cache.invalidate(path);
-                    if let Some(session) = session.as_ref() {
-                        session.bump_note_revision(path);
-                    }
-                }
-            }
-            ctx.write_state
-                .body_revision
-                .fetch_add(1, std::sync::atomic::Ordering::AcqRel);
-        }
+            (revision_from, vault.graph_revision())
+        };
         if !live_removals.is_empty() || !live_asset_removals.is_empty() {
             if let Some(db) = ctx.write_state.workspace_db.read().clone() {
                 let mut removed_paths =
@@ -367,52 +353,12 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
                 }
             }
         }
-        if has_notes {
-            {
-                let mut guard = ctx.write_state.search.write();
-                if let Some(search) = &mut *guard {
-                    // Typed seam (ADR-0140 §14): `prepare_note_batch` output
-                    // is already projected (canvas/drawing/kanban bodies
-                    // extracted, leaf kind authoritative) — pass Prepared
-                    // verbatim through the batch entry point.
-                    let _ = search.update_batch(prepared_notes.iter().map(|note| {
-                        (
-                            note.path.as_str(),
-                            basalt_search::SearchUpdate::Prepared {
-                                body: &note.content,
-                                kind: note.leaf_kind,
-                                tags: &note.tags,
-                            },
-                        )
-                    }));
-                    for path in &classified.removals {
-                        if live_removals.contains(path.as_str()) {
-                            let _ = search.remove_document(path);
-                        }
-                    }
-                }
-            }
-            // Pending flush only needs &self; take a read lock so queries and
-            // other read-lock flushes are never blocked behind this commit.
-            let guard = ctx.write_state.search.read();
-            if let Some(search) = guard.as_ref() {
-                let _ = search.flush_if_due();
-            }
-        }
-    }
 
-    // Atomically commit all upserts and deletions to VaultDb in exactly 1 write transaction / 1 fsync.
-    if has_live_note_changes {
-        let db_opt = crate::core::write_choke::resolve_or_open_vault_db(
-            &ctx.write_state.vault_db,
-            &ctx.write_state.vault_path,
-        );
-        if let Some(db) = &db_opt {
-            // Snapshot note metadata and the unpersisted string suffixes under
-            // one coherent read guard so the redb transaction sees one vault
-            // snapshot.
+        // Snapshot note metadata and the unpersisted string suffixes under one
+        // coherent read guard so the redb transaction sees one vault snapshot.
+        let owned_upserts: Vec<WatcherUpsert> = if has_live_note_changes {
             let vault = ctx.write_state.vault.read();
-            let owned_upserts: Vec<WatcherUpsert> = prepared_notes
+            prepared_notes
                 .iter()
                 .enumerate()
                 .filter_map(|(index, note)| {
@@ -430,56 +376,108 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
                     let stamp = basalt_vault::indexer::file_stamp(&abs);
                     Some((index, mtime, ctime, stamp, meta))
                 })
-                .collect();
-            let batch_tuples: Vec<basalt_vault::db::StampedUpsert<'_>> = owned_upserts
-                .iter()
-                .map(|(index, mtime, ctime, stamp, meta)| {
-                    (
-                        prepared_notes[*index].path.as_str(),
-                        *mtime,
-                        *ctime,
-                        *stamp,
-                        meta,
-                    )
-                })
-                .collect();
-            let refs: Vec<&str> = classified
-                .removals
-                .iter()
-                .filter(|p| live_removals.contains(p.as_str()))
-                .map(String::as_str)
-                .collect();
-            if let Err(e) = db.apply_batch(
-                &vault,
-                basalt_vault::db::DbBatch {
-                    upserts: &batch_tuples,
-                    deletions: &refs,
-                    stamp_baseline: None,
-                },
-            ) {
-                eprintln!("[watcher] failed to commit batch changes to VaultDb: {e}");
-            }
-        }
-    }
-    if has_assets || !live_removals.is_empty() {
-        let asset_upserts: Vec<(&str, basalt_vault::FileStamp)> = classified
-            .asset_upserts
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let note_rows: Vec<DerivedNoteRow<'_>> = owned_upserts
             .iter()
-            .filter_map(|(rel_path, abs_path)| {
-                basalt_vault::indexer::file_stamp(abs_path).map(|stamp| (rel_path.as_str(), stamp))
+            .map(|(index, mtime, ctime, stamp, meta)| DerivedNoteRow {
+                path: prepared_notes[*index].path.as_str(),
+                mtime_secs: *mtime,
+                ctime_secs: *ctime,
+                stamp: *stamp,
+                meta,
             })
             .collect();
-        let asset_removals: Vec<&str> = classified
-            .asset_removals
+        let live_removal_paths: Vec<&str> = classified
+            .removals
             .iter()
+            .filter(|p| live_removals.contains(p.as_str()))
             .map(String::as_str)
             .collect();
-        crate::core::write_choke::sync_assets_and_empty_dirs_to_vault_db(
-            &ctx.write_state.vault_db,
-            &ctx.write_state.vault_path,
-            &ctx.write_state.vault,
-            &asset_upserts,
-            &asset_removals,
+        let search_updates: Vec<DerivedSearchUpdate<'_>> = prepared_notes
+            .iter()
+            .map(|note| DerivedSearchUpdate::Prepared {
+                path: &note.path,
+                body: &note.content,
+                kind: note.leaf_kind,
+                tags: &note.tags,
+            })
+            .collect();
+        let sync_assets = has_assets || !live_removals.is_empty();
+        let asset_upserts: Vec<(&str, basalt_vault::FileStamp)> = if sync_assets {
+            classified
+                .asset_upserts
+                .iter()
+                .filter_map(|(rel_path, abs_path)| {
+                    basalt_vault::indexer::file_stamp(abs_path)
+                        .map(|stamp| (rel_path.as_str(), stamp))
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let asset_removals: Vec<&str> = if sync_assets {
+            classified
+                .asset_removals
+                .iter()
+                .map(String::as_str)
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let revision_paths: Vec<&str> = prepared_notes
+            .iter()
+            .map(|note| note.path.as_str())
+            .chain(live_removal_paths.iter().copied())
+            .collect();
+        let mut changed_paths: Vec<String> = prepared_notes
+            .iter()
+            .map(|note| note.path.clone())
+            .collect();
+        changed_paths.extend(live_removal_paths.iter().map(|path| (*path).to_string()));
+        changed_paths.extend(
+            classified
+                .asset_upserts
+                .iter()
+                .map(|(path, _)| path.clone()),
+        );
+        changed_paths.extend(classified.dir_upserts.iter().cloned());
+        changed_paths.extend(
+            classified
+                .asset_removals
+                .iter()
+                .filter(|path| live_asset_removals.contains(path.as_str()))
+                .cloned(),
+        );
+        apply_derived_state(
+            &ctx.write_state,
+            DerivedStateApply {
+                note_db: if has_live_note_changes {
+                    DerivedNoteDb::Batch {
+                        upserts: &note_rows,
+                        deletions: &live_removal_paths,
+                        stamp_baseline: None,
+                    }
+                } else {
+                    DerivedNoteDb::Skip
+                },
+                sync_assets_and_dirs: sync_assets,
+                asset_stamp_upserts: &asset_upserts,
+                asset_stamp_removals: &asset_removals,
+                search: DerivedSearchApply::Batch {
+                    updates: &search_updates,
+                    removals: &live_removal_paths,
+                },
+                invalidate_body_paths: &revision_paths,
+                revision_paths: &revision_paths,
+                bump_body_revision: has_live_note_changes,
+                changed_paths: &changed_paths,
+                revision_from: Some(revision_span.0),
+                revision_through: Some(revision_span.1),
+                ..Default::default()
+            },
         );
     }
 

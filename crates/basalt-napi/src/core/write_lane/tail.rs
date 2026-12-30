@@ -4,11 +4,11 @@
 //! error.
 
 use std::path::Path;
-use std::sync::atomic::Ordering;
 
 use crate::core::session::BODY_CACHE_MAX_NOTE_BYTES;
 use crate::core::write_choke::{
-    index_upsert_batch_on, resolve_or_open_vault_db, IndexedNote, WriteState,
+    apply_derived_state, DerivedNoteDb, DerivedNoteRow, DerivedSearchApply, DerivedSearchUpdate,
+    DerivedStateApply, WriteState,
 };
 
 use super::{capture_recovery_versions_on, IndexPolicy, PreparedWrite};
@@ -38,26 +38,94 @@ pub(super) fn run_commit_tail(
     }
     let vault_root = st.canonical_vault_path.as_path();
     let stats = stat_writes(writes);
-    let pass = apply_vault_and_db(st, writes, &stats, vault_root);
-    for (index, write) in writes.iter().enumerate() {
-        if write.index == IndexPolicy::AssetOnly {
-            stamp_only(st, &write.relative_path, stats[index].stamp);
-        }
-    }
-    apply_search_index(st, writes, &pass.note_rows);
-    if let Some(reason) = recovery_reason {
-        capture_recovery(st, writes, reason);
-    }
-    refresh_body_cache(st, writes);
-    st.body_revision.fetch_add(1, Ordering::AcqRel);
-    if let Some(session) = st.session.upgrade() {
-        session.bump_note_revisions(writes.iter().map(|write| write.relative_path.as_str()));
-    }
+    let pass = apply_vault(st, writes, &stats, vault_root);
+
+    let note_rows: Vec<DerivedNoteRow<'_>> = pass
+        .note_rows
+        .iter()
+        .map(|(index, meta)| {
+            let write = &writes[*index];
+            let stat = &stats[*index];
+            DerivedNoteRow {
+                path: &write.relative_path,
+                mtime_secs: stat.timestamps.0.unwrap_or(0),
+                ctime_secs: stat.timestamps.1,
+                stamp: stat.stamp,
+                meta,
+            }
+        })
+        .collect();
+    let tags: Vec<String> = pass
+        .note_rows
+        .iter()
+        .map(|(_, meta)| meta.tags.join(" "))
+        .collect();
+    let search_updates: Vec<DerivedSearchUpdate<'_>> = pass
+        .note_rows
+        .iter()
+        .zip(&tags)
+        .map(|((index, _), tags)| DerivedSearchUpdate::Raw {
+            path: &writes[*index].relative_path,
+            content: &writes[*index].content,
+            tags,
+        })
+        .collect();
+    let has_asset_writes = writes
+        .iter()
+        .any(|write| write.index == IndexPolicy::AssetOnly);
+    let asset_stamps: Vec<(&str, basalt_vault::FileStamp)> = writes
+        .iter()
+        .enumerate()
+        .filter(|(_, write)| write.index == IndexPolicy::AssetOnly)
+        .filter_map(|(index, write)| {
+            stats[index]
+                .stamp
+                .map(|stamp| (write.relative_path.as_str(), stamp))
+        })
+        .collect();
+    let stamp_only: Vec<(&str, basalt_vault::FileStamp)> = asset_stamps.clone();
+    let revision_paths: Vec<&str> = writes
+        .iter()
+        .map(|write| write.relative_path.as_str())
+        .collect();
     let changed: Vec<String> = writes
         .iter()
         .map(|write| write.relative_path.clone())
         .collect();
-    notify_changed_paths(st, &changed, pass.revision_from, pass.revision_through);
+    let after_search = move |st: &WriteState| {
+        if let Some(reason) = recovery_reason {
+            capture_recovery(st, writes, reason);
+        }
+        refresh_body_cache(st, writes);
+    };
+    apply_derived_state(
+        st,
+        DerivedStateApply {
+            note_db: if note_rows.is_empty() {
+                DerivedNoteDb::Skip
+            } else {
+                DerivedNoteDb::Batch {
+                    upserts: &note_rows,
+                    deletions: &[],
+                    stamp_baseline: None,
+                }
+            },
+            stamp_only: &stamp_only,
+            sync_assets_and_dirs: has_asset_writes,
+            asset_stamp_upserts: &asset_stamps,
+            search: DerivedSearchApply::Batch {
+                updates: &search_updates,
+                removals: &[],
+            },
+            after_search: Some(&after_search),
+            revision_paths: &revision_paths,
+            bump_body_revision: true,
+            changed_paths: &changed,
+            revision_from: Some(pass.revision_from),
+            revision_through: Some(pass.revision_through),
+            ..Default::default()
+        },
+    );
 }
 
 fn stat_writes(writes: &[PreparedWrite]) -> Vec<FileStat> {
@@ -89,10 +157,10 @@ fn stat_writes(writes: &[PreparedWrite]) -> Vec<FileStat> {
         .collect()
 }
 
-/// (a) one brief vault write lock for pure in-memory note/asset updates and
-/// (b) one `VaultDb` transaction for every note row + its file stamp performed
-/// after releasing `vault.write()` so readers are never stalled on redb I/O.
-fn apply_vault_and_db(
+/// One brief vault write lock for pure in-memory note/asset updates. The
+/// `VaultDb` transaction, asset/empty-dir sync, search batch and Base
+/// notification are sequenced by [`apply_derived_state`].
+fn apply_vault(
     st: &WriteState,
     writes: &[PreparedWrite],
     stats: &[FileStat],
@@ -140,97 +208,10 @@ fn apply_vault_and_db(
         }
         (revision_from, vault.graph_revision())
     };
-    let has_asset_writes = writes
-        .iter()
-        .any(|write| write.index == IndexPolicy::AssetOnly);
-    if !note_rows.is_empty() {
-        if let Some(db) = resolve_or_open_vault_db(&st.vault_db, &st.vault_path) {
-            let vault = st.vault.read();
-            upsert_note_rows(&db, &vault, writes, stats, &note_rows);
-        }
-    }
-    if has_asset_writes {
-        let asset_stamps: Vec<(&str, basalt_vault::FileStamp)> = writes
-            .iter()
-            .enumerate()
-            .filter(|(_, write)| write.index == IndexPolicy::AssetOnly)
-            .filter_map(|(i, write)| {
-                stats[i]
-                    .stamp
-                    .map(|stamp| (write.relative_path.as_str(), stamp))
-            })
-            .collect();
-        crate::core::write_choke::sync_assets_and_empty_dirs_to_vault_db(
-            &st.vault_db,
-            &st.vault_path,
-            &st.vault,
-            &asset_stamps,
-            &[],
-        );
-    }
     VaultPass {
         note_rows,
         revision_from,
         revision_through,
-    }
-}
-
-/// One `VaultDb` transaction for the whole batch; a failure is logged because
-/// the disk write already committed.
-fn upsert_note_rows(
-    db: &basalt_vault::VaultDb,
-    vault: &basalt_vault::Vault,
-    writes: &[PreparedWrite],
-    stats: &[FileStat],
-    note_rows: &[(usize, basalt_types::FileMetadata)],
-) {
-    let upserts: Vec<_> = note_rows
-        .iter()
-        .map(|(index, meta)| {
-            let write = &writes[*index];
-            let (mtime, ctime) = stats[*index].timestamps;
-            (
-                write.relative_path.as_str(),
-                mtime.unwrap_or(0),
-                ctime,
-                stats[*index].stamp,
-                meta,
-            )
-        })
-        .collect();
-    if let Err(error) = db.apply_batch(
-        vault,
-        basalt_vault::db::DbBatch {
-            upserts: &upserts,
-            ..Default::default()
-        },
-    ) {
-        eprintln!("[vault-db] batch note save failed: {error}");
-    }
-}
-
-/// (c) one search write lock for the batch, tags reused from the fresh
-/// `FileMetadata` (never a second metadata parse), one flush check.
-fn apply_search_index(
-    st: &WriteState,
-    writes: &[PreparedWrite],
-    note_rows: &[(usize, basalt_types::FileMetadata)],
-) {
-    let tags: Vec<String> = note_rows
-        .iter()
-        .map(|(_, meta)| meta.tags.join(" "))
-        .collect();
-    let indexed: Vec<IndexedNote<'_>> = note_rows
-        .iter()
-        .zip(&tags)
-        .map(|((index, _), tags)| IndexedNote {
-            path: &writes[*index].relative_path,
-            content: &writes[*index].content,
-            tags,
-        })
-        .collect();
-    if !indexed.is_empty() {
-        index_upsert_batch_on(&st.search, &indexed);
     }
 }
 
@@ -278,32 +259,10 @@ pub(super) fn notify_changed_paths(
     revision_from: basalt_vault::VaultGraphRevision,
     revision_through: basalt_vault::VaultGraphRevision,
 ) {
-    if changed.is_empty() {
-        return;
-    }
-    if let Some(session) = st.session.upgrade() {
-        session.base_sessions.lock().mark_write_paths_changed(
-            revision_from,
-            revision_through,
-            changed,
-        );
-    }
-    if let Some(notify) = &st.notify_base_paths {
-        notify(changed);
-    }
-}
-
-/// Stamp row only, for asset-shaped writes that carry no note metadata.
-/// Failure is logged, never propagated: the disk write already committed.
-pub(super) fn stamp_only(
-    st: &WriteState,
-    relative_path: &str,
-    stamp: Option<basalt_vault::indexer::FileStamp>,
-) {
-    let Some(db) = resolve_or_open_vault_db(&st.vault_db, &st.vault_path) else {
-        return;
-    };
-    if let Err(e) = db.set_stamp(relative_path, stamp) {
-        eprintln!("[vault-db] stamp save failed for {relative_path}: {e}");
-    }
+    crate::core::write_choke::notify_derived_changed_paths(
+        st,
+        changed,
+        Some(revision_from),
+        Some(revision_through),
+    );
 }

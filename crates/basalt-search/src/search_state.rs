@@ -58,9 +58,8 @@ pub enum SearchUpdate<'a> {
 }
 
 /// Top-level search engine for Basalt.
-/// Owns the tantivy full-text index. File-name suggestion lives in the
-/// unified `SuggestIndex` (built from the vault), not here.
-/// Stored in `AppState` behind an `Arc<RwLock<Option<SearchState>>>`.
+/// Owns the tantivy full-text index. Stored in `AppState` behind an
+/// `Arc<RwLock<Option<SearchState>>>`.
 ///
 /// Commit policy: updates only touch the in-memory index and mark it
 /// pending (interior state, ADR-0140 §13). The idle flusher commits via
@@ -280,9 +279,6 @@ fn open_relative_index(
 impl SearchState {
     /// Fast initialization: opens the persisted tantivy index (or creates an empty one).
     /// A legacy index with absolute IDs is rebuilt from disk under `vault_root`.
-    ///
-    /// Normal startup completes in <10ms even for 25k notes, enabling immediate file-search
-    /// (`⌘O`) and UI interaction without waiting for content indexing to finish.
     pub fn open_fast(index_dir: &Path, vault_root: &Path, paths: Vec<String>) -> Result<Self> {
         let tantivy = open_relative_index(index_dir, vault_root, &paths)?;
         Ok(Self {
@@ -746,11 +742,6 @@ impl SearchState {
             .lock()
             .expect("search last-change lock poisoned") = Some(Instant::now());
     }
-
-    /// Retained entry point for the read-only indexing reconciler. File-name
-    /// suggestions are derived from `Vault` (the unified suggest index), so
-    /// there is no secondary switcher cache to seed here.
-    pub fn add_switcher_paths(&mut self, _paths: &[String]) {}
 
     /// Remove a note from the index by its canonical vault-relative path.
     /// Marks the index pending — flushed by the normal commit policy.

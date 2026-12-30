@@ -8,12 +8,12 @@ use std::time::{Duration, Instant};
 
 use crate::cache::search_index_dir;
 use crate::core::session::VaultSession;
-use basalt_types::{is_searchable_path, VaultPath};
-use basalt_vault::indexer::FileStamp;
-use basalt_vault::{
-    apply_incremental_updates_exact, assets_in_sync, prepare_note_batch, reconcile_assets,
-    sync_incremental_updates_to_db, sync_incremental_updates_to_db_exact, PreparedNote,
+use crate::core::write_choke::{
+    apply_derived_state, DerivedNoteDb, DerivedSearchApply, DerivedStateApply,
 };
+use basalt_types::{is_searchable_path, VaultPath};
+use basalt_vault::indexer::{CachedEntryStamp, FileStamp};
+use basalt_vault::{assets_in_sync, prepare_note_batch, reconcile_assets, PreparedNote};
 use ignore::{ParallelVisitor, ParallelVisitorBuilder, WalkBuilder, WalkState};
 use serde::Serialize;
 
@@ -44,7 +44,7 @@ pub(crate) fn index_walk_threads() -> usize {
 /// Install the vault's `SearchState` into `slot` when it is missing — the
 /// single owner of search installation for every indexing entry point (cold
 /// boot loader, cold `set_vault`, `reindex_vault`, mtime-sync recovery).
-/// `open_fast` is a cheap open + nucleo seed (<10 ms at 25k), so installing
+/// `open_fast` is a cheap persisted-index open (<10 ms at 25k), so installing
 /// here instead of at each caller keeps the failure path in one place.
 ///
 /// Returns false when the open failed. Callers that feed tantivy must stop in
@@ -81,21 +81,6 @@ enum MtimeSyncPlan {
     /// at all): reconcile, then seed/persist the stamps table so the next
     /// pass can take the early return.
     SeedAndSync,
-}
-
-/// Per-file staleness: exact-stamp compare when a cached stamp exists,
-/// otherwise seconds inequality — an edit moving mtime backwards is still
-/// a change.
-fn stamp_is_stale(
-    cached_stamp: Option<&FileStamp>,
-    disk_stamp: &FileStamp,
-    disk_mtime_secs: u64,
-    cached_mtime_secs: u64,
-) -> bool {
-    match cached_stamp {
-        Some(cached) => cached != disk_stamp,
-        None => disk_mtime_secs != cached_mtime_secs,
-    }
 }
 
 /// The stamp gate as a pure plan: identical inputs always take the same
@@ -632,6 +617,7 @@ pub fn start_background_mtime_sync(
     let change_publisher = Arc::clone(&session.change_publisher);
     let is_cancelled = Arc::clone(&session.is_cancelled);
     let session_token = session.token.clone();
+    let write_state = crate::core::write_choke::WriteState::from_session(session);
 
     struct CompletionGuard(Option<Arc<dyn Fn() + Send + Sync>>);
     impl Drop for CompletionGuard {
@@ -769,6 +755,21 @@ pub fn start_background_mtime_sync(
                         )
                     })
                     .unwrap_or_default();
+            // Merge exact stamps with legacy seconds mtimes so rows that
+            // predate exact stamps still fall back to seconds comparison.
+            let mut cached_entries: HashMap<String, CachedEntryStamp> =
+                HashMap::with_capacity(cached_mtimes.len().max(cached_stamps.len()));
+            for (path, mtime) in &cached_mtimes {
+                cached_entries.insert(
+                    path.clone(),
+                    CachedEntryStamp::new(*mtime, cached_stamps.get(path).copied()),
+                );
+            }
+            for (path, stamp) in &cached_stamps {
+                cached_entries.entry(path.clone()).or_insert_with(|| {
+                    CachedEntryStamp::new(stamp.mtime_ns / 1_000_000_000, Some(*stamp))
+                });
+            }
 
             let shared = Arc::new(std::sync::Mutex::new(Vec::new()));
             let shared_dirs = Arc::new(std::sync::Mutex::new(Vec::new()));
@@ -804,37 +805,24 @@ pub fn start_background_mtime_sync(
 
             let collected = std::mem::take(&mut *shared.lock().unwrap_or_else(|e| e.into_inner()));
             let count = collected.len();
-            // Skip allocating `disk_mtimes` on the exact-stamp path: `disk_stamps`
-            // already holds the complete disk key set.
-            let mut disk_mtimes: HashMap<String, u64> = if use_exact {
-                HashMap::new()
-            } else {
-                HashMap::with_capacity(count)
-            };
             let mut disk_stamps: HashMap<String, FileStamp> = HashMap::with_capacity(count);
             let mut disk_files: std::collections::HashSet<String> =
                 std::collections::HashSet::with_capacity(count);
             let mut stale_paths: Vec<String> = Vec::new();
-            for (path_str, current_mtime, stamp) in collected {
+            for (path_str, _current_mtime, stamp) in collected {
                 let cached_mtime = cached_mtimes.get(&path_str).copied().unwrap_or(0);
                 let is_note = is_searchable_path(Path::new(&path_str));
-                // Exact-stamp compare when a cached stamp exists
-                // (ADR-0140/16); otherwise seconds inequality — an
-                // edit moving mtime backwards is still a change.
-                let stale = stamp_is_stale(
-                    cached_stamps.get(&path_str),
-                    &stamp,
-                    current_mtime,
-                    cached_mtime,
-                );
+                // Exact-stamp compare when a cached stamp exists (ADR-0140/16);
+                // otherwise seconds inequality — an edit moving mtime backwards
+                // is still a change.
+                let stale = cached_entries
+                    .get(&path_str)
+                    .is_none_or(|cached| cached.is_stale_against(stamp));
                 // On exact-stamp warm boots, non-note assets already carry
                 // persisted stamps in `FILE_STAMPS_TABLE`; only treat
                 // `cached_mtime == 0` as stale when exact stamps are absent.
                 if stale || (!use_exact && cached_mtime == 0 && !is_note) {
                     stale_paths.push(path_str.clone());
-                }
-                if !use_exact {
-                    disk_mtimes.insert(path_str.clone(), current_mtime);
                 }
                 disk_stamps.insert(path_str.clone(), stamp);
                 disk_files.insert(path_str);
@@ -864,7 +852,6 @@ pub fn start_background_mtime_sync(
             {
                 return;
             }
-            let search_preexisting = search_arc.read().is_some();
             let search_installed = ensure_search_installed(
                 &search_arc,
                 &index_dir,
@@ -941,6 +928,8 @@ pub fn start_background_mtime_sync(
 
             let mut prepared_for_sync = Vec::new();
             let mut assets_changed = false;
+            let mut changed_assets: Vec<String> = Vec::new();
+            let mut revision_span = None;
             // Searchable stale paths attempted this pass (readable or not).
             let note_stale: Vec<String> = stale_paths
                 .iter()
@@ -969,192 +958,177 @@ pub fn start_background_mtime_sync(
 
                 // Acquire write lock only for the instantaneous in-memory graph mutation (<1ms)
                 let mut vault_guard = vault_arc.write();
-                if use_exact {
-                    apply_incremental_updates_exact(&mut vault_guard, &mut prepared, &disk_stamps);
-                } else {
-                    basalt_vault::apply_incremental_updates(
-                        &mut vault_guard,
-                        &mut prepared,
-                        &disk_mtimes,
-                        &cached_mtimes,
-                    );
-                }
+                let revision_from = vault_guard.graph_revision();
+                basalt_vault::apply_incremental_updates(
+                    &mut vault_guard,
+                    &mut prepared,
+                    &disk_stamps,
+                );
                 if !assets_synced {
                     let (added, removed) =
                         reconcile_assets(&mut vault_guard, Path::new(&vault_path), &disk_files);
                     assets_changed = !added.is_empty() || !removed.is_empty();
+                    changed_assets.extend(added);
+                    changed_assets.extend(removed);
                 }
+                revision_span = Some((revision_from, vault_guard.graph_revision()));
                 prepared_for_sync = prepared;
             }
 
-            // Handle deleted files and ghost documents in search (targeted).
-            let mut search_removals = 0usize;
-            if search_installed && (has_deletions || !reconcile.ghosts.is_empty()) {
-                let mut search_guard = search_arc.write();
-                if let Some(search) = &mut *search_guard {
-                    for cached_path in cached_mtimes.keys() {
-                        if !disk_stamps.contains_key(cached_path)
-                            && search.remove_document(cached_path).is_ok()
-                        {
-                            search_removals += 1;
-                        }
-                    }
-                    for ghost in &reconcile.ghosts {
-                        if search.remove_document(ghost).is_ok() {
-                            search_removals += 1;
-                        }
-                    }
-                }
-            }
+            let mut revision_paths_owned: Vec<String> = prepared_for_sync
+                .iter()
+                .map(|note| note.path.clone())
+                .collect();
+            revision_paths_owned.extend(
+                cached_mtimes
+                    .keys()
+                    .filter(|path| {
+                        !disk_stamps.contains_key(*path)
+                            && is_searchable_path(Path::new(path))
+                    })
+                    .cloned(),
+            );
+            let revision_paths: Vec<&str> = revision_paths_owned
+                .iter()
+                .map(String::as_str)
+                .collect();
+            let mut changed_paths = revision_paths_owned.clone();
+            changed_paths.extend(changed_assets.iter().cloned());
 
-            // Feed the search index:
-            // - Fresh/empty index: index all disk note paths through the
-            //   double-buffered batch feed (single bulk commit).
-            // - Warm index: feed already-parsed stale notes directly (no
-            //   second disk read) plus any missing index entries not covered
-            //   by this pass's stale parse, in one bulk commit.
-            let mut tantivy_feed_total = 0usize;
-            if search_installed {
-                if reconcile.full_reindex {
-                    if !note_files.is_empty() {
-                        tantivy_feed_total = note_files.len();
-                        feed_tantivy(
-                            &note_files,
-                            &search_arc,
-                            &token,
-                            &session_token,
-                            &is_cancelled,
-                            Path::new(&vault_path),
-                            |_batch| {},
-                        );
-                    }
-                } else {
-                    let attempted: HashSet<&str> =
-                        note_stale.iter().map(String::as_str).collect();
-                    let missing_extra: Vec<String> = reconcile
-                        .missing
-                        .iter()
-                        .filter(|path| !attempted.contains(path.as_str()))
-                        .cloned()
-                        .collect();
-                    let missing_prepared = if missing_extra.is_empty() {
-                        Vec::new()
-                    } else {
-                        let batch =
-                            basalt_vault::prepare_note_batch(&missing_extra, Path::new(&vault_path));
-                        if !batch.unreadable.is_empty() {
-                            eprintln!(
-                                "[index] {} document(s) could not be read; their text is not searchable",
-                                batch.unreadable.len()
-                            );
-                        }
-                        batch.notes
-                    };
-                    let total_prepared = prepared_for_sync.len() + missing_prepared.len();
-                    if total_prepared > 0 {
-                        tantivy_feed_total = total_prepared;
-                        let bulk = BulkIngestGuard::begin(&search_arc);
-                        {
-                            let search_guard = search_arc.read();
-                            if let Some(search) = search_guard.as_ref() {
-                                feed_prepared_search(
-                                    search,
-                                    prepared_for_sync
-                                        .iter()
-                                        .chain(missing_prepared.iter()),
-                                );
-                            }
-                        }
-                        if is_cancelled.load(Ordering::Relaxed)
-                            || token.is_stale()
-                            || session_token.is_stale()
-                        {
-                            drop(bulk);
-                        } else {
-                            bulk.finish();
-                        }
-                    } else if search_removals > 0 {
-                        let search_guard = search_arc.read();
-                        if let Some(search) = search_guard.as_ref() {
-                            let _ = search.commit();
-                        }
-                    }
-                }
-                // A pre-existing switcher was seeded from the cached vault at
-                // boot, so files added while closed are missing from it; bulk
-                // ingest skipped per-document inserts, register them once now.
-                if search_preexisting
-                    && !reconcile.missing.is_empty()
-                    && !is_cancelled.load(Ordering::Relaxed)
-                    && token.is_current()
-                    && session_token.is_current()
-                {
-                    let mut search_guard = search_arc.write();
-                    if let Some(search) = &mut *search_guard {
-                        search.add_switcher_paths(&reconcile.missing);
-                    }
-                }
-            }
-
-            // Sync updates to VaultDb (ADR-052). Runs also on the first
-            // exact-stamp boot (empty stamps table) to seed the stamps, and on
-            // offline asset/empty-dir drift so subsequent warm boots hit
-            // `MtimeSyncPlan::EarlyReturn`.
-            if (!stale_paths.is_empty()
+            let db_sync_needed = !stale_paths.is_empty()
                 || has_deletions
                 || !use_exact
                 || !assets_synced
-                || dirs_changed)
-                && !is_cancelled.load(Ordering::Relaxed)
+                || dirs_changed;
+            let sync_assets = db_sync_needed && (!assets_synced || dirs_changed);
+            let should_apply = !is_cancelled.load(Ordering::Relaxed)
                 && token.is_current()
-                && session_token.is_current()
-            {
-                let db_opt = crate::core::cache::open_vault_db_if_missing(
-                    &vault_db_arc,
-                    Path::new(&vault_path),
-                );
-                if let Some(db) = db_opt {
-                    let sync_result = if !stale_paths.is_empty() || has_deletions || !use_exact {
-                        let vault_guard = vault_arc.read();
-                        if use_exact {
-                            sync_incremental_updates_to_db_exact(
-                                &db,
-                                &vault_guard,
-                                &prepared_for_sync,
-                                &disk_stamps,
-                                &cached_stamps,
-                                stamp_baseline.as_ref(),
-                            )
-                        } else {
-                            sync_incremental_updates_to_db(
-                                &db,
-                                &vault_guard,
-                                &prepared_for_sync,
-                                &disk_mtimes,
-                                &cached_mtimes,
-                                stamp_baseline.as_ref(),
-                            )
+                && session_token.is_current();
+            let mut search_removals = 0usize;
+            let mut tantivy_feed_total = 0usize;
+            if should_apply {
+                let mut search_apply = |_st: &crate::core::write_choke::WriteState| {
+                    // Handle deleted files and ghost documents in search (targeted).
+                    if search_installed && (has_deletions || !reconcile.ghosts.is_empty()) {
+                        let mut search_guard = search_arc.write();
+                        if let Some(search) = &mut *search_guard {
+                            for cached_path in cached_mtimes.keys() {
+                                if !disk_stamps.contains_key(cached_path)
+                                    && search.remove_document(cached_path).is_ok()
+                                {
+                                    search_removals += 1;
+                                }
+                            }
+                            for ghost in &reconcile.ghosts {
+                                if search.remove_document(ghost).is_ok() {
+                                    search_removals += 1;
+                                }
+                            }
                         }
-                    } else {
-                        Ok(())
-                    };
-                    if let Err(e) = sync_result {
-                        eprintln!("[vault-db] mtime-sync failed: {e}");
-                    } else if let Err(e) =
-                        db.replace_stamps_merging(&disk_stamps, stamp_baseline.as_ref())
-                    {
-                        eprintln!("[vault-db] stamp merge failed: {e}");
                     }
-                    if !assets_synced || dirs_changed {
-                        crate::core::write_choke::sync_assets_and_empty_dirs_to_vault_db(
-                            &vault_db_arc,
-                            Path::new(&vault_path),
-                            &vault_arc,
-                            &[],
-                            &[],
-                        );
+
+                    // Feed the search index:
+                    // - Fresh/empty index: index all disk note paths through the
+                    //   double-buffered batch feed (single bulk commit).
+                    // - Warm index: feed already-parsed stale notes directly (no
+                    //   second disk read) plus any missing index entries not covered
+                    //   by this pass's stale parse, in one bulk commit.
+                    if search_installed {
+                        if reconcile.full_reindex {
+                            if !note_files.is_empty() {
+                                tantivy_feed_total = note_files.len();
+                                feed_tantivy(
+                                    &note_files,
+                                    &search_arc,
+                                    &token,
+                                    &session_token,
+                                    &is_cancelled,
+                                    Path::new(&vault_path),
+                                    |_batch| {},
+                                );
+                            }
+                        } else {
+                            let attempted: HashSet<&str> =
+                                note_stale.iter().map(String::as_str).collect();
+                            let missing_extra: Vec<String> = reconcile
+                                .missing
+                                .iter()
+                                .filter(|path| !attempted.contains(path.as_str()))
+                                .cloned()
+                                .collect();
+                            let missing_prepared = if missing_extra.is_empty() {
+                                Vec::new()
+                            } else {
+                                let batch = basalt_vault::prepare_note_batch(
+                                    &missing_extra,
+                                    Path::new(&vault_path),
+                                );
+                                if !batch.unreadable.is_empty() {
+                                    eprintln!(
+                                        "[index] {} document(s) could not be read; their text is not searchable",
+                                        batch.unreadable.len()
+                                    );
+                                }
+                                batch.notes
+                            };
+                            let total_prepared =
+                                prepared_for_sync.len() + missing_prepared.len();
+                            if total_prepared > 0 {
+                                tantivy_feed_total = total_prepared;
+                                let bulk = BulkIngestGuard::begin(&search_arc);
+                                {
+                                    let search_guard = search_arc.read();
+                                    if let Some(search) = search_guard.as_ref() {
+                                        feed_prepared_search(
+                                            search,
+                                            prepared_for_sync
+                                                .iter()
+                                                .chain(missing_prepared.iter()),
+                                        );
+                                    }
+                                }
+                                if is_cancelled.load(Ordering::Relaxed)
+                                    || token.is_stale()
+                                    || session_token.is_stale()
+                                {
+                                    drop(bulk);
+                                } else {
+                                    bulk.finish();
+                                }
+                            } else if search_removals > 0 {
+                                let search_guard = search_arc.read();
+                                if let Some(search) = search_guard.as_ref() {
+                                    let _ = search.commit();
+                                }
+                            }
+                        }
                     }
-                }
+                };
+                apply_derived_state(
+                    &write_state,
+                    DerivedStateApply {
+                        note_db: if db_sync_needed {
+                            DerivedNoteDb::Incremental {
+                                prepared: &prepared_for_sync,
+                                disk_stamps: &disk_stamps,
+                                cached_stamps: &cached_entries,
+                                stamp_baseline: stamp_baseline.as_ref(),
+                                merge_stamps: true,
+                            }
+                        } else {
+                            DerivedNoteDb::Skip
+                        },
+                        sync_assets_and_dirs: sync_assets,
+                        search: DerivedSearchApply::Custom(&mut search_apply),
+                        invalidate_body_paths: &revision_paths,
+                        revision_paths: &revision_paths,
+                        bump_body_revision: !revision_paths.is_empty(),
+                        changed_paths: &changed_paths,
+                        revision_from: revision_span.map(|(from, _)| from),
+                        revision_through: revision_span.map(|(_, through)| through),
+                        ..Default::default()
+                    },
+                );
             }
             if (!stale_paths.is_empty() || has_deletions || assets_changed || dirs_changed)
                 && !is_cancelled.load(Ordering::Relaxed)
@@ -1272,12 +1246,7 @@ mod tests {
     #[test]
     fn matching_stamp_takes_early_return_plan() {
         let cached = stamp(1_700_000_000_000_000_000, 42);
-        assert!(!stamp_is_stale(
-            Some(&cached),
-            &cached,
-            1_700_000_000,
-            1_700_000_000
-        ));
+        assert!(!CachedEntryStamp::new(1_700_000_000, Some(cached)).is_stale_against(cached));
         assert_eq!(
             mtime_sync_plan(
                 /* use_exact */ true, /* stale_paths_empty */ true,
@@ -1293,18 +1262,10 @@ mod tests {
         // No cached stamp row for the path: seconds compare decides, and a
         // matching mtime is not stale — but the vault has no stamps table
         // yet (use_exact=false), so the pass must seed+sync, not return early.
-        assert!(!stamp_is_stale(
-            None,
-            &stamp(1, 1),
-            1_700_000_000,
-            1_700_000_000
-        ));
-        assert!(stamp_is_stale(
-            None,
-            &stamp(1, 1),
-            1_700_000_001,
-            1_700_000_000
-        ));
+        assert!(!CachedEntryStamp::new(1_700_000_000, None)
+            .is_stale_against(stamp(1_700_000_000_000_000_000, 1)));
+        assert!(CachedEntryStamp::new(1_700_000_000, None)
+            .is_stale_against(stamp(1_700_000_001_000_000_000, 1)));
         assert_eq!(
             mtime_sync_plan(
                 /* use_exact */ false, /* stale_paths_empty */ true,
@@ -1318,8 +1279,8 @@ mod tests {
     #[test]
     fn differing_stamp_is_stale_and_blocks_early_return() {
         let cached = stamp(100, 10);
-        assert!(stamp_is_stale(Some(&cached), &stamp(200, 10), 0, 0));
-        assert!(stamp_is_stale(Some(&cached), &stamp(100, 11), 0, 0));
+        assert!(CachedEntryStamp::new(0, Some(cached)).is_stale_against(stamp(200, 10)));
+        assert!(CachedEntryStamp::new(0, Some(cached)).is_stale_against(stamp(100, 11)));
         assert_eq!(
             mtime_sync_plan(true, false, false, false, true),
             MtimeSyncPlan::SeedAndSync
@@ -1373,12 +1334,8 @@ mod tests {
         let on_disk = basalt_vault::indexer::file_stamp(&abs).unwrap();
         let cached_mtime = db.get_mtime("note.md").unwrap().unwrap();
         assert!(
-            !stamp_is_stale(
-                cached.get("note.md"),
-                &on_disk,
-                on_disk.mtime_ns / 1_000_000_000,
-                cached_mtime,
-            ),
+            !CachedEntryStamp::new(cached_mtime, cached.get("note.md").copied())
+                .is_stale_against(on_disk),
             "the saved file is fresh against its stamp row"
         );
         assert_eq!(

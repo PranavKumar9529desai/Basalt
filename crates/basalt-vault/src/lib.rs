@@ -16,10 +16,10 @@ pub mod watcher;
 pub use asset_index::{AssetAuditReport, AssetIndex};
 pub use db::{LocalGraph, VaultDb, VaultDbError, VaultDbOpenIfReady, VaultDbProbe, DB_VERSION};
 pub use indexer::{
-    apply_incremental_updates, apply_incremental_updates_exact, assets_in_sync, build_asset_info,
-    file_stamp, incremental_reindex, incremental_reindex_exact, prepare_note_batch,
-    reconcile_assets, reconcile_assets_from_disk, sync_incremental_updates_to_db,
-    sync_incremental_updates_to_db_exact, FileStamp, PreparedBatch, PreparedNote, UnreadableDoc,
+    apply_incremental_updates, assets_in_sync, build_asset_info, file_stamp, incremental_reindex,
+    prepare_note_batch, reconcile_assets, reconcile_assets_from_disk,
+    sync_incremental_updates_to_db, CachedEntryStamp, FileStamp, PreparedBatch, PreparedNote,
+    UnreadableDoc,
 };
 
 pub use links::{

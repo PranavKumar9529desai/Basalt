@@ -115,6 +115,34 @@ impl FileStamp {
     }
 }
 
+/// Cached identity for one vault path during incremental reconciliation.
+/// Exact stamps compare `(mtime_ns, size)`; rows persisted before exact stamps
+/// existed still carry a second-granularity mtime and fall back to that.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct CachedEntryStamp {
+    /// Persisted modification time in seconds (legacy fallback).
+    pub mtime_secs: u64,
+    /// Exact stamp when one was recorded for the path.
+    pub stamp: Option<FileStamp>,
+}
+
+impl CachedEntryStamp {
+    /// Pair a persisted seconds mtime with its optional exact stamp.
+    #[must_use]
+    pub const fn new(mtime_secs: u64, stamp: Option<FileStamp>) -> Self {
+        Self { mtime_secs, stamp }
+    }
+
+    /// Whether `current` (on-disk stamp) differs from this cached entry.
+    #[must_use]
+    pub fn is_stale_against(&self, current: FileStamp) -> bool {
+        match self.stamp {
+            Some(cached) => current.is_stale_against(&cached),
+            None => current.mtime_ns / 1_000_000_000 != self.mtime_secs,
+        }
+    }
+}
+
 /// Current [`FileStamp`] for `path`, following the same symlink rules as
 /// the prepare kernel (symlink metadata first, target metadata for links).
 #[must_use]
@@ -822,21 +850,21 @@ where
 /// Notes prepared per chunk during a streamed batch prepare.
 const PREPARE_CHUNK_SIZE: usize = 512;
 
-/// Walk `vault_path`, re-parsing only files whose recorded second-granularity
-/// mtime differs (`!=`, ADR-0140 §16) from the cached one. Paths in the cache
-/// and returned mtime map are canonical vault-relative identities. Also
-/// removes vanished files. Prefer [`incremental_reindex_exact`], which
-/// compares `(mtime_ns, size)` and also catches same-second edits; this
-/// seconds-shaped entry remains for callers holding a seconds cache.
+/// Walk `vault_path`, re-parsing only files whose current [`FileStamp`]
+/// `(mtime_ns, size)` differs from the cached one — same-second edits,
+/// same-nanosecond size changes, and older-mtime edits all reindex. Cached
+/// entries without an exact stamp fall back to second-granularity inequality
+/// against [`CachedEntryStamp::mtime_secs`]. Returns the stamps observed on
+/// disk for every file (notes and assets).
 pub fn incremental_reindex(
     vault_path: &Path,
     vault: &mut Vault,
-    cached_mtimes: &HashMap<String, u64>,
-) -> HashMap<String, u64> {
+    cached_stamps: &HashMap<String, CachedEntryStamp>,
+) -> HashMap<String, FileStamp> {
     incremental_reindex_core(
         vault_path,
         vault,
-        cached_mtimes,
+        cached_stamps,
         &|_, meta| is_dataless_metadata(meta),
         DEFAULT_OPEN_FIRST,
     )
@@ -846,96 +874,28 @@ pub fn incremental_reindex(
 fn incremental_reindex_with<F>(
     vault_path: &Path,
     vault: &mut Vault,
-    cached_mtimes: &HashMap<String, u64>,
+    cached_stamps: &HashMap<String, CachedEntryStamp>,
     is_dataless: &F,
-) -> HashMap<String, u64>
+) -> HashMap<String, FileStamp>
 where
     F: Fn(&Path, &std::fs::Metadata) -> bool + Sync,
 {
-    incremental_reindex_core(vault_path, vault, cached_mtimes, is_dataless, false)
+    incremental_reindex_core(vault_path, vault, cached_stamps, is_dataless, false)
 }
 
 fn incremental_reindex_core<F>(
     vault_path: &Path,
     vault: &mut Vault,
-    cached_mtimes: &HashMap<String, u64>,
+    cached_stamps: &HashMap<String, CachedEntryStamp>,
     is_dataless: &F,
     open_first: bool,
-) -> HashMap<String, u64>
+) -> HashMap<String, FileStamp>
 where
     F: Fn(&Path, &std::fs::Metadata) -> bool + Sync,
 {
-    let mut new_mtimes: HashMap<String, u64> = HashMap::new();
-    let canonical_root = canonical_walk_root(vault_path);
-
-    let mut notes_to_reindex: Vec<String> = Vec::new();
-    let walker = WalkBuilder::new(&canonical_root).build();
-    for entry in walker.flatten() {
-        let Some(file_type) = entry.file_type() else {
-            continue;
-        };
-        if !file_type.is_file() {
-            continue;
-        }
-        let abs_path = entry.path();
-        let Some(path_str) = relative_path(&canonical_root, abs_path, file_type.is_symlink())
-        else {
-            continue;
-        };
-
-        let entry_meta = inspect_entry_metadata(abs_path, is_dataless);
-        let current_mtime = entry_meta
-            .as_ref()
-            .and_then(|(meta, _)| metadata_timestamps(meta).0)
-            .unwrap_or(0);
-        new_mtimes.insert(path_str.clone(), current_mtime);
-        // Inequality, not `>`: an edit that moves mtime backwards (git
-        // checkout, sync) is still a change.
-        let stale = cached_mtimes.get(&path_str) != Some(&current_mtime);
-
-        if is_searchable_path(abs_path) {
-            if stale {
-                notes_to_reindex.push(path_str);
-            }
-        } else if stale {
-            // Non-note: register/update in asset index if modified.
-            if let Some((meta, _)) = entry_meta {
-                vault
-                    .asset_index
-                    .upsert(asset_info_for_rel_path(abs_path, path_str, &meta));
-            }
-        }
-    }
-
-    // Phase 1: Parallel map for modified notes (md, canvas, drawing).
-    notes_to_reindex.sort_unstable();
-    let mut prepared = prepare_note_batch_core(
-        &notes_to_reindex,
-        &canonical_root,
-        is_dataless,
-        open_first,
-        true,
-    );
-
-    apply_incremental_updates(vault, &mut prepared.notes, &new_mtimes, cached_mtimes);
-
-    new_mtimes
-}
-
-/// Exact-stamp sibling of [`incremental_reindex`]: walk `vault_path`,
-/// re-parsing only files whose current [`FileStamp`] `(mtime_ns, size)`
-/// differs from the cached stamp — same-second edits, same-nanosecond
-/// size changes, and older-mtime edits all reindex. Returns the stamps
-/// observed on disk for every file (notes and assets).
-pub fn incremental_reindex_exact(
-    vault_path: &Path,
-    vault: &mut Vault,
-    cached_stamps: &HashMap<String, FileStamp>,
-) -> HashMap<String, FileStamp> {
     let mut new_stamps: HashMap<String, FileStamp> = HashMap::new();
-    let mut notes_to_reindex: Vec<String> = Vec::new();
     let canonical_root = canonical_walk_root(vault_path);
-    let is_dataless = |_: &Path, meta: &std::fs::Metadata| is_dataless_metadata(meta);
+    let mut notes_to_reindex: Vec<String> = Vec::new();
     let walker = WalkBuilder::new(&canonical_root).build();
     for entry in walker.flatten() {
         let Some(file_type) = entry.file_type() else {
@@ -949,15 +909,14 @@ pub fn incremental_reindex_exact(
         else {
             continue;
         };
-        let entry_meta = inspect_entry_metadata(abs_path, &is_dataless);
-        let Some((meta, _dataless)) = entry_meta.as_ref() else {
+        let Some((meta, _)) = inspect_entry_metadata(abs_path, is_dataless) else {
             continue;
         };
-        let stamp = FileStamp::from_metadata(meta);
+        let stamp = FileStamp::from_metadata(&meta);
         new_stamps.insert(path_str.clone(), stamp);
         let stale = cached_stamps
             .get(&path_str)
-            .is_none_or(|cached| stamp.is_stale_against(cached));
+            .is_none_or(|cached| cached.is_stale_against(stamp));
         if !stale {
             continue;
         }
@@ -966,7 +925,7 @@ pub fn incremental_reindex_exact(
         } else {
             vault
                 .asset_index
-                .upsert(asset_info_for_rel_path(abs_path, path_str, meta));
+                .upsert(asset_info_for_rel_path(abs_path, path_str, &meta));
         }
     }
 
@@ -974,11 +933,11 @@ pub fn incremental_reindex_exact(
     let mut prepared = prepare_note_batch_core(
         &notes_to_reindex,
         &canonical_root,
-        &is_dataless,
-        DEFAULT_OPEN_FIRST,
+        is_dataless,
+        open_first,
         true,
     );
-    apply_incremental_updates_exact(vault, &mut prepared.notes, &new_stamps);
+    apply_incremental_updates(vault, &mut prepared.notes, &new_stamps);
     new_stamps
 }
 
@@ -1003,58 +962,10 @@ pub fn reduce_prepared_notes(vault: &mut Vault, notes: &mut [PreparedNote]) {
 ///
 /// Takes `&mut` notes because the reduce TAKES each note's metadata instead of
 /// cloning it; callers that need the notes afterwards still read `path`/`content`.
+/// `disk_stamps` is the authoritative current membership: vault metadata rows
+/// and assets absent from it are removed, and ghost entries are no-ops through
+/// [`Vault::remove_note`]/[`Vault::remove_asset`].
 pub fn apply_incremental_updates(
-    vault: &mut Vault,
-    prepared: &mut [PreparedNote],
-    new_mtimes: &HashMap<String, u64>,
-    cached_mtimes: &HashMap<String, u64>,
-) {
-    // Phase 2: Sequential deterministic reduce — leaf kind rides the
-    // metadata (ADR-044).
-    vault.begin_note_batch();
-    reduce_prepared_notes(vault, prepared);
-    vault.end_note_batch();
-
-    for (path, mtime) in new_mtimes {
-        vault.set_mtime(path, *mtime);
-    }
-    for cached_path in cached_mtimes.keys() {
-        if !new_mtimes.contains_key(cached_path) && is_searchable_path(Path::new(cached_path)) {
-            vault.remove_note(cached_path);
-        }
-    }
-
-    // Membership-derived cleanup (ADR-0140 §17): stale notes are exactly
-    // the vault's metadata members absent from disk — never arena strings
-    // (which also hold link targets and tag nodes that were never notes, so
-    // scanning them made `remove_note` bump revisions for ghosts).
-    let stale_paths: Vec<String> = vault
-        .note_paths()
-        .into_iter()
-        .filter(|p| !new_mtimes.contains_key(p))
-        .collect();
-    for path in stale_paths {
-        vault.remove_note(&path);
-    }
-
-    // Defensive cleanup: assets not present on disk.
-    let stale_assets: Vec<String> = vault
-        .asset_index
-        .iter()
-        .filter(|asset| !new_mtimes.contains_key(asset.path.as_str()))
-        .map(|asset| asset.path.to_string())
-        .collect();
-    for asset_path in stale_assets {
-        vault.remove_asset(&asset_path);
-    }
-}
-
-/// Exact-stamp form of [`apply_incremental_updates`]: reduce `prepared`,
-/// refresh vault mtimes (seconds are derived from `mtime_ns` for the
-/// vault's timestamp store), then drop every metadata member and asset
-/// absent from `disk_stamps`. Ghosts in either direction are no-ops
-/// through [`Vault::remove_note`]/[`Vault::remove_asset`].
-pub fn apply_incremental_updates_exact(
     vault: &mut Vault,
     prepared: &mut [PreparedNote],
     disk_stamps: &HashMap<String, FileStamp>,
@@ -1067,6 +978,10 @@ pub fn apply_incremental_updates_exact(
         vault.set_mtime(path, stamp.mtime_ns / 1_000_000_000);
         vault.set_observed_stamp(path, Some(*stamp));
     }
+    // Membership-derived cleanup (ADR-0140 §17): stale notes are exactly
+    // the vault's metadata members absent from disk — never arena strings
+    // (which also hold link targets and tag nodes that were never notes, so
+    // scanning them made `remove_note` bump revisions for ghosts).
     let stale_paths: Vec<String> = vault
         .note_paths()
         .into_iter()
@@ -1192,70 +1107,29 @@ pub fn reconcile_assets_from_disk(
     reconcile_assets(vault, &canonical_root, &disk_files)
 }
 
-/// Sync incremental note changes and deletions, keyed by canonical relative paths.
+/// Sync incremental note changes and deletions, keyed by canonical relative
+/// paths. `disk_stamps` supplies both the exact stamp rows and the persisted
+/// seconds mtime; deletions are cached entries absent from disk.
 pub fn sync_incremental_updates_to_db(
     db: &crate::VaultDb,
     vault: &Vault,
     prepared: &[PreparedNote],
-    new_mtimes: &HashMap<String, u64>,
-    cached_mtimes: &HashMap<String, u64>,
-    stamp_baseline: Option<&HashMap<String, u64>>,
-) -> Result<(), crate::VaultDbError> {
-    let owned: Vec<(&str, u64, FileMetadata)> = prepared
-        .iter()
-        .filter_map(|note| {
-            let meta = vault.file_metadata(&note.path)?;
-            Some((
-                note.path.as_str(),
-                new_mtimes.get(&note.path).copied().unwrap_or(0),
-                meta,
-            ))
-        })
-        .collect();
-    let upserts: Vec<crate::db::StampedUpsert<'_>> = owned
-        .iter()
-        .map(|(path, mtime, meta)| (*path, *mtime, None, None, meta))
-        .collect();
-    let deletions: Vec<&str> = cached_mtimes
-        .keys()
-        .filter(|path| !new_mtimes.contains_key(*path))
-        .map(String::as_str)
-        .collect();
-    db.apply_batch(
-        vault,
-        crate::db::DbBatch {
-            upserts: &upserts,
-            deletions: &deletions,
-            stamp_baseline,
-        },
-    )
-}
-
-/// Exact-stamp form of [`sync_incremental_updates_to_db`]: deletions are
-/// the cached stamp paths absent from disk; the persisted mtime column
-/// keeps its seconds shape (derived from `mtime_ns`) so existing caches
-/// stay readable.
-pub fn sync_incremental_updates_to_db_exact(
-    db: &crate::VaultDb,
-    vault: &Vault,
-    prepared: &[PreparedNote],
     disk_stamps: &HashMap<String, FileStamp>,
-    cached_stamps: &HashMap<String, FileStamp>,
+    cached_stamps: &HashMap<String, CachedEntryStamp>,
     stamp_baseline: Option<&HashMap<String, u64>>,
 ) -> Result<(), crate::VaultDbError> {
-    let owned: Vec<(&str, u64, FileMetadata)> = prepared
+    let owned: Vec<(&str, u64, Option<FileStamp>, FileMetadata)> = prepared
         .iter()
         .filter_map(|note| {
             let meta = vault.file_metadata(&note.path)?;
-            let mtime = disk_stamps
-                .get(&note.path)
-                .map_or(0, |stamp| stamp.mtime_ns / 1_000_000_000);
-            Some((note.path.as_str(), mtime, meta))
+            let stamp = disk_stamps.get(&note.path).copied();
+            let mtime = stamp.map_or(0, |stamp| stamp.mtime_ns / 1_000_000_000);
+            Some((note.path.as_str(), mtime, stamp, meta))
         })
         .collect();
     let upserts: Vec<crate::db::StampedUpsert<'_>> = owned
         .iter()
-        .map(|(path, mtime, meta)| (*path, *mtime, None, None, meta))
+        .map(|(path, mtime, stamp, meta)| (*path, *mtime, None, *stamp, meta))
         .collect();
     let deletions: Vec<&str> = cached_stamps
         .keys()
@@ -1389,10 +1263,10 @@ mod tests {
 
         fs::write(temp_dir.join("a.md"), "Initial content").unwrap();
         let vault = index_directory(&temp_dir);
-        let mut mtimes = HashMap::new();
+        let mut cached = HashMap::new();
         for path in vault.arena.all_strings() {
             if let Some(mtime) = mtime_secs(&temp_dir.join(path)) {
-                mtimes.insert(path.to_string(), mtime);
+                cached.insert(path.to_string(), CachedEntryStamp::new(mtime, None));
             }
         }
 
@@ -1401,17 +1275,17 @@ mod tests {
         fs::write(temp_dir.join("a.md"), "Updated content").unwrap();
 
         let mut vault_clone = vault.clone();
-        let new_mtimes = incremental_reindex(&temp_dir, &mut vault_clone, &mtimes);
+        let new_stamps = incremental_reindex(&temp_dir, &mut vault_clone, &cached);
 
-        // The mtime cache retains the vault-relative identity.
-        assert!(new_mtimes.contains_key("a.md"));
-        assert!(!new_mtimes.contains_key(temp_dir.join("a.md").to_str().unwrap()));
+        // The stamp cache retains the vault-relative identity.
+        assert!(new_stamps.contains_key("a.md"));
+        assert!(!new_stamps.contains_key(temp_dir.join("a.md").to_str().unwrap()));
 
         fs::remove_dir_all(&temp_dir).unwrap();
     }
 
     #[test]
-    fn test_incremental_reindex_exact_catches_same_second_and_older_mtime_edits() {
+    fn test_incremental_reindex_catches_same_second_and_older_mtime_edits() {
         let temp_dir = unique_temp_dir("basalt_test_inc_exact");
         let _ = fs::remove_dir_all(&temp_dir);
         fs::create_dir_all(&temp_dir).unwrap();
@@ -1427,12 +1301,15 @@ mod tests {
         let mut cached = HashMap::new();
         cached.insert(
             "a.md".to_string(),
-            FileStamp {
-                mtime_ns: current.mtime_ns.saturating_sub(1),
-                size: current.size,
-            },
+            CachedEntryStamp::new(
+                current.mtime_ns / 1_000_000_000,
+                Some(FileStamp {
+                    mtime_ns: current.mtime_ns.saturating_sub(1),
+                    size: current.size,
+                }),
+            ),
         );
-        incremental_reindex_exact(&temp_dir, &mut vault, &cached);
+        incremental_reindex(&temp_dir, &mut vault, &cached);
         let tags: Vec<String> = vault
             .metadata("a.md")
             .expect("a.md is indexed")
@@ -1443,12 +1320,15 @@ mod tests {
         assert_eq!(tags, vec!["beta"], "same-second edit must reindex");
         assert_eq!(stamp.size, "#alpha body".len() as u64);
 
-        // Older-mtime edit on the seconds API: cached second is one hour
+        // Older-mtime edit on a legacy seconds row: cached second is one hour
         // ahead of disk (git checkout of older content). `>` missed this.
         fs::write(temp_dir.join("a.md"), "#gamma body").unwrap();
         let current_secs = mtime_secs(&temp_dir.join("a.md")).expect("mtime secs");
         let mut cached_secs = HashMap::new();
-        cached_secs.insert("a.md".to_string(), current_secs + 3600);
+        cached_secs.insert(
+            "a.md".to_string(),
+            CachedEntryStamp::new(current_secs + 3600, None),
+        );
         incremental_reindex(&temp_dir, &mut vault, &cached_secs);
         let tags: Vec<String> = vault
             .metadata("a.md")
@@ -1459,18 +1339,21 @@ mod tests {
             .collect();
         assert_eq!(tags, vec!["gamma"], "older-mtime edit must reindex");
 
-        // Older-mtime edit on the exact API: cached stamp is in the future.
+        // Older-mtime edit on an exact stamp: cached stamp is in the future.
         fs::write(temp_dir.join("a.md"), "#delta body").unwrap();
         let current = file_stamp(&temp_dir.join("a.md")).expect("stamp after edit");
         let mut cached = HashMap::new();
         cached.insert(
             "a.md".to_string(),
-            FileStamp {
-                mtime_ns: current.mtime_ns + 1_000_000_000,
-                size: current.size,
-            },
+            CachedEntryStamp::new(
+                current.mtime_ns / 1_000_000_000,
+                Some(FileStamp {
+                    mtime_ns: current.mtime_ns + 1_000_000_000,
+                    size: current.size,
+                }),
+            ),
         );
-        incremental_reindex_exact(&temp_dir, &mut vault, &cached);
+        incremental_reindex(&temp_dir, &mut vault, &cached);
         let tags: Vec<String> = vault
             .metadata("a.md")
             .expect("a.md is indexed")
@@ -1493,17 +1376,15 @@ mod tests {
 
         // A cached path that was never a vault member (watcher ghost) plus
         // the live file unchanged: applying must not bump any revision.
-        let mut new_mtimes = HashMap::new();
-        new_mtimes.insert(
+        let mut disk_stamps = HashMap::new();
+        disk_stamps.insert(
             "a.md".to_string(),
-            mtime_secs(&temp_dir.join("a.md")).expect("mtime"),
+            file_stamp(&temp_dir.join("a.md")).expect("stamp"),
         );
-        let mut cached_mtimes = new_mtimes.clone();
-        cached_mtimes.insert("ghost.md".to_string(), 123);
         let revision_before = vault.graph_revision();
 
         let mut prepared: Vec<PreparedNote> = Vec::new();
-        apply_incremental_updates(&mut vault, &mut prepared, &new_mtimes, &cached_mtimes);
+        apply_incremental_updates(&mut vault, &mut prepared, &disk_stamps);
 
         assert_eq!(vault.graph_revision(), revision_before);
         assert!(vault.metadata("a.md").is_some());
@@ -2076,20 +1957,20 @@ mod tests {
                 .is_some_and(|name| name.contains("evicted"))
         };
         let mut vault = index_directory_with(&temp_dir, &detector);
-        let mut cached_mtimes = HashMap::new();
+        let mut cached_stamps = HashMap::new();
         if let Some(mtime) = mtime_secs(&temp_dir.join("local.md")) {
-            cached_mtimes.insert("local.md".to_string(), mtime);
+            cached_stamps.insert("local.md".to_string(), CachedEntryStamp::new(mtime, None));
         }
 
         fs::write(temp_dir.join("evicted_new.md"), "# New\n#unread_tag").unwrap();
         let asset_bytes = b"evicted png payload";
         fs::write(temp_dir.join("attachments/evicted_new.png"), asset_bytes).unwrap();
 
-        let new_mtimes = incremental_reindex_with(&temp_dir, &mut vault, &cached_mtimes, &detector);
+        let new_stamps = incremental_reindex_with(&temp_dir, &mut vault, &cached_stamps, &detector);
 
-        assert!(new_mtimes.contains_key("local.md"));
-        assert!(new_mtimes.contains_key("evicted_new.md"));
-        assert!(new_mtimes.contains_key("attachments/evicted_new.png"));
+        assert!(new_stamps.contains_key("local.md"));
+        assert!(new_stamps.contains_key("evicted_new.md"));
+        assert!(new_stamps.contains_key("attachments/evicted_new.png"));
 
         let evicted_meta = vault
             .metadata("evicted_new.md")
