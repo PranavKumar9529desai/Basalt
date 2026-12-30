@@ -346,7 +346,7 @@ pub fn build_catalog(
             .iter()
             .map(|def| def.id.to_string())
             .chain(
-                crate::mutator::TASK_INTERNAL_KEYS
+                basalt_mutate::TASK_INTERNAL_KEYS
                     .iter()
                     .map(|id| id.to_string()),
             )

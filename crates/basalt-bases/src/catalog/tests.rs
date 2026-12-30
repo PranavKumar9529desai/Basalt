@@ -1,6 +1,6 @@
 use super::*;
 use crate::columns::ColumnKind::{Bool, Number, Other, Text};
-use crate::mutator::TASK_INTERNAL_KEYS;
+use basalt_mutate::TASK_INTERNAL_KEYS;
 
 fn config() -> BaseConfig {
     BaseConfig::parse("views:\n  - name: V\n    type: table\n").expect("config")

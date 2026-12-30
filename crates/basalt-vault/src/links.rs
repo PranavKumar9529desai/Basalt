@@ -22,7 +22,7 @@ use basalt_parser::{markdown_note_target, scan_markdown_link, scan_wikilinks};
 use basalt_types::frontmatter_bounds;
 use basalt_types::link_key::{
     compare_link_candidates, link_keys, link_keys_into, link_matches_path, normalize_link_target,
-    relative_path_from, LinkKey, LinkRank,
+    normalize_link_target_cow, relative_path_from, LinkKey, LinkRank,
 };
 use basalt_types::path_utils::{is_md_path, stem_of};
 use basalt_types::{CompactString, ThinVec, VaultPath};
@@ -390,23 +390,6 @@ impl std::fmt::Debug for LinkKeyCache {
     }
 }
 
-/// Canonical form of a raw link target, borrowing when ASCII already canonical
-/// and only allocating for the general Unicode/escape/lowercase fallback.
-pub(crate) fn normalize_target_cow(raw: &str) -> Cow<'_, str> {
-    if raw.is_ascii() && !raw.bytes().any(|b| b == b'|' || b == b'#') {
-        let trimmed = raw.trim_matches(|c: char| c.is_ascii_whitespace());
-        let trimmed = trimmed.strip_suffix('\\').unwrap_or(trimmed);
-        if !trimmed.as_bytes().contains(&b'\\') {
-            let trimmed = trimmed.trim_matches(|c: char| c.is_ascii_whitespace());
-            if !trimmed.bytes().any(|b| b.is_ascii_uppercase()) {
-                return Cow::Borrowed(trimmed);
-            }
-            return Cow::Owned(trimmed.to_ascii_lowercase());
-        }
-    }
-    Cow::Owned(normalize_link_target(raw))
-}
-
 #[inline]
 fn is_relative_target(normalized: &str) -> bool {
     normalized == "."
@@ -430,7 +413,7 @@ pub(crate) enum PreparedTarget<'a> {
 impl<'a> PreparedTarget<'a> {
     #[inline]
     pub(crate) fn from_raw(raw: &'a str) -> Self {
-        Self::classify(normalize_target_cow(raw))
+        Self::classify(normalize_link_target_cow(raw))
     }
 
     #[inline]
@@ -1214,7 +1197,7 @@ impl Vault {
         }
         let normalized: Vec<String> = raw_edges
             .iter()
-            .map(|target| normalize_target_cow(target).into_owned())
+            .map(|target| normalize_link_target_cow(target).into_owned())
             .collect();
         let edge_keys: HashSet<String> = normalized.iter().cloned().collect();
         let index = self.link_key_index();
@@ -2683,12 +2666,12 @@ mod tests {
         assert_eq!(rows[0].resolved_path.as_deref(), Some("team/plan.md"));
     }
     use super::{
-        append_simple_root_keys, is_simple_root_ascii_path, normalize_target_cow, FolderClaims,
-        LinkResolver, PreparedTarget, ResolvedTarget,
+        append_simple_root_keys, is_simple_root_ascii_path, FolderClaims, LinkResolver,
+        PreparedTarget, ResolvedTarget,
     };
     use basalt_types::link_key::{
         compare_link_candidates, link_keys, link_keys_into, link_lookup, normalize_link_target,
-        LinkLookup, LinkRank,
+        normalize_link_target_cow, LinkLookup, LinkRank,
     };
     use std::collections::HashSet;
     use std::path::Path;
@@ -2936,7 +2919,7 @@ mod tests {
     }
 
     #[test]
-    fn normalize_target_cow_matches_reference_normalizer() {
+    fn normalize_link_target_cow_matches_reference_normalizer() {
         for raw in [
             "Note",
             "  Note  ",
@@ -2959,7 +2942,7 @@ mod tests {
             "foo..bar",
         ] {
             assert_eq!(
-                normalize_target_cow(raw).as_ref(),
+                normalize_link_target_cow(raw).as_ref(),
                 normalize_link_target(raw),
                 "normalizer parity for {raw:?}"
             );

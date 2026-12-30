@@ -552,15 +552,15 @@ use std::hash::BuildHasher;
 use thin_vec::ThinVec;
 
 /// Version of the compact per-note frontmatter encoding.
-pub const BLOB_VERSION: u8 = 1;
-pub const TAG_NULL: u8 = 0;
-pub const TAG_TEXT: u8 = 1;
-pub const TAG_NUMBER: u8 = 2;
-pub const TAG_DATE: u8 = 3;
-pub const TAG_DATETIME: u8 = 4;
-pub const TAG_CHECKBOX: u8 = 5;
-pub const TAG_LINK: u8 = 6;
-pub const TAG_LIST: u8 = 7;
+const BLOB_VERSION: u8 = 1;
+const TAG_NULL: u8 = 0;
+const TAG_TEXT: u8 = 1;
+const TAG_NUMBER: u8 = 2;
+const TAG_DATE: u8 = 3;
+const TAG_DATETIME: u8 = 4;
+const TAG_CHECKBOX: u8 = 5;
+const TAG_LINK: u8 = 6;
+const TAG_LIST: u8 = 7;
 
 #[inline]
 fn pool_str_at<'a>(bytes: &'a str, offsets: &[u32], id: u32) -> Option<&'a str> {
@@ -816,6 +816,50 @@ impl AsRef<[u8]> for FrontmatterBlob {
     }
 }
 
+/// Logical value kind reported by [`FrontmatterBlob::visit_property_kinds`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BlobValueKind {
+    Null,
+    Text,
+    Number,
+    Date,
+    DateTime,
+    Checkbox,
+    Link,
+    List,
+}
+
+impl BlobValueKind {
+    fn from_tag(tag: u8) -> Option<Self> {
+        Some(match tag {
+            TAG_NULL => Self::Null,
+            TAG_TEXT => Self::Text,
+            TAG_NUMBER => Self::Number,
+            TAG_DATE => Self::Date,
+            TAG_DATETIME => Self::DateTime,
+            TAG_CHECKBOX => Self::Checkbox,
+            TAG_LINK => Self::Link,
+            TAG_LIST => Self::List,
+            _ => return None,
+        })
+    }
+
+    /// The logical property type for typed values; `Null` has no type.
+    #[must_use]
+    pub fn property_type(self) -> Option<PropertyType> {
+        Some(match self {
+            Self::Null => return None,
+            Self::Text => PropertyType::Text,
+            Self::Number => PropertyType::Number,
+            Self::Date => PropertyType::Date,
+            Self::DateTime => PropertyType::DateTime,
+            Self::Checkbox => PropertyType::Checkbox,
+            Self::Link => PropertyType::Link,
+            Self::List => PropertyType::List,
+        })
+    }
+}
+
 impl FrontmatterBlob {
     pub fn as_slice(&self) -> &[u8] {
         &self.0
@@ -825,6 +869,48 @@ impl FrontmatterBlob {
     }
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
+    }
+
+    /// Visit every encoded property's key and logical value kind without
+    /// allocating or exposing the binary wire tags. Keys borrow directly from
+    /// `pool`; visiting a malformed blob returns the decode error.
+    pub fn visit_property_kinds<'a>(
+        &self,
+        pool: &'a FrontmatterPool,
+        visit: impl FnMut(&'a str, BlobValueKind),
+    ) -> Result<(), FrontmatterDecodeError> {
+        Self::visit_property_kinds_bytes(&self.0, pool, visit)
+    }
+
+    /// Slice form of [`Self::visit_property_kinds`] for callers holding raw
+    /// encoded bytes (e.g. packed vault metadata) without allocating a blob.
+    pub fn visit_property_kinds_bytes<'a>(
+        bytes: &[u8],
+        pool: &'a FrontmatterPool,
+        mut visit: impl FnMut(&'a str, BlobValueKind),
+    ) -> Result<(), FrontmatterDecodeError> {
+        let mut c = Cursor { bytes, pos: 0 };
+        check_version(&mut c)?;
+        let count = c.u32()? as usize;
+        let pool_len = pool.len() as u32;
+        for _ in 0..count {
+            let key_id = c.u32()?;
+            let key = pool
+                .get_str(key_id)
+                .ok_or(FrontmatterDecodeError::IdOutOfBounds {
+                    id: key_id,
+                    pool_len,
+                })?;
+            let tag = c.u8()?;
+            let kind =
+                BlobValueKind::from_tag(tag).ok_or(FrontmatterDecodeError::InvalidTag(tag))?;
+            visit(key, kind);
+            c.skip_value_with_tag(tag, pool_len)?;
+        }
+        if c.pos != bytes.len() {
+            return Err(FrontmatterDecodeError::Truncated);
+        }
+        Ok(())
     }
 }
 
@@ -966,7 +1052,15 @@ impl<'a> Cursor<'a> {
         self.string_ref(pool).map(str::to_owned)
     }
     fn skip_value(&mut self, pool_len: u32) -> Result<(), FrontmatterDecodeError> {
-        match self.u8()? {
+        let tag = self.u8()?;
+        self.skip_value_with_tag(tag, pool_len)
+    }
+    fn skip_value_with_tag(
+        &mut self,
+        tag: u8,
+        pool_len: u32,
+    ) -> Result<(), FrontmatterDecodeError> {
+        match tag {
             TAG_NULL => Ok(()),
             TAG_TEXT | TAG_DATE | TAG_DATETIME => self.check_id(pool_len),
             TAG_NUMBER => self.take(8).map(|_| ()),
@@ -1206,6 +1300,40 @@ mod blob_tests {
         );
         assert!(
             decode_frontmatter_pairs_projected(&[BLOB_VERSION, 1, 0, 0, 0], &pool, None).is_err()
+        );
+    }
+
+    #[test]
+    fn visitor_reports_property_names_and_kinds_without_wire_tags() {
+        let values = vec![
+            ("plain".into(), TypedValue::Text { value: "x".into() }),
+            ("flag".into(), TypedValue::Checkbox { value: true }),
+            (
+                "items".into(),
+                TypedValue::List {
+                    items: vec![TypedValue::Number { value: 1.0 }],
+                },
+            ),
+            ("empty".into(), TypedValue::Null),
+        ];
+        let mut pool = FrontmatterPool::new();
+        let blob = encode_typed_pairs(&values, &mut pool);
+        let mut seen = Vec::new();
+        blob.visit_property_kinds(&pool, |key, kind| seen.push((key.to_string(), kind)))
+            .unwrap();
+        assert_eq!(
+            seen,
+            vec![
+                ("plain".to_string(), BlobValueKind::Text),
+                ("flag".to_string(), BlobValueKind::Checkbox),
+                ("items".to_string(), BlobValueKind::List),
+                ("empty".to_string(), BlobValueKind::Null),
+            ]
+        );
+        assert_eq!(BlobValueKind::Null.property_type(), None);
+        assert_eq!(
+            BlobValueKind::DateTime.property_type(),
+            Some(PropertyType::DateTime)
         );
     }
 }

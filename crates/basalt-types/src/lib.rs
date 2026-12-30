@@ -33,11 +33,10 @@ pub use line_ending::split_line_ending;
 
 pub use frontmatter::{
     decode_frontmatter_pairs, decode_frontmatter_pairs_projected,
-    decode_frontmatter_properties_projected, encode_typed_pairs, validate_blob,
+    decode_frontmatter_properties_projected, encode_typed_pairs, validate_blob, BlobValueKind,
     DecodedFrontmatterProperty, FrontmatterBlob, FrontmatterDecodeError, FrontmatterDiagnostic,
     FrontmatterDiagnosticKind, FrontmatterEntry, FrontmatterModel, FrontmatterPool,
-    FrontmatterValue, PropertyType, BLOB_VERSION, TAG_CHECKBOX, TAG_DATE, TAG_DATETIME, TAG_LINK,
-    TAG_LIST, TAG_NULL, TAG_NUMBER, TAG_TEXT,
+    FrontmatterValue, PropertyType,
 };
 pub use frontmatter_bounds::{frontmatter_bounds, has_frontmatter_opener, FrontmatterBounds};
 pub use metadata::{FileMetadata, Span};

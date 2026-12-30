@@ -21,11 +21,14 @@ mod config;
 mod filter;
 mod formula;
 mod groups;
-mod mutator;
 mod new_item;
 mod query;
 mod summaries;
 
+pub use basalt_mutate::{
+    parse_row_id, MutatorError, PropertyMutationOp, PropertyTarget, PropertyUndoPayload,
+    RowPropertyRequest,
+};
 pub use catalog::{
     build_catalog, default_order, identity_property, is_source_compatible, resolve_order,
     seed_order, transition_view_for_source, PropertyDescriptor, PropertyGroup, PropertyOrigin,
@@ -38,15 +41,9 @@ pub use config::{
 pub use filter::{lower_expression, lower_filter, FilterError};
 pub use formula::{FormulaError, FormulaSet};
 pub use groups::BaseGroup;
-pub use mutator::{
-    mutate_file_row_property, mutate_frontmatter_property, mutate_row_property,
-    mutate_row_property_guarded, mutate_row_property_request, parse_row_id,
-    resolve_mutable_property_key, MutatorError, NotePropertyEdit, PropertyMutationOp,
-    PropertyTarget, PropertyUndoPayload, RowPropertyRequest,
-};
 pub use new_item::{derive_new_item, frontmatter_yaml, plan_matches, NewItemPlan};
+pub(crate) use query::is_supported_view_type;
 pub use query::{
-    is_supported_view_type, run_base, run_base_window, run_base_with_search, BaseError,
-    BaseQuerySession, BaseResult, BaseRow, BaseRowError, BaseViewState, DEFAULT_PAGE_LIMIT,
-    MAX_PAGE_LIMIT,
+    run_base, run_base_with_search, BaseError, BaseQuerySession, BaseResult, BaseRow, BaseRowError,
+    BaseViewState, DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT,
 };

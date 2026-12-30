@@ -2,7 +2,7 @@
 
 use std::cmp::Ordering;
 
-use super::{date_utils::is_iso_date_str, parse_date_ts, parse_datetime_ts, TypedValue};
+use super::{is_iso_date_string, parse_date_ts, parse_datetime_ts, TypedValue};
 
 /// Canonical discriminant tier for cross-type comparison.
 ///
@@ -60,7 +60,7 @@ pub fn compare_typed(a: &TypedValue, b: &TypedValue) -> Ordering {
         (TypedValue::Checkbox { value: a }, TypedValue::Checkbox { value: b }) => a.cmp(b),
         (TypedValue::Number { value: a }, TypedValue::Number { value: b }) => a.total_cmp(b),
         (TypedValue::Date { value: a }, TypedValue::Date { value: b }) => {
-            if is_iso_date_str(a) && is_iso_date_str(b) {
+            if is_iso_date_string(a) && is_iso_date_string(b) {
                 a.cmp(b)
             } else if let (Some(ts_a), Some(ts_b)) = (parse_date_ts(a), parse_date_ts(b)) {
                 ts_a.cmp(&ts_b)

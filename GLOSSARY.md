@@ -19,7 +19,7 @@ Only the `sidebar` and `strip` _Avoid_ lines are lint-enforced (`no-sidebar-voca
 The top-level desktop container governing one recursive, imperative layout tree: ribbon, left and right sidedocks, the main workspace area, and every leaf inside them. The status bar is a floating overlay on the workspace, not a grid row. Distinct from `WorkspaceDb`, the authoritative store of its persisted state, and from the `App` hub that owns it.
 
 **BasaltHost**:
-The app-lifetime imperative owner created once by pure-TS `main.ts`, surviving splash, vault switches, and recovery. Owns one `DisposableStore`: transport + generated endpoint tables, app event bus shared as `app.events`, settings service (app layer + replaceable active-vault overlay), command/keybinding factory instances + scopes + keydown listener, appearance/theme/zoom/window chrome, host overlay/notice/recovery state, clipboard/file-DnD, lazy WASM runtime, boot failure screen, transition overlay, `HostDevBridge`, and the single lazy React escape root. See ADR-0149 and [`ARCHITECTURE.md`](./ARCHITECTURE.md) §3.
+The app-lifetime imperative owner created once by pure-TS `main.ts`, surviving splash, vault switches, and recovery. Owns one `DisposableStore`: transport + generated endpoint tables, app event bus shared as `app.events`, settings service (app layer + replaceable active-vault overlay), command/keybinding factory instances + scopes + keydown listener, appearance/theme/zoom/window chrome, host overlay/notice/recovery state, clipboard/file-DnD, lazy WASM runtime, boot failure screen, transition overlay, and `HostDevBridge`. There is no React escape root. See ADR-0149 and [`ARCHITECTURE.md`](./ARCHITECTURE.md) §3.
 _Avoid_: AppRuntime, route loader, React root, service locator, global singleton
 
 **vault runtime** / **app hub**:
@@ -115,7 +115,7 @@ The clone of a destination pane that the `DragController` slides into the post-s
 _Avoid_: split preview, drag preview pane
 
 **React escape root** / **vendor island**:
-The single host-owned lazy React portal root (`app-shell/vendorEscapeRoot.tsx`) used exclusively by the quarantined third-party React-only vendor library (`@excalidraw/excalidraw` in `features/drawing`). Keyed by stable per-leaf host elements so reparenting/hiding moves DOM without unmounting. A **vendor island** is one such lazy vendor leaf with documented agent coverage limits: island banners, pickers, context menus, and toolbar actions render plain HTML through the island's `vendorUi.tsx` with zero `@ui-sdk/core` registration, while host-owned shell chrome outside the island remains agent-legible. Zero first-party React remains (`check-ui-contract.mjs`); Calendar runs natively on `@fullcalendar/core` and Canvas runs natively in Vanilla TS.
+The host-owned React escape root (`vendorEscapeRoot.tsx`) is retired and deleted. The only React left in first-party code is `features/drawing/excalidrawMount.ts`, the sole lazy leaf-local `React.createElement(Excalidraw)` adapter (zero JSX / `@vitejs/plugin-react`), mounted on stable per-leaf host elements so reparenting or hiding moves DOM without unmounting. A **vendor island** is that single lazy vendor leaf with documented agent coverage limits; host-owned shell chrome outside it remains agent-legible. Zero first-party React remains (`check-ui-contract.mjs`); Calendar runs natively on `@fullcalendar/core` and Canvas runs natively in Vanilla TS.
 _Avoid_: LeafPortalHost, per-leaf React root, React in first-party code, multiple React roots
 
 **canonical document authority**:
@@ -225,6 +225,14 @@ _Avoid_: parse error, validation failure
 The versioned compact per-note frontmatter encoding stored in redb, with an append-only string pool shared across the vault's encoded frontmatter.
 _Avoid_: frontmatter cache, resident frontmatter map
 
+**frontmatter pool**:
+The append-only string dictionary shared by the vault's encoded frontmatter keys and values, persisted with the frontmatter blobs. Distinct from the `string arena`, which holds note paths and graph symbols.
+_Avoid_: shared string cache, note string arena
+
+**frontmatter sink** / **frontmatter markers**:
+The borrowed streaming event interface fed by the YAML fast path and fallback directly into an encoder or staging table without materializing intermediate key/value vectors; the markers are compact bitflags collected during that single parse (excalidraw, kanban, calendar, tldraw) so document classification and body projection never rescan the YAML header.
+_Avoid_: YAML visitor, frontmatter AST, rescan markers
+
 **wikilink**:
 An inline `[[note]]` link; the source of graph edges and backlinks. Its syntax is a `WikiLink` node with `WikiLinkMark` delimiters, claimed before the base `Link` parser so `[[` is not stolen. In live preview the brackets are concealed while the caret is off it; a caret on it reveals the raw source in place with no beside-source copy.
 _Avoid_: internal link, wiki-link token
@@ -259,6 +267,10 @@ _Avoid_: absolute path on the wire, hand-parsed path
 The canonical spelling table, with a precedence rank, that decides which wikilink forms name which file; shared by the renderer, resolver and rename rewriter.
 _Avoid_: normalized link, per-surface resolution rules
 
+**link key index**:
+The lazily built vault map from `link key` spellings and aliases to rank-ordered note claimants, invalidated only when paths or aliases change; link queries and the graph snapshot reuse it instead of rebuilding claims.
+_Avoid_: backlink cache, per-query claim table
+
 **bookmark**:
 A saved shortcut to a file, folder, search, heading, or a group of bookmarks, stored in the vault's redb `WorkspaceDb` bookmarks table (preserving nested groups/opaque fields, validating vault-relative paths). Legacy `.obsidian`/`.basalt` bookmark JSON is read once only when the table is empty, preserved untouched, with errors/invalid entries reported and no JSON writeback; explicit Obsidian export is a future command. (code: `BookmarkItem` in `features/bookmarks/types.ts`)
 _Avoid_: bookmarks.json as live authority, dual-write bookmarks JSON, favourite
@@ -286,9 +298,17 @@ The disposable, rebuildable redb cache of vault-derived metadata in the OS app-c
 _Avoid_: BSLT bincode dump, authoritative vault database
 
 **vault index**:
-The host's authoritative in-memory repository — string arena, link and tag graph, and asset index — hydrated from `VaultDb` on warm boot or rebuilt from disk on cold boot.
+The host's authoritative in-memory repository — `string arena`, link and tag graph, and asset index — hydrated from `VaultDb` on warm boot or rebuilt from disk on cold boot.
 (code: `struct Vault` in `crates/basalt-vault/src/vault.rs`)
 _Avoid_: cache, metadata_cache
+
+**string arena**:
+The single append-only interned string table in the `vault index` for note paths, note symbols and graph targets, identified by `NodeId`s shared with the graph. Distinct from the `frontmatter pool`.
+_Avoid_: string cache, symbol map
+
+**note record** / **packed note arenas**:
+The `vault index`'s compact per-note row storing only spans into vault-wide packed arenas instead of owned strings and vectors. The packed note arenas hold encoded frontmatter bytes and unified-arena symbol spans for all notes, with bounded dead-space compaction.
+_Avoid_: per-note metadata map, boxed note metadata
 
 **write choke point**:
 The mandatory contract for every backend note or asset write: register a self-write marker, do disk I/O, update the `vault index` and search state, then roll back the marker on failure. Its one implementation of the tail is the `write lane`.
@@ -646,7 +666,7 @@ _Avoid_: custom order, pinned order, child-name order
 The network of links between notes.
 
 **graph session**:
-A `VaultSession`-owned live graph instance scoped to one open graph `leaf`, holding its filtered subset, local neighborhood, color-group matches and in-memory layout state directly against the `vault index`.
+A `VaultSession`-owned live graph instance scoped to one open graph `leaf`, holding its filtered subset, local neighborhood, color-group matches and Rust `basalt-graph` layout state (classic or Morton-ordered ForceAtlas2 + SIMD) directly against the `vault index`.
 _Avoid_: graph worker, simulation handle, full-graph renderer cache
 
 **graph node type**:
@@ -694,7 +714,7 @@ The Tantivy BM25 index over note bodies, titles and tags, persisted in the app-c
 _Avoid_: milli, simsearch, Tantivy for filenames
 
 **quick-switcher index**:
-The in-RAM Nucleo path scorer behind the quick switcher, scoring paths already held in memory so file search never touches disk.
+The on-demand candidate view behind the quick switcher and `[[` completion, derived from the `vault index` through the `suggest index`; there is no persistent filename index, Nucleo index or switcher cache.
 _Avoid_: fuzzy search index as an umbrella, Tantivy for filenames
 
 **suggest index**:
@@ -702,8 +722,12 @@ The single matcher behind the quick switcher and `[[` autocomplete: the `vault i
 _Avoid_: autocomplete scanner
 
 **SearchState**:
-The session-owned engine pairing the `full-text index` with the `quick-switcher index` and enforcing the idle-commit policy; it must be installed before any search command is callable.
-_Avoid_: search engine as a synonym for Tantivy alone
+The session-owned engine owning the `full-text index` and its idle-commit policy; it must be installed before any search command is callable. It holds no filename or quick-switcher index.
+_Avoid_: search engine as a synonym for Tantivy alone, quick-switcher index
+
+**bulk ingest**:
+The cold-index search write mode: Tantivy enters a transient multi-thread writer with segment merging deferred to one final commit, skips redundant delete terms on an empty index, and aborts without committing when the session generation changes while concurrent live edits still win.
+_Avoid_: batch commit, per-doc commit
 
 **text extractor**:
 The single stage that projects a supported built-in leaf (markdown text, or PDF/Office bytes) into verbatim text units tagged with their `search anchor`, used identically by boot and watcher indexing. Plugin leaves are not projected by it.
@@ -712,7 +736,7 @@ _Avoid_: document projector, per-kind body preparer
 
 **query matcher**:
 The single text-matching ruleset shared between the `full-text index`, backend snippet highlighting, and live cross-leaf highlighting, supporting both search-query and exact-phrase modes with UTF-16 ranges.
-(code: `struct Matcher` in `crates/basalt-matcher/src/lib.rs`)
+(code: `TermMatcher` in `crates/basalt-search/src/tantivy/snippets.rs`)
 _Avoid_: snippet matcher, fuzzy highlight fallback
 
 **search anchor**:
@@ -732,8 +756,8 @@ The `vault index`'s registry of non-note files with deferred hashing, embed back
 _Avoid_: attachment cache, media index
 
 **graph snapshot**:
-A pure binary projection of `vault index` state into nodes, edges and cluster metadata for the force worker, built off-thread and cached by revision.
-_Avoid_: graph walk of the filesystem, slice-level paging
+The revision-cached projection of `vault index` state and the current tree into graph nodes, edges and node metadata for native graph sessions; layout physics runs in Rust (`basalt-graph`) inside the `graph session`, not in a renderer force worker.
+_Avoid_: graph walk of the filesystem, slice-level paging, force worker
 
 **vault graph revision**:
 The split revision triple — note, link and asset revisions — keying tree and graph snapshot caches; distinct from `generation` (liveness) and the batch revision (delivery order).
@@ -756,8 +780,8 @@ The exact on-disk identity of a file for staleness checks: `(mtime_ns, size)` fr
 _Avoid_: mtime cache, file version
 
 **file watcher**:
-The recursive watcher that debounces bursts into one batch callback, skipping dot and `node_modules` paths.
-_Avoid_: debounce, coalescing as standalone terms
+The folder-watched filesystem watcher that registers visible directories individually (non-recursively), re-registers newly visible folders, skips dot and `node_modules` trees, and debounces bursts into one batch callback.
+_Avoid_: recursive watcher, debounce, coalescing as standalone terms
 
 ## Picker model
 

@@ -863,11 +863,12 @@ mod tests {
             ),
             Some(DocumentKind::Canvas),
         );
-        let blob = [basalt_types::BLOB_VERSION, 0, 0, 0, 0];
+        let blob = basalt_types::encode_typed_pairs(&[], &mut basalt_types::FrontmatterPool::new());
+        let blob = blob.as_slice();
         let mut buf = Vec::new();
-        record.encode_row(Some(&blob), &symbols, &mut buf).unwrap();
+        record.encode_row(Some(blob), &symbols, &mut buf).unwrap();
         let decoded = DecodedNoteRow::decode_row(&buf).unwrap();
-        assert_eq!(decoded.frontmatter, Some(blob.as_slice()));
+        assert_eq!(decoded.frontmatter, Some(blob));
         assert_eq!(decoded.tag_len, 1);
         assert_eq!(decoded.link_len, 1);
         assert_eq!(decoded.embed_len, 1);
@@ -880,7 +881,7 @@ mod tests {
         assert_eq!(meta.inline_fields, vec![("k".into(), "v".into())]);
         assert_eq!(meta.tasks.len(), 1);
         record.fm_len = FM_NONE;
-        assert!(record.fm_bytes(&blob[..]).is_none() || record.fm_len == FM_NONE);
+        assert!(record.fm_bytes(blob).is_none() || record.fm_len == FM_NONE);
     }
 
     #[test]

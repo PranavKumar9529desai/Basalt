@@ -18,15 +18,3 @@ pub fn parse_datetime_ts(s: &str) -> Option<i64> {
         None
     }
 }
-
-/// True for the exact `YYYY-MM-DD` shape (10 ASCII bytes).
-#[inline]
-pub(crate) fn is_iso_date_str(s: &str) -> bool {
-    let b = s.as_bytes();
-    b.len() == 10
-        && b[4] == b'-'
-        && b[7] == b'-'
-        && [0, 1, 2, 3, 5, 6, 8, 9]
-            .iter()
-            .all(|&i| b[i].is_ascii_digit())
-}

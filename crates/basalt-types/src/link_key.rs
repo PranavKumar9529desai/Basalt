@@ -173,6 +173,26 @@ pub fn normalize_link_target(raw: &str) -> String {
     canonical_link_target(raw).to_lowercase()
 }
 
+/// Borrowing companion of [`normalize_link_target`]: ASCII input without
+/// alias/anchor/backslash separators stays a borrowed trimmed/lowercased slice
+/// (or inline-allocated only when case changes); the Unicode/general path
+/// delegates to [`normalize_link_target`].
+#[must_use]
+pub fn normalize_link_target_cow(raw: &str) -> Cow<'_, str> {
+    if raw.is_ascii() && !raw.bytes().any(|b| b == b'|' || b == b'#') {
+        let trimmed = raw.trim_matches(|c: char| c.is_ascii_whitespace());
+        let trimmed = trimmed.strip_suffix('\\').unwrap_or(trimmed);
+        if !trimmed.as_bytes().contains(&b'\\') {
+            let trimmed = trimmed.trim_matches(|c: char| c.is_ascii_whitespace());
+            if !trimmed.bytes().any(|b| b.is_ascii_uppercase()) {
+                return Cow::Borrowed(trimmed);
+            }
+            return Cow::Owned(trimmed.to_ascii_lowercase());
+        }
+    }
+    Cow::Owned(normalize_link_target(raw))
+}
+
 /// Case-preserving companion of [`normalize_link_target`]: the target text a
 /// link names, with the alias and anchor dropped and `\` separators repaired.
 /// Creation paths use it so a written note keeps the author's casing.
@@ -508,6 +528,37 @@ mod tests {
         assert_eq!(normalize_link_target("Note\\|Alias"), "note");
         assert_eq!(normalize_link_target("Note|Alias#Anchor"), "note");
         assert_eq!(normalize_link_target("Note#Anchor|Alias"), "note");
+    }
+
+    #[test]
+    fn borrowed_normalizer_matches_reference_normalizer() {
+        for raw in [
+            "Note",
+            "  Note  ",
+            "Note|Alias",
+            "Note\\|Alias",
+            "Note\\\\|Alias",
+            "Note\\",
+            "Folder\\Note",
+            "  Folder\\Note#Head|x ",
+            "Cafe\u{301}",
+            "Caf\u{e9}",
+            "My\u{a0}Note",
+            "#Heading",
+            "|Alias",
+            "",
+            "a/b/c",
+            "A.EXCALIDRAW.MD",
+            ".hidden",
+            "foo.",
+            "foo..bar",
+        ] {
+            assert_eq!(
+                normalize_link_target_cow(raw).as_ref(),
+                normalize_link_target(raw),
+                "normalizer parity for {raw:?}"
+            );
+        }
     }
 
     #[test]
