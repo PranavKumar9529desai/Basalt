@@ -13,10 +13,9 @@ use basalt_tables::{
     build_page_row_full, build_page_row_projected_full, eval_with_scope, EvalCtx, PageRow,
     PageRowError, Value,
 };
-use basalt_types::link_key::{link_keys_into, normalize_link_target};
 use basalt_types::{
-    inline_str_to_typed, FrontmatterPool, TagKey, TagPattern, TypedValue, BLOB_VERSION, TAG_CHECKBOX,
-    TAG_DATE, TAG_DATETIME, TAG_LINK, TAG_LIST, TAG_NULL, TAG_NUMBER, TAG_TEXT,
+    inline_str_to_typed, FrontmatterPool, TagKey, TagPattern, TypedValue, BLOB_VERSION,
+    TAG_CHECKBOX, TAG_DATE, TAG_DATETIME, TAG_LINK, TAG_LIST, TAG_NULL, TAG_NUMBER, TAG_TEXT,
 };
 use basalt_vault::Vault;
 use basalt_tables::NaiveDate;
@@ -340,7 +339,18 @@ fn add_projection_field(
         "tags" | "etags" => *needs_tags = true,
         "links" | "outlinks" => *needs_links = true,
         "formula" => {}
-        "rows" | "note" => return false,
+        "note" => {
+            if index + 1 >= parts.len()
+                || matches!(parts[index + 1].as_str(), "file" | "formula" | "note")
+            {
+                return false;
+            }
+            keys.insert(parts[index + 1..].join("."));
+            if parts.len() > index + 2 {
+                keys.insert(parts[index + 1].clone());
+            }
+        }
+        "rows" => return false,
         _ => {
             keys.insert(parts[index..].join("."));
             if parts.len() > index + 1 {
@@ -826,10 +836,7 @@ fn tag_pattern_paths(vault: &Vault, pattern: &TagPattern) -> HashSet<String> {
             out.extend(vault.tag_notes_including_children(key.as_str()));
         }
         TagPattern::Descendants(key) => {
-            out.extend(vault.tag_notes_including_children(key.as_str()));
-            for path in vault.tag_notes(key.as_str()) {
-                out.remove(&path);
-            }
+            out.extend(vault.tag_descendant_notes(key.as_str()));
         }
         TagPattern::Leaf(segment) => {
             for tag in vault.all_tags() {
@@ -854,33 +861,35 @@ fn in_folder_path(path: &str, folder: &str) -> bool {
         && path.starts_with(folder)
 }
 
+fn normalize_has_link_target(raw: &str) -> String {
+    let raw = raw.trim();
+    let raw = raw.strip_prefix("[[").unwrap_or(raw);
+    let raw = raw.strip_suffix("]]").unwrap_or(raw);
+    let raw = raw.split('|').next().unwrap_or(raw);
+    let raw = raw.split('#').next().unwrap_or(raw);
+    let raw = raw.strip_suffix(".md").unwrap_or(raw);
+    raw.trim_start_matches("./")
+        .trim_matches('/')
+        .to_lowercase()
+}
+
+fn has_link_target_matches(link: &str, target: &str) -> bool {
+    link == target
+        || link.rsplit('/').next() == Some(target)
+        || link
+            .strip_suffix(target)
+            .is_some_and(|prefix| prefix.ends_with('/'))
+}
+
 fn has_link_candidates(vault: &Vault, target: &str) -> Option<HashSet<String>> {
-    let normalized = normalize_link_target(target);
+    let normalized = normalize_has_link_target(target);
     if normalized.is_empty() {
         return Some(HashSet::new());
     }
-    let mut target_paths = Vec::new();
-    let mut keys = Vec::new();
-    for (_id, path, meta) in vault.notes() {
-        link_keys_into(path, false, &mut keys);
-        let key_match = keys.iter().any(|entry| entry.key == normalized);
-        let alias_match = meta
-            .aliases()
-            .iter()
-            .any(|alias| normalize_link_target(alias) == normalized);
-        if key_match || alias_match {
-            target_paths.push(path.to_string());
-        }
-    }
-    if target_paths.is_empty() {
-        return None;
-    }
-    let backlinks = vault.backlinks_for_paths(target_paths.iter().map(String::as_str));
-    let mut out = HashSet::new();
-    for sources in backlinks.into_values() {
-        out.extend(sources);
-    }
-    Some(out)
+    Some(vault.notes_linking_where(|raw| {
+        let norm = normalize_has_link_target(raw);
+        !norm.is_empty() && has_link_target_matches(&norm, &normalized)
+    }))
 }
 
 fn pushdown_node(vault: &Vault, expr: &Expr) -> Option<HashSet<String>> {
@@ -1997,6 +2006,9 @@ impl BaseQuerySession {
             }
             self.last_rebuilt_count = 1;
         }
+        if self.props_maybe_stale && candidate_paths.is_some() {
+            self.refresh_vault_catalog(vault);
+        }
         self.vault_revision = vault.graph_revision();
         self.stage3_dirty = true;
         Ok(())
@@ -2027,6 +2039,9 @@ impl BaseQuerySession {
                 .map(|c| c.row_id.clone())
                 .collect();
             let rebuilt = self.remove_candidate_row_ids(&stale);
+            if self.props_maybe_stale {
+                self.refresh_vault_catalog(vault);
+            }
             self.errors.retain(|existing| existing.path != path);
             self.last_rebuilt_count = rebuilt;
             return;
@@ -2061,6 +2076,9 @@ impl BaseQuerySession {
             .map(|c| c.row_id.clone())
             .collect();
         rebuilt += self.remove_candidate_row_ids(&stale);
+        if self.props_maybe_stale && candidate_paths.is_some() {
+            self.refresh_vault_catalog(vault);
+        }
         self.last_rebuilt_count = rebuilt;
     }
 
@@ -2375,6 +2393,9 @@ impl BaseQuerySession {
             .cloned()
             .collect();
         rebuilt += self.remove_candidate_row_ids(&removed);
+        if self.props_maybe_stale && candidate_paths.is_some() {
+            self.refresh_vault_catalog(vault);
+        }
 
         self.vault_revision = new_rev;
         self.last_rebuilt_count = rebuilt;
@@ -2511,6 +2532,9 @@ impl BaseQuerySession {
             .map(|c| c.row_id.clone())
             .collect();
         rebuilt += self.remove_candidate_row_ids(&stale);
+        if self.props_maybe_stale && candidate_paths.is_some() {
+            self.refresh_vault_catalog(vault);
+        }
 
         self.vault_revision = new_rev;
         self.last_rebuilt_count = rebuilt;
@@ -2612,6 +2636,18 @@ impl BaseQuerySession {
                 self.vault_props.push((property.key.clone(), kind));
             }
         }
+    }
+
+    fn refresh_vault_catalog(&mut self, vault: &Vault) {
+        let (props, inline_keys) = scan_vault_catalog(vault, self.stage1.effective_source);
+        self.vault_prop_idx.clear();
+        for (index, (id, _)) in props.iter().enumerate() {
+            self.vault_prop_idx
+                .insert(id.to_ascii_lowercase(), index);
+        }
+        self.vault_props = props;
+        self.inline_keys = inline_keys;
+        self.props_maybe_stale = false;
     }
 
     /// Drop discovered properties no current candidate carries anymore: a
@@ -4256,5 +4292,45 @@ mod tests {
         let mut session = BaseQuerySession::new(&vault, source, None, None, None).unwrap();
         let window = session.window(0, 50).unwrap();
         check(&window);
+    }
+
+    #[test]
+    fn descendant_tag_self_links_and_unresolved_suffix_links_work_with_pushdown() {
+        let mut vault = Vault::new();
+        vault.add_note(
+            "both.md",
+            "---\ntags:\n  - proj\n  - proj/sub\n---\n[[both]] [[missing/Target]]\n",
+        );
+        vault.add_note("existing/Target.md", "---\nother_prop: keep\n---\nbody\n");
+
+        // Strict descendant tag `#proj/` must include note carrying both `#proj` and `#proj/sub`.
+        let desc_source = "filters:\n  and:\n    - 'file.hasTag(\"proj/\")'\nviews:\n  - name: T\n    type: table\n";
+        let desc = run_base(&vault, desc_source, None, None, 0, 50).unwrap();
+        assert_eq!(desc.rows.len(), 1);
+        assert_eq!(desc.rows[0].path, "both.md");
+
+        // Self-link pushdown must preserve `both.md` linking to `[[both]]`.
+        let self_link_source = "filters:\n  and:\n    - 'file.hasLink(\"both\")'\nviews:\n  - name: T\n    type: table\n";
+        let self_res = run_base(&vault, self_link_source, None, None, 0, 50).unwrap();
+        assert_eq!(self_res.rows.len(), 1);
+        assert_eq!(self_res.rows[0].path, "both.md");
+
+        // Unresolved suffix link `[[missing/Target]]` must still match `file.hasLink("Target")`.
+        let suffix_source = "filters:\n  and:\n    - 'file.hasLink(\"Target\")'\nviews:\n  - name: T\n    type: table\n";
+        let suffix_res = run_base(&vault, suffix_source, None, None, 0, 50).unwrap();
+        assert_eq!(suffix_res.rows.len(), 1);
+        assert_eq!(suffix_res.rows[0].path, "both.md");
+
+        // Filtered session delta removal must preserve vault-wide properties on non-candidate notes.
+        let mut session = BaseQuerySession::new(&vault, desc_source, None, None, None).unwrap();
+        let before = session.window(0, 50).unwrap();
+        assert!(before.properties.iter().any(|p| p.id == "other_prop"));
+        vault.remove_note("both.md");
+        session.apply_file_delta(&vault, "both.md").unwrap();
+        let after = session.window(0, 50).unwrap();
+        assert!(
+            after.properties.iter().any(|p| p.id == "other_prop"),
+            "vault-wide properties outside pushed-down filter must survive delta removal"
+        );
     }
 }

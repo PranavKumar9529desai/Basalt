@@ -350,7 +350,7 @@ pub fn build_graph_snapshot(
     let tag_nodes: Vec<(String, NodeId)> = {
         let carried: FxHashSet<&str> = nodes
             .iter()
-            .flat_map(|node| node.tags.iter().map(String::as_str))
+            .flat_map(|node| node.tags.iter().map(|t| t.trim_start_matches('#')))
             .collect();
         let mut ids: Vec<(&str, NodeId)> = vault
             .graph
@@ -546,14 +546,14 @@ pub fn build_graph_snapshot(
         let mut sorted = true;
         let mut previous: Option<&str> = None;
         for tag in &node.tags {
-            if previous.is_some_and(|prev| prev > tag.as_str()) {
+            let clean = tag.trim_start_matches('#');
+            if previous.is_some_and(|prev| prev > clean) {
                 sorted = false;
             }
-            previous = Some(tag.as_str());
-            let tag_id = *tag_dictionary
-                .get(tag.as_str())
-                .expect("carried note tag has a graph tag node");
-            tag_ids.push(tag_id);
+            previous = Some(clean);
+            if let Some(&tag_id) = tag_dictionary.get(clean) {
+                tag_ids.push(tag_id);
+            }
         }
         if !sorted && tag_ids.len().saturating_sub(start) > 1 {
             tag_ids[start..].sort_unstable();

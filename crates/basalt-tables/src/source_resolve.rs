@@ -17,7 +17,7 @@ enum Node {
     Tag(TagPattern),
     TagInvalid,
     Folder(String),
-    Link { clean: String, normalized: String },
+    Link { clean: String },
     Outgoing(HashSet<String>),
     And(Box<Node>, Box<Node>),
     Or(Box<Node>, Box<Node>),
@@ -98,7 +98,7 @@ impl Node {
             Node::Tag(pattern) => Some(tag_pattern_paths(vault, pattern)),
             Node::TagInvalid => Some(HashSet::new()),
             Node::Folder(_) => None,
-            Node::Link { normalized, .. } => link_candidates(vault, normalized),
+            Node::Link { clean, .. } => link_candidates(vault, clean),
             Node::Outgoing(allowed) => Some(allowed.clone()),
             Node::And(a, b) => match (a.candidate_paths(vault), b.candidate_paths(vault)) {
                 (Some(mut left), Some(right)) => {
@@ -127,12 +127,7 @@ pub(crate) fn tag_pattern_paths(vault: &Vault, pattern: &TagPattern) -> HashSet<
             out.extend(vault.tag_notes_including_children(key.as_str()));
         }
         TagPattern::Descendants(key) => {
-            for path in vault.tag_notes_including_children(key.as_str()) {
-                out.insert(path);
-            }
-            for path in vault.tag_notes(key.as_str()) {
-                out.remove(&path);
-            }
+            out.extend(vault.tag_descendant_notes(key.as_str()));
         }
         TagPattern::Leaf(segment) => {
             for tag in vault.all_tags() {
@@ -147,34 +142,11 @@ pub(crate) fn tag_pattern_paths(vault: &Vault, pattern: &TagPattern) -> HashSet<
     out
 }
 
-fn link_candidates(vault: &Vault, normalized: &str) -> Option<HashSet<String>> {
-    if normalized.is_empty() {
+fn link_candidates(vault: &Vault, clean: &str) -> Option<HashSet<String>> {
+    if clean.is_empty() {
         return Some(HashSet::new());
     }
-    let mut target_paths = Vec::new();
-    let mut keys = Vec::new();
-    for (_id, path, meta) in vault.notes() {
-        link_keys_into(path, false, &mut keys);
-        let key_match = keys.iter().any(|entry| entry.key == normalized);
-        let alias_match = meta
-            .aliases()
-            .iter()
-            .any(|alias| normalize_link_target(alias) == normalized);
-        if key_match || alias_match {
-            target_paths.push(path.to_string());
-        }
-    }
-    if target_paths.is_empty() {
-        // Preserve raw-link matching for unresolved targets by falling back to
-        // a metadata scan rather than returning an empty candidate set.
-        return None;
-    }
-    let backlinks = vault.backlinks_for_paths(target_paths.iter().map(String::as_str));
-    let mut out = HashSet::new();
-    for sources in backlinks.into_values() {
-        out.extend(sources);
-    }
-    Some(out)
+    Some(vault.notes_linking_where(|raw| raw.trim_matches(&['[', ']'][..]) == clean))
 }
 
 fn compile_node(vault: &Vault, source: &SourceFilter) -> Node {
@@ -186,8 +158,7 @@ fn compile_node(vault: &Vault, source: &SourceFilter) -> Node {
         SourceFilter::Folder(folder) => Node::Folder(folder.clone()),
         SourceFilter::Link(target) => {
             let clean = target.trim_matches(&['[', ']'][..]).to_string();
-            let normalized = normalize_link_target(target);
-            Node::Link { clean, normalized }
+            Node::Link { clean }
         }
         SourceFilter::Outgoing(target) => Node::Outgoing(resolve_outgoing_target(vault, target)),
         SourceFilter::And(a, b) => Node::And(

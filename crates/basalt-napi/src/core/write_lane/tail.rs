@@ -142,11 +142,12 @@ fn apply_vault_and_db(
     };
     if !note_rows.is_empty() {
         if let Some(db) = resolve_or_open_vault_db(&st.vault_db, &st.vault_path) {
-            // Snapshot the frontmatter dictionary under a short read lock, then
-            // drop it BEFORE the redb write transaction so readers never wait
-            // on DB IO. Steady autosaves reuse the persisted pool (None).
-            let (pool, pool_len) = st.frontmatter_pool_snapshot();
-            if upsert_note_rows(&db, writes, stats, &note_rows, pool.as_ref()) {
+            // Snapshot only newly appended pool entries and the batch's
+            // already-interned symbol IDs under a short read lock, then drop
+            // it BEFORE the redb write transaction so readers never wait on IO.
+            let (delta, pool_len) =
+                st.frontmatter_pool_delta(note_rows.iter().map(|(_, meta)| meta));
+            if upsert_note_rows(&db, writes, stats, &note_rows, &delta) {
                 st.mark_frontmatter_pool_persisted(pool_len);
             }
         }
@@ -165,7 +166,7 @@ fn upsert_note_rows(
     writes: &[PreparedWrite],
     stats: &[FileStat],
     note_rows: &[(usize, basalt_types::FileMetadata)],
-    pool: Option<&basalt_types::FrontmatterPool>,
+    pool_delta: &basalt_vault::db::PoolDelta,
 ) -> bool {
     let upserts: Vec<_> = note_rows
         .iter()
@@ -181,7 +182,7 @@ fn upsert_note_rows(
             )
         })
         .collect();
-    if let Err(error) = db.apply_batch_changes_with_ctimes_and_stamps(&upserts, &[], pool) {
+    if let Err(error) = db.apply_batch_changes_with_pool_delta(&upserts, &[], pool_delta) {
         eprintln!("[vault-db] batch note save failed: {error}");
         return false;
     }

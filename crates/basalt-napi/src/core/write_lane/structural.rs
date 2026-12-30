@@ -507,12 +507,13 @@ impl WriteState {
             if note_content.is_some() {
                 match moved_meta {
                     Some(meta) => {
-                        let (pool, pool_len) = self.frontmatter_pool_snapshot();
+                        let (delta, pool_len) =
+                            self.frontmatter_pool_delta(std::iter::once(&meta));
                         let upserts = [(to_rel.as_str(), mtime.unwrap_or(0), ctime, stamp, &meta)];
-                        if let Err(error) = db.apply_batch_changes_with_ctimes_and_stamps(
+                        if let Err(error) = db.apply_batch_changes_with_pool_delta(
                             &upserts,
                             &[from_rel.as_str()],
-                            pool.as_ref(),
+                            &delta,
                         ) {
                             eprintln!(
                                 "[vault-db] rename write failed for {from_rel} -> {to_rel}: {error}"

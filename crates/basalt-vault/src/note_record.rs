@@ -724,16 +724,18 @@ impl<'a> Iterator for SymbolStringsIter<'a> {
     type Item = &'a str;
 
     fn next(&mut self) -> Option<Self::Item> {
-        let id = self.ids.next()?;
-        self.symbols.get_str(id.raw())
+        for id in self.ids.by_ref() {
+            if let Some(value) = self.symbols.get_str(id.raw()) {
+                return Some(value);
+            }
+        }
+        None
     }
 
     fn size_hint(&self) -> (usize, Option<usize>) {
-        self.ids.size_hint()
+        (0, Some(self.ids.len()))
     }
 }
-
-impl ExactSizeIterator for SymbolStringsIter<'_> {}
 
 #[cfg(test)]
 mod tests {

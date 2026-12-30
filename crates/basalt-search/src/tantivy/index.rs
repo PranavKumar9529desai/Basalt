@@ -153,14 +153,18 @@ impl TantivyIndex {
     }
 
     /// Commit once, restore `LogMergePolicy`, and reload the manual reader.
+    /// Always restores `LogMergePolicy` and clears bulk-ingest flags even if
+    /// `commit()` fails, so the writer never stays stuck in `NoMergePolicy`.
     pub fn finish_bulk_ingest(&self) -> Result<()> {
-        {
+        let commit_result = {
             let mut writer = self.writer();
-            writer.commit()?;
+            let result = writer.commit();
             writer.set_merge_policy(Box::new(LogMergePolicy::default()));
-        }
+            result
+        };
         self.skip_delete_term.store(false, Ordering::Release);
         self.bulk_ingest.store(false, Ordering::Release);
+        commit_result?;
         self.reader.reload()?;
         Ok(())
     }
@@ -208,6 +212,10 @@ impl TantivyIndex {
     /// policy. `store_body` is false for raw Markdown (snippets are resolved
     /// from the vault body cache / disk) and true for extracted non-Markdown
     /// text (PDF/Office/Canvas/Drawing/structured notes).
+    ///
+    /// Always issues `delete_term` before adding so live saves and watcher
+    /// updates arriving during a cold bulk ingest never leave duplicate
+    /// documents behind.
     #[allow(clippy::too_many_arguments)]
     pub fn update_document_prepared(
         &self,
@@ -218,6 +226,49 @@ impl TantivyIndex {
         leaf_kind: Option<basalt_types::DocumentKind>,
         has_task: Option<bool>,
         store_body: bool,
+    ) -> Result<()> {
+        self.skip_delete_term.store(false, Ordering::Release);
+        self.write_document_prepared(path, title, body, tags, leaf_kind, has_task, store_body, false)
+    }
+
+    /// Bulk-ingest variant of [`Self::update_document_prepared`]: skips the
+    /// redundant `delete_term` while ingesting into a fresh empty index with
+    /// no concurrent live mutations.
+    #[allow(clippy::too_many_arguments)]
+    pub fn bulk_insert_document_prepared(
+        &self,
+        path: &str,
+        title: &str,
+        body: &str,
+        tags: &str,
+        leaf_kind: Option<basalt_types::DocumentKind>,
+        has_task: Option<bool>,
+        store_body: bool,
+    ) -> Result<()> {
+        let skip_delete = self.skip_delete_term.load(Ordering::Acquire);
+        self.write_document_prepared(
+            path,
+            title,
+            body,
+            tags,
+            leaf_kind,
+            has_task,
+            store_body,
+            skip_delete,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn write_document_prepared(
+        &self,
+        path: &str,
+        title: &str,
+        body: &str,
+        tags: &str,
+        leaf_kind: Option<basalt_types::DocumentKind>,
+        has_task: Option<bool>,
+        store_body: bool,
+        skip_delete: bool,
     ) -> Result<()> {
         let mut document = tantivy::TantivyDocument::new();
         document.add_text(self.path_field, path);
@@ -246,7 +297,7 @@ impl TantivyIndex {
             document.add_text(self.tag_leaf_field, key.last_segment());
         }
         let writer = self.writer();
-        if !self.skip_delete_term.load(Ordering::Acquire) {
+        if !skip_delete {
             let path_term = tantivy::Term::from_field_text(self.path_field, path);
             writer.delete_term(path_term);
         }
@@ -261,9 +312,7 @@ impl TantivyIndex {
 
     /// Remove a document by its canonical vault-relative path. Call when a file is deleted.
     pub fn remove_document(&self, path: &str) -> Result<()> {
-        if self.skip_delete_term.load(Ordering::Acquire) {
-            return Ok(());
-        }
+        self.skip_delete_term.store(false, Ordering::Release);
         let path_term = tantivy::Term::from_field_text(self.path_field, path);
         self.writer().delete_term(path_term);
         Ok(())
@@ -403,26 +452,24 @@ fn body_has_task_guarded(body: &str) -> bool {
 }
 
 fn body_has_task(body: &str) -> bool {
+    let mut fence: Option<u8> = None;
     body.lines().any(|line| {
         let trimmed = line.trim_start();
-        let rest = trimmed
-            .strip_prefix("- ")
-            .or_else(|| trimmed.strip_prefix("* "))
-            .or_else(|| trimmed.strip_prefix("+ "))
-            .or_else(|| {
-                let digits = trimmed.bytes().take_while(u8::is_ascii_digit).count();
-                let after = trimmed.get(digits..)?;
-                (digits > 0)
-                    .then(|| {
-                        after
-                            .strip_prefix(". ")
-                            .or_else(|| after.strip_prefix(") "))
-                    })
-                    .flatten()
-            });
-        rest.is_some_and(|value| {
-            value.starts_with("[ ]") || value.starts_with("[x]") || value.starts_with("[X]")
-        })
+        if let Some(marker) = fence {
+            if trimmed.bytes().take_while(|&b| b == marker).count() >= 3 {
+                fence = None;
+            }
+            return false;
+        }
+        if let Some(&first) = trimmed.as_bytes().first() {
+            if (first == b'`' || first == b'~')
+                && trimmed.bytes().take_while(|&b| b == first).count() >= 3
+            {
+                fence = Some(first);
+                return false;
+            }
+        }
+        basalt_parser::recognize_task_line(line).is_some()
     })
 }
 

@@ -243,7 +243,7 @@ fn find_property<'a>(
         Some(id) => page
             .frontmatter
             .iter()
-            .find(|property| property.key_id == Some(*id)),
+            .find(|property| property.key_id == Some(*id) || (property.key_id.is_none() && property.key == key)),
         None => page.frontmatter.iter().find(|property| property.key == key),
     }
 }

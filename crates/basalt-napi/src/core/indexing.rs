@@ -499,7 +499,23 @@ pub fn start_fused_indexing(
                 },
             );
 
+            struct NoteBatchGuard<'a> {
+                vault: &'a Arc<RwLock<basalt_vault::Vault>>,
+                finished: bool,
+            }
+            impl Drop for NoteBatchGuard<'_> {
+                fn drop(&mut self) {
+                    if !self.finished {
+                        self.vault.write().end_note_batch();
+                    }
+                }
+            }
+
             vault_arc.write().begin_note_batch();
+            let mut batch_guard = NoteBatchGuard {
+                vault: &vault_arc,
+                finished: false,
+            };
             feed_tantivy(
                 &paths,
                 &search_arc,
@@ -515,7 +531,7 @@ pub fn start_fused_indexing(
 
             // feed_tantivy returns early when the generation changed mid-run;
             // the tail below must not run for a cancelled run (matches the old
-            // in-loop `return`).
+            // in-loop `return`). `batch_guard` closes `begin_note_batch()` on drop.
             if is_cancelled.load(Ordering::Relaxed) || token.is_stale() || session_token.is_stale()
             {
                 return;
@@ -531,6 +547,7 @@ pub fn start_fused_indexing(
                     .collect();
                 let mut vault_guard = vault_arc.write();
                 vault_guard.end_note_batch();
+                batch_guard.finished = true;
                 // Every note registered incrementally against the already
                 // upserted assets, so the by-note index already holds every
                 // resolvable edge: arm the cleanup guard without re-running a
@@ -821,7 +838,10 @@ pub fn start_background_mtime_sync(
                     current_mtime,
                     cached_mtime,
                 );
-                if stale || (cached_mtime == 0 && !is_note) {
+                // On exact-stamp warm boots, non-note assets already carry
+                // persisted stamps in `FILE_STAMPS_TABLE`; only treat
+                // `cached_mtime == 0` as stale when exact stamps are absent.
+                if stale || (!use_exact && cached_mtime == 0 && !is_note) {
                     stale_paths.push(path_str.clone());
                 }
                 if !use_exact {

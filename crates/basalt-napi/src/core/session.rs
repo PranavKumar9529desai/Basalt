@@ -606,17 +606,17 @@ impl VaultSession {
         }
     }
 
-    /// Record a recovery capture outcome (or an in-window skip) in memory.
+    /// Record a recovery capture outcome in memory. Only genuinely captured
+    /// snapshots start a fresh 5-minute throttle window; identical-content or
+    /// already-throttled skips must not push the window forward.
     pub(crate) fn note_recovery_outcome(&self, path: &str, now_ms: u64, captured: bool) {
         let mut throttle = self.recovery_throttle.lock();
-        throttle.next_due_ms.insert(
-            path.to_string(),
-            now_ms.saturating_add(crate::core::workspace::RECOVERY_INTERVAL_MS),
-        );
         if captured {
+            throttle.next_due_ms.insert(
+                path.to_string(),
+                now_ms.saturating_add(crate::core::workspace::RECOVERY_INTERVAL_MS),
+            );
             throttle.pending.remove(path);
-        } else {
-            throttle.pending.insert(path.to_string());
         }
     }
 

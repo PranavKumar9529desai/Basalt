@@ -109,35 +109,68 @@ impl WriteState {
         abs: &Path,
         meta: &basalt_types::FileMetadata,
     ) {
-        let (pool, pool_len) = self.frontmatter_pool_snapshot();
-        if sync_note_to_vault_db(
+        let (delta, pool_len) = self.frontmatter_pool_delta(std::iter::once(meta));
+        if sync_note_to_vault_db_delta(
             &self.vault_db,
             &self.vault_path,
             path_str,
             abs,
             meta,
-            pool.as_ref(),
+            &delta,
         ) {
             self.mark_frontmatter_pool_persisted(pool_len);
         }
     }
 
-    /// Clone the vault frontmatter dictionary only when it has grown past the
-    /// persisted high-water mark; steady autosaves pass `None` and avoid
-    /// cloning every unique frontmatter value on each save.
-    pub(crate) fn frontmatter_pool_snapshot(
+    /// Build an incremental `PoolDelta` carrying only frontmatter-pool entries
+    /// appended since the persisted high-water mark plus pre-resolved symbol
+    /// IDs for the notes in `metas`. Steady autosaves clone zero pool entries
+    /// and never trigger duplicate symbol inserts in `VaultDb`.
+    pub(crate) fn frontmatter_pool_delta<'a>(
         &self,
-    ) -> (Option<basalt_types::FrontmatterPool>, usize) {
+        metas: impl IntoIterator<Item = &'a basalt_types::FileMetadata>,
+    ) -> (basalt_vault::db::PoolDelta, usize) {
         let vault = self.vault.read();
-        let len = vault.frontmatter_pool().len();
+        let pool = vault.frontmatter_pool();
+        let len = pool.len();
         let session = self.session.upgrade();
         let persisted = session
             .as_ref()
             .map_or(0, |session| session.persisted_frontmatter_pool_len());
-        if session.is_some() && len <= persisted {
-            return (None, len);
+        let start = if session.is_some() {
+            persisted.min(len)
+        } else {
+            0
+        };
+        let mut appended = Vec::with_capacity(len.saturating_sub(start));
+        for id in start..len {
+            if let Some(s) = pool.get_str(id as u32) {
+                appended.push((id as u32, s.to_owned()));
+            }
         }
-        (Some(vault.frontmatter_pool().clone()), len)
+        let mut known_symbols = std::collections::HashMap::new();
+        for meta in metas {
+            for s in meta
+                .tags
+                .iter()
+                .chain(meta.links.iter())
+                .chain(meta.embeds.iter())
+            {
+                let key = s.as_str();
+                if !known_symbols.contains_key(key) {
+                    if let Some(id) = pool.get(key) {
+                        known_symbols.insert(key.to_owned(), id);
+                    }
+                }
+            }
+        }
+        (
+            basalt_vault::db::PoolDelta {
+                appended,
+                known_symbols,
+            },
+            len,
+        )
     }
 
     pub(crate) fn mark_frontmatter_pool_persisted(&self, len: usize) {
@@ -157,6 +190,31 @@ pub(crate) fn resolve_or_open_vault_db(
     crate::core::cache::open_vault_db_if_missing(vault_db, vault_path)
 }
 
+pub(crate) fn sync_note_to_vault_db_delta(
+    vault_db: &RwLock<Option<basalt_vault::VaultDb>>,
+    vault_path: &Path,
+    path_str: &str,
+    abs: &Path,
+    meta: &basalt_types::FileMetadata,
+    delta: &basalt_vault::db::PoolDelta,
+) -> bool {
+    if let Some(db) = resolve_or_open_vault_db(vault_db, vault_path) {
+        let mtime = basalt_types::mtime_secs(abs).unwrap_or(0);
+        let key = basalt_types::VaultPath::from_fs_path(vault_path, abs)
+            .map(|v| v.into_inner())
+            .unwrap_or_else(|_| path_str.to_string());
+        let stamp = basalt_vault::indexer::file_stamp(abs);
+        let upserts = [(key.as_str(), mtime, None, stamp, meta)];
+        if let Err(e) = db.apply_batch_changes_with_pool_delta(&upserts, &[], delta) {
+            eprintln!("[vault-db] incremental note save failed: {e}");
+            return false;
+        }
+        return true;
+    }
+    false
+}
+
+#[allow(dead_code)]
 pub(crate) fn sync_note_to_vault_db(
     vault_db: &RwLock<Option<basalt_vault::VaultDb>>,
     vault_path: &Path,

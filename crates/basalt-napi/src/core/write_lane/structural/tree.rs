@@ -486,11 +486,12 @@ impl WriteState {
                 .collect();
             let deletion_refs: Vec<&str> = deletions.iter().map(String::as_str).collect();
             if !upserts.is_empty() {
-                let (pool, pool_len) = self.frontmatter_pool_snapshot();
-                if let Err(error) = db.apply_batch_changes_with_ctimes_and_stamps(
+                let (delta, pool_len) =
+                    self.frontmatter_pool_delta(upsert_owned.iter().map(|row| &row.meta));
+                if let Err(error) = db.apply_batch_changes_with_pool_delta(
                     &upserts,
                     &deletion_refs,
-                    pool.as_ref(),
+                    &delta,
                 ) {
                     eprintln!(
                         "[vault-db] folder rename write failed for {from_rel} -> {to_rel}: {error}"

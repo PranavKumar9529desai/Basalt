@@ -293,9 +293,10 @@ impl VaultWatcher {
         Self::process_files(files_to_process, base_path, vault_arc, on_change);
     }
 
-    /// When a new visible folder appears, watch it non-recursively as well so
-    /// files created there afterwards are noticed (the parent watch sees the
-    /// folder itself, but not descendants).
+    /// Maintain `watched_dirs` as visible folders are removed, renamed, or
+    /// created: evict removed/moved-away directories (and their descendants)
+    /// first so a deleted-then-recreated folder gets a fresh watch, then
+    /// register any newly visible directories non-recursively.
     fn register_new_visible_directories(
         event: &Event,
         root: &Path,
@@ -305,6 +306,31 @@ impl VaultWatcher {
     ) {
         if !is_content_event(&event.kind) {
             return;
+        }
+        if matches!(
+            event.kind,
+            EventKind::Remove(_) | EventKind::Modify(notify::event::ModifyKind::Name(_))
+        ) {
+            let mut to_evict: Vec<PathBuf> = Vec::new();
+            for path in &event.paths {
+                if path == root || !is_visible_path(path, root) {
+                    continue;
+                }
+                if !path.is_dir() {
+                    for watched in watched_dirs.iter() {
+                        if watched != root && (watched == path || watched.starts_with(path)) {
+                            to_evict.push(watched.clone());
+                        }
+                    }
+                }
+            }
+            if !to_evict.is_empty() {
+                let mut guard = watcher.lock();
+                for dir in to_evict {
+                    watched_dirs.remove(&dir);
+                    let _ = guard.unwatch(&dir);
+                }
+            }
         }
         for path in &event.paths {
             if !is_visible_path(path, root) || watched_dirs.contains(path) {
@@ -342,12 +368,15 @@ impl VaultWatcher {
             if !is_visible_path(&path, root) {
                 continue;
             }
-            let Ok(meta) = entry.metadata() else {
+            let Ok(file_type) = entry.file_type() else {
                 continue;
             };
-            if meta.is_dir() {
+            if file_type.is_symlink() {
+                continue;
+            }
+            if file_type.is_dir() {
                 Self::collect_visible_files(&path, root, out);
-            } else if meta.is_file() {
+            } else if file_type.is_file() {
                 out.insert(path);
             }
         }
@@ -385,7 +414,7 @@ impl VaultWatcher {
                 };
                 let key = relative.into_inner();
                 let was_indexed =
-                    vault.arena.get_id(&key).is_some() || vault.asset_index.get(&key).is_some();
+                    vault.metadata(&key).is_some() || vault.asset_index.get(&key).is_some();
                 keys.push((key, was_indexed));
             }
         }
@@ -679,6 +708,76 @@ mod tests {
             recorded,
             vec![(PathBuf::from("note.md"), true)],
             "the noticed batch flushes before the resync"
+        );
+    }
+
+    #[test]
+    fn deleted_then_recreated_folder_evicts_stale_watch_and_re_registers() {
+        let root = tempfile::tempdir().unwrap();
+        let sub = root.path().join("folder");
+        std::fs::create_dir(&sub).unwrap();
+        let watcher = Arc::new(Mutex::new(
+            RecommendedWatcher::new(|_| {}, Config::default()).unwrap(),
+        ));
+        let mut watched_dirs = HashSet::new();
+        watched_dirs.insert(root.path().to_path_buf());
+        watched_dirs.insert(sub.clone());
+        let mut pending = HashSet::new();
+
+        // Remove folder on disk and emit a Remove event: watched_dirs must evict it.
+        std::fs::remove_dir(&sub).unwrap();
+        VaultWatcher::register_new_visible_directories(
+            &event(EventKind::Remove(RemoveKind::Folder), vec![sub.clone()]),
+            root.path(),
+            &watcher,
+            &mut watched_dirs,
+            &mut pending,
+        );
+        assert!(
+            !watched_dirs.contains(&sub),
+            "deleted folder must be evicted from watched_dirs"
+        );
+
+        // Recreate folder with a note inside and emit Create: must re-watch and queue file.
+        std::fs::create_dir(&sub).unwrap();
+        let note = sub.join("fresh.md");
+        std::fs::write(&note, "# Fresh").unwrap();
+        VaultWatcher::register_new_visible_directories(
+            &event(EventKind::Create(CreateKind::Folder), vec![sub.clone()]),
+            root.path(),
+            &watcher,
+            &mut watched_dirs,
+            &mut pending,
+        );
+        assert!(watched_dirs.contains(&sub));
+        assert!(pending.contains(&note));
+    }
+
+    #[test]
+    fn recreated_deleted_note_triggers_tree_refresh() {
+        let root = tempfile::tempdir().unwrap();
+        let note = root.path().join("reborn.md");
+        std::fs::write(&note, "# Reborn").unwrap();
+
+        let mut vault = Vault::new();
+        vault.add_note("reborn.md", "# Old");
+        vault.remove_note("reborn.md");
+        // The path string remains interned in `vault.arena`, but the note is
+        // no longer live in `vault.metadata`. Recreating it must request a tree refresh.
+        let vault_arc = Arc::new(RwLock::new(vault));
+        let emitted = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let emitted_clone = Arc::clone(&emitted);
+        VaultWatcher::process_files(
+            vec![note],
+            root.path(),
+            &vault_arc,
+            &move |batch| {
+                emitted_clone.lock().unwrap().extend_from_slice(batch);
+            },
+        );
+        assert_eq!(
+            *emitted.lock().unwrap(),
+            vec![(PathBuf::from("reborn.md"), true)]
         );
     }
 }

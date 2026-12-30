@@ -258,7 +258,7 @@ fn build_scope_prefilter(
     for term in &clause.terms {
         let parts = term
             .lowered
-            .split(|c: char| !c.is_alphanumeric() && c != '_')
+            .split(|c: char| !c.is_alphanumeric())
             .filter(|part| !part.is_empty());
         for part in parts {
             if part.chars().count() < 2 && !opts.whole_word {

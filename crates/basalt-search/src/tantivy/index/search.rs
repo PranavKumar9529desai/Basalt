@@ -113,6 +113,9 @@ impl TantivyIndex {
             return Ok((vec![], 0));
         }
         let searcher = self.reader.searcher();
+        if searcher.num_docs() == 0 {
+            return Ok((vec![], 0));
+        }
 
         // Regex mode: one pattern across all text fields, no word splitting.
         // The case and whole-word toggles are enforced snippet-side inside
@@ -289,6 +292,7 @@ impl TantivyIndex {
 
         let mut candidates = Vec::with_capacity(top_docs.len());
         let mut missing_paths: Vec<String> = Vec::new();
+        let mut missing_seen: HashSet<String> = HashSet::new();
         for (doc_index, (score, doc_address)) in top_docs.into_iter().enumerate() {
             if doc_index.is_multiple_of(16) && is_superseded() {
                 return Ok(None);
@@ -312,7 +316,7 @@ impl TantivyIndex {
                 .get_first(self.stored_body_field)
                 .and_then(|v| v.as_str())
                 .map(str::to_string);
-            if stored_body.is_none() && !missing_paths.contains(&path) {
+            if stored_body.is_none() && missing_seen.insert(path.clone()) {
                 missing_paths.push(path.clone());
             }
             candidates.push(Candidate {
@@ -429,7 +433,7 @@ impl TantivyIndex {
         context_lines: usize,
         is_superseded: &dyn Fn() -> bool,
     ) -> Result<(Vec<FileMatch>, u64)> {
-        if limit == 0 {
+        if limit == 0 || searcher.num_docs() == 0 {
             return Ok((vec![], 0));
         }
         let mut effective_pattern = pattern.to_string();

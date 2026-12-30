@@ -120,6 +120,48 @@ fn encode_note_row(header: NoteHeader, record: &NoteRecord) -> Result<Vec<u8>, p
     Ok(buf)
 }
 
+/// Incremental frontmatter-pool sync payload for hot-path `VaultDb` writes.
+///
+/// Carries only entries appended since the last persisted high-water mark plus
+/// pre-resolved symbol IDs for the notes in the current batch, avoiding both a
+/// full `FrontmatterPool` clone and duplicate symbol insertions on steady saves.
+#[derive(Debug, Default, Clone)]
+pub struct PoolDelta {
+    pub appended: Vec<(u32, String)>,
+    pub known_symbols: HashMap<String, u32>,
+}
+
+enum PoolSync<'a> {
+    Full(&'a FrontmatterPool),
+    Delta(&'a PoolDelta),
+    None,
+}
+
+impl PoolSync<'_> {
+    fn is_none(&self) -> bool {
+        matches!(self, Self::None)
+    }
+
+    fn lookup(&self, s: &str) -> Option<u32> {
+        match self {
+            Self::Full(pool) => pool.get(s),
+            Self::Delta(delta) => delta.known_symbols.get(s).copied(),
+            Self::None => None,
+        }
+    }
+
+    fn min_next_id(&self) -> u32 {
+        match self {
+            Self::Full(pool) => pool.len() as u32,
+            Self::Delta(delta) => delta
+                .appended
+                .last()
+                .map_or(0, |(id, _)| id.saturating_add(1)),
+            Self::None => 0,
+        }
+    }
+}
+
 #[derive(Debug, Error)]
 pub enum VaultDbError {
     #[error("io error: {0}")]
@@ -733,8 +775,11 @@ impl VaultDb {
                                 let vstart = if i == 0 { 0 } else { val_ends[i - 1] } as usize;
                                 let vend = val_ends[i] as usize;
                                 let bytes = &vals_buf[vstart..vend];
-                                let header =
-                                    NoteHeader::from_bytes(bytes).unwrap_or_default();
+                                let Some(header) = NoteHeader::from_bytes(bytes) else {
+                                    return Err(VaultDbError::Serialization(
+                                        postcard::Error::DeserializeUnexpectedEnd,
+                                    ));
+                                };
                                 let mut record = NoteRecord::decode_row(&bytes[NOTE_HEADER_LEN..])?;
                                 let mut invalid = false;
                                 if let Some(blob) = record.frontmatter() {
@@ -1033,12 +1078,39 @@ impl VaultDb {
         self.apply_batch_changes_with_ctimes_and_stamps_guarded(upserts, deletions, pool, None)
     }
 
+    /// Hot-path batch write using a [`PoolDelta`] (only newly appended pool
+    /// entries + pre-resolved symbol IDs for the batch), avoiding full
+    /// `FrontmatterPool` clones and preventing duplicate symbol inserts on
+    /// steady autosaves.
+    pub fn apply_batch_changes_with_pool_delta(
+        &self,
+        upserts: &[StampedUpsert<'_>],
+        deletions: &[&str],
+        pool_delta: &PoolDelta,
+    ) -> Result<(), VaultDbError> {
+        self.apply_batch_changes_inner(upserts, deletions, PoolSync::Delta(pool_delta), None)
+    }
+
     /// Guarded batch form keyed on the stamp sequence baseline.
     pub fn apply_batch_changes_with_ctimes_and_stamps_guarded(
         &self,
         upserts: &[StampedUpsert<'_>],
         deletions: &[&str],
         pool: Option<&FrontmatterPool>,
+        stamp_baseline: Option<&HashMap<String, u64>>,
+    ) -> Result<(), VaultDbError> {
+        let sync = match pool {
+            Some(pool) => PoolSync::Full(pool),
+            None => PoolSync::None,
+        };
+        self.apply_batch_changes_inner(upserts, deletions, sync, stamp_baseline)
+    }
+
+    fn apply_batch_changes_inner(
+        &self,
+        upserts: &[StampedUpsert<'_>],
+        deletions: &[&str],
+        pool: PoolSync<'_>,
         stamp_baseline: Option<&HashMap<String, u64>>,
     ) -> Result<(), VaultDbError> {
         if upserts.is_empty() && deletions.is_empty() && pool.is_none() {
@@ -1055,11 +1127,24 @@ impl VaultDb {
         write_txn.set_durability(redb::Durability::Eventual);
         {
             let mut pool_table = write_txn.open_table(FRONTMATTER_POOL_TABLE)?;
-            if let Some(pool) = pool {
-                let db_len = pool_table.len()? as u32;
-                for id in db_len..pool.len() as u32 {
-                    pool_table.insert(id, pool.get_str(id).expect("pool index is valid"))?;
+            match pool {
+                PoolSync::Full(pool) => {
+                    let db_len = pool_table.len()? as u32;
+                    for id in db_len..pool.len() as u32 {
+                        pool_table.insert(id, pool.get_str(id).expect("pool index is valid"))?;
+                    }
                 }
+                PoolSync::Delta(delta) => {
+                    if !delta.appended.is_empty() {
+                        let db_len = pool_table.len()? as u32;
+                        for (id, value) in &delta.appended {
+                            if *id >= db_len {
+                                pool_table.insert(*id, value.as_str())?;
+                            }
+                        }
+                    }
+                }
+                PoolSync::None => {}
             }
             let mut meta_table = write_txn.open_table(NOTES_METADATA_TABLE)?;
 
@@ -1113,8 +1198,9 @@ impl VaultDb {
             };
 
             let db_pool_len = pool_table.len()? as u32;
-            let mut next_symbol_id = db_pool_len.max(pool.map_or(0, |p| p.len() as u32));
+            let mut next_symbol_id = db_pool_len.max(pool.min_next_id());
             let mut extra_symbols: HashMap<String, u32> = HashMap::new();
+            let mut db_pool_loaded = false;
             for &idx in &upsert_order {
                 let &(path, mtime, ctime, stamp, meta) = &upserts[idx];
                 if let Some(baseline) = stamp_baseline {
@@ -1144,16 +1230,32 @@ impl VaultDb {
                     if symbol_cache.contains_key(s) {
                         continue;
                     }
-                    let id = if let Some(id) = pool.and_then(|p| p.get(s)) {
+                    let id = if let Some(id) = pool.lookup(s) {
                         id
                     } else if let Some(&id) = extra_symbols.get(s) {
                         id
                     } else {
-                        let id = next_symbol_id;
-                        next_symbol_id = next_symbol_id.saturating_add(1);
-                        pool_table.insert(id, s)?;
-                        extra_symbols.insert(s.to_owned(), id);
-                        id
+                        // Lazily consult existing DB pool entries before
+                        // minting a new ID so callers without an in-memory
+                        // pool never append duplicate symbols.
+                        if !db_pool_loaded {
+                            for item in pool_table.iter()? {
+                                let (existing_id, existing_str) = item?;
+                                extra_symbols
+                                    .entry(existing_str.value().to_owned())
+                                    .or_insert(existing_id.value());
+                            }
+                            db_pool_loaded = true;
+                        }
+                        if let Some(&id) = extra_symbols.get(s) {
+                            id
+                        } else {
+                            let id = next_symbol_id;
+                            next_symbol_id = next_symbol_id.saturating_add(1);
+                            pool_table.insert(id, s)?;
+                            extra_symbols.insert(s.to_owned(), id);
+                            id
+                        }
                     };
                     symbol_cache.insert(s, id);
                 }
@@ -1779,5 +1881,90 @@ mod tests {
                 found: u32::MAX
             }
         ));
+    }
+
+    #[test]
+    fn repeated_autosave_with_pool_none_and_pool_delta_does_not_duplicate_pool_symbols() {
+        let tmp = NamedTempFile::new().unwrap();
+        let db = VaultDb::open_or_create(tmp.path()).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+
+        let pool_len = |db: &VaultDb| -> u64 {
+            let txn = db.db.lock().begin_read().unwrap();
+            let table = txn.open_table(FRONTMATTER_POOL_TABLE).unwrap();
+            table.len().unwrap()
+        };
+
+        let mut vault = crate::Vault::new();
+        let body1 = "---\nstatus: open\nowner: alice\n---\nhello\n";
+        std::fs::write(dir.path().join("a.md"), body1).unwrap();
+        vault.add_note("a.md", body1);
+        db.persist_vault(&vault, dir.path()).unwrap();
+        let initial_pool_len = pool_len(&db);
+        assert!(initial_pool_len >= 4);
+
+        // Autosave without passing a pool (pool = None) on unchanged symbols
+        // must reuse existing pool IDs instead of minting duplicates.
+        let meta = vault.metadata("a.md").unwrap().to_file_metadata();
+        for i in 0..5u64 {
+            db.upsert_note("a.md", 100 + i, &meta, None).unwrap();
+        }
+        assert_eq!(
+            pool_len(&db),
+            initial_pool_len,
+            "autosave with existing symbols must not grow FRONTMATTER_POOL_TABLE"
+        );
+
+        // Adding a new frontmatter key/value via PoolDelta appends only the new symbols.
+        let before_pool_len = vault.frontmatter_pool().len();
+        let body2 = "---\nstatus: open\nowner: bob\npriority: high\n---\nhello\n";
+        vault.add_note("a.md", body2);
+        let meta2 = vault.metadata("a.md").unwrap().to_file_metadata();
+        let mut appended = Vec::new();
+        for id in before_pool_len..vault.frontmatter_pool().len() {
+            if let Some(s) = vault.frontmatter_pool().get_str(id as u32) {
+                appended.push((id as u32, s.to_string()));
+            }
+        }
+        let mut known_symbols = HashMap::new();
+        for id in 0..vault.frontmatter_pool().len() {
+            if let Some(s) = vault.frontmatter_pool().get_str(id as u32) {
+                known_symbols.insert(s.to_string(), id as u32);
+            }
+        }
+        let delta = PoolDelta {
+            appended,
+            known_symbols,
+        };
+        db.apply_batch_changes_with_pool_delta(&[("a.md", 200, None, None, &meta2)], &[], &delta)
+            .unwrap();
+
+        // Hydrating into a fresh vault must round-trip every property accurately.
+        let mut hydrated = crate::Vault::new();
+        db.populate_vault(&mut hydrated).unwrap();
+        let restored = hydrated.metadata("a.md").unwrap();
+        let blob = restored.frontmatter().expect("frontmatter blob");
+        let props = hydrated
+            .frontmatter_pairs(blob)
+            .expect("decode hydrated frontmatter");
+        assert!(props.iter().any(|(k, v)| k == "owner"
+            && matches!(v, basalt_types::TypedValue::Text { value } if value == "bob")));
+        assert!(props.iter().any(|(k, v)| k == "priority"
+            && matches!(v, basalt_types::TypedValue::Text { value } if value == "high")));
+    }
+
+    #[test]
+    fn corrupt_short_note_row_returns_error_instead_of_panicking() {
+        let tmp = NamedTempFile::new().unwrap();
+        let db = VaultDb::open_or_create(tmp.path()).unwrap();
+        let write_txn = db.db.lock().begin_write().unwrap();
+        {
+            let mut table = write_txn.open_table(NOTES_METADATA_TABLE).unwrap();
+            table.insert("corrupt.md", &[1u8, 2, 3][..]).unwrap();
+        }
+        write_txn.commit().unwrap();
+
+        let err = db.populate_vault(&mut crate::Vault::new()).unwrap_err();
+        assert!(matches!(err, VaultDbError::Serialization(_)), "got {err}");
     }
 }

@@ -40,8 +40,8 @@ pub(crate) fn parse_flat_frontmatter(frontmatter: &str) -> Option<FlatFrontmatte
     let mut links = StringList::new();
     let mut tags = StringList::new();
     let mut aliases = StringList::new();
-    // (pair index, how string values feed tags/aliases)
-    let mut pending_list: Option<(usize, ListKind)> = None;
+    // (pair index, how string values feed tags/aliases, expected indentation in bytes)
+    let mut pending_list: Option<(usize, ListKind, Option<usize>)> = None;
 
     for raw_line in frontmatter.split('\n') {
         let line = raw_line.strip_suffix('\r').unwrap_or(raw_line);
@@ -50,8 +50,13 @@ pub(crate) fn parse_flat_frontmatter(frontmatter: &str) -> Option<FlatFrontmatte
             continue;
         }
 
-        if let Some((idx, kind)) = pending_list {
-            if let Some(item) = list_item_text(line) {
+        if let Some((idx, kind, list_indent)) = pending_list {
+            if let Some((indent, item)) = list_item_text(line) {
+                if let Some(expected) = list_indent {
+                    if indent != expected {
+                        return None;
+                    }
+                }
                 let (tag_out, alias_out) = match kind {
                     ListKind::Tags => (Some(&mut tags), None),
                     ListKind::Aliases => (None, Some(&mut aliases)),
@@ -65,6 +70,7 @@ pub(crate) fn parse_flat_frontmatter(frontmatter: &str) -> Option<FlatFrontmatte
                     }
                     _ => return None,
                 }
+                pending_list = Some((idx, kind, Some(indent)));
                 continue;
             }
             pending_list = None;
@@ -89,7 +95,7 @@ pub(crate) fn parse_flat_frontmatter(frontmatter: &str) -> Option<FlatFrontmatte
         let idx = pairs.len();
         pairs.push((key.to_string(), value));
         if is_empty {
-            pending_list = Some((idx, list_kind));
+            pending_list = Some((idx, list_kind, None));
         }
     }
 
@@ -101,20 +107,24 @@ pub(crate) fn parse_flat_frontmatter(frontmatter: &str) -> Option<FlatFrontmatte
     })
 }
 
-/// `Some(item)` for a `- item` / `  - item` line (indentation allowed).
-fn list_item_text(line: &str) -> Option<&str> {
-    let trimmed = line.trim_start();
-    if trimmed == "-" {
-        return Some("");
+/// `Some((indent, item))` for a `- item` / `  - item` line (spaces only).
+fn list_item_text(line: &str) -> Option<(usize, &str)> {
+    let indent = line.bytes().take_while(|&b| b == b' ').count();
+    let trimmed = &line[indent..];
+    if trimmed.starts_with('\t') {
+        return None;
     }
-    trimmed.strip_prefix("- ")
+    if trimmed == "-" {
+        return Some((indent, ""));
+    }
+    trimmed.strip_prefix("- ").map(|item| (indent, item))
 }
 
 /// Parse a top-level `key: value` line; reject non-standard key/value shapes.
 fn parse_top_level_line(line: &str) -> Option<(&str, &str)> {
     let colon = line.find(':')?;
     let key = &line[..colon];
-    if key.is_empty() || key.ends_with([' ', '\t']) {
+    if key.is_empty() || key.starts_with('-') || key.ends_with([' ', '\t']) {
         return None;
     }
     if !key
@@ -151,7 +161,19 @@ fn parse_scalar(
     // serde owns these forms.
     if matches!(
         first,
-        b'[' | b'{' | b']' | b'}' | b'&' | b'*' | b'!' | b'|' | b'>' | b'%' | b'@' | b'`' | b','
+        b'[' | b'{'
+            | b']'
+            | b'}'
+            | b'&'
+            | b'*'
+            | b'!'
+            | b'|'
+            | b'>'
+            | b'%'
+            | b'@'
+            | b'`'
+            | b','
+            | b'?'
     ) {
         return None;
     }
@@ -484,5 +506,19 @@ related: \"[[Other Note]]\"
         let serde_blob = encode_typed_pairs(&serde_pairs, &mut pool_serde);
         assert_eq!(fast_blob, serde_blob);
         assert_eq!(pool_fast, pool_serde);
+    }
+
+    #[test]
+    fn nested_list_indentation_dash_keys_and_explicit_question_keys_fall_back_to_serde() {
+        for yaml in [
+            "items:\n  - outer\n    - nested\n",
+            "- item: value\n",
+            "key: ? explicit\n",
+        ] {
+            assert!(
+                parse_flat_frontmatter(yaml).is_none(),
+                "must fall back to serde_yaml_ng for: {yaml:?}"
+            );
+        }
     }
 }

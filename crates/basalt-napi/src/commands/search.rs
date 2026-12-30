@@ -9,6 +9,7 @@ pub async fn search_content(
     limit: Option<usize>,
     options: Option<basalt_types::SearchOptions>,
     channel: Option<String>,
+    context_lines: Option<usize>,
 ) -> Result<SearchContentResult, AppError> {
     let session = state.session()?;
     let (seq_arc, seq) = session.content_search_ticket(channel.as_deref());
@@ -17,6 +18,9 @@ pub async fn search_content(
     let vault_root = session.path.clone();
     let limit = limit.unwrap_or(20);
     let options = options.unwrap_or_default();
+    let context_lines = context_lines
+        .unwrap_or(basalt_search::tantivy::snippets::DEFAULT_CONTEXT_LINES)
+        .min(16);
 
     tokio::task::spawn_blocking(move || {
         if seq_arc.is_superseded(seq) {
@@ -53,10 +57,11 @@ pub async fn search_content(
             let search = search
                 .as_ref()
                 .ok_or_else(|| AppError::Search("search index not ready".to_string()))?;
-            search.search_content_with_options_and_predicate_and_loader(
+            search.search_content_with_options_and_predicate_and_loader_context(
                 &query,
                 limit,
                 options,
+                context_lines,
                 || seq_arc.is_superseded(seq),
                 &loader,
             )
@@ -108,8 +113,7 @@ fn resolve_suggest_index(
     }
     let _build_guard = state.link_suggest_build.lock();
     let session = state.session()?;
-    let plugin_revision = state.plugin_leaf_revision();
-    let (plugin_extensions, _) = state.plugin_leaf_extensions();
+    let (plugin_extensions, plugin_revision) = state.plugin_leaf_extensions();
     let plugin_refs: Vec<&str> = plugin_extensions.iter().map(String::as_str).collect();
     let (key, built) = {
         let vault = session.vault.read();
@@ -153,42 +157,56 @@ pub async fn search_files(
     limit: Option<usize>,
     channel: Option<String>,
 ) -> Result<Vec<FileResult>, AppError> {
-    let session = state.session()?;
-    let (seq_arc, seq) = session.file_search_ticket(channel.as_deref());
-    let limit = limit.unwrap_or(10);
-    let is_superseded = || seq_arc.is_superseded(seq);
-    if is_superseded() {
-        return Err(AppError::Superseded(
-            "superseded search_files query".to_string(),
-        ));
-    }
-    let Some(index) = resolve_suggest_index(state, &is_superseded)? else {
-        return Err(AppError::Superseded(
-            "superseded search_files query".to_string(),
-        ));
+    let run = |state: &AppState, query: String, limit: Option<usize>, channel: Option<String>| {
+        let session = state.session()?;
+        let (seq_arc, seq) = session.file_search_ticket(channel.as_deref());
+        let limit = limit.unwrap_or(10);
+        let is_superseded = || seq_arc.is_superseded(seq);
+        if is_superseded() {
+            return Err(AppError::Superseded(
+                "superseded search_files query".to_string(),
+            ));
+        }
+        let Some(index) = resolve_suggest_index(state, &is_superseded)? else {
+            return Err(AppError::Superseded(
+                "superseded search_files query".to_string(),
+            ));
+        };
+        let suggestions = index
+            .suggest_with_predicate(
+                &query,
+                basalt_search::SuggestMode::OpenFile,
+                limit,
+                &is_superseded,
+            )
+            .ok_or_else(|| AppError::Superseded("superseded search_files query".to_string()))?;
+        if is_superseded() {
+            return Err(AppError::Superseded(
+                "superseded search_files query".to_string(),
+            ));
+        }
+        Ok(suggestions
+            .into_iter()
+            .map(|suggestion| FileResult {
+                path: suggestion.path,
+                title: suggestion.title,
+                score: suggestion.score,
+                indices: suggestion.indices,
+            })
+            .collect())
     };
-    let suggestions = index
-        .suggest_with_predicate(
-            &query,
-            basalt_search::SuggestMode::OpenFile,
-            limit,
-            &is_superseded,
-        )
-        .ok_or_else(|| AppError::Superseded("superseded search_files query".to_string()))?;
-    if is_superseded() {
-        return Err(AppError::Superseded(
-            "superseded search_files query".to_string(),
-        ));
+    if std::ptr::eq(state, crate::get_state()) {
+        let state = crate::get_state();
+        return tokio::task::spawn_blocking(move || run(state, query, limit, channel))
+            .await
+            .map_err(|e| AppError::Search(format!("search_files task join failed: {e}")))?;
     }
-    Ok(suggestions
-        .into_iter()
-        .map(|suggestion| FileResult {
-            path: suggestion.path,
-            title: suggestion.title,
-            score: suggestion.score,
-            indices: suggestion.indices,
-        })
-        .collect())
+    match tokio::runtime::Handle::try_current() {
+        Ok(handle) if handle.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread => {
+            tokio::task::block_in_place(|| run(state, query, limit, channel))
+        }
+        _ => run(state, query, limit, channel),
+    }
 }
 
 /// Replace the synced plugin leaf extensions (ADR-0129): the renderer sends
@@ -319,6 +337,7 @@ mod tests {
                 None,
                 None,
                 None,
+                None,
             ))
             .expect("content search");
         assert_eq!(found.total_hits, 1, "query must flush the pending edit");
@@ -347,6 +366,7 @@ mod tests {
                 None,
                 None,
                 None,
+                Some(2),
             ))
             .expect("content search");
         assert_eq!(found.total_hits, 1);
@@ -354,6 +374,7 @@ mod tests {
             .block_on(search_content(
                 &state,
                 "commandtoken".to_string(),
+                None,
                 None,
                 None,
                 None,

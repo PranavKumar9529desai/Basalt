@@ -170,7 +170,14 @@ export function createSearchStoreState(
   >(set, get, {
     guarded: false,
     fetch: (q) =>
-      searchContentFn(q, 100, get().searchOptions, transport(), "dock"),
+      searchContentFn(
+        q,
+        100,
+        get().searchOptions,
+        transport(),
+        "dock",
+        get().dockShowMoreContext ? 4 : undefined,
+      ),
     // No selection for dock search.
     onSkip: () => ({
       dockSearchResults: [],
@@ -311,8 +318,13 @@ export function createSearchStoreState(
     },
     toggleDockCollapseAll: () =>
       set((s) => ({ dockCollapseAll: !s.dockCollapseAll })),
-    toggleDockShowMoreContext: () =>
-      set((s) => ({ dockShowMoreContext: !s.dockShowMoreContext })),
+    toggleDockShowMoreContext: () => {
+      set((s) => ({ dockShowMoreContext: !s.dockShowMoreContext }));
+      const { dockSearchQuery } = get();
+      if (dockSearchQuery.trim().length >= 2) {
+        void get().runDockSearch(dockSearchQuery);
+      }
+    },
     clearDockSearch: () => {
       dockChannel.invalidate();
       set({

@@ -144,15 +144,10 @@ fn strip_final_extension(name: &str) -> Option<&str> {
 fn append_simple_root_keys(path: &str, note: NodeId, out: &mut Vec<(CompactString, KeyClaim)>) {
     let lower = path.to_ascii_lowercase();
     let bare = strip_final_extension(&lower);
-    let stem = [
-        ".excalidraw.md",
-        ".calendar.md",
-        ".drawing.md",
-        ".kanban.md",
-    ]
-    .iter()
-    .find_map(|suffix| lower.strip_suffix(suffix))
-    .filter(|stem| Some(*stem) != bare);
+    let stem = basalt_types::COMPOUND_FORMATS
+        .iter()
+        .find_map(|row| lower.strip_suffix(row.suffix))
+        .filter(|stem| Some(*stem) != bare);
     if let Some(bare) = bare {
         out.push((
             CompactString::from(bare),
@@ -847,6 +842,33 @@ impl Vault {
     pub fn all_backlinks(&self) -> HashMap<String, Vec<String>> {
         let paths: Vec<&str> = self.notes().map(|(_, path, _)| path).collect();
         self.backlinks_for_paths(paths)
+    }
+
+    /// Live note paths that have at least one outgoing link whose raw target
+    /// string satisfies `predicate`. Uses the graph's reverse adjacency over
+    /// interned target strings, so self-links and unresolved targets are
+    /// preserved without scanning every note's metadata.
+    pub fn notes_linking_where(
+        &self,
+        mut predicate: impl FnMut(&str) -> bool,
+    ) -> std::collections::HashSet<String> {
+        let mut out = std::collections::HashSet::new();
+        for (string_id, raw) in self.arena.all_strings().enumerate() {
+            if !predicate(raw) {
+                continue;
+            }
+            let Some(sources) = self.graph.get_back_links(NodeId::new(string_id as u32)) else {
+                continue;
+            };
+            for &src in sources {
+                if let Some(path) = self.arena.get_string(src) {
+                    if self.metadata(path).is_some() {
+                        out.insert(path.to_string());
+                    }
+                }
+            }
+        }
+        out
     }
 
     /// Backlinks for a bounded subset of note paths (e.g. one folder) in a

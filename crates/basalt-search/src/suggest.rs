@@ -14,7 +14,6 @@
 //! `title_lower` copies, or a pre-allocated `link_keys` vector per entry.
 
 use std::cell::RefCell;
-use std::cmp::Reverse;
 
 use basalt_types::link_key::{link_keys, link_keys_into, LinkKey};
 use basalt_types::{basename_without_md, path_without_md, DocumentKind, VaultCapabilities};
@@ -563,6 +562,7 @@ impl SuggestIndex {
             score: u32,
             indices: Vec<u32>,
             idx: u32,
+            indices_basis: SuggestIndicesBasis,
         }
 
         let mut scored: Vec<Scored> = Vec::new();
@@ -596,6 +596,11 @@ impl SuggestIndex {
                         score,
                         indices,
                         idx: idx as u32,
+                        indices_basis: if path_query {
+                            SuggestIndicesBasis::Path
+                        } else {
+                            SuggestIndicesBasis::Title
+                        },
                     });
                     continue;
                 }
@@ -613,60 +618,145 @@ impl SuggestIndex {
                 return true;
             }
 
-            // Only pay for `pattern.indices` on the fuzzy candidates needed
-            // to fill the remaining slots.
+            // Evaluate `pattern.indices` and density penalty on top fuzzy
+            // candidates (with deterministic tie-breaking and a wider pool so
+            // penalized/dropped entries do not shrink the result below `limit`
+            // or hide better post-penalty hits).
             if scored.len() < limit && !fuzzy.is_empty() {
                 let remaining = limit - scored.len();
-                if fuzzy.len() > remaining {
-                    fuzzy.select_nth_unstable_by_key(remaining, |&(score, idx)| {
-                        (Reverse(score), idx)
-                    });
-                    fuzzy.truncate(remaining);
-                }
-                fuzzy.sort_unstable_by_key(|&(score, idx)| (Reverse(score), idx));
-
-                for (raw_score, idx) in fuzzy {
-                    if is_superseded() {
-                        return true;
-                    }
-                    let entry = &entries[idx as usize];
-                    let title = entry.title.get(arena);
-                    match_indices.clear();
-                    let haystack = if title.is_ascii() {
-                        Utf32Str::Ascii(title.as_bytes())
-                    } else {
-                        Utf32Str::new(title, &mut char_buf)
-                    };
-                    let byte_indices = if pattern
-                        .indices(haystack, &mut matcher, &mut match_indices)
-                        .is_some()
-                    {
-                        match_indices.sort_unstable();
-                        match_indices.dedup();
-                        if title.is_ascii() {
-                            match_indices.clone()
-                        } else {
-                            let char_to_byte: Vec<u32> =
-                                title.char_indices().map(|(byte, _)| byte as u32).collect();
-                            match_indices
-                                .iter()
-                                .filter_map(|&char_idx| {
-                                    char_to_byte.get(char_idx as usize).copied()
-                                })
-                                .collect()
+                let fuzzy_cmp = |&(sa, ia): &(u32, u32), &(sb, ib): &(u32, u32)| {
+                    let ea = &entries[ia as usize];
+                    let eb = &entries[ib as usize];
+                    sb.cmp(&sa)
+                        .then_with(|| match mode {
+                            SuggestMode::InsertLink => eb.backlinks.cmp(&ea.backlinks),
+                            SuggestMode::OpenFile => std::cmp::Ordering::Equal,
+                        })
+                        .then_with(|| ea.title_lower.get(arena).cmp(eb.title_lower.get(arena)))
+                        .then_with(|| ea.path.get(arena).cmp(eb.path.get(arena)))
+                };
+                let candidate_cap = remaining.saturating_mul(8).max(128);
+                if fuzzy.len() > candidate_cap {
+                    fuzzy.select_nth_unstable_by(candidate_cap, fuzzy_cmp);
+                    let (head, tail) = fuzzy.split_at_mut(candidate_cap);
+                    head.sort_unstable_by(fuzzy_cmp);
+                    let mut survived = 0usize;
+                    let mut evaluate_fuzzy = |raw_score: u32, idx: u32| -> Option<bool> {
+                        if is_superseded() {
+                            return None;
                         }
-                    } else {
-                        Vec::new()
+                        let entry = &entries[idx as usize];
+                        let title = entry.title.get(arena);
+                        match_indices.clear();
+                        let haystack = if title.is_ascii() {
+                            Utf32Str::Ascii(title.as_bytes())
+                        } else {
+                            Utf32Str::new(title, &mut char_buf)
+                        };
+                        let byte_indices = if pattern
+                            .indices(haystack, &mut matcher, &mut match_indices)
+                            .is_some()
+                        {
+                            match_indices.sort_unstable();
+                            match_indices.dedup();
+                            if title.is_ascii() {
+                                match_indices.clone()
+                            } else {
+                                let char_to_byte: Vec<u32> =
+                                    title.char_indices().map(|(byte, _)| byte as u32).collect();
+                                match_indices
+                                    .iter()
+                                    .filter_map(|&char_idx| {
+                                        char_to_byte.get(char_idx as usize).copied()
+                                    })
+                                    .collect()
+                            }
+                        } else {
+                            Vec::new()
+                        };
+                        let final_score =
+                            penalize_fuzzy_score(raw_score, &byte_indices, title, query_char_len);
+                        if final_score > 0 {
+                            scored.push(Scored {
+                                key_exact: false,
+                                score: final_score,
+                                indices: byte_indices,
+                                idx,
+                                indices_basis: SuggestIndicesBasis::Title,
+                            });
+                            Some(true)
+                        } else {
+                            Some(false)
+                        }
                     };
-                    let final_score =
-                        penalize_fuzzy_score(raw_score, &byte_indices, title, query_char_len);
-                    if final_score > 0 {
-                        scored.push(Scored {
-                            key_exact: false,
-                            score: final_score,
-                            indices: byte_indices,
-                            idx,
-                        });
+                    for &(raw_score, idx) in head.iter() {
+                        match evaluate_fuzzy(raw_score, idx) {
+                            Some(true) => survived += 1,
+                            Some(false) => {}
+                            None => return true,
+                        }
+                    }
+                    if survived < remaining {
+                        tail.sort_unstable_by(fuzzy_cmp);
+                        for &(raw_score, idx) in tail.iter() {
+                            match evaluate_fuzzy(raw_score, idx) {
+                                Some(true) => {
+                                    survived += 1;
+                                    if survived >= remaining {
+                                        break;
+                                    }
+                                }
+                                Some(false) => {}
+                                None => return true,
+                            }
+                        }
+                    }
+                } else {
+                    fuzzy.sort_unstable_by(fuzzy_cmp);
+                    for (raw_score, idx) in fuzzy {
+                        if is_superseded() {
+                            return true;
+                        }
+                        let entry = &entries[idx as usize];
+                        let title = entry.title.get(arena);
+                        match_indices.clear();
+                        let haystack = if title.is_ascii() {
+                            Utf32Str::Ascii(title.as_bytes())
+                        } else {
+                            Utf32Str::new(title, &mut char_buf)
+                        };
+                        let byte_indices = if pattern
+                            .indices(haystack, &mut matcher, &mut match_indices)
+                            .is_some()
+                        {
+                            match_indices.sort_unstable();
+                            match_indices.dedup();
+                            if title.is_ascii() {
+                                match_indices.clone()
+                            } else {
+                                let char_to_byte: Vec<u32> =
+                                    title.char_indices().map(|(byte, _)| byte as u32).collect();
+                                match_indices
+                                    .iter()
+                                    .filter_map(|&char_idx| {
+                                        char_to_byte.get(char_idx as usize).copied()
+                                    })
+                                    .collect()
+                            }
+                        } else {
+                            Vec::new()
+                        };
+                        let final_score =
+                            penalize_fuzzy_score(raw_score, &byte_indices, title, query_char_len);
+                        if final_score > 0 {
+                            scored.push(Scored {
+                                key_exact: false,
+                                score: final_score,
+                                indices: byte_indices,
+                                idx,
+                                indices_basis: SuggestIndicesBasis::Title,
+                            });
+                        }
                     }
                 }
             }
@@ -695,7 +785,13 @@ impl SuggestIndex {
             scored
                 .into_iter()
                 .map(|hit| {
-                    self.to_suggestion(hit.idx as usize, hit.score, hit.indices, mode, path_query)
+                    self.to_suggestion(
+                        hit.idx as usize,
+                        hit.score,
+                        hit.indices,
+                        mode,
+                        hit.indices_basis,
+                    )
                 })
                 .collect(),
         )
@@ -711,7 +807,13 @@ impl SuggestIndex {
             if !self.entries[idx as usize].allowed(mode) {
                 continue;
             }
-            out.push(self.to_suggestion(idx as usize, 0, Vec::new(), mode, false));
+            out.push(self.to_suggestion(
+                idx as usize,
+                0,
+                Vec::new(),
+                mode,
+                SuggestIndicesBasis::Title,
+            ));
             if out.len() >= limit {
                 break;
             }
@@ -725,7 +827,7 @@ impl SuggestIndex {
         score: u32,
         indices: Vec<u32>,
         mode: SuggestMode,
-        path_query: bool,
+        indices_basis: SuggestIndicesBasis,
     ) -> Suggestion {
         let entry = &self.entries[idx];
         let arena = &self.arena;
@@ -749,11 +851,7 @@ impl SuggestIndex {
             leaf_kind: entry.leaf_kind,
             score,
             indices,
-            indices_basis: if path_query {
-                SuggestIndicesBasis::Path
-            } else {
-                SuggestIndicesBasis::Title
-            },
+            indices_basis,
         }
     }
 }

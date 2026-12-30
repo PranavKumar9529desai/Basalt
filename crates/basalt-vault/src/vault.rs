@@ -489,7 +489,9 @@ impl Vault {
             let id = self
                 .arena
                 .get_or_insert(pool.get_str(sym.raw()).unwrap_or(""));
-            scratch.symbol_node_cache[idx] = Some(id);
+            if let Some(slot) = scratch.symbol_node_cache.get_mut(idx) {
+                *slot = Some(id);
+            }
             id
         };
         scratch.link_ids.clear();
@@ -861,6 +863,25 @@ impl Vault {
             .subtree_notes(key.as_str())
             .iter()
             .filter_map(|id| self.arena.get_string(*id).map(str::to_owned))
+            .collect()
+    }
+
+    /// Note paths carrying any strict descendant tag under `"{key}/"`.
+    /// Preserves notes carrying both the parent tag `key` and a child tag
+    /// `key/sub` (unlike set-subtracting `tag_notes(key)`).
+    pub fn tag_descendant_notes(&self, key: &str) -> Vec<String> {
+        let Ok(key) = TagKey::parse(key) else {
+            return Vec::new();
+        };
+        let prefix = format!("{}/", key.as_str());
+        let mut ids: Vec<NodeId> = Vec::new();
+        for (tag, _) in self.tag_index.prefix(&prefix, usize::MAX) {
+            ids.extend_from_slice(self.tag_index.notes(tag));
+        }
+        ids.sort_unstable();
+        ids.dedup();
+        ids.into_iter()
+            .filter_map(|id| self.arena.get_string(id).map(str::to_owned))
             .collect()
     }
 

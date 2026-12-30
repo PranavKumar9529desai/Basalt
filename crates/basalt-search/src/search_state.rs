@@ -152,7 +152,7 @@ fn index_paths_from_disk(
             tags
         };
         let store_body = should_store_body(path, kind);
-        if let Err(error) = tantivy.update_document_prepared(
+        if let Err(error) = tantivy.bulk_insert_document_prepared(
             path,
             &title,
             &body,
@@ -376,10 +376,18 @@ impl SearchState {
         tags: &str,
         kind: Option<DocumentKind>,
         has_task: Option<bool>,
+        bulk: bool,
     ) -> Result<()> {
         let store_body = should_store_body(path, kind);
-        self.tantivy
-            .update_document_prepared(path, title, body, tags, kind, has_task, store_body)?;
+        if bulk {
+            self.tantivy.bulk_insert_document_prepared(
+                path, title, body, tags, kind, has_task, store_body,
+            )?;
+        } else {
+            self.tantivy.update_document_prepared(
+                path, title, body, tags, kind, has_task, store_body,
+            )?;
+        }
         Ok(())
     }
 
@@ -387,11 +395,11 @@ impl SearchState {
         let title = stem_of(path).unwrap_or(path).to_string();
         match update {
             SearchUpdate::Prepared { body, kind, tags } => {
-                self.upsert_prepared_unmarked(path, &title, body, tags, kind, None)
+                self.upsert_prepared_unmarked(path, &title, body, tags, kind, None, false)
             }
             SearchUpdate::Raw { content, tags } => {
                 let (body, kind) = prepare_document_search_body(Path::new(path), content);
-                self.upsert_prepared_unmarked(path, &title, &body, tags, kind, None)
+                self.upsert_prepared_unmarked(path, &title, &body, tags, kind, None, false)
             }
         }
     }
@@ -446,7 +454,7 @@ impl SearchState {
         let mut first_err: Option<SearchError> = None;
         for (path, body, tags, kind, has_task) in updates {
             let title = stem_of(path).unwrap_or(path).to_string();
-            match self.upsert_prepared_unmarked(path, &title, body, tags, kind, Some(has_task)) {
+            match self.upsert_prepared_unmarked(path, &title, body, tags, kind, Some(has_task), true) {
                 Ok(()) => updated_any = true,
                 Err(error) => {
                     if first_err.is_none() {

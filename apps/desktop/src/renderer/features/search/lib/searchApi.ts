@@ -65,12 +65,14 @@ export const searchContent = async (
   options: SearchOptions | undefined,
   transport: DirectTransport,
   channel: SearchContentChannel = "overlay",
+  contextLines?: number,
 ): Promise<SearchContentResult> => {
+  const payload: Record<string, unknown> = { query, limit, options, channel };
+  if (contextLines !== undefined) {
+    payload.context_lines = contextLines;
+  }
   const result = unwrap(
-    await transport.send<SearchContentResult>(
-      "search_content",
-      { query, limit, options, channel },
-    ),
+    await transport.send<SearchContentResult>("search_content", payload),
     "search_content",
   );
   return {

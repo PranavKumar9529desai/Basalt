@@ -367,6 +367,10 @@ pub struct SearchContentArgs {
     /// are per-channel so surfaces never cancel each other (ADR-0140/40).
     #[serde(default)]
     pub channel: Option<String>,
+    /// Optional snippet context lines (defaults to 0 for compact payloads).
+    #[serde(default)]
+    #[ts(optional)]
+    pub context_lines: Option<usize>,
 }
 
 #[derive(Debug, Deserialize, ts_rs::TS)]

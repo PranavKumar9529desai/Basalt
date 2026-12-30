@@ -1002,4 +1002,115 @@ four",
         assert!(results.is_empty());
         assert_eq!(total, 0);
     }
+
+    #[test]
+    fn empty_index_exhaustive_and_regex_queries_do_not_panic() {
+        let dir = tempdir().unwrap();
+        let idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+        let opts_case = basalt_types::SearchOptions {
+            case_sensitive: true,
+            ..Default::default()
+        };
+        let (r1, t1) = idx.search_with_options("hello", 10, opts_case).unwrap();
+        assert!(r1.is_empty() && t1 == 0);
+        let (r2, t2) = idx
+            .search_with_options("task-todo:hello", 10, Default::default())
+            .unwrap();
+        assert!(r2.is_empty() && t2 == 0);
+        let opts_regex = basalt_types::SearchOptions {
+            regex: true,
+            case_sensitive: true,
+            ..Default::default()
+        };
+        let (r3, t3) = idx.search_with_options("hel.*", 10, opts_regex).unwrap();
+        assert!(r3.is_empty() && t3 == 0);
+    }
+
+    #[test]
+    fn scoped_search_handles_unicode_case_underscores_and_custom_tasks() {
+        let dir = tempdir().unwrap();
+        let idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+        idx.update_document(
+            "custom.md",
+            "custom",
+            "- [/] fix_bug Übung Москва\n> - [ ] quoted_item\n",
+            "",
+            Some(basalt_types::DocumentKind::Markdown),
+        )
+        .unwrap();
+        idx.commit().unwrap();
+
+        let (underscore, _) = idx
+            .search_with_options("task:fix_bug", 10, Default::default())
+            .unwrap();
+        assert_eq!(underscore.len(), 1, "underscore task term must match");
+
+        let (unicode, _) = idx
+            .search_with_options("task:übung", 10, Default::default())
+            .unwrap();
+        assert_eq!(unicode.len(), 1, "non-ASCII case-insensitive task must match");
+
+        let (cyrillic, _) = idx
+            .search_with_options("line:(москва)", 10, Default::default())
+            .unwrap();
+        assert_eq!(cyrillic.len(), 1, "Cyrillic case-insensitive line must match");
+
+        let (quoted, _) = idx
+            .search_with_options("task:quoted_item", 10, Default::default())
+            .unwrap();
+        assert_eq!(quoted.len(), 1, "blockquoted task must set has_task");
+    }
+
+    #[test]
+    fn live_remove_and_update_during_fresh_bulk_ingest_are_never_dropped() {
+        let dir = tempdir().unwrap();
+        let idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+        idx.begin_bulk_ingest();
+        idx.bulk_insert_document_prepared(
+            "a.md",
+            "a",
+            "alpha original",
+            "",
+            Some(basalt_types::DocumentKind::Markdown),
+            Some(false),
+            true,
+        )
+        .unwrap();
+        idx.bulk_insert_document_prepared(
+            "b.md",
+            "b",
+            "beta to delete",
+            "",
+            Some(basalt_types::DocumentKind::Markdown),
+            Some(false),
+            true,
+        )
+        .unwrap();
+        // Live edit + delete arrive mid-bulk-ingest.
+        idx.update_document_prepared(
+            "a.md",
+            "a",
+            "alpha replaced",
+            "",
+            Some(basalt_types::DocumentKind::Markdown),
+            Some(false),
+            true,
+        )
+        .unwrap();
+        idx.remove_document("b.md").unwrap();
+        idx.finish_bulk_ingest().unwrap();
+
+        let (orig, _) = idx
+            .search_with_options("original", 10, Default::default())
+            .unwrap();
+        assert!(orig.is_empty(), "live update during bulk ingest must replace old doc");
+        let (rep, _) = idx
+            .search_with_options("replaced", 10, Default::default())
+            .unwrap();
+        assert_eq!(rep.len(), 1);
+        let (deleted, _) = idx
+            .search_with_options("delete", 10, Default::default())
+            .unwrap();
+        assert!(deleted.is_empty(), "live remove during bulk ingest must delete doc");
+    }
 }

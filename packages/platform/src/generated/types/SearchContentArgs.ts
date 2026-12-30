@@ -9,4 +9,8 @@ options: unknown,
  * Search surface owning this query (`overlay`/`dock`/`agent`); tickets
  * are per-channel so surfaces never cancel each other (ADR-0140/40).
  */
-channel: string | null, };
+channel: string | null, 
+/**
+ * Optional snippet context lines (defaults to 0 for compact payloads).
+ */
+context_lines?: number, };

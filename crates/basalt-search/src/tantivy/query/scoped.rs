@@ -199,13 +199,21 @@ fn term_matches(text: &str, term: &ScopedTerm, flags: MatchFlags) -> bool {
                     } else {
                         token.starts_with(query)
                     }
-                } else if flags.whole_word {
-                    token.eq_ignore_ascii_case(query)
+                } else if token.is_ascii() && query.is_ascii() {
+                    if flags.whole_word {
+                        token.eq_ignore_ascii_case(query)
+                    } else {
+                        token.len() >= query.len()
+                            && token.as_bytes()[..query.len()]
+                                .eq_ignore_ascii_case(query.as_bytes())
+                    }
                 } else {
-                    token.len() >= query.len()
-                        && token
-                            .get(..query.len())
-                            .is_some_and(|prefix| prefix.eq_ignore_ascii_case(query))
+                    let lowered = token.to_lowercase();
+                    if flags.whole_word {
+                        lowered == query
+                    } else {
+                        lowered.starts_with(query)
+                    }
                 }
             });
         if !found {

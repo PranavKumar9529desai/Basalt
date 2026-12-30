@@ -101,7 +101,7 @@ fn compact_side(
     (new_offsets, new_targets)
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
 pub struct NoteGraph {
     /// Forward-link CSR: sorted targets per node id (`offsets` len = node_count+1).
     fwd_offsets: Vec<u32>,
@@ -134,6 +134,48 @@ pub struct NoteGraph {
     bulk_tag_cache: FxHashMap<String, Vec<NodeId>>,
     #[serde(skip)]
     bulk_key: String,
+}
+
+impl Serialize for NoteGraph {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        #[derive(Serialize)]
+        struct SerializedGraph<'a> {
+            fwd_offsets: &'a [u32],
+            fwd_targets: &'a [NodeId],
+            bwd_offsets: &'a [u32],
+            bwd_targets: &'a [NodeId],
+            tag_nodes: &'a FxHashSet<NodeId>,
+        }
+
+        if self.fwd_delta.is_empty() && self.bwd_delta.is_empty() && !self.bulk_dense {
+            return SerializedGraph {
+                fwd_offsets: &self.fwd_offsets,
+                fwd_targets: &self.fwd_targets,
+                bwd_offsets: &self.bwd_offsets,
+                bwd_targets: &self.bwd_targets,
+                tag_nodes: &self.tag_nodes,
+            }
+            .serialize(serializer);
+        }
+        // Merge uncompacted live-edit deltas into the CSR view so serializing
+        // before `compact()` never drops pending edits.
+        let mut merged = self.clone();
+        if merged.bulk_dense {
+            merged.finish_bulk_dense();
+        }
+        merged.compact();
+        SerializedGraph {
+            fwd_offsets: &merged.fwd_offsets,
+            fwd_targets: &merged.fwd_targets,
+            bwd_offsets: &merged.bwd_offsets,
+            bwd_targets: &merged.bwd_targets,
+            tag_nodes: &merged.tag_nodes,
+        }
+        .serialize(serializer)
+    }
 }
 
 impl NoteGraph {
@@ -1085,5 +1127,32 @@ mod tests {
         graph.set_defer_tag_prune(false);
         graph.prune_orphan_tags();
         assert_eq!(graph.iter_tag_nodes().count(), 0);
+    }
+
+    #[test]
+    fn serialize_preserves_uncompacted_live_edits() {
+        let mut graph = NoteGraph::new();
+        let mut arena = StringArena::new();
+        let ma = FileMetadata {
+            links: vec!["target.md".into()].into(),
+            ..FileMetadata::new()
+        };
+        let a_id = graph.add_note("a.md", &ma, &mut arena);
+        let t_id = arena.get_id("target.md").unwrap();
+        // Do NOT call compact(); serialize directly with live deltas.
+        let json = serde_json::to_string(&graph).expect("serialize graph");
+        let restored: NoteGraph = serde_json::from_str(&json).expect("deserialize graph");
+        assert!(
+            restored
+                .get_forward_links(a_id)
+                .is_some_and(|links| links.contains(&t_id)),
+            "serialized graph must preserve uncompacted forward edges"
+        );
+        assert!(
+            restored
+                .get_back_links(t_id)
+                .is_some_and(|links| links.contains(&a_id)),
+            "serialized graph must preserve uncompacted backlink edges"
+        );
     }
 }
