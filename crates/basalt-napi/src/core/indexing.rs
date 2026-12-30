@@ -359,7 +359,6 @@ pub fn start_fused_indexing(
         return;
     }
 
-    let session_arc = Arc::clone(session);
     let vault_arc = Arc::clone(&session.vault);
     let search_arc = Arc::clone(&session.search);
     let vault_db_arc = Arc::clone(&session.vault_db);
@@ -566,12 +565,6 @@ pub fn start_fused_indexing(
                 let vault_guard = vault_arc.read();
                 if let Err(e) = db.persist_vault(&vault_guard, Path::new(&vault_path)) {
                     eprintln!("[vault-db] fused-index persist failed: {e}");
-                } else {
-                    session_arc
-                        .mark_vault_strings_persisted(
-                            vault_guard.frontmatter_pool().len(),
-                            vault_guard.interned_string_count(),
-                        );
                 }
             }
 
@@ -1358,12 +1351,21 @@ mod tests {
 
         let db = basalt_vault::VaultDb::open_or_create(&dir.path().join("vault.redb")).unwrap();
         let stamp = basalt_vault::indexer::file_stamp(&abs).expect("stamp for saved file");
-        db.upsert_note_with_stamp(
+        let meta = basalt_types::FileMetadata::new();
+        let upserts = [(
             "note.md",
             stamp.mtime_ns / 1_000_000_000,
-            Some(stamp),
-            &basalt_types::FileMetadata::new(),
             None,
+            Some(stamp),
+            &meta,
+        )];
+        let vault = basalt_vault::Vault::new();
+        db.apply_batch(
+            &vault,
+            basalt_vault::db::DbBatch {
+                upserts: &upserts,
+                ..Default::default()
+            },
         )
         .unwrap();
 

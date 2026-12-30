@@ -1212,21 +1212,22 @@ pub fn sync_incremental_updates_to_db(
             ))
         })
         .collect();
-    let upserts: Vec<(&str, u64, &FileMetadata)> = owned
+    let upserts: Vec<crate::db::StampedUpsert<'_>> = owned
         .iter()
-        .map(|(path, mtime, meta)| (*path, *mtime, meta))
+        .map(|(path, mtime, meta)| (*path, *mtime, None, None, meta))
         .collect();
     let deletions: Vec<&str> = cached_mtimes
         .keys()
         .filter(|path| !new_mtimes.contains_key(*path))
         .map(String::as_str)
         .collect();
-    db.apply_batch_changes_guarded_with_arena(
-        &upserts,
-        &deletions,
-        Some(vault.frontmatter_pool()),
-        Some(&vault.arena),
-        stamp_baseline,
+    db.apply_batch(
+        vault,
+        crate::db::DbBatch {
+            upserts: &upserts,
+            deletions: &deletions,
+            stamp_baseline,
+        },
     )
 }
 
@@ -1252,21 +1253,22 @@ pub fn sync_incremental_updates_to_db_exact(
             Some((note.path.as_str(), mtime, meta))
         })
         .collect();
-    let upserts: Vec<(&str, u64, &FileMetadata)> = owned
+    let upserts: Vec<crate::db::StampedUpsert<'_>> = owned
         .iter()
-        .map(|(path, mtime, meta)| (*path, *mtime, meta))
+        .map(|(path, mtime, meta)| (*path, *mtime, None, None, meta))
         .collect();
     let deletions: Vec<&str> = cached_stamps
         .keys()
         .filter(|path| !disk_stamps.contains_key(*path))
         .map(String::as_str)
         .collect();
-    db.apply_batch_changes_guarded_with_arena(
-        &upserts,
-        &deletions,
-        Some(vault.frontmatter_pool()),
-        Some(&vault.arena),
-        stamp_baseline,
+    db.apply_batch(
+        vault,
+        crate::db::DbBatch {
+            upserts: &upserts,
+            deletions: &deletions,
+            stamp_baseline,
+        },
     )
 }
 

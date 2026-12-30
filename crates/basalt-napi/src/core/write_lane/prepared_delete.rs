@@ -169,7 +169,14 @@ impl WriteState {
         if !deletion_paths.is_empty() {
             if let Some(db) = resolve_or_open_vault_db(&self.vault_db, &self.vault_path) {
                 let refs: Vec<&str> = deletion_paths.iter().map(String::as_str).collect();
-                if let Err(error) = db.delete_notes(&refs) {
+                let vault = self.vault.read();
+                if let Err(error) = db.apply_batch(
+                    &vault,
+                    basalt_vault::db::DbBatch {
+                        deletions: &refs,
+                        ..Default::default()
+                    },
+                ) {
                     eprintln!("[vault-db] prepared delete failed: {error}");
                 }
             }

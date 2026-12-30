@@ -408,38 +408,29 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
             &ctx.write_state.vault_path,
         );
         if let Some(db) = &db_opt {
-            // Snapshot the metadata and frontmatter pool under one short read
-            // lock, then drop it BEFORE the redb write transaction so readers
-            // are never blocked on disk/database I/O.
-            let (owned_upserts, pool_delta, pool_len, arena_len) = {
-                let upserts: Vec<WatcherUpsert> = {
-                    let vault = ctx.write_state.vault.read();
-                    prepared_notes
-                        .iter()
-                        .enumerate()
-                        .filter_map(|(index, note)| {
-                            let meta = vault.file_metadata(&note.path)?;
-                            let abs = ctx.write_state.vault_path.join(&note.path);
-                            let (mtime, ctime) =
-                                if let Some((m, c)) = vault.get_timestamps(&note.path) {
-                                    (m.unwrap_or(0), c)
-                                } else {
-                                    let (m, c) = basalt_vault::tree::path_timestamps(&abs);
-                                    (m.unwrap_or(0), c)
-                                };
-                            // Exact stamp from disk, written in the same transaction
-                            // as the note rows (watcher-observed writes stamp
-                            // identically to app saves).
-                            let stamp = basalt_vault::indexer::file_stamp(&abs);
-                            Some((index, mtime, ctime, stamp, meta))
-                        })
-                        .collect()
-                };
-                let (delta, pool_len, arena_len) = ctx
-                    .write_state
-                    .frontmatter_pool_delta(upserts.iter().map(|(_, _, _, _, meta)| meta));
-                (upserts, delta, pool_len, arena_len)
-            };
+            // Snapshot note metadata and the unpersisted string suffixes under
+            // one coherent read guard so the redb transaction sees one vault
+            // snapshot.
+            let vault = ctx.write_state.vault.read();
+            let owned_upserts: Vec<WatcherUpsert> = prepared_notes
+                .iter()
+                .enumerate()
+                .filter_map(|(index, note)| {
+                    let meta = vault.file_metadata(&note.path)?;
+                    let abs = ctx.write_state.vault_path.join(&note.path);
+                    let (mtime, ctime) = if let Some((m, c)) = vault.get_timestamps(&note.path) {
+                        (m.unwrap_or(0), c)
+                    } else {
+                        let (m, c) = basalt_vault::tree::path_timestamps(&abs);
+                        (m.unwrap_or(0), c)
+                    };
+                    // Exact stamp from disk, written in the same transaction
+                    // as the note rows (watcher-observed writes stamp
+                    // identically to app saves).
+                    let stamp = basalt_vault::indexer::file_stamp(&abs);
+                    Some((index, mtime, ctime, stamp, meta))
+                })
+                .collect();
             let batch_tuples: Vec<basalt_vault::db::StampedUpsert<'_>> = owned_upserts
                 .iter()
                 .map(|(index, mtime, ctime, stamp, meta)| {
@@ -458,12 +449,15 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
                 .filter(|p| live_removals.contains(p.as_str()))
                 .map(String::as_str)
                 .collect();
-            if let Err(e) =
-                db.apply_batch_changes_with_pool_delta(&batch_tuples, &refs, &pool_delta)
-            {
+            if let Err(e) = db.apply_batch(
+                &vault,
+                basalt_vault::db::DbBatch {
+                    upserts: &batch_tuples,
+                    deletions: &refs,
+                    stamp_baseline: None,
+                },
+            ) {
                 eprintln!("[watcher] failed to commit batch changes to VaultDb: {e}");
-            } else {
-                ctx.write_state.mark_vault_strings_persisted(pool_len, arena_len);
             }
         }
     }
@@ -472,8 +466,7 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
             .asset_upserts
             .iter()
             .filter_map(|(rel_path, abs_path)| {
-                basalt_vault::indexer::file_stamp(abs_path)
-                    .map(|stamp| (rel_path.as_str(), stamp))
+                basalt_vault::indexer::file_stamp(abs_path).map(|stamp| (rel_path.as_str(), stamp))
             })
             .collect();
         let asset_removals: Vec<&str> = classified
@@ -1065,7 +1058,6 @@ mod tests {
         }
         assert_eq!(search_hits(&session, "KanbanTokenAlpha").total_hits, 1);
     }
-
 
     #[test]
     fn folder_marker_covers_rename_batch_then_expires_for_external_edit() {

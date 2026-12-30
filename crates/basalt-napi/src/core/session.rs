@@ -11,7 +11,7 @@ use parking_lot::{Mutex, RwLock};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 
@@ -282,12 +282,6 @@ pub struct VaultSession {
     note_revisions: Mutex<NoteRevisions>,
     /// In-memory 5-minute file-recovery capture throttle.
     recovery_throttle: Mutex<RecoveryThrottle>,
-    /// High-water mark of frontmatter pool strings already persisted to
-    /// `VaultDb`. Saves clone the pool only when new strings appended; steady
-    /// autosaves pass `None` and avoid cloning the whole dictionary.
-    persisted_frontmatter_pool_len: AtomicUsize,
-    /// High-water mark of unified symbol arena strings persisted to `VaultDb`.
-    persisted_string_arena_len: AtomicUsize,
     /// Vault-wide structural mutation lock: lane writes/deletes/renames and
     /// folder creation hold a shared guard; folder-tree rename holds the
     /// exclusive guard so its snapshot/rename/tail is serialized against them.
@@ -328,15 +322,6 @@ pub struct VaultSession {
     pending_delete_plans: Mutex<HashMap<String, PendingDeletePlan>>,
     next_delete_plan_id: AtomicU64,
 }
-fn raise_atomic_usize(target: &AtomicUsize, len: usize) {
-    let mut current = target.load(Ordering::Acquire);
-    while len > current {
-        match target.compare_exchange_weak(current, len, Ordering::AcqRel, Ordering::Acquire) {
-            Ok(_) => break,
-            Err(next) => current = next,
-        }
-    }
-}
 
 impl VaultSession {
     pub fn new(path: PathBuf, token: GenerationToken) -> Self {
@@ -367,8 +352,6 @@ impl VaultSession {
             self_write_ttl: Mutex::new(HashMap::new()),
             note_revisions: Mutex::new(NoteRevisions::default()),
             recovery_throttle: Mutex::new(RecoveryThrottle::default()),
-            persisted_frontmatter_pool_len: AtomicUsize::new(0),
-            persisted_string_arena_len: AtomicUsize::new(0),
             structural_lock: Arc::new(RwLock::new(())),
             is_cancelled: Arc::new(AtomicBool::new(false)),
             indexing_source: basalt_types::GenerationSource::new(0),
@@ -585,7 +568,10 @@ impl VaultSession {
             legacy.remove(path);
             return true;
         }
-        if ttl.keys().any(|entry| entry != path && path.starts_with(entry)) {
+        if ttl
+            .keys()
+            .any(|entry| entry != path && path.starts_with(entry))
+        {
             legacy.remove(path);
             return true;
         }
@@ -649,10 +635,7 @@ impl VaultSession {
         S: AsRef<str>,
     {
         let revs = self.note_revisions.lock();
-        let mut sorted: Vec<String> = paths
-            .into_iter()
-            .map(|p| p.as_ref().to_string())
-            .collect();
+        let mut sorted: Vec<String> = paths.into_iter().map(|p| p.as_ref().to_string()).collect();
         sorted.sort_unstable();
         sorted.dedup();
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
@@ -715,19 +698,6 @@ impl VaultSession {
         self.recovery_throttle.lock().pending.remove(path);
     }
 
-    pub(crate) fn persisted_frontmatter_pool_len(&self) -> usize {
-        self.persisted_frontmatter_pool_len
-            .load(Ordering::Acquire)
-    }
-
-    pub(crate) fn persisted_string_arena_len(&self) -> usize {
-        self.persisted_string_arena_len.load(Ordering::Acquire)
-    }
-
-    pub(crate) fn mark_vault_strings_persisted(&self, pool_len: usize, arena_len: usize) {
-        raise_atomic_usize(&self.persisted_frontmatter_pool_len, pool_len);
-        raise_atomic_usize(&self.persisted_string_arena_len, arena_len);
-    }
     pub(crate) fn graph_snapshot_revision(&self, vault: &Vault) -> GraphSnapshotRevision {
         GraphSnapshotRevision {
             vault: vault.graph_revision(),
@@ -1056,8 +1026,8 @@ mod tests {
         let mid_end_split = format!(
             "{}é日{}🚀{}",
             "m".repeat(129),
-            "", // 129 + 1 + 1 = 131
-            "z".repeat(68) // 131 + 2 + 68 = 201; pair at (131, 132) splits mid+64
+            "",             // 129 + 1 + 1 = 131
+            "z".repeat(68)  // 131 + 2 + 68 = 201; pair at (131, 132) splits mid+64
         );
         assert_eq!(mid_end_split.encode_utf16().count(), 201);
         assert_eq!(

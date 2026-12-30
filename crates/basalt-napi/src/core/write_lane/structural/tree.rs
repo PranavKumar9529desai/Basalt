@@ -16,10 +16,12 @@ use crate::error::{AppError, AppResult};
 
 use super::super::tail::notify_changed_paths;
 use super::super::{
-    canonical_write_path, capture_recovery_versions_on, missing_parent_dirs,
-    register_self_writes, relative_from_canonical, rollback_self_write,
+    canonical_write_path, capture_recovery_versions_on, missing_parent_dirs, register_self_writes,
+    relative_from_canonical, rollback_self_write,
 };
-use super::{create_missing_dirs, is_dir_empty, migrate_workspace_rename, remove_created_dirs, RenameRequest};
+use super::{
+    create_missing_dirs, is_dir_empty, migrate_workspace_rename, remove_created_dirs, RenameRequest,
+};
 
 /// One committed directory-tree rename outcome.
 #[derive(Debug)]
@@ -172,9 +174,8 @@ fn with_stable_tree_locks<T>(
 ) -> AppResult<T> {
     for _ in 0..TREE_LOCK_ATTEMPTS {
         let snapshot = snapshot_tree(st, from_rel, from_abs, to_abs)?;
-        let lock_paths = snapshot_lock_paths(
-            &snapshot, vault_root, from_abs, to_abs, from_rel, to_rel,
-        );
+        let lock_paths =
+            snapshot_lock_paths(&snapshot, vault_root, from_abs, to_abs, from_rel, to_rel);
         let locks = resolve_lock_handles(session, vault_root, &lock_paths);
         let _guards: Vec<MutexGuard<'_, ()>> = locks.iter().map(|lock| lock.lock()).collect();
         let after = snapshot_tree(st, from_rel, from_abs, to_abs)?;
@@ -485,24 +486,16 @@ impl WriteState {
                 })
                 .collect();
             let deletion_refs: Vec<&str> = deletions.iter().map(String::as_str).collect();
-            if !upserts.is_empty() {
-                let (delta, pool_len, arena_len) =
-                    self.frontmatter_pool_delta(upsert_owned.iter().map(|row| &row.meta));
-                if let Err(error) = db.apply_batch_changes_with_pool_delta(
-                    &upserts,
-                    &deletion_refs,
-                    &delta,
+            if !upserts.is_empty() || !deletion_refs.is_empty() {
+                let vault = self.vault.read();
+                if let Err(error) = db.apply_batch(
+                    &vault,
+                    basalt_vault::db::DbBatch {
+                        upserts: &upserts,
+                        deletions: &deletion_refs,
+                        ..Default::default()
+                    },
                 ) {
-                    eprintln!(
-                        "[vault-db] folder rename write failed for {from_rel} -> {to_rel}: {error}"
-                    );
-                } else {
-                    self.mark_vault_strings_persisted(pool_len, arena_len);
-                }
-            } else if !deletion_refs.is_empty() {
-                if let Err(error) =
-                    db.apply_batch_changes_with_ctimes_and_stamps(&[], &deletion_refs, None)
-                {
                     eprintln!(
                         "[vault-db] folder rename write failed for {from_rel} -> {to_rel}: {error}"
                     );

@@ -17,7 +17,9 @@ use basalt_vault::asset_index::compute_md5;
 use parking_lot::{Mutex, RwLock};
 
 use crate::core::session::BODY_CACHE_MAX_NOTE_BYTES;
-use crate::core::write_choke::{index_remove_on, resolve_or_open_vault_db, ExpectedRev, WriteState};
+use crate::core::write_choke::{
+    index_remove_on, resolve_or_open_vault_db, ExpectedRev, WriteState,
+};
 use crate::error::{AppError, AppResult};
 
 use super::tail::notify_changed_paths;
@@ -232,7 +234,15 @@ fn apply_delete_vault_and_db(
         (revision_from, vault.graph_revision(), had_asset)
     };
     if let Some(db) = resolve_or_open_vault_db(&st.vault_db, &st.vault_path) {
-        if let Err(error) = db.delete_notes(&[relative_path]) {
+        let deletions = [relative_path];
+        let vault = st.vault.read();
+        if let Err(error) = db.apply_batch(
+            &vault,
+            basalt_vault::db::DbBatch {
+                deletions: &deletions,
+                ..Default::default()
+            },
+        ) {
             eprintln!("[vault-db] note delete failed for {relative_path}: {error}");
         }
     }
@@ -516,35 +526,46 @@ impl WriteState {
         };
         if let Some(db) = resolve_or_open_vault_db(&self.vault_db, &self.vault_path) {
             if note_content.is_some() {
+                let deletions = [from_rel.as_str()];
+                let vault = self.vault.read();
                 match moved_meta {
                     Some(meta) => {
-                        let (delta, pool_len, arena_len) =
-                            self.frontmatter_pool_delta(std::iter::once(&meta));
                         let upserts = [(to_rel.as_str(), mtime.unwrap_or(0), ctime, stamp, &meta)];
-                        if let Err(error) = db.apply_batch_changes_with_pool_delta(
-                            &upserts,
-                            &[from_rel.as_str()],
-                            &delta,
+                        if let Err(error) = db.apply_batch(
+                            &vault,
+                            basalt_vault::db::DbBatch {
+                                upserts: &upserts,
+                                deletions: &deletions,
+                                ..Default::default()
+                            },
                         ) {
                             eprintln!(
                                 "[vault-db] rename write failed for {from_rel} -> {to_rel}: {error}"
                             );
-                        } else {
-                            self.mark_vault_strings_persisted(pool_len, arena_len);
                         }
                     }
                     None => {
-                        if let Err(error) = db.delete_notes(&[from_rel.as_str()]) {
-                            eprintln!(
-                                "[vault-db] rename delete failed for {from_rel}: {error}"
-                            );
+                        if let Err(error) = db.apply_batch(
+                            &vault,
+                            basalt_vault::db::DbBatch {
+                                deletions: &deletions,
+                                ..Default::default()
+                            },
+                        ) {
+                            eprintln!("[vault-db] rename delete failed for {from_rel}: {error}");
                         }
                     }
                 }
             } else {
-                if let Err(error) =
-                    db.apply_batch_changes_with_ctimes_and_stamps(&[], &[from_rel.as_str()], None)
-                {
+                let deletions = [from_rel.as_str()];
+                let vault = self.vault.read();
+                if let Err(error) = db.apply_batch(
+                    &vault,
+                    basalt_vault::db::DbBatch {
+                        deletions: &deletions,
+                        ..Default::default()
+                    },
+                ) {
                     eprintln!("[vault-db] asset rename delete failed for {from_rel}: {error}");
                 }
                 if let Err(error) = db.set_stamp(&to_rel, stamp) {

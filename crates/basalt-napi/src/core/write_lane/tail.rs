@@ -145,14 +145,8 @@ fn apply_vault_and_db(
         .any(|write| write.index == IndexPolicy::AssetOnly);
     if !note_rows.is_empty() {
         if let Some(db) = resolve_or_open_vault_db(&st.vault_db, &st.vault_path) {
-            // Snapshot only newly appended pool entries and the batch's
-            // already-interned symbol IDs under a short read lock, then drop
-            // it BEFORE the redb write transaction so readers never wait on IO.
-            let (delta, pool_len, arena_len) =
-                st.frontmatter_pool_delta(note_rows.iter().map(|(_, meta)| meta));
-            if upsert_note_rows(&db, writes, stats, &note_rows, &delta) {
-                st.mark_vault_strings_persisted(pool_len, arena_len);
-            }
+            let vault = st.vault.read();
+            upsert_note_rows(&db, &vault, writes, stats, &note_rows);
         }
     }
     if has_asset_writes {
@@ -185,11 +179,11 @@ fn apply_vault_and_db(
 /// the disk write already committed.
 fn upsert_note_rows(
     db: &basalt_vault::VaultDb,
+    vault: &basalt_vault::Vault,
     writes: &[PreparedWrite],
     stats: &[FileStat],
     note_rows: &[(usize, basalt_types::FileMetadata)],
-    pool_delta: &basalt_vault::db::PoolDelta,
-) -> bool {
+) {
     let upserts: Vec<_> = note_rows
         .iter()
         .map(|(index, meta)| {
@@ -204,11 +198,15 @@ fn upsert_note_rows(
             )
         })
         .collect();
-    if let Err(error) = db.apply_batch_changes_with_pool_delta(&upserts, &[], pool_delta) {
+    if let Err(error) = db.apply_batch(
+        vault,
+        basalt_vault::db::DbBatch {
+            upserts: &upserts,
+            ..Default::default()
+        },
+    ) {
         eprintln!("[vault-db] batch note save failed: {error}");
-        return false;
     }
-    true
 }
 
 /// (c) one search write lock for the batch, tags reused from the fresh

@@ -12,6 +12,7 @@ use rayon::prelude::*;
 use redb::{Database, DatabaseError, ReadableTable, ReadableTableMetadata, TableDefinition};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use thiserror::Error;
 
@@ -19,7 +20,7 @@ use thiserror::Error;
 ///
 /// 4-8: see prior history (`FileMetadata` / task fields evolution).
 /// 9: compact `NoteRecord` rows in postcard-varint encoding with a fixed
-///    33-byte header (mtime, ctime, exact stamp) sharing the flat
+///    37-byte header (mtime, ctime, exact stamp, path id) sharing the flat
 ///    `frontmatter_pool` dictionary; assets and empty directories persist
 ///    alongside.
 /// 10: unified `StringArena` persistence (compact length-prefixed chunks +
@@ -57,14 +58,18 @@ const FILE_STAMP_SEQ_TABLE: TableDefinition<&str, u64> = TableDefinition::new("f
 const FRONTMATTER_POOL_TABLE: TableDefinition<u32, &str> = TableDefinition::new("frontmatter_pool");
 /// Unified string arena persisted as compact length-prefixed chunks keyed by
 /// chunk sequence, with high-water metadata in `string_arena_meta`.
-const STRING_ARENA_META_TABLE: TableDefinition<&str, u64> = TableDefinition::new("string_arena_meta");
-const STRING_ARENA_CHUNKS_TABLE: TableDefinition<u64, &[u8]> = TableDefinition::new("string_arena_chunks");
+const STRING_ARENA_META_TABLE: TableDefinition<&str, u64> =
+    TableDefinition::new("string_arena_meta");
+const STRING_ARENA_CHUNKS_TABLE: TableDefinition<u64, &[u8]> =
+    TableDefinition::new("string_arena_chunks");
 /// Compact sequential snapshot of all note rows for fast warm hydration.
 /// Rewritten atomically by `persist_vault`; incremental mutations bump
 /// `NOTES_REV_KEY` so hydration falls back to `notes_metadata` until the next
 /// full persist refreshes the snapshot.
-const NOTES_SNAPSHOT_META_TABLE: TableDefinition<&str, u64> = TableDefinition::new("notes_snapshot_meta");
-const NOTES_SNAPSHOT_CHUNKS_TABLE: TableDefinition<u64, &[u8]> = TableDefinition::new("notes_snapshot_chunks");
+const NOTES_SNAPSHOT_META_TABLE: TableDefinition<&str, u64> =
+    TableDefinition::new("notes_snapshot_meta");
+const NOTES_SNAPSHOT_CHUNKS_TABLE: TableDefinition<u64, &[u8]> =
+    TableDefinition::new("notes_snapshot_chunks");
 const NOTES_REV_KEY: &str = "notes_rev";
 const SNAPSHOT_REV_KEY: &str = "snapshot_rev";
 const SNAPSHOT_CHUNKS_KEY: &str = "snapshot_chunks";
@@ -261,54 +266,24 @@ fn encode_note_row_into(
     record.encode_row(frontmatter, symbols, buf)
 }
 
-fn encode_note_row_fields(header: NoteHeader, fields: RowFields<'_>) -> Result<Vec<u8>, postcard::Error> {
+fn encode_note_row_fields(
+    header: NoteHeader,
+    fields: RowFields<'_>,
+) -> Result<Vec<u8>, postcard::Error> {
     let mut buf = Vec::with_capacity(NOTE_HEADER_LEN + 128);
     buf.extend_from_slice(&header.to_bytes());
     crate::note_record::encode_row_fields(fields, &mut buf)?;
     Ok(buf)
 }
 
-/// Incremental frontmatter-pool sync payload for hot-path `VaultDb` writes.
-///
-/// Carries only entries appended since the last persisted high-water mark plus
-/// pre-resolved symbol IDs for the notes in the current batch, avoiding both a
-/// full `FrontmatterPool` clone and duplicate symbol insertions on steady saves.
-#[derive(Debug, Default, Clone)]
-pub struct PoolDelta {
-    /// Newly appended `FrontmatterPool` entries `(id, string)`.
-    pub appended: Vec<(u32, String)>,
-    /// Newly appended unified `StringArena` entries `(id, string)`.
-    pub arena_appended: Vec<(u32, String)>,
-    /// Pre-resolved unified symbol arena ids for tags/links/embeds in the
-    /// current batch, avoiding duplicate symbol insertion in `VaultDb`.
-    pub known_symbols: HashMap<String, u32>,
-}
-
-#[derive(Clone, Copy)]
-enum PoolSync<'a> {
-    Full {
-        pool: &'a FrontmatterPool,
-        arena: Option<&'a StringArena>,
-    },
-    Delta(&'a PoolDelta),
-    None,
-}
-
-impl PoolSync<'_> {
-    fn is_none(&self) -> bool {
-        matches!(self, Self::None)
-    }
-
-    fn lookup_node(&self, s: &str) -> Option<u32> {
-        match self {
-            Self::Full { arena: Some(arena), .. } => {
-                arena.get_id(s).map(|id| id.as_u32())
-            }
-            Self::Full { arena: None, .. } | Self::None => None,
-            Self::Delta(delta) => delta.known_symbols.get(s).copied(),
-        }
-    }
-
+/// One atomic `VaultDb` commit: note upserts/deletions plus any unpersisted
+/// `FrontmatterPool` and `StringArena` suffixes read directly from the
+/// caller's `&Vault` under one coherent read guard.
+#[derive(Default, Clone, Copy)]
+pub struct DbBatch<'a> {
+    pub upserts: &'a [StampedUpsert<'a>],
+    pub deletions: &'a [&'a str],
+    pub stamp_baseline: Option<&'a HashMap<String, u64>>,
 }
 
 #[derive(Debug, Error)]
@@ -407,10 +382,6 @@ impl_boxed_from!(redb::TableError, Table);
 impl_boxed_from!(redb::StorageError, Storage);
 impl_boxed_from!(redb::CommitError, Commit);
 
-/// Upsert tuple accepted by batch note writers.
-pub type NoteUpsert<'a> = (&'a str, u64, &'a FileMetadata);
-/// Upsert tuple with an optional creation time.
-pub type NoteUpsertWithCtime<'a> = (&'a str, u64, Option<u64>, &'a FileMetadata);
 /// Upsert tuple with an optional creation time and exact file stamp.
 pub type StampedUpsert<'a> = (
     &'a str,
@@ -424,6 +395,11 @@ pub type StampedUpsert<'a> = (
 #[derive(Clone)]
 pub struct VaultDb {
     db: Arc<Mutex<Database>>,
+    /// High-water marks of frontmatter-pool and string-arena entries already
+    /// committed to redb. They advance strictly after a write transaction
+    /// commits and reset to the persisted table lengths on open/populate.
+    persisted_frontmatter_pool_len: Arc<AtomicUsize>,
+    persisted_string_arena_len: Arc<AtomicUsize>,
 }
 
 fn read_pool_from_txn(read_txn: &redb::ReadTransaction) -> Result<FrontmatterPool, VaultDbError> {
@@ -490,14 +466,13 @@ fn read_len_varint(bytes: &[u8], pos: &mut usize) -> Result<usize, postcard::Err
     Err(postcard::Error::DeserializeBadVarint)
 }
 
-fn arena_len_from_meta(
-    meta_table: &redb::Table<'_, &str, u64>,
-) -> Result<u32, VaultDbError> {
+fn arena_len_from_meta(meta_table: &redb::Table<'_, &str, u64>) -> Result<u32, VaultDbError> {
     let len = meta_table
         .get(ARENA_LEN_KEY)?
         .map(|value| value.value())
         .unwrap_or(0);
-    u32::try_from(len).map_err(|_| VaultDbError::Serialization(postcard::Error::DeserializeBadEncoding))
+    u32::try_from(len)
+        .map_err(|_| VaultDbError::Serialization(postcard::Error::DeserializeBadEncoding))
 }
 
 /// Append strings in id order to the compact persisted arena chunk tail.
@@ -581,8 +556,7 @@ fn read_arena_from_txn(read_txn: &redb::ReadTransaction) -> Result<StringArena, 
             postcard::Error::DeserializeUnexpectedEnd,
         ));
     }
-    let mut arena =
-        StringArena::with_capacity_hint(expected_len, expected_len.saturating_mul(16));
+    let mut arena = StringArena::with_capacity_hint(expected_len, expected_len.saturating_mul(16));
     for (next_chunk, item) in chunks_table.iter()?.enumerate() {
         let (key, value) = item?;
         if key.value() != next_chunk as u64 {
@@ -594,17 +568,14 @@ fn read_arena_from_txn(read_txn: &redb::ReadTransaction) -> Result<StringArena, 
         let mut pos = 0usize;
         while pos < bytes.len() {
             let len = read_len_varint(bytes, &mut pos)?;
-            let end = pos
-                .checked_add(len)
-                .ok_or(VaultDbError::Serialization(
-                    postcard::Error::DeserializeUnexpectedEnd,
-                ))?;
+            let end = pos.checked_add(len).ok_or(VaultDbError::Serialization(
+                postcard::Error::DeserializeUnexpectedEnd,
+            ))?;
             let raw = bytes.get(pos..end).ok_or(VaultDbError::Serialization(
                 postcard::Error::DeserializeUnexpectedEnd,
             ))?;
-            let text = std::str::from_utf8(raw).map_err(|_| {
-                VaultDbError::Serialization(postcard::Error::DeserializeBadUtf8)
-            })?;
+            let text = std::str::from_utf8(raw)
+                .map_err(|_| VaultDbError::Serialization(postcard::Error::DeserializeBadUtf8))?;
             arena.push_loaded_unique(text);
             pos = end;
         }
@@ -685,9 +656,23 @@ impl VaultDb {
             });
         }
 
-        Ok(Self {
-            db: Arc::new(Mutex::new(db)),
-        })
+        let persisted_pool_len = read_txn.open_table(FRONTMATTER_POOL_TABLE)?.len()? as usize;
+        let arena_meta = read_txn.open_table(STRING_ARENA_META_TABLE)?;
+        let persisted_arena_len = usize::try_from(
+            arena_meta
+                .get(ARENA_LEN_KEY)?
+                .map(|value| value.value())
+                .unwrap_or(0),
+        )
+        .map_err(|_| VaultDbError::Serialization(postcard::Error::DeserializeBadEncoding))?;
+        drop(arena_meta);
+        drop(read_txn);
+
+        Ok(Self::from_database(
+            db,
+            persisted_pool_len,
+            persisted_arena_len,
+        ))
     }
 
     fn create_fresh(path: &Path) -> Result<Self, VaultDbError> {
@@ -709,9 +694,29 @@ impl VaultDb {
         }
         write_txn.commit()?;
 
-        Ok(Self {
+        Ok(Self::from_database(db, 0, 0))
+    }
+
+    fn from_database(db: Database, pool_len: usize, arena_len: usize) -> Self {
+        Self {
             db: Arc::new(Mutex::new(db)),
-        })
+            persisted_frontmatter_pool_len: Arc::new(AtomicUsize::new(pool_len)),
+            persisted_string_arena_len: Arc::new(AtomicUsize::new(arena_len)),
+        }
+    }
+
+    fn store_watermarks(&self, pool_len: usize, arena_len: usize) {
+        self.persisted_frontmatter_pool_len
+            .store(pool_len, Ordering::Release);
+        self.persisted_string_arena_len
+            .store(arena_len, Ordering::Release);
+    }
+
+    fn advance_watermarks(&self, pool_len: usize, arena_len: usize) {
+        self.persisted_frontmatter_pool_len
+            .fetch_max(pool_len, Ordering::AcqRel);
+        self.persisted_string_arena_len
+            .fetch_max(arena_len, Ordering::AcqRel);
     }
 
     /// Compact the redb file, reclaiming free pages after large deletions.
@@ -1069,7 +1074,10 @@ impl VaultDb {
             let arena = read_arena_from_txn(&read_txn)?;
             vault.frontmatter_pool = pool;
             vault.arena = arena;
-            let pool_len = vault.frontmatter_pool.len() as u32;
+            let persisted_pool_len = vault.frontmatter_pool.len();
+            let persisted_arena_len = vault.arena.len();
+            self.store_watermarks(persisted_pool_len, persisted_arena_len);
+            let pool_len = persisted_pool_len as u32;
 
             let snapshot_plan = {
                 let meta = read_txn.open_table(NOTES_SNAPSHOT_META_TABLE)?;
@@ -1078,18 +1086,18 @@ impl VaultDb {
                     .get(NOTES_REV_KEY)?
                     .map(|value| value.value())
                     .unwrap_or(0);
-                let rows_match = meta
-                    .get(SNAPSHOT_ROWS_KEY)?
-                    .map(|value| value.value())
+                let rows_match = meta.get(SNAPSHOT_ROWS_KEY)?.map(|value| value.value())
                     == Some(read_txn.open_table(NOTES_METADATA_TABLE)?.len()?);
                 match srev {
-                    Some(srev) if srev == nrev && rows_match => meta
-                        .get(SNAPSHOT_CHUNKS_KEY)?
-                        .map(|value| value.value()),
+                    Some(srev) if srev == nrev && rows_match => {
+                        meta.get(SNAPSHOT_CHUNKS_KEY)?.map(|value| value.value())
+                    }
                     _ => None,
                 }
             };
-            let chunks: Result<Vec<WarmChunk>, VaultDbError> = if let Some(chunk_count) = snapshot_plan {
+            let chunks: Result<Vec<WarmChunk>, VaultDbError> = if let Some(chunk_count) =
+                snapshot_plan
+            {
                 let snap_table = read_txn.open_table(NOTES_SNAPSHOT_CHUNKS_TABLE)?;
                 let snap_table = &snap_table;
                 let arena_ref = &vault.arena;
@@ -1110,11 +1118,10 @@ impl VaultDb {
                             };
                             let mut tag_scratch: Vec<basalt_types::TagKey> = Vec::new();
                             for key in first..last {
-                                let guard = snap_table.get(key)?.ok_or(
-                                    VaultDbError::Serialization(
+                                let guard =
+                                    snap_table.get(key)?.ok_or(VaultDbError::Serialization(
                                         postcard::Error::DeserializeUnexpectedEnd,
-                                    ),
-                                )?;
+                                    ))?;
                                 let bytes = guard.value();
                                 let base = chunk.vals.len();
                                 let mut pos = 0usize;
@@ -1156,8 +1163,9 @@ impl VaultDb {
                                         ));
                                     }
                                     tag_scratch.clear();
-                                    for chunk_bytes in
-                                        row_slice[sym_start..sym_start + tag_bytes].as_chunks::<4>().0
+                                    for chunk_bytes in row_slice[sym_start..sym_start + tag_bytes]
+                                        .as_chunks::<4>()
+                                        .0
                                     {
                                         let raw = u32::from_le_bytes(*chunk_bytes);
                                         let Some(id) = basalt_graph::NodeId::try_new(raw) else {
@@ -1214,8 +1222,10 @@ impl VaultDb {
                     .map(|ri| {
                         let lower = ri.checked_sub(1).map(|idx| BOUNDS[idx]);
                         let upper = BOUNDS.get(ri).copied();
-                        let start_bound = lower.map_or(std::ops::Bound::Unbounded, std::ops::Bound::Included);
-                        let end_bound = upper.map_or(std::ops::Bound::Unbounded, std::ops::Bound::Excluded);
+                        let start_bound =
+                            lower.map_or(std::ops::Bound::Unbounded, std::ops::Bound::Included);
+                        let end_bound =
+                            upper.map_or(std::ops::Bound::Unbounded, std::ops::Bound::Excluded);
                         let iter = table.range::<&str>((start_bound, end_bound))?;
                         let mut chunk = WarmChunk::default();
                         for item in iter {
@@ -1248,9 +1258,17 @@ impl VaultDb {
                         sym_hint += (row.symbols.1 / 4) as usize;
                     }
                 }
-                batch_guard.0.reserve_for_populate(total_notes, fm_hint, sym_hint);
+                batch_guard
+                    .0
+                    .reserve_for_populate(total_notes, fm_hint, sym_hint);
                 for chunk in chunks {
-                    let WarmChunk { paths, vals, rows, tags, paths_from_arena } = chunk;
+                    let WarmChunk {
+                        paths,
+                        vals,
+                        rows,
+                        tags,
+                        paths_from_arena,
+                    } = chunk;
                     let vals_buf = vals.as_slice();
                     for mut row in rows {
                         let path = if paths_from_arena {
@@ -1269,8 +1287,7 @@ impl VaultDb {
                                 }
                             }
                         }
-                        let row_bytes =
-                            &vals_buf[row.val_start as usize..row.val_end as usize];
+                        let row_bytes = &vals_buf[row.val_start as usize..row.val_end as usize];
                         let frontmatter = row.frontmatter.map(|(off, len)| {
                             &row_bytes[off as usize..(off as usize + len as usize)]
                         });
@@ -1325,7 +1342,13 @@ impl VaultDb {
         };
         if !invalid_paths.is_empty() {
             let refs: Vec<&str> = invalid_paths.iter().map(String::as_str).collect();
-            self.delete_notes(&refs)?;
+            self.apply_batch(
+                vault,
+                DbBatch {
+                    deletions: &refs,
+                    ..Default::default()
+                },
+            )?;
         }
         vault.prune_orphan_tags();
         Ok(())
@@ -1401,6 +1424,8 @@ impl VaultDb {
         let db = self.db.lock();
         let mut write_txn = db.begin_write()?;
         write_txn.set_durability(redb::Durability::Eventual);
+        let persisted_pool_len;
+        let persisted_arena_len;
         {
             {
                 let mut arena_meta = write_txn.open_table(STRING_ARENA_META_TABLE)?;
@@ -1430,6 +1455,7 @@ impl VaultDb {
                         vault.arena.all_strings().skip(db_arena_len),
                     )?;
                 }
+                persisted_arena_len = arena_len_from_meta(&arena_meta)? as usize;
             }
 
             let mut pool_table = write_txn.open_table(FRONTMATTER_POOL_TABLE)?;
@@ -1440,6 +1466,7 @@ impl VaultDb {
                     vault.frontmatter_pool.get_str(id).expect("pool id valid"),
                 )?;
             }
+            persisted_pool_len = pool_table.len()? as usize;
             drop(pool_table);
 
             let mut snap_meta_table = write_txn.open_table(NOTES_SNAPSHOT_META_TABLE)?;
@@ -1603,6 +1630,7 @@ impl VaultDb {
             drop(dirs_table);
         }
         write_txn.commit()?;
+        self.store_watermarks(persisted_pool_len, persisted_arena_len);
         Ok(())
     }
 
@@ -1690,226 +1718,102 @@ impl VaultDb {
         Ok(())
     }
 
-    /// Atomically insert or update a single note's metadata, mtime, edges, and tags.
-    pub fn upsert_note(
+    /// Commit one coherent batch of note changes and the vault's unpersisted
+    /// frontmatter-pool/string-arena suffixes in one ACID transaction. The
+    /// caller holds a single `Vault` read guard for the entire call; internal
+    /// watermarks advance only after `write_txn.commit()` succeeds.
+    pub fn apply_batch(
         &self,
-        path: &str,
-        mtime: u64,
-        meta: &FileMetadata,
-        pool: Option<&FrontmatterPool>,
+        vault: &crate::Vault,
+        batch: DbBatch<'_>,
     ) -> Result<(), VaultDbError> {
-        self.apply_batch_changes(&[(path, mtime, meta)], &[], pool)
-    }
-
-    /// [`Self::upsert_note`] plus the file's exact stamp.
-    pub fn upsert_note_with_stamp(
-        &self,
-        path: &str,
-        mtime: u64,
-        stamp: Option<FileStamp>,
-        meta: &FileMetadata,
-        pool: Option<&FrontmatterPool>,
-    ) -> Result<(), VaultDbError> {
-        self.apply_batch_changes_with_ctimes_and_stamps(
-            &[(path, mtime, None, stamp, meta)],
-            &[],
-            pool,
-        )
-    }
-
-    /// Atomically insert or update multiple notes in a single ACID transaction.
-    pub fn batch_upsert_notes(&self, notes: &[NoteUpsert<'_>]) -> Result<(), VaultDbError> {
-        self.apply_batch_changes(notes, &[], None)
-    }
-
-    /// Atomically delete notes and clean up edges and tags.
-    pub fn delete_notes(&self, paths: &[&str]) -> Result<(), VaultDbError> {
-        self.apply_batch_changes(&[], paths, None)
-    }
-    /// Atomically insert, update, and delete notes with optional creation times.
-    pub fn apply_batch_changes_with_ctimes(
-        &self,
-        upserts: &[NoteUpsertWithCtime<'_>],
-        deletions: &[&str],
-        pool: Option<&FrontmatterPool>,
-    ) -> Result<(), VaultDbError> {
-        let expanded: Vec<StampedUpsert<'_>> = upserts
-            .iter()
-            .map(|&(p, m, c, meta)| (p, m, c, None, meta))
-            .collect();
-        self.apply_batch_changes_with_ctimes_and_stamps(&expanded, deletions, pool)
-    }
-
-    /// [`Self::apply_batch_changes_with_ctimes`] with optional exact stamps.
-    pub fn apply_batch_changes_with_ctimes_and_stamps(
-        &self,
-        upserts: &[StampedUpsert<'_>],
-        deletions: &[&str],
-        pool: Option<&FrontmatterPool>,
-    ) -> Result<(), VaultDbError> {
-        self.apply_batch_changes_with_ctimes_and_stamps_guarded(upserts, deletions, pool, None)
-    }
-
-    /// Hot-path batch write using a [`PoolDelta`] (only newly appended pool
-    /// entries + pre-resolved symbol IDs for the batch), avoiding full
-    /// `FrontmatterPool` clones and preventing duplicate symbol inserts on
-    /// steady autosaves.
-    pub fn apply_batch_changes_with_pool_delta(
-        &self,
-        upserts: &[StampedUpsert<'_>],
-        deletions: &[&str],
-        pool_delta: &PoolDelta,
-    ) -> Result<(), VaultDbError> {
-        self.apply_batch_changes_inner(upserts, deletions, PoolSync::Delta(pool_delta), None)
-    }
-
-    /// Guarded batch form keyed on the stamp sequence baseline.
-    pub fn apply_batch_changes_with_ctimes_and_stamps_guarded(
-        &self,
-        upserts: &[StampedUpsert<'_>],
-        deletions: &[&str],
-        pool: Option<&FrontmatterPool>,
-        stamp_baseline: Option<&HashMap<String, u64>>,
-    ) -> Result<(), VaultDbError> {
-        self.apply_batch_changes_with_ctimes_and_stamps_guarded_with_arena(
+        let DbBatch {
             upserts,
             deletions,
-            pool,
-            None,
             stamp_baseline,
-        )
-    }
-
-    /// Guarded batch form that also supplies the unified string arena so note
-    /// rows can reference exact `NodeId`s without lazy symbol translation.
-    pub fn apply_batch_changes_with_ctimes_and_stamps_guarded_with_arena(
-        &self,
-        upserts: &[StampedUpsert<'_>],
-        deletions: &[&str],
-        pool: Option<&FrontmatterPool>,
-        arena: Option<&StringArena>,
-        stamp_baseline: Option<&HashMap<String, u64>>,
-    ) -> Result<(), VaultDbError> {
-        let sync = match pool {
-            Some(pool) => PoolSync::Full { pool, arena },
-            None => PoolSync::None,
-        };
-        self.apply_batch_changes_inner(upserts, deletions, sync, stamp_baseline)
-    }
-
-    fn apply_batch_changes_inner(
-        &self,
-        upserts: &[StampedUpsert<'_>],
-        deletions: &[&str],
-        pool: PoolSync<'_>,
-        stamp_baseline: Option<&HashMap<String, u64>>,
-    ) -> Result<(), VaultDbError> {
-        if upserts.is_empty() && deletions.is_empty() && pool.is_none() {
-            return Ok(());
-        }
-
+        } = batch;
         let mut upsert_order: Vec<usize> = (0..upserts.len()).collect();
         upsert_order.sort_unstable_by(|&a, &b| upserts[a].0.cmp(upserts[b].0));
         let mut deletion_order: Vec<usize> = (0..deletions.len()).collect();
         deletion_order.sort_unstable_by(|&a, &b| deletions[a].cmp(deletions[b]));
 
         let db = self.db.lock();
+        let vault_pool_len = vault.frontmatter_pool().len();
+        let vault_arena_len = vault.interned_string_count();
+        let pool_start = self
+            .persisted_frontmatter_pool_len
+            .load(Ordering::Acquire)
+            .min(vault_pool_len);
+        let arena_start = self
+            .persisted_string_arena_len
+            .load(Ordering::Acquire)
+            .min(vault_arena_len);
+        if upserts.is_empty()
+            && deletions.is_empty()
+            && pool_start == vault_pool_len
+            && arena_start == vault_arena_len
+        {
+            return Ok(());
+        }
+
         let mut write_txn = db.begin_write()?;
         write_txn.set_durability(redb::Durability::Eventual);
         if !upserts.is_empty() || !deletions.is_empty() {
             bump_notes_rev(&mut write_txn)?;
         }
+        let persisted_pool_len;
+        let persisted_arena_len;
+        let mut next_arena_id;
         {
             let mut pool_table = write_txn.open_table(FRONTMATTER_POOL_TABLE)?;
-            match pool {
-                PoolSync::Full { pool, .. } => {
-                    let db_len = pool_table.len()? as u32;
-                    for id in db_len..pool.len() as u32 {
-                        pool_table.insert(id, pool.get_str(id).expect("pool index is valid"))?;
-                    }
+            let mut expected = pool_table.len()? as u32;
+            for id in pool_start..vault_pool_len {
+                let id = id as u32;
+                if id < expected {
+                    continue;
                 }
-                PoolSync::Delta(delta) => {
-                    if !delta.appended.is_empty() {
-                        let mut expected = pool_table.len()? as u32;
-                        for (id, value) in &delta.appended {
-                            if *id < expected {
-                                continue;
-                            }
-                            if *id > expected {
-                                return Err(VaultDbError::FrontmatterPoolGap {
-                                    expected,
-                                    found: *id,
-                                });
-                            }
-                            pool_table.insert(*id, value.as_str())?;
-                            expected += 1;
-                        }
-                    }
+                if id > expected {
+                    return Err(VaultDbError::FrontmatterPoolGap {
+                        expected,
+                        found: id,
+                    });
                 }
-                PoolSync::None => {}
+                let value = vault
+                    .frontmatter_pool()
+                    .get_str(id)
+                    .expect("pool index is valid");
+                pool_table.insert(id, value)?;
+                expected += 1;
             }
+            persisted_pool_len = pool_table.len()? as usize;
+            drop(pool_table);
 
             let mut arena_meta = write_txn.open_table(STRING_ARENA_META_TABLE)?;
             let mut arena_chunks = write_txn.open_table(STRING_ARENA_CHUNKS_TABLE)?;
-            match pool {
-                PoolSync::Full {
-                    arena: Some(arena), ..
-                } => {
-                    let db_len = arena_len_from_meta(&arena_meta)? as usize;
-                    let arena_len = arena.len();
-                    if arena_len < db_len {
-                        let keys: Vec<u64> = arena_chunks
-                            .iter()?
-                            .map(|item| item.map(|(k, _)| k.value()))
-                            .collect::<Result<_, _>>()?;
-                        for key in keys {
-                            arena_chunks.remove(key)?;
-                        }
-                        arena_meta.insert(ARENA_LEN_KEY, 0u64)?;
-                        arena_meta.insert(ARENA_CHUNKS_KEY, 0u64)?;
-                        arena_meta.insert(ARENA_TAIL_ENTRIES_KEY, 0u64)?;
-                        append_arena_strings(
-                            &mut arena_meta,
-                            &mut arena_chunks,
-                            arena.all_strings(),
-                        )?;
-                    } else if arena_len > db_len {
-                        append_arena_strings(
-                            &mut arena_meta,
-                            &mut arena_chunks,
-                            arena.all_strings().skip(db_len),
-                        )?;
-                    }
+            let mut expected = arena_len_from_meta(&arena_meta)?;
+            let mut pending: Vec<&str> = Vec::with_capacity(vault_arena_len - arena_start);
+            for id in arena_start..vault_arena_len {
+                let id = id as u32;
+                if id < expected {
+                    continue;
                 }
-                PoolSync::Delta(delta) => {
-                    if !delta.arena_appended.is_empty() {
-                        let mut expected = arena_len_from_meta(&arena_meta)?;
-                        let mut pending: Vec<&str> = Vec::new();
-                        for (id, value) in &delta.arena_appended {
-                            if *id < expected {
-                                continue;
-                            }
-                            if *id > expected {
-                                return Err(VaultDbError::StringArenaGap {
-                                    expected,
-                                    found: *id,
-                                });
-                            }
-                            pending.push(value.as_str());
-                            expected += 1;
-                        }
-                        if !pending.is_empty() {
-                            append_arena_strings(
-                                &mut arena_meta,
-                                &mut arena_chunks,
-                                pending,
-                            )?;
-                        }
-                    }
+                if id > expected {
+                    return Err(VaultDbError::StringArenaGap {
+                        expected,
+                        found: id,
+                    });
                 }
-                PoolSync::Full { arena: None, .. } | PoolSync::None => {}
+                pending.push(
+                    vault
+                        .interned_string(id)
+                        .expect("arena id is within vault length"),
+                );
+                expected += 1;
             }
-            let mut next_arena_id = arena_len_from_meta(&arena_meta)?;
+            if !pending.is_empty() {
+                append_arena_strings(&mut arena_meta, &mut arena_chunks, pending)?;
+            }
+            next_arena_id = arena_len_from_meta(&arena_meta)?;
 
             let mut meta_table = write_txn.open_table(NOTES_METADATA_TABLE)?;
 
@@ -1983,9 +1887,8 @@ impl VaultDb {
                     .and_then(|guard| NoteHeader::from_bytes(guard.value()))
                     .unwrap_or_default();
 
-                let mut symbols: Vec<NodeId> = Vec::with_capacity(
-                    meta.tags.len() + meta.links.len() + meta.embeds.len(),
-                );
+                let mut symbols: Vec<NodeId> =
+                    Vec::with_capacity(meta.tags.len() + meta.links.len() + meta.embeds.len());
                 for s in meta
                     .tags
                     .iter()
@@ -1994,7 +1897,7 @@ impl VaultDb {
                     .map(|s| s.as_str())
                 {
                     let mut resolved: Option<u32> = None;
-                    if let Some(id) = pool.lookup_node(s) {
+                    if let Some(id) = vault.interned_id(s) {
                         if id < next_arena_id {
                             resolved = Some(id);
                         } else if id == next_arena_id {
@@ -2041,9 +1944,7 @@ impl VaultDb {
                                                     postcard::Error::DeserializeBadUtf8,
                                                 )
                                             })?;
-                                            extra_nodes
-                                                .entry(text.to_owned())
-                                                .or_insert(id);
+                                            extra_nodes.entry(text.to_owned()).or_insert(id);
                                             id = id.saturating_add(1);
                                             pos = end;
                                         }
@@ -2139,67 +2040,12 @@ impl VaultDb {
                     }
                 }
             }
+            persisted_arena_len = next_arena_id as usize;
         }
         write_txn.commit()?;
+        self.advance_watermarks(persisted_pool_len, persisted_arena_len);
 
         Ok(())
-    }
-
-    /// Atomically insert, update, and delete notes in a single ACID transaction.
-    pub fn apply_batch_changes(
-        &self,
-        upserts: &[NoteUpsert<'_>],
-        deletions: &[&str],
-        pool: Option<&FrontmatterPool>,
-    ) -> Result<(), VaultDbError> {
-        let expanded: Vec<NoteUpsertWithCtime<'_>> = upserts
-            .iter()
-            .map(|&(p, m, meta)| (p, m, None, meta))
-            .collect();
-        self.apply_batch_changes_with_ctimes(&expanded, deletions, pool)
-    }
-
-    /// Guarded form of [`Self::apply_batch_changes`].
-    pub fn apply_batch_changes_guarded(
-        &self,
-        upserts: &[NoteUpsert<'_>],
-        deletions: &[&str],
-        pool: Option<&FrontmatterPool>,
-        stamp_baseline: Option<&HashMap<String, u64>>,
-    ) -> Result<(), VaultDbError> {
-        let expanded: Vec<StampedUpsert<'_>> = upserts
-            .iter()
-            .map(|&(p, m, meta)| (p, m, None, None, meta))
-            .collect();
-        self.apply_batch_changes_with_ctimes_and_stamps_guarded(
-            &expanded,
-            deletions,
-            pool,
-            stamp_baseline,
-        )
-    }
-
-    /// Guarded batch form carrying both the frontmatter pool and unified
-    /// string arena for incremental indexing syncs.
-    pub fn apply_batch_changes_guarded_with_arena(
-        &self,
-        upserts: &[NoteUpsert<'_>],
-        deletions: &[&str],
-        pool: Option<&FrontmatterPool>,
-        arena: Option<&StringArena>,
-        stamp_baseline: Option<&HashMap<String, u64>>,
-    ) -> Result<(), VaultDbError> {
-        let expanded: Vec<StampedUpsert<'_>> = upserts
-            .iter()
-            .map(|&(p, m, meta)| (p, m, None, None, meta))
-            .collect();
-        self.apply_batch_changes_with_ctimes_and_stamps_guarded_with_arena(
-            &expanded,
-            deletions,
-            pool,
-            arena,
-            stamp_baseline,
-        )
     }
 }
 
@@ -2208,6 +2054,52 @@ mod tests {
     use super::*;
     use basalt_types::DocumentKind;
     use tempfile::NamedTempFile;
+
+    fn up<'a>(path: &'a str, mtime: u64, meta: &'a FileMetadata) -> StampedUpsert<'a> {
+        (path, mtime, None, None, meta)
+    }
+
+    fn up_stamp<'a>(
+        path: &'a str,
+        mtime: u64,
+        stamp: Option<FileStamp>,
+        meta: &'a FileMetadata,
+    ) -> StampedUpsert<'a> {
+        (path, mtime, None, stamp, meta)
+    }
+
+    fn commit<'a>(
+        db: &VaultDb,
+        upserts: &[StampedUpsert<'a>],
+        deletions: &[&str],
+    ) -> Result<(), VaultDbError> {
+        let vault = crate::Vault::new();
+        db.apply_batch(
+            &vault,
+            DbBatch {
+                upserts,
+                deletions,
+                stamp_baseline: None,
+            },
+        )
+    }
+
+    fn commit_guarded<'a>(
+        db: &VaultDb,
+        upserts: &[StampedUpsert<'a>],
+        deletions: &[&str],
+        stamp_baseline: Option<&HashMap<String, u64>>,
+    ) -> Result<(), VaultDbError> {
+        let vault = crate::Vault::new();
+        db.apply_batch(
+            &vault,
+            DbBatch {
+                upserts,
+                deletions,
+                stamp_baseline,
+            },
+        )
+    }
 
     #[test]
     fn file_stamps_round_trip_and_replace_prunes() {
@@ -2258,14 +2150,12 @@ mod tests {
         };
 
         // The stamp rides the same transaction as the note row.
-        db.upsert_note_with_stamp("a.md", 10, Some(stamp_a), &meta, None)
-            .unwrap();
+        commit(&db, &[up_stamp("a.md", 10, Some(stamp_a), &meta)], &[]).unwrap();
         assert_eq!(db.get_mtime("a.md").unwrap(), Some(10));
         assert_eq!(db.get_all_stamps().unwrap().get("a.md"), Some(&stamp_a));
 
         // `stamp: None` saves the note without clobbering the existing row.
-        db.upsert_note_with_stamp("a.md", 11, None, &meta, None)
-            .unwrap();
+        commit(&db, &[up_stamp("a.md", 11, None, &meta)], &[]).unwrap();
         assert_eq!(db.get_mtime("a.md").unwrap(), Some(11));
         assert_eq!(db.get_all_stamps().unwrap().get("a.md"), Some(&stamp_a));
 
@@ -2274,10 +2164,10 @@ mod tests {
             mtime_ns: 222,
             size: 6,
         };
-        db.apply_batch_changes_with_ctimes_and_stamps(
-            &[("b.md", 20, None, Some(stamp_b), &meta)],
+        commit(
+            &db,
+            &[up_stamp("b.md", 20, Some(stamp_b), &meta)],
             &["a.md"],
-            None,
         )
         .unwrap();
         let stamps = db.get_all_stamps().unwrap();
@@ -2289,8 +2179,7 @@ mod tests {
         assert_eq!(db.get_mtime("a.md").unwrap(), None);
 
         // The stamp-less entry points leave stamp rows untouched.
-        db.apply_batch_changes_with_ctimes(&[("b.md", 21, None, &meta)], &[], None)
-            .unwrap();
+        commit(&db, &[up("b.md", 21, &meta)], &[]).unwrap();
         assert_eq!(db.get_all_stamps().unwrap().get("b.md"), Some(&stamp_b));
     }
 
@@ -2301,20 +2190,16 @@ mod tests {
         let meta = FileMetadata::new();
         let stamp = |mtime_ns, size| crate::indexer::FileStamp { mtime_ns, size };
         let (a_old, b_old) = (stamp(100, 1), stamp(200, 2));
-        db.upsert_note_with_stamp("a.md", 10, Some(a_old), &meta, None)
-            .unwrap();
-        db.upsert_note_with_stamp("b.md", 10, Some(b_old), &meta, None)
-            .unwrap();
+        commit(&db, &[up_stamp("a.md", 10, Some(a_old), &meta)], &[]).unwrap();
+        commit(&db, &[up_stamp("b.md", 10, Some(b_old), &meta)], &[]).unwrap();
         // Walk begins: baseline snapshot.
         let baseline = db.stamp_seq_baseline().unwrap();
         assert_eq!(baseline.len(), 2);
         // Commits land after the walk: a rewritten, c created, b deleted.
         let (a_new, c_new) = (stamp(300, 3), stamp(400, 4));
-        db.upsert_note_with_stamp("a.md", 11, Some(a_new), &meta, None)
-            .unwrap();
-        db.upsert_note_with_stamp("c.md", 10, Some(c_new), &meta, None)
-            .unwrap();
-        db.apply_batch_changes(&[], &["b.md"], None).unwrap();
+        commit(&db, &[up_stamp("a.md", 11, Some(a_new), &meta)], &[]).unwrap();
+        commit(&db, &[up_stamp("c.md", 10, Some(c_new), &meta)], &[]).unwrap();
+        commit(&db, &[], &["b.md"]).unwrap();
         // Boot seeding merges the walk snapshot (a/b as walked, c absent).
         let walk: HashMap<String, crate::indexer::FileStamp> =
             [("a.md".to_string(), a_old), ("b.md".to_string(), b_old)]
@@ -2357,17 +2242,23 @@ mod tests {
         let db = VaultDb::open_or_create(tmp.path()).unwrap();
         let meta = FileMetadata::new();
         let stamp = |mtime_ns, size| crate::indexer::FileStamp { mtime_ns, size };
-        db.upsert_note_with_stamp("a.md", 10, Some(stamp(100, 1)), &meta, None)
-            .unwrap();
-        db.upsert_note_with_stamp("b.md", 10, Some(stamp(200, 2)), &meta, None)
-            .unwrap();
+        commit(
+            &db,
+            &[up_stamp("a.md", 10, Some(stamp(100, 1)), &meta)],
+            &[],
+        )
+        .unwrap();
+        commit(
+            &db,
+            &[up_stamp("b.md", 10, Some(stamp(200, 2)), &meta)],
+            &[],
+        )
+        .unwrap();
         let baseline = db.stamp_seq_baseline().unwrap();
         let a_new = stamp(300, 3);
-        db.upsert_note_with_stamp("a.md", 11, Some(a_new), &meta, None)
-            .unwrap();
+        commit(&db, &[up_stamp("a.md", 11, Some(a_new), &meta)], &[]).unwrap();
         // Boot sync tries to delete both from its stale walk view.
-        db.apply_batch_changes_guarded(&[], &["a.md", "b.md"], None, Some(&baseline))
-            .unwrap();
+        commit_guarded(&db, &[], &["a.md", "b.md"], Some(&baseline)).unwrap();
         assert_eq!(db.get_all_stamps().unwrap().get("a.md"), Some(&a_new));
         assert!(
             db.get_note_metadata("a.md").unwrap().is_some(),
@@ -2390,16 +2281,23 @@ mod tests {
         let mut app_meta = FileMetadata::new();
         app_meta.links.push("App.md".into());
         let (walk_stamp, app_stamp) = (stamp(100, 1), stamp(300, 3));
-        db.upsert_note_with_stamp("a.md", 10, Some(walk_stamp), &walk_meta, None)
-            .unwrap();
+        commit(
+            &db,
+            &[up_stamp("a.md", 10, Some(walk_stamp), &walk_meta)],
+            &[],
+        )
+        .unwrap();
         // Walk begins: baseline snapshot of the stamp sequence.
         let baseline = db.stamp_seq_baseline().unwrap();
         // An app save lands after the walk began: new bytes, new stamp.
-        db.upsert_note_with_stamp("a.md", 30, Some(app_stamp), &app_meta, None)
-            .unwrap();
+        commit(
+            &db,
+            &[up_stamp("a.md", 30, Some(app_stamp), &app_meta)],
+            &[],
+        )
+        .unwrap();
         // The boot sync then lands its stale walk view for the same path.
-        db.apply_batch_changes_guarded(&[("a.md", 10, &walk_meta)], &[], None, Some(&baseline))
-            .unwrap();
+        commit_guarded(&db, &[up("a.md", 10, &walk_meta)], &[], Some(&baseline)).unwrap();
         // The note row keeps the app save, not the walk's old metadata.
         let meta = db.get_note_metadata("a.md").unwrap().unwrap();
         assert_eq!(
@@ -2420,7 +2318,7 @@ mod tests {
         let db = VaultDb::open_or_create(tmp.path()).unwrap();
         let mut source = FileMetadata::new();
         source.links.push("Target.md".into());
-        db.upsert_note("Source.md", 1, &source, None).unwrap();
+        commit(&db, &[up("Source.md", 1, &source)], &[]).unwrap();
         drop(db);
 
         let old_db = Database::open(tmp.path()).unwrap();
@@ -2447,8 +2345,7 @@ mod tests {
         meta.links = vec!["TargetNote.md".into()].into();
 
         // Insert
-        db.upsert_note("Source.md", 1700000000, &meta, None)
-            .expect("upsert note");
+        commit(&db, &[up("Source.md", 1700000000, &meta)], &[]).expect("upsert note");
 
         // Read mtime
         assert_eq!(db.get_mtime("Source.md").unwrap(), Some(1700000000));
@@ -2461,7 +2358,7 @@ mod tests {
         assert_eq!(retrieved.links, vec!["TargetNote.md"]);
 
         // Delete
-        db.delete_notes(&["Source.md"]).expect("delete note");
+        commit(&db, &[], &["Source.md"]).expect("delete note");
         assert_eq!(db.get_mtime("Source.md").unwrap(), None);
         assert_eq!(db.get_note_metadata("Source.md").unwrap(), None);
     }
@@ -2476,12 +2373,12 @@ mod tests {
         let mut meta2 = FileMetadata::new();
         meta2.leaf_kind = Some(DocumentKind::Canvas);
 
-        let batch = vec![
-            ("doc1.md", 100u64, &meta1),
-            ("canvas1.canvas", 200u64, &meta2),
+        let batch = [
+            up("doc1.md", 100u64, &meta1),
+            up("canvas1.canvas", 200u64, &meta2),
         ];
 
-        db.batch_upsert_notes(&batch).expect("batch upsert");
+        commit(&db, &batch, &[]).expect("batch upsert");
         assert_eq!(db.note_count().unwrap(), 2);
 
         let mtimes = db.get_all_mtimes().unwrap();
@@ -2490,21 +2387,19 @@ mod tests {
     }
 
     #[test]
-    fn test_vault_db_apply_batch_changes() {
+    fn test_vault_db_apply_batch() {
         let tmp = NamedTempFile::new().unwrap();
         let db = VaultDb::open_or_create(tmp.path()).expect("open fresh db");
 
         let mut a = FileMetadata::new();
         a.tags = vec!["tag1".into()].into();
-        db.batch_upsert_notes(&[("A.md", 10u64, &a)])
-            .expect("initial upsert");
+        commit(&db, &[up("A.md", 10u64, &a)], &[]).expect("initial upsert");
 
         let mut b = FileMetadata::new();
         b.tags = vec!["tag2".into()].into();
 
         // Single transaction with both an upsert and a deletion
-        db.apply_batch_changes(&[("B.md", 20u64, &b)], &["A.md"], None)
-            .expect("apply batch changes");
+        commit(&db, &[up("B.md", 20u64, &b)], &["A.md"]).expect("apply batch changes");
 
         assert_eq!(db.get_mtime("A.md").unwrap(), None);
         assert_eq!(db.get_note_metadata("A.md").unwrap(), None);
@@ -2526,12 +2421,28 @@ mod tests {
         vault.add_note("note2.md", "# Note 2\n#tag2");
 
         db.persist_vault(&vault, dir.path()).expect("persist vault");
+        assert_eq!(
+            db.persisted_frontmatter_pool_len.load(Ordering::Acquire),
+            vault.frontmatter_pool().len()
+        );
+        assert_eq!(
+            db.persisted_string_arena_len.load(Ordering::Acquire),
+            vault.interned_string_count()
+        );
         assert_eq!(db.note_count().unwrap(), 2);
         assert!(db.get_mtime("note1.md").unwrap().unwrap() > 0);
         assert!(db.get_mtime("note2.md").unwrap().unwrap() > 0);
 
         let mut restored = crate::Vault::new();
         db.populate_vault(&mut restored).expect("hydrate vault");
+        assert_eq!(
+            db.persisted_frontmatter_pool_len.load(Ordering::Acquire),
+            restored.frontmatter_pool().len()
+        );
+        assert_eq!(
+            db.persisted_string_arena_len.load(Ordering::Acquire),
+            restored.interned_string_count()
+        );
         assert_eq!(restored.backlink_sources("note2.md"), vec!["note1.md"]);
         assert!(restored.tag_counts().iter().any(|(t, _, _)| t == "tag1"));
         assert!(restored.tag_counts().iter().any(|(t, _, _)| t == "tag2"));
@@ -2633,7 +2544,7 @@ mod tests {
         );
         blob.0[10..14].copy_from_slice(&99u32.to_le_bytes());
         meta.frontmatter = Some(blob);
-        db.upsert_note("bad.md", 123, &meta, Some(&pool)).unwrap();
+        commit(&db, &[up("bad.md", 123, &meta)], &[]).unwrap();
 
         let mut restored = crate::Vault::new();
         db.populate_vault(&mut restored).unwrap();
@@ -2647,9 +2558,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("vault.redb");
         let first = VaultDb::open_or_create(&path).expect("first open wins");
-        first
-            .upsert_note("keep.md", 7, &FileMetadata::new(), None)
-            .unwrap();
+        commit(&first, &[up("keep.md", 7, &FileMetadata::new())], &[]).unwrap();
 
         let error = match VaultDb::open_or_create(&path) {
             Ok(_) => panic!("second open must fail, not recreate"),
@@ -2756,7 +2665,7 @@ mod tests {
     }
 
     #[test]
-    fn repeated_autosave_with_pool_none_and_pool_delta_does_not_duplicate_pool_symbols() {
+    fn repeated_autosave_reuses_persisted_pool_and_arena_symbols() {
         let tmp = NamedTempFile::new().unwrap();
         let db = VaultDb::open_or_create(tmp.path()).unwrap();
         let dir = tempfile::tempdir().unwrap();
@@ -2775,11 +2684,19 @@ mod tests {
         let initial_pool_len = pool_len(&db);
         assert!(initial_pool_len >= 4);
 
-        // Autosave without passing a pool (pool = None) on unchanged symbols
-        // must reuse existing pool IDs instead of minting duplicates.
+        // Autosaves on unchanged symbols must reuse existing pool IDs instead
+        // of minting duplicates.
         let meta = vault.metadata("a.md").unwrap().to_file_metadata();
         for i in 0..5u64 {
-            db.upsert_note("a.md", 100 + i, &meta, None).unwrap();
+            let upserts = [up("a.md", 100 + i, &meta)];
+            db.apply_batch(
+                &vault,
+                DbBatch {
+                    upserts: &upserts,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
         }
         assert_eq!(
             pool_len(&db),
@@ -2787,30 +2704,26 @@ mod tests {
             "autosave with existing symbols must not grow FRONTMATTER_POOL_TABLE"
         );
 
-        // Adding a new frontmatter key/value via PoolDelta appends only the new symbols.
+        // Adding a new frontmatter key/value appends only the new symbols.
         let before_pool_len = vault.frontmatter_pool().len();
         let body2 = "---\nstatus: open\nowner: bob\npriority: high\n---\nhello\n";
         vault.add_note("a.md", body2);
         let meta2 = vault.metadata("a.md").unwrap().to_file_metadata();
-        let mut appended = Vec::new();
-        for id in before_pool_len..vault.frontmatter_pool().len() {
-            if let Some(s) = vault.frontmatter_pool().get_str(id as u32) {
-                appended.push((id as u32, s.to_string()));
-            }
-        }
-        let mut known_symbols = HashMap::new();
-        for id in 0..vault.frontmatter_pool().len() {
-            if let Some(s) = vault.frontmatter_pool().get_str(id as u32) {
-                known_symbols.insert(s.to_string(), id as u32);
-            }
-        }
-        let delta = PoolDelta {
-            appended,
-            arena_appended: Vec::new(),
-            known_symbols,
-        };
-        db.apply_batch_changes_with_pool_delta(&[("a.md", 200, None, None, &meta2)], &[], &delta)
-            .unwrap();
+        let upserts = [up("a.md", 200, &meta2)];
+        db.apply_batch(
+            &vault,
+            DbBatch {
+                upserts: &upserts,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            pool_len(&db),
+            vault.frontmatter_pool().len() as u64,
+            "only the newly appended pool entries are persisted"
+        );
+        assert!(vault.frontmatter_pool().len() > before_pool_len);
 
         // Hydrating into a fresh vault must round-trip every property accurately.
         let mut hydrated = crate::Vault::new();
@@ -2842,33 +2755,9 @@ mod tests {
     }
 
     #[test]
-    fn pool_delta_rejects_non_contiguous_id_gap_and_sync_assets_roundtrips() {
+    fn sync_assets_and_empty_dirs_roundtrip() {
         let tmp = NamedTempFile::new().unwrap();
         let db = VaultDb::open_or_create(tmp.path()).unwrap();
-
-        let meta = FileMetadata::new();
-        let gapped_delta = PoolDelta {
-            appended: vec![(5, "gap".to_string())],
-            arena_appended: Vec::new(),
-            known_symbols: HashMap::new(),
-        };
-        let err = db
-            .apply_batch_changes_with_pool_delta(
-                &[("a.md", 10, None, None, &meta)],
-                &[],
-                &gapped_delta,
-            )
-            .unwrap_err();
-        assert!(
-            matches!(
-                err,
-                VaultDbError::FrontmatterPoolGap {
-                    expected: 0,
-                    found: 5
-                }
-            ),
-            "got {err}"
-        );
 
         let asset = AssetInfo {
             path: "img/photo.png".into(),
@@ -2940,7 +2829,10 @@ mod tests {
             assert!(snap.get(SNAPSHOT_CHUNKS_KEY).unwrap().is_some());
             assert_eq!(
                 snap.get(SNAPSHOT_REV_KEY).unwrap().map(|v| v.value()),
-                snap.get(NOTES_REV_KEY).unwrap().map(|v| v.value()).or(Some(0))
+                snap.get(NOTES_REV_KEY)
+                    .unwrap()
+                    .map(|v| v.value())
+                    .or(Some(0))
             );
         }
 
@@ -2978,15 +2870,19 @@ mod tests {
             "---\ntitle: Alpha edited\ntags: [alpha, edited]\n---\n#newtag [[gamma]] ![[pic.png]]",
         );
         let edited_meta = vault.file_metadata("alpha.md").unwrap();
-        db.apply_batch_changes_guarded_with_arena(
-            &[("alpha.md", 500, &edited_meta)],
-            &[],
-            Some(vault.frontmatter_pool()),
-            Some(&vault.arena),
-            None,
+        let edit_upserts = [up("alpha.md", 500, &edited_meta)];
+        db.apply_batch(
+            &vault,
+            DbBatch {
+                upserts: &edit_upserts,
+                ..Default::default()
+            },
         )
         .unwrap();
-        assert_eq!(db.get_note_metadata("alpha.md").unwrap(), Some(edited_meta.clone()));
+        assert_eq!(
+            db.get_note_metadata("alpha.md").unwrap(),
+            Some(edited_meta.clone())
+        );
         let mut after_edit = crate::Vault::new();
         db.populate_vault(&mut after_edit).unwrap();
         assert_eq!(
@@ -2994,10 +2890,20 @@ mod tests {
             Some(edited_meta.clone())
         );
         assert_eq!(after_edit.get_mtime("alpha.md"), Some(500));
-        assert_eq!(after_edit.get_timestamps("beta.md"), vault.get_timestamps("beta.md"));
+        assert_eq!(
+            after_edit.get_timestamps("beta.md"),
+            vault.get_timestamps("beta.md")
+        );
 
         // Incremental delete.
-        db.delete_notes(&["beta.md"]).unwrap();
+        db.apply_batch(
+            &vault,
+            DbBatch {
+                deletions: &["beta.md"],
+                ..Default::default()
+            },
+        )
+        .unwrap();
         assert!(db.get_note_metadata("beta.md").unwrap().is_none());
         let mut after_delete = crate::Vault::new();
         db.populate_vault(&mut after_delete).unwrap();
@@ -3006,34 +2912,39 @@ mod tests {
             after_delete.file_metadata("alpha.md"),
             Some(edited_meta.clone())
         );
-        assert_eq!(after_delete.file_metadata("gamma.md"), vault.file_metadata("gamma.md"));
+        assert_eq!(
+            after_delete.file_metadata("gamma.md"),
+            vault.file_metadata("gamma.md")
+        );
 
         // Incremental rename (upsert new path + delete old path atomically).
         let gamma_meta = vault.file_metadata("gamma.md").unwrap();
-        db.apply_batch_changes_guarded_with_arena(
-            &[("renamed.md", 700, &gamma_meta)],
-            &["gamma.md"],
-            Some(vault.frontmatter_pool()),
-            Some(&vault.arena),
-            None,
+        let rename_upserts = [up("renamed.md", 700, &gamma_meta)];
+        db.apply_batch(
+            &vault,
+            DbBatch {
+                upserts: &rename_upserts,
+                deletions: &["gamma.md"],
+                ..Default::default()
+            },
         )
         .unwrap();
         assert!(db.get_note_metadata("gamma.md").unwrap().is_none());
-        assert_eq!(db.get_note_metadata("renamed.md").unwrap(), Some(gamma_meta.clone()));
+        assert_eq!(
+            db.get_note_metadata("renamed.md").unwrap(),
+            Some(gamma_meta.clone())
+        );
         let mut after_rename = crate::Vault::new();
         db.populate_vault(&mut after_rename).unwrap();
         assert!(after_rename.metadata("gamma.md").is_none());
-        assert_eq!(
-            after_rename.file_metadata("renamed.md"),
-            Some(gamma_meta)
-        );
+        assert_eq!(after_rename.file_metadata("renamed.md"), Some(gamma_meta));
     }
 
     #[test]
     fn v9_database_is_rebuilt_as_v10() {
         let tmp = NamedTempFile::new().unwrap();
         let db = VaultDb::open_or_create(tmp.path()).unwrap();
-        db.upsert_note("old.md", 10, &FileMetadata::new(), None).unwrap();
+        commit(&db, &[up("old.md", 10, &FileMetadata::new())], &[]).unwrap();
         drop(db);
 
         let old_db = Database::open(tmp.path()).unwrap();
@@ -3051,7 +2962,10 @@ mod tests {
         let check = Database::open(tmp.path()).unwrap();
         let txn = check.begin_read().unwrap();
         let versions = txn.open_table(META_VERSION_TABLE).unwrap();
-        assert_eq!(versions.get("version").unwrap().unwrap().value(), DB_VERSION);
+        assert_eq!(
+            versions.get("version").unwrap().unwrap().value(),
+            DB_VERSION
+        );
     }
 
     #[test]
@@ -3097,29 +3011,229 @@ mod tests {
     }
 
     #[test]
-    fn pool_delta_rejects_non_contiguous_arena_gap() {
+    fn fresh_db_against_populated_vault_persists_full_prefix_and_advances_after_commit() {
         let tmp = NamedTempFile::new().unwrap();
         let db = VaultDb::open_or_create(tmp.path()).unwrap();
-        let meta = FileMetadata::new();
-        let delta = PoolDelta {
-            appended: Vec::new(),
-            arena_appended: vec![(2, "gap".to_string())],
-            known_symbols: HashMap::new(),
-        };
-        let err = db
-            .apply_batch_changes_with_pool_delta(
-                &[("a.md", 10, None, None, &meta)],
-                &[],
-                &delta,
-            )
-            .unwrap_err();
-        assert!(matches!(
-            err,
-            VaultDbError::StringArenaGap {
-                expected: 0,
-                found: 2
-            }
-        ));
+        assert_eq!(
+            db.persisted_frontmatter_pool_len.load(Ordering::Acquire),
+            0,
+            "fresh db starts with empty pool watermark"
+        );
+        assert_eq!(
+            db.persisted_string_arena_len.load(Ordering::Acquire),
+            0,
+            "fresh db starts with empty arena watermark"
+        );
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.md"), "placeholder").unwrap();
+
+        let mut vault = crate::Vault::new();
+        vault.add_note(
+            "a.md",
+            "---\ntitle: Alpha\nstatus: draft\n---\n#tag [[b.md]]",
+        );
+        assert!(vault.frontmatter_pool().len() >= 4);
+        assert!(vault.interned_string_count() >= 4);
+
+        let meta = vault.metadata("a.md").unwrap().to_file_metadata();
+        let upserts = [up("a.md", 10, &meta)];
+        db.apply_batch(
+            &vault,
+            DbBatch {
+                upserts: &upserts,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+        assert_eq!(
+            db.persisted_frontmatter_pool_len.load(Ordering::Acquire),
+            vault.frontmatter_pool().len()
+        );
+        assert_eq!(
+            db.persisted_string_arena_len.load(Ordering::Acquire),
+            vault.interned_string_count()
+        );
+
+        let mut hydrated = crate::Vault::new();
+        db.populate_vault(&mut hydrated).unwrap();
+        assert_eq!(
+            hydrated.frontmatter_pool().len(),
+            vault.frontmatter_pool().len(),
+            "full frontmatter pool prefix persisted without gaps"
+        );
+        assert_eq!(
+            hydrated.interned_string_count(),
+            vault.interned_string_count(),
+            "full string arena prefix persisted without gaps"
+        );
+        assert_eq!(
+            hydrated.file_metadata("a.md"),
+            Some(meta),
+            "note metadata round-trips"
+        );
     }
 
+    #[test]
+    fn incremental_commits_persist_only_new_suffix_entries_across_reopen() {
+        let tmp = NamedTempFile::new().unwrap();
+        let db_path = tmp.path();
+        let db = VaultDb::open_or_create(db_path).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.md"), "placeholder").unwrap();
+
+        let persisted_lens = |db: &VaultDb| -> (usize, usize) {
+            let guard = db.db.lock();
+            let read_txn = guard.begin_read().unwrap();
+            let pool = read_txn.open_table(FRONTMATTER_POOL_TABLE).unwrap();
+            let arena_meta = read_txn.open_table(STRING_ARENA_META_TABLE).unwrap();
+            let arena_len = arena_meta
+                .get(ARENA_LEN_KEY)
+                .unwrap()
+                .map(|value| value.value())
+                .unwrap_or(0) as usize;
+            (pool.len().unwrap() as usize, arena_len)
+        };
+
+        let mut vault = crate::Vault::new();
+        vault.add_note("a.md", "---\ntitle: Alpha\n---\n#t1 [[b.md]]");
+        let meta_a = vault.metadata("a.md").unwrap().to_file_metadata();
+        let first_upserts = [up("a.md", 1, &meta_a)];
+        db.apply_batch(
+            &vault,
+            DbBatch {
+                upserts: &first_upserts,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let first_lens = persisted_lens(&db);
+        assert_eq!(
+            first_lens,
+            (
+                vault.frontmatter_pool().len(),
+                vault.interned_string_count()
+            )
+        );
+        assert_eq!(
+            db.persisted_frontmatter_pool_len.load(Ordering::Acquire),
+            first_lens.0
+        );
+        assert_eq!(
+            db.persisted_string_arena_len.load(Ordering::Acquire),
+            first_lens.1
+        );
+
+        // Re-saving unchanged symbols appends nothing and leaves watermarks at
+        // the persisted lengths.
+        let repeat_upserts = [up("a.md", 2, &meta_a)];
+        db.apply_batch(
+            &vault,
+            DbBatch {
+                upserts: &repeat_upserts,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(persisted_lens(&db), first_lens);
+
+        // Newly interned symbols extend the persisted tables by only the
+        // appended suffix.
+        vault.add_note("c.md", "---\ntitle: Gamma\n---\n#t2 [[d.md]]");
+        assert!(vault.frontmatter_pool().len() > first_lens.0);
+        assert!(vault.interned_string_count() > first_lens.1);
+        let meta_c = vault.metadata("c.md").unwrap().to_file_metadata();
+        let second_upserts = [up("c.md", 3, &meta_c)];
+        db.apply_batch(
+            &vault,
+            DbBatch {
+                upserts: &second_upserts,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let second_lens = persisted_lens(&db);
+        assert_eq!(
+            second_lens,
+            (
+                vault.frontmatter_pool().len(),
+                vault.interned_string_count()
+            )
+        );
+        assert_eq!(
+            db.persisted_frontmatter_pool_len.load(Ordering::Acquire),
+            second_lens.0
+        );
+        assert_eq!(
+            db.persisted_string_arena_len.load(Ordering::Acquire),
+            second_lens.1
+        );
+
+        drop(db);
+        let reopened = VaultDb::open_or_create(db_path).unwrap();
+        assert_eq!(
+            reopened
+                .persisted_frontmatter_pool_len
+                .load(Ordering::Acquire),
+            second_lens.0,
+            "open seeds watermarks from the persisted pool table"
+        );
+        assert_eq!(
+            reopened.persisted_string_arena_len.load(Ordering::Acquire),
+            second_lens.1,
+            "open seeds watermarks from persisted arena metadata"
+        );
+    }
+
+    #[test]
+    fn aborted_transaction_leaves_watermarks_unchanged() {
+        let tmp = NamedTempFile::new().unwrap();
+        let db = VaultDb::open_or_create(tmp.path()).unwrap();
+        let mut vault = crate::Vault::new();
+        vault.add_note("a.md", "---\ntitle: Alpha\n---\n#tag [[b.md]]");
+        let meta = vault.metadata("a.md").unwrap().to_file_metadata();
+
+        // Corrupt the arena chunk metadata so appending the suffix fails after
+        // the pool table has already been written inside the transaction.
+        {
+            let write_txn = db.db.lock().begin_write().unwrap();
+            {
+                let mut arena_meta = write_txn.open_table(STRING_ARENA_META_TABLE).unwrap();
+                arena_meta.insert(ARENA_CHUNKS_KEY, 1u64).unwrap();
+            }
+            write_txn.commit().unwrap();
+        }
+
+        let upserts = [up("a.md", 10, &meta)];
+        let error = db
+            .apply_batch(
+                &vault,
+                DbBatch {
+                    upserts: &upserts,
+                    ..Default::default()
+                },
+            )
+            .unwrap_err();
+        assert!(
+            matches!(error, VaultDbError::Serialization(_)),
+            "got {error}"
+        );
+        assert_eq!(
+            db.persisted_frontmatter_pool_len.load(Ordering::Acquire),
+            0,
+            "aborted transaction must not advance the pool watermark"
+        );
+        assert_eq!(
+            db.persisted_string_arena_len.load(Ordering::Acquire),
+            0,
+            "aborted transaction must not advance the arena watermark"
+        );
+        let read_txn = db.db.lock().begin_read().unwrap();
+        let pool_table = read_txn.open_table(FRONTMATTER_POOL_TABLE).unwrap();
+        assert_eq!(
+            pool_table.len().unwrap(),
+            0,
+            "aborted pool writes rolled back"
+        );
+    }
 }

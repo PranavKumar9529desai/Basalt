@@ -109,96 +109,29 @@ impl WriteState {
         abs: &Path,
         meta: &basalt_types::FileMetadata,
     ) {
-        let (delta, pool_len, arena_len) =
-            self.frontmatter_pool_delta(std::iter::once(meta));
-        if sync_note_to_vault_db_delta(
-            &self.vault_db,
-            &self.vault_path,
-            path_str,
-            abs,
-            meta,
-            &delta,
-        ) {
-            self.mark_vault_strings_persisted(pool_len, arena_len);
-        }
-    }
-
-    /// Build an incremental `PoolDelta` carrying only frontmatter-pool and
-    /// unified-arena entries appended since the persisted high-water marks
-    /// plus pre-resolved symbol arena IDs for the notes in `metas`. Steady
-    /// autosaves clone zero pool entries and never trigger duplicate symbol
-    /// inserts in `VaultDb`.
-    pub(crate) fn frontmatter_pool_delta<'a>(
-        &self,
-        metas: impl IntoIterator<Item = &'a basalt_types::FileMetadata>,
-    ) -> (basalt_vault::db::PoolDelta, usize, usize) {
+        let Some(db) = resolve_or_open_vault_db(&self.vault_db, &self.vault_path) else {
+            return;
+        };
+        let mtime = basalt_types::mtime_secs(abs).unwrap_or(0);
+        let key = basalt_types::VaultPath::from_fs_path(&self.vault_path, abs)
+            .map(|v| v.into_inner())
+            .unwrap_or_else(|_| path_str.to_string());
+        let stamp = basalt_vault::indexer::file_stamp(abs);
+        let upserts = [(key.as_str(), mtime, None, stamp, meta)];
         let vault = self.vault.read();
-        let pool = vault.frontmatter_pool();
-        let len = pool.len();
-        let arena_len = vault.interned_string_count();
-        let session = self.session.upgrade();
-        let persisted = session
-            .as_ref()
-            .map_or(0, |session| session.persisted_frontmatter_pool_len());
-        let start = if session.is_some() {
-            persisted.min(len)
-        } else {
-            0
-        };
-        let mut appended = Vec::with_capacity(len.saturating_sub(start));
-        for id in start..len {
-            if let Some(s) = pool.get_str(id as u32) {
-                appended.push((id as u32, s.to_owned()));
-            }
-        }
-        let persisted_arena = session
-            .as_ref()
-            .map_or(0, |session| session.persisted_string_arena_len());
-        let arena_start = if session.is_some() {
-            persisted_arena.min(arena_len)
-        } else {
-            0
-        };
-        let mut arena_appended = Vec::with_capacity(arena_len.saturating_sub(arena_start));
-        for id in arena_start..arena_len {
-            if let Some(s) = vault.interned_string(id as u32) {
-                arena_appended.push((id as u32, s.to_owned()));
-            }
-        }
-        let mut known_symbols = std::collections::HashMap::new();
-        for meta in metas {
-            for s in meta
-                .tags
-                .iter()
-                .chain(meta.links.iter())
-                .chain(meta.embeds.iter())
-            {
-                let key = s.as_str();
-                if !known_symbols.contains_key(key) {
-                    if let Some(id) = vault.interned_id(key) {
-                        known_symbols.insert(key.to_owned(), id);
-                    }
-                }
-            }
-        }
-        (
-            basalt_vault::db::PoolDelta {
-                appended,
-                arena_appended,
-                known_symbols,
+        if let Err(e) = db.apply_batch(
+            &vault,
+            basalt_vault::db::DbBatch {
+                upserts: &upserts,
+                ..Default::default()
             },
-            len,
-            arena_len,
-        )
+        ) {
+            eprintln!("[vault-db] incremental note save failed: {e}");
+        }
     }
 
-    pub(crate) fn mark_vault_strings_persisted(&self, pool_len: usize, arena_len: usize) {
-        if let Some(session) = self.session.upgrade() {
-            session.mark_vault_strings_persisted(pool_len, arena_len);
-        }
-    }
     pub(crate) fn remove_note_from_db(&self, path_str: &str) {
-        remove_note_from_vault_db(&self.vault_db, &self.vault_path, path_str);
+        remove_note_from_vault_db(&self.vault_db, &self.vault_path, &self.vault, path_str);
     }
 
     /// Drop a stale legacy absolute-path alias from the vault cache, body cache
@@ -239,30 +172,6 @@ pub(crate) fn resolve_or_open_vault_db(
     crate::core::cache::open_vault_db_if_missing(vault_db, vault_path)
 }
 
-pub(crate) fn sync_note_to_vault_db_delta(
-    vault_db: &RwLock<Option<basalt_vault::VaultDb>>,
-    vault_path: &Path,
-    path_str: &str,
-    abs: &Path,
-    meta: &basalt_types::FileMetadata,
-    delta: &basalt_vault::db::PoolDelta,
-) -> bool {
-    if let Some(db) = resolve_or_open_vault_db(vault_db, vault_path) {
-        let mtime = basalt_types::mtime_secs(abs).unwrap_or(0);
-        let key = basalt_types::VaultPath::from_fs_path(vault_path, abs)
-            .map(|v| v.into_inner())
-            .unwrap_or_else(|_| path_str.to_string());
-        let stamp = basalt_vault::indexer::file_stamp(abs);
-        let upserts = [(key.as_str(), mtime, None, stamp, meta)];
-        if let Err(e) = db.apply_batch_changes_with_pool_delta(&upserts, &[], delta) {
-            eprintln!("[vault-db] incremental note save failed: {e}");
-            return false;
-        }
-        return true;
-    }
-    false
-}
-
 /// Persist the current asset index and empty directories (plus optional
 /// asset stamp upserts/removals) to `VaultDb`, releasing the vault read lock
 /// before beginning the redb write transaction.
@@ -282,9 +191,12 @@ pub(crate) fn sync_assets_and_empty_dirs_to_vault_db(
         let empty_dirs: Vec<String> = vault.empty_dirs().map(str::to_owned).collect();
         (assets, empty_dirs)
     };
-    if let Err(e) =
-        db.sync_assets_and_empty_dirs(&assets, &empty_dirs, asset_stamp_upserts, asset_stamp_removals)
-    {
+    if let Err(e) = db.sync_assets_and_empty_dirs(
+        &assets,
+        &empty_dirs,
+        asset_stamp_upserts,
+        asset_stamp_removals,
+    ) {
         eprintln!("[vault-db] incremental asset/dir sync failed: {e}");
     }
 }
@@ -292,13 +204,22 @@ pub(crate) fn sync_assets_and_empty_dirs_to_vault_db(
 pub(crate) fn remove_note_from_vault_db(
     vault_db: &RwLock<Option<basalt_vault::VaultDb>>,
     vault_path: &Path,
+    vault: &RwLock<Vault>,
     path_str: &str,
 ) {
     if let Some(db) = resolve_or_open_vault_db(vault_db, vault_path) {
         let key = basalt_types::VaultPath::from_fs_path(vault_path, Path::new(path_str))
             .map(|v| v.into_inner())
             .unwrap_or_else(|_| path_str.to_string());
-        if let Err(e) = db.delete_notes(&[&key]) {
+        let deletions = [key.as_str()];
+        let vault = vault.read();
+        if let Err(e) = db.apply_batch(
+            &vault,
+            basalt_vault::db::DbBatch {
+                deletions: &deletions,
+                ..Default::default()
+            },
+        ) {
             eprintln!("[vault-db] incremental note remove failed: {e}");
         }
     }
