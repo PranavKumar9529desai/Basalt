@@ -65,11 +65,6 @@ export function renderCanvasCardPreview(container: HTMLElement, text: string): v
   preview.className = "canvas-card-preview";
   preview.style.cssText = "width:100%;height:100%;padding:16px 20px;box-sizing:border-box;overflow:hidden;color:var(--sat-text-primary);font-family:var(--sat-font-sans);font-size:var(--sat-editor-font-size)";
   if (!text.trim()) {
-    const empty = document.createElement("div");
-    empty.className = "canvas-card-empty";
-    empty.style.cssText = "color:var(--sat-text-faint);font-style:italic";
-    empty.textContent = "Double-click to edit";
-    preview.appendChild(empty);
     container.appendChild(preview);
     return;
   }

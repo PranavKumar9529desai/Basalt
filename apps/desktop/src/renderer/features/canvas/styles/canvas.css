@@ -110,6 +110,19 @@
   pointer-events: auto;
 }
 
+.canvas-selection-hit {
+  position: absolute;
+  z-index: -1;
+  pointer-events: auto;
+  border-radius: var(--sat-radius-sm);
+  cursor: grab;
+  touch-action: none;
+}
+
+.canvas-wrapper:not(.mod-readonly) .canvas-selection-hit:active {
+  cursor: grabbing;
+}
+
 .canvas-marquee {
   position: absolute;
   z-index: 6;
@@ -571,12 +584,13 @@
   display: block;
   width: calc(var(--resizer-size) * var(--zoom-multiplier));
   height: calc(var(--resizer-size) * var(--zoom-multiplier));
-  border: 3px solid var(--sat-editor-background);
+  border: 3px solid var(--sat-layout-border);
   border-radius: 50%;
   background-color: var(--sat-accent-primary);
   box-sizing: border-box;
   content: "";
   opacity: 0;
+  scale: 1.125;
   transition: opacity 100ms ease-out;
 }
 

@@ -312,14 +312,16 @@ export function createCanvasInteractions(initialDeps: CanvasInteractionDeps): Ca
     gestureStore.addEventListener(window, "pointerup", (event: Event) => { if (same(event) && gesture === active) onGestureUp(active, event as PointerEvent, false); });
     gestureStore.addEventListener(window, "pointercancel", (event: Event) => { if (same(event) && gesture === active) onGestureUp(active, event as PointerEvent, true); });
   };
-  const startNodeGesture = (event: PointerEvent, nodeId: string): void => {
-    if (!store.getNode(nodeId)) return;
-    const shift = event.shiftKey, wasSelected = selection.has(nodeId);
-    if (shift) { if (!wasSelected) { selection.add(nodeId); notifySelection(); } }
-    else if (!wasSelected) { selection.clear(); selection.add(nodeId); notifySelection(); }
+  const startNodeGesture = (event: PointerEvent, nodeId?: string): void => {
+    if (nodeId && !store.getNode(nodeId)) return;
+    const shift = event.shiftKey, wasSelected = nodeId ? selection.has(nodeId) : true;
+    if (nodeId) {
+      if (shift) { if (!wasSelected) { selection.add(nodeId); notifySelection(); } }
+      else if (!wasSelected) { selection.clear(); selection.add(nodeId); notifySelection(); }
+    }
     if (readOnly) return;
     const client = pointOf(event);
-    startGesture({ kind: "node", pointerId: event.pointerId ?? 0, button: event.button, started: false, moved: false, startClient: client, startWorld: toWorld(client), lastClient: client, lastMods: modsOf(event), nodeId, shiftWasSelected: shift && wasSelected, collapseOnClick: !shift && wasSelected && selection.size > 1 }, event.pointerId ?? 0);
+    startGesture({ kind: "node", pointerId: event.pointerId ?? 0, button: event.button, started: false, moved: false, startClient: client, startWorld: toWorld(client), lastClient: client, lastMods: modsOf(event), nodeId, shiftWasSelected: Boolean(nodeId && shift && wasSelected), collapseOnClick: Boolean(nodeId && !shift && wasSelected && selection.size > 1) }, event.pointerId ?? 0);
   };
   const startEdgeGesture = (event: PointerEvent, edgeId: string): void => {
     const edge = store.getEdge(edgeId); if (!edge) return;
@@ -392,6 +394,7 @@ export function createCanvasInteractions(initialDeps: CanvasInteractionDeps): Ca
       else if (direction) { const nodeId = resolveHoverNodeId(world); if (nodeId) startResizeGesture(e, nodeId, direction); }
       return;
     }
+    if (target.closest<HTMLElement>(".canvas-selection-hit")) { e.preventDefault(); startNodeGesture(e); return; }
     const nodeEl = target.closest<HTMLElement>(".canvas-node[data-node-id]");
     if (nodeEl?.dataset.nodeId) { e.preventDefault(); startNodeGesture(e, nodeEl.dataset.nodeId); return; }
     const edgeEl = target.closest<HTMLElement>("[data-edge-id]");

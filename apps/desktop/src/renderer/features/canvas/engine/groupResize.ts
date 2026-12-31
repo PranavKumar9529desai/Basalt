@@ -7,6 +7,7 @@ export const GROUP_SELECTION_PADDING = 10;
 
 export interface GroupSelectionHandle {
   readonly element: HTMLDivElement;
+  readonly hitElement: HTMLDivElement;
   sync(store: CanvasSceneStore, selection: ReadonlySet<string>, readOnly: boolean): void;
   destroy(): void;
 }
@@ -41,6 +42,9 @@ export function captureSelectionRects(store: CanvasSceneStore, selection: Readon
 
 export function mountGroupSelection(worldEl: HTMLElement): GroupSelectionHandle {
   const doc = worldEl.ownerDocument;
+  const hitElement = doc.createElement("div");
+  hitElement.className = "canvas-selection-hit";
+  hitElement.style.display = "none";
   const element = doc.createElement("div");
   element.className = "canvas-selection mod-group-selection";
   element.style.display = "none";
@@ -52,20 +56,30 @@ export function mountGroupSelection(worldEl: HTMLElement): GroupSelectionHandle 
     resizer.style.pointerEvents = "auto";
     element.appendChild(resizer);
   }
-  worldEl.appendChild(element);
-  const hide = (): void => { element.style.display = "none"; };
+  worldEl.append(hitElement, element);
+  const hide = (): void => {
+    element.style.display = "none";
+    hitElement.style.display = "none";
+  };
   return {
     element,
+    hitElement,
     sync(store, selection, readOnly) {
       const rect = readOnly ? null : selectedGroupRect(store, selection);
       if (!rect) { hide(); return; }
-      element.style.display = "";
-      element.style.left = `${rect.x - GROUP_SELECTION_PADDING}px`;
-      element.style.top = `${rect.y - GROUP_SELECTION_PADDING}px`;
-      element.style.width = `${rect.width + GROUP_SELECTION_PADDING * 2}px`;
-      element.style.height = `${rect.height + GROUP_SELECTION_PADDING * 2}px`;
+      const left = rect.x - GROUP_SELECTION_PADDING;
+      const top = rect.y - GROUP_SELECTION_PADDING;
+      const width = rect.width + GROUP_SELECTION_PADDING * 2;
+      const height = rect.height + GROUP_SELECTION_PADDING * 2;
+      for (const surface of [element, hitElement]) {
+        surface.style.display = "";
+        surface.style.left = `${left}px`;
+        surface.style.top = `${top}px`;
+        surface.style.width = `${width}px`;
+        surface.style.height = `${height}px`;
+      }
     },
-    destroy() { element.remove(); },
+    destroy() { element.remove(); hitElement.remove(); },
   };
 }
 

@@ -58,6 +58,14 @@ describe("CanvasNodeRenderer attachment virtualization", () => {
     expect(renderer.getNodeElement("n14")!.style.transform).toBe("translate(140px, 0px)");
   });
 
+  it("renders an empty text card without an instructional label", () => {
+    const { renderer } = mountRenderer();
+    renderer.sync([textNode("empty", { text: "" })], [], { zoom: 0 });
+    const preview = renderer.getNodeElement("empty")!.querySelector(".canvas-card-preview")!;
+    expect(preview.textContent?.trim()).toBe("");
+    expect(preview.querySelector(".canvas-card-empty")).toBeNull();
+  });
+
   it("keeps the sole selected node mounted when it leaves the viewport", () => {
     const { renderer } = mountRenderer();
     const a = textNode("a");
