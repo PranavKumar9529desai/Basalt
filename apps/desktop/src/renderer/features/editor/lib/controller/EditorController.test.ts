@@ -53,6 +53,7 @@ vi.mock("../../lib/frontmatter", () => ({
   editFrontmatter: vi.fn(),
 }));
 vi.mock("../wikilink-wasm", () => ({
+  installSubpathResolver: vi.fn(),
   resolveSubpathSync: vi.fn(() => null),
   scanNoteOutlineSync: vi.fn(() => ({ headings: [], blocks: [] })),
   scanDocumentItemsSync: vi.fn(() => ({ items: [] })),
