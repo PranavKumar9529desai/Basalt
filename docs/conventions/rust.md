@@ -398,3 +398,11 @@ Before writing new utility code in any `crates/` crate:
 5. **After writing:** run `cargo clippy --workspace --all-targets -- -D warnings
 && cargo test --workspace` before committing.
 6. **Error messages:** lowercase, no double-prefix, no trailing period (§12.10).
+
+## Local Forge cache
+
+On this machine `BASALT_CARGO=forge` may select Forge as the local Cargo wrapper and shared build store. Prefer the repository gates (`bun run lint:rust`, `bun run test:bounded`) or `"$BASALT_CARGO" <cargo args>`; CI and release/WASM verification stay on stock Cargo.
+
+`BASALT_CARGO` is one executable name. Do not set it to `forge +1.101.0 ...`; the bounded test runner passes it as a single argv element.
+
+Forge replaces sccache for Forge invocations and shares compiled units across checkouts. It automatically seeds a linked worktree's missing profile from the main checkout, so never copy, symlink, or `rsync` `target/` between worktrees. If automatic seeding does not start, run `forge worktree seed <main-checkout>` from the new worktree.

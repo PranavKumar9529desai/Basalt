@@ -140,9 +140,9 @@ Verify against the bytes (`git show` / `git diff`), not against implementer repo
 
 ### 15. Worktree checkpoint
 
-List every worktree and local branch this run created. Ask the user whether the feature is complete and whether to remove them. Remove only on an explicit yes; otherwise leave them for inspection.
+Run the final merged sweep in [`docs/agents/worktree-cleanup.md`](../../../docs/agents/worktree-cleanup.md). List every worktree and local branch this run created. Remove recorded child worktrees/branches that are clean and merged into the integration branch; keep and report dirty, locked, unmerged, or unknown worktrees. Ask before removing the integration checkout or any retained worktree.
 
-**Done:** the user has answered, and cleanup either happened or was explicitly deferred.
+**Done:** every eligible child worktree was removed or explicitly retained with a reason, and the final report lists removed path/branch/SHA plus retained paths/reasons.
 
 ### 16. Stop
 

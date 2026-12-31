@@ -40,7 +40,7 @@
     "build:wasm:frontmatter": "bash scripts/build/build-frontmatter-wasm.sh",
     "verify:wasm": "node crates/basalt-wasm/frontmatter-wasm/verify.mjs",
     "build:addon": "cargo build --release -p basalt-napi && node scripts/build/copy-addon.mjs release",
-    "build:addon:debug": "cargo build -p basalt-napi && node scripts/build/copy-addon.mjs debug",
+    "build:addon:debug": "bash -c '${BASALT_CARGO:-cargo} build -p basalt-napi' && node scripts/build/copy-addon.mjs debug",
     "build:renderer": "bun run --cwd apps/desktop build:renderer",
     "build:renderer:bench": "VITE_BENCH=1 bun run --cwd apps/desktop build:renderer:bench",
     "build:host": "bun run --cwd apps/desktop build:host",
@@ -83,7 +83,7 @@
     "compare:tokens": "node scripts/compare/tokens.mjs",
     "check:settings-schema": "bun scripts/generate-settings-schema.ts --check",
     "check:settings-migration": "bun run test:bounded -- apps/desktop/src/renderer/features/settings/lib/settings-data.test.ts apps/desktop/src/renderer/features/settings/lib/settings-import-contract.test.ts && bash -c '${BASALT_CARGO:-cargo} test -q -p basalt-types settings::tests && ${BASALT_CARGO:-cargo} test -q -p basalt-napi settings::tests'",
-    "check:types": "cargo test -q -p basalt-napi export_bindings && bun scripts/generate-host-commands.ts && git diff --exit-code -- packages/platform/src/generated && bun run check:settings-schema",
+    "check:types": "bash -c '${BASALT_CARGO:-cargo} test -q -p basalt-napi export_bindings' && bun scripts/generate-host-commands.ts && git diff --exit-code -- packages/platform/src/generated && bun run check:settings-schema",
     "parity:prompt": "bun scripts/parity/prompt-parity.ts",
     "parity:prompt:selftest": "bun scripts/parity/prompt-parity.ts selftest"
   },

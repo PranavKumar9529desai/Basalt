@@ -39,4 +39,4 @@ Communication to and from subagents should be sparse. Communicate primarily thro
 
 8. If a draft PR exists, mark it ready for review. Otherwise, resolve each ticket the way the issue tracker closes work, and report the integration branch.
 
-9. Clean up all **implementer subagent** worktrees.
+9. Run the orchestrator-owned final merged sweep in [`docs/agents/worktree-cleanup.md`](../../../docs/agents/worktree-cleanup.md): remove only this run's recorded, clean, merged child worktrees/branches; keep and report dirty, locked, unmerged, or integration worktrees.

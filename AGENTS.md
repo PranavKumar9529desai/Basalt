@@ -99,6 +99,7 @@ Pointer: [`docs/conventions/release-path.md`](./docs/conventions/release-path.md
 ## 11. Git
 
 🚫 No `Co-Authored-By` or any auto-generated trailer in commit messages; commit only the change you made. Message: `type(scope): description` with `feat|fix|refactor|chore|docs|style|perf`.
+- 🚫 Spec worktree cleanup is orchestrator-owned: remove only this run's recorded, merged child worktrees/branches per [worktree cleanup](./docs/agents/worktree-cleanup.md); never glob-delete T3 worktrees or dirty/unmerged work.
 
 
 
