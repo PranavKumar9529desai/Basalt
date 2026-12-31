@@ -95,12 +95,14 @@ export function createPendingDragSession(
   baseOrder: string[],
   cards: readonly GridCardSnapshot[],
   movingPaths: string[] = [item.path],
+  sessionId = 0,
 ): PendingDragSession {
   const hasCardRect = cardRect.width > 0 && cardRect.height > 0;
   const width = hasCardRect ? cardRect.width : fallbackWidth;
   const height = hasCardRect ? cardRect.height : fallbackHeight;
   const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
   return {
+    sessionId,
     sourcePath: item.path,
     isFolder: Boolean(item.is_folder),
     movingCount: movingPaths.length,
@@ -149,6 +151,7 @@ function activeDragSnapshot(
     magneticY = clampMagnetic(pocketCenterY - clientY);
   }
   return {
+    sessionId: session.sessionId,
     sourcePath: session.sourcePath,
     isFolder: session.isFolder,
     movingCount: session.movingPaths.length,

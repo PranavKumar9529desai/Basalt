@@ -71,6 +71,7 @@ export function createGridCardDrag<T extends GridDragItem>(
     { current: null };
   let settleTimer: ReturnType<typeof setTimeout> | null = null;
   let settleRaf: number | null = null;
+  let sessionSeq = 0;
   let destroyed = false;
 
   const cancelSettleAnimation = () => {
@@ -147,6 +148,7 @@ export function createGridCardDrag<T extends GridDragItem>(
       baseOrder,
       initialVirtualLayout ? [] : snapshotGridCards(options.getGridContainer()),
       movingPaths,
+      ++sessionSeq,
     );
     const startItemsKey = itemsKey(items);
     const allowReorder = options.getAllowReorder();
@@ -269,6 +271,7 @@ export function createGridCardDrag<T extends GridDragItem>(
       };
       const initialRect = readTargetRect();
       settlingDrag.set({
+        sessionId: settledSession.sessionId,
         sourcePath: settledSession.sourcePath,
         isFolder: settledSession.isFolder,
         movingCount: settledSession.movingCount,

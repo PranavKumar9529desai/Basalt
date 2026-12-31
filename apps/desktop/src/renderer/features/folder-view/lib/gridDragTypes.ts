@@ -45,6 +45,8 @@ export interface GridRect {
 
 /** Snapshot of an active pointer drag over the card grid. */
 export interface ActiveGridDrag {
+  /** Monotonic per-controller drag identity; changes only when a new drag begins. */
+  sessionId: number;
   sourcePath: string;
   isFolder: boolean;
   movingCount: number;
@@ -65,6 +67,8 @@ export interface ActiveGridDrag {
 
 /** Snapshot of a completed or cancelled drag animating back to its destination cell. */
 export interface SettlingGridDrag {
+  /** Same identity as the drag session that produced this settle. */
+  sessionId: number;
   sourcePath: string;
   isFolder: boolean;
   movingCount: number;

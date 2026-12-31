@@ -3,6 +3,11 @@ import { cn } from "@workspace/ui/lib/utils";
 import { prefersReducedMotion } from "../../lib/prefersReducedMotion";
 import { DisposableStore, type ReadonlySignal } from "@workspace/utils/pure";
 import type { ActiveGridDrag, SettlingGridDrag } from "../../lib/gridDrag";
+import {
+  GRID_DRAG_PICKUP_MS,
+  GRID_DRAG_SETTLE_MS,
+  resolveGridDragOverlayFrame,
+} from "../../lib/gridDragOverlay";
 
 export interface ExternalDropOverlayHandle {
   readonly element: HTMLElement;
@@ -35,13 +40,6 @@ export function mountExternalDropOverlay(label: string): ExternalDropOverlayHand
   };
 }
 
-const MINI_PAPER_WIDTH = 110;
-const MINI_PAPER_HEIGHT = 123;
-const MINI_PILL_WIDTH = 220;
-const MINI_PILL_HEIGHT = 40;
-const PICKUP_MS = 200;
-const SETTLE_MS = 180;
-const FLIP_EASING = "cubic-bezier(0.2, 0.8, 0.2, 1)";
 const SKELETON_LINE_COUNT = 9;
 
 function hashSeed(input: string): number {
@@ -106,16 +104,26 @@ export function createGridDragOverlay(
   let settleDone = false;
   let destroyed = false;
   let renderedKey = "";
+  let activeDragSessionId: number | null = null;
+  let activeSettleSessionId: number | null = null;
 
-  const clearTimers = () => {
+  const clearPickupTimers = () => {
     if (pickupTimer !== null) clearTimeout(pickupTimer);
     pickupTimer = null;
-    if (settleTimer !== null) clearTimeout(settleTimer);
-    settleTimer = null;
     if (pickupRaf !== null) cancelAnimationFrame(pickupRaf);
     pickupRaf = null;
+  };
+
+  const clearSettleTimers = () => {
+    if (settleTimer !== null) clearTimeout(settleTimer);
+    settleTimer = null;
     if (settleRaf !== null) cancelAnimationFrame(settleRaf);
     settleRaf = null;
+  };
+
+  const clearTimers = () => {
+    clearPickupTimers();
+    clearSettleTimers();
   };
 
   const removeRoot = () => {
@@ -128,12 +136,18 @@ export function createGridDragOverlay(
     if (transition.propertyName !== "transform") return;
     const dragState = options.dragState.peek();
     const settling = options.settlingDrag.peek();
-    if (dragState !== null && collapsed && !tracking) {
+    if (
+      dragState !== null &&
+      dragState.sessionId === activeDragSessionId &&
+      collapsed &&
+      !tracking
+    ) {
       tracking = true;
       render();
     } else if (
       dragState === null &&
       settling !== null &&
+      settling.sessionId === activeSettleSessionId &&
       expanded &&
       !settleDone
     ) {
@@ -207,92 +221,51 @@ export function createGridDragOverlay(
     const dragState = options.dragState.get();
     const settling = options.settlingDrag.get();
     const active = dragState ?? settling;
-    if (!active || typeof document === "undefined") {
+    const frame = resolveGridDragOverlayFrame(dragState, settling, {
+      collapsed,
+      tracking,
+      expanded,
+    });
+    if (!frame || !active || typeof document === "undefined") {
       removeRoot();
       return;
     }
-    const isSettling = dragState === null && settling !== null;
     if (!root.isConnected) document.body.appendChild(root);
-    const isPill = active.isFolder || active.movingCount > 1;
-    const miniWidth = isPill ? MINI_PILL_WIDTH : MINI_PAPER_WIDTH;
-    const miniHeight = isPill ? MINI_PILL_HEIGHT : MINI_PAPER_HEIGHT;
     const label = options.getLabel();
-    buildContent(root, active, isPill, label);
+    buildContent(root, active, frame.isPill, label);
     root.dataset.dragGhost = active.sourcePath;
-    root.dataset.dragPhase = isSettling
-      ? "settling"
-      : collapsed
-        ? "active"
-        : "pickup";
-
-    let tx = 0;
-    let ty = 0;
-    let sx = 1;
-    let sy = 1;
-    let transition = "none";
-    if (dragState !== null) {
-      if (!collapsed) {
-        tx = dragState.sourceRect.left;
-        ty = dragState.sourceRect.top;
-        sx = dragState.sourceRect.width / miniWidth;
-        sy = dragState.sourceRect.height / miniHeight;
-      } else {
-        tx =
-          dragState.currentX +
-          dragState.magneticX -
-          dragState.grabX * miniWidth;
-        ty =
-          dragState.currentY +
-          dragState.magneticY -
-          dragState.grabY * miniHeight;
-        if (!tracking) transition = `transform ${PICKUP_MS}ms ${FLIP_EASING}`;
-      }
-    } else if (settling !== null) {
-      if (!expanded) {
-        tx = settling.fromX - settling.grabX * miniWidth;
-        ty = settling.fromY - settling.grabY * miniHeight;
-      } else {
-        tx =
-          settling.targetRect.left +
-          settling.targetRect.width / 2 -
-          miniWidth / 2;
-        ty =
-          settling.targetRect.top +
-          settling.targetRect.height * 0.56 -
-          miniHeight;
-        sx = 0.65;
-        sy = 0.65;
-        transition = `transform ${SETTLE_MS}ms ${FLIP_EASING}, opacity ${SETTLE_MS}ms ease-out`;
-      }
-    }
-
+    root.dataset.dragPhase = frame.phase;
     root.className = cn(
       "pointer-events-none fixed left-0 top-0 z-50 flex overflow-hidden border border-[var(--sat-layout-border)] bg-[var(--sat-editor-popover-bg)] shadow-[var(--sat-shadow-lg)]",
-      isPill
+      frame.isPill
         ? "items-center gap-2 rounded-full px-3"
         : "flex-col rounded-[10px] px-3 py-3",
     );
-    root.style.width = `${miniWidth}px`;
-    root.style.height = `${miniHeight}px`;
-    root.style.transform = `translate3d(${tx}px, ${ty}px, 0) scale(${sx}, ${sy})`;
+    root.style.width = `${frame.width}px`;
+    root.style.height = `${frame.height}px`;
+    root.style.transform = frame.transform;
     root.style.transformOrigin = "top left";
-    root.style.transition = transition;
-    root.style.opacity = isSettling && expanded ? "0" : "1";
+    root.style.transition = frame.transition;
+    root.style.opacity = String(frame.opacity);
     root.style.willChange = "transform, opacity";
   };
 
   const onDragState = (next: ActiveGridDrag | null) => {
     if (destroyed) return;
     if (next === null) {
+      activeDragSessionId = null;
       collapsed = false;
       tracking = false;
-      if (pickupTimer !== null) clearTimeout(pickupTimer);
-      pickupTimer = null;
-      if (pickupRaf !== null) cancelAnimationFrame(pickupRaf);
-      pickupRaf = null;
+      clearPickupTimers();
       render();
       return;
     }
+    if (next.sessionId === activeDragSessionId) {
+      render();
+      return;
+    }
+    activeDragSessionId = next.sessionId;
+    clearPickupTimers();
     if (prefersReducedMotion()) {
       collapsed = true;
       tracking = true;
@@ -301,53 +274,60 @@ export function createGridDragOverlay(
     }
     collapsed = false;
     tracking = false;
-    if (pickupRaf !== null) cancelAnimationFrame(pickupRaf);
     pickupRaf = requestAnimationFrame(() => {
       pickupRaf = null;
+      if (destroyed || activeDragSessionId !== next.sessionId) return;
       collapsed = true;
       render();
     });
-    if (pickupTimer !== null) clearTimeout(pickupTimer);
     pickupTimer = setTimeout(() => {
       pickupTimer = null;
+      if (destroyed || activeDragSessionId !== next.sessionId) return;
       tracking = true;
       render();
-    }, PICKUP_MS);
+    }, GRID_DRAG_PICKUP_MS);
     render();
   };
 
   const onSettling = (next: SettlingGridDrag | null) => {
     if (destroyed) return;
     if (next === null) {
+      activeSettleSessionId = null;
       expanded = false;
       settleDone = false;
-      if (settleRaf !== null) cancelAnimationFrame(settleRaf);
-      settleRaf = null;
-      if (settleTimer !== null) clearTimeout(settleTimer);
-      settleTimer = null;
+      clearSettleTimers();
       render();
       return;
     }
+    if (next.sessionId === activeSettleSessionId) {
+      render();
+      return;
+    }
+    activeSettleSessionId = next.sessionId;
+    clearSettleTimers();
     if (prefersReducedMotion()) {
       options.onSettleComplete();
       return;
     }
     expanded = false;
     settleDone = false;
-    if (settleRaf !== null) cancelAnimationFrame(settleRaf);
     settleRaf = requestAnimationFrame(() => {
       settleRaf = null;
+      if (destroyed || activeSettleSessionId !== next.sessionId) return;
       expanded = true;
       render();
     });
-    if (settleTimer !== null) clearTimeout(settleTimer);
     settleTimer = setTimeout(() => {
       settleTimer = null;
-      if (!settleDone && !destroyed) {
+      if (
+        !settleDone &&
+        !destroyed &&
+        activeSettleSessionId === next.sessionId
+      ) {
         settleDone = true;
         options.onSettleComplete();
       }
-    }, SETTLE_MS + 60);
+    }, GRID_DRAG_SETTLE_MS + 60);
     render();
   };
 
