@@ -284,24 +284,40 @@ export class CanvasEdgeRenderer {
     side: Side,
     end: EdgeEnd,
   ): void {
-    const existing = endGroup.querySelector<SVGPolygonElement>(
+    // The translate+rotate lives on a per-end wrapper <g> while the polygon
+    // keeps the CSS counter-zoom `scale`. Putting both on the polygon makes the
+    // standalone `scale` property compose outside the translate, multiplying
+    // the anchor coordinates and detaching the arrow from the path (worse at
+    // non-1 zoom). Obsidian uses the same wrapper-g structure.
+    const wrapperSelector = `g[data-arrow-end="${endName}"]`;
+    let wrapper = endGroup.querySelector<SVGGElement>(wrapperSelector);
+    let polygon = endGroup.querySelector<SVGPolygonElement>(
       `polygon[data-end="${endName}"]`,
     );
     if (end !== "arrow") {
-      existing?.remove();
+      wrapper?.remove();
+      // A polygon left directly under endGroup by an older mount.
+      if (polygon && polygon.parentNode === endGroup) polygon.remove();
       return;
     }
-    let polygon = existing;
+    const doc = this.canvasEl.ownerDocument;
+    if (!wrapper) {
+      wrapper = createSvgElement(doc, "g", {
+        class: "canvas-path-end-transform",
+        "data-arrow-end": endName,
+      });
+      endGroup.appendChild(wrapper);
+    }
     if (!polygon) {
-      polygon = createSvgElement(this.canvasEl.ownerDocument, "polygon", {
+      polygon = createSvgElement(doc, "polygon", {
         class: "canvas-path-end",
         points: ARROW_POINTS,
         "data-end": endName,
       });
-      endGroup.appendChild(polygon);
     }
+    if (polygon.parentNode !== wrapper) wrapper.appendChild(polygon);
     polygon.setAttribute("points", ARROW_POINTS);
-    polygon.style.transform =
+    wrapper.style.transform =
       `translate(${anchor.x}px, ${anchor.y}px) ` +
       `rotate(${SIDE_ROTATION[side]}deg)`;
   }

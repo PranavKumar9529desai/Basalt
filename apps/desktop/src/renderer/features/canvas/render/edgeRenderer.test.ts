@@ -116,11 +116,13 @@ describe("CanvasEdgeRenderer", () => {
       "0,0 6.5,10.4 -6.5,10.4",
     );
     expect(polygons[0]!.getAttribute("data-end")).toBe("from");
-    expect(polygons[0]!.style.transform).toContain("translate(50px, 0px)");
-    expect(polygons[0]!.style.transform).toContain("rotate(180deg)");
+    const fromWrap = endGroup!.querySelector<SVGGElement>('g[data-arrow-end="from"]')!;
+    const toWrap = endGroup!.querySelector<SVGGElement>('g[data-arrow-end="to"]')!;
+    expect(fromWrap.style.transform).toContain("translate(50px, 0px)");
+    expect(fromWrap.style.transform).toContain("rotate(180deg)");
     expect(polygons[1]!.getAttribute("data-end")).toBe("to");
-    expect(polygons[1]!.style.transform).toContain("translate(50px, 400px)");
-    expect(polygons[1]!.style.transform).toContain("rotate(0deg)");
+    expect(toWrap.style.transform).toContain("translate(50px, 400px)");
+    expect(toWrap.style.transform).toContain("rotate(0deg)");
     expect(polygons[0]!.style.transform).not.toContain("scale(");
 
     const horizontal = [textNode("a", 0, 0), textNode("b", 300, 0)];
@@ -136,11 +138,12 @@ describe("CanvasEdgeRenderer", () => {
       new Set(["e1"]),
       new Set(),
     );
-    const horizontalPolygons = endGroup!.querySelectorAll<SVGPolygonElement>(
-      "polygon.canvas-path-end",
-    );
-    expect(horizontalPolygons[0]!.style.transform).toContain("rotate(270deg)");
-    expect(horizontalPolygons[1]!.style.transform).toContain("rotate(90deg)");
+    expect(
+      endGroup!.querySelector<SVGGElement>('g[data-arrow-end="from"]')!.style.transform,
+    ).toContain("rotate(270deg)");
+    expect(
+      endGroup!.querySelector<SVGGElement>('g[data-arrow-end="to"]')!.style.transform,
+    ).toContain("rotate(90deg)");
 
     const none = edge("e1", "a", "b", {
       fromSide: "right",
@@ -206,7 +209,9 @@ describe("CanvasEdgeRenderer", () => {
       'polygon[data-end="to"]',
     );
     expect(toArrow).not.toBeNull();
-    expect(toArrow!.style.transform).toContain("rotate(90deg)");
+    expect(
+      draftEnds!.querySelector<SVGGElement>('g[data-arrow-end="to"]')!.style.transform,
+    ).toContain("rotate(90deg)");
 
     renderer.setDraftEdge({
       fromPt: { x: 0, y: 0 },
