@@ -91,20 +91,24 @@ const FALLBACK_HEIGHT = 36;
 const VIEWPORT_MARGIN = 10;
 const ANCHOR_GAP = 8;
 
-const ALIGN_MODE_ITEMS: ReadonlyArray<{ readonly value: SelectionMode; readonly label: string }> = [
-  { value: "left", label: "Align left" },
-  { value: "center", label: "Align center" },
-  { value: "right", label: "Align right" },
-  { value: "top", label: "Align top" },
-  { value: "middle", label: "Align middle" },
-  { value: "bottom", label: "Align bottom" },
-  { value: "arrange-h", label: "Arrange horizontally" },
-  { value: "arrange-v", label: "Arrange vertically" },
-  { value: "arrange-grid", label: "Arrange in grid" },
-  { value: "distribute-h", label: "Distribute horizontally" },
-  { value: "distribute-v", label: "Distribute vertically" },
-  { value: "justify-h", label: "Justify horizontally" },
-  { value: "justify-v", label: "Justify vertically" },
+const ALIGN_MODE_ITEMS: ReadonlyArray<{
+  readonly value: SelectionMode;
+  readonly label: string;
+  readonly icon: string;
+}> = [
+  { value: "left", label: "Align left", icon: "align-start-vertical" },
+  { value: "center", label: "Align center", icon: "align-center-vertical" },
+  { value: "right", label: "Align right", icon: "align-end-vertical" },
+  { value: "top", label: "Align top", icon: "align-start-horizontal" },
+  { value: "middle", label: "Align middle", icon: "align-center-horizontal" },
+  { value: "bottom", label: "Align bottom", icon: "align-end-horizontal" },
+  { value: "arrange-h", label: "Arrange in a row", icon: "stack-horizontal" },
+  { value: "arrange-v", label: "Arrange in a column", icon: "stack-vertical" },
+  { value: "arrange-grid", label: "Arrange in a grid", icon: "layout-grid" },
+  { value: "distribute-h", label: "Distribute horizontal spacing", icon: "distribute-space-horizontal" },
+  { value: "distribute-v", label: "Distribute vertical spacing", icon: "distribute-space-vertical" },
+  { value: "justify-h", label: "Justify horizontally", icon: "stretch-horizontal" },
+  { value: "justify-v", label: "Justify vertically", icon: "stretch-vertical" },
 ];
 
 const GROUP_BACKGROUND_ITEMS: ReadonlyArray<{ readonly value: CanvasGroupBackgroundAction; readonly label: string }> = [
@@ -299,12 +303,16 @@ export function mountCanvasSelectionMenu(
     const addAlignMenu = (groupId?: string) => {
       const entries: VanillaMenuEntry[] = [];
       ALIGN_MODE_ITEMS.forEach((item, index) => {
-        if (index === 6 || index === 9 || index === 11) {
+        if (index === 3 || index === 6 || index === 9 || index === 11) {
           entries.push({ kind: "separator", id: `align-sep-${index}` });
         }
-        entries.push({ value: item.value, label: item.label });
+        entries.push({
+          value: item.value,
+          label: item.label,
+          icon: icon(item.icon, 16, 1.6),
+        });
       });
-      addMenuTrigger("align", "Align, arrange, distribute, justify", "layout-grid", entries, (value) => {
+      addMenuTrigger("align", "Align, arrange, distribute, justify", "align-start-vertical", entries, (value) => {
         actions.onApplySelectionMode?.(value as SelectionMode, { groupId });
       });
     };
@@ -323,7 +331,7 @@ export function mountCanvasSelectionMenu(
     const firstEdge = edges[0];
 
     if (nodes.length >= 2) {
-      addAction("group", "Create group", "border-corner-rounded", () => actions.onCreateGroup?.());
+      addAction("group", "Create group", "create-group", () => actions.onCreateGroup?.());
       addAlignMenu();
     }
 

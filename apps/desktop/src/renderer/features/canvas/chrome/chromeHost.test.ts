@@ -278,10 +278,16 @@ describe("CanvasSelectionMenu", () => {
     expect(actions.onCreateGroup).toHaveBeenCalledTimes(1);
     expect(button(root, "Edit")).toBeNull();
     await openMenu(button(root, "Align, arrange, distribute, justify"));
-    expect(menuItem("Align center")).not.toBeNull();
-    expect(menuItem("Arrange horizontally")).not.toBeNull();
-    expect(menuItem("Distribute vertically")).not.toBeNull();
-    expect(menuItem("Justify horizontally")).not.toBeNull();
+    const alignLabels = [
+      "Align left", "Align center", "Align right",
+      "Align top", "Align middle", "Align bottom",
+      "Arrange in a row", "Arrange in a column", "Arrange in a grid",
+      "Distribute horizontal spacing", "Distribute vertical spacing",
+      "Justify horizontally", "Justify vertically",
+    ];
+    for (const label of alignLabels) expect(menuItem(label), label).not.toBeNull();
+    expect(document.querySelectorAll('[role="menuitem"] svg')).toHaveLength(13);
+    expect(menuItem("Align center")?.querySelector("svg")).not.toBeNull();
     menuItem("Align center")!.click();
     expect(actions.onApplySelectionMode).toHaveBeenCalledWith("center", {});
   });

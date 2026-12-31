@@ -386,7 +386,7 @@ export function mountCanvasChromeHost(
         { value: "add-note", label: "Add note from vault", icon: menuIcon("note") },
         { value: "add-media", label: "Add media from vault", icon: menuIcon("photo") },
         { value: "add-link", label: "Add web link", icon: menuIcon("link") },
-        { value: "add-group", label: "Add group", icon: menuIcon("border-corner-rounded") },
+        { value: "add-group", label: "Add group", icon: menuIcon("create-group") },
         { kind: "separator", id: "ctx-paste" },
         { value: "paste", label: "Paste", icon: menuIcon("clipboard") },
       ];
@@ -400,7 +400,7 @@ export function mountCanvasChromeHost(
         items.push({ value: "convert-to-file", label: "Convert to file", icon: menuIcon("file-text") });
       }
       items.push(
-        { value: "group", label: "Group", icon: menuIcon("border-corner-rounded") },
+        { value: "group", label: "Group", icon: menuIcon("create-group") },
         { kind: "separator", id: "ctx-node-delete" },
         { value: "delete", label: "Delete", destructive: true, icon: menuIcon("trash") },
       );
