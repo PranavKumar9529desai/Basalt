@@ -216,6 +216,7 @@ export function mountCanvasController(
     transfer: () => transfer,
     isReadOnly: () => readOnly,
     openNote: actionOpenNote,
+    onSettleConnect: () => interaction?.clearConnectDraft(),
   });
 
   interaction = createCanvasInteractions({

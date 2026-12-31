@@ -19,6 +19,8 @@ export interface CanvasMenuDeps {
   readonly transfer: () => CanvasTransfer | null;
   readonly isReadOnly: () => boolean;
   readonly openNote: (at?: Point) => void;
+  /** Settle (clear) the uncommitted connect ghost after the menu commits/dismisses. */
+  readonly onSettleConnect?: () => void;
 }
 
 export interface CanvasMenus {
@@ -56,6 +58,7 @@ export function createCanvasMenus(deps: CanvasMenuDeps): CanvasMenus {
       dismissEdge();
       const rect = wrapperEl.getBoundingClientRect();
       edgeDrop = { flowPos, connection: { sourceNodeId, sourceSide } };
+      const settle = (): void => deps.onSettleConnect?.();
       edgeMenu = deps.chrome().showEdgeDropMenu(
         { x: clientAnchor.x - rect.left, y: clientAnchor.y - rect.top },
         {
@@ -68,6 +71,7 @@ export function createCanvasMenus(deps: CanvasMenuDeps): CanvasMenus {
                 centeredAt(drop.flowPos, TEXT_SIZE),
                 drop.connection,
               );
+            settle();
           },
           onAddNote: () => {
             const drop = edgeDrop;
@@ -76,6 +80,7 @@ export function createCanvasMenus(deps: CanvasMenuDeps): CanvasMenus {
               at: centeredAt(drop.flowPos, FILE_SIZE.file),
               connection: drop.connection,
             });
+            settle();
           },
           onAddMedia: () => {
             const drop = edgeDrop;
@@ -84,10 +89,12 @@ export function createCanvasMenus(deps: CanvasMenuDeps): CanvasMenus {
               at: centeredAt(drop.flowPos, FILE_SIZE.file),
               connection: drop.connection,
             });
+            settle();
           },
           onDismiss: () => {
             edgeMenu = null;
             edgeDrop = null;
+            settle();
           },
         },
       );

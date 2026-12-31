@@ -24,7 +24,10 @@ export interface CanvasInteractionController {
   readonly selection: Set<string>; readonly readonly: boolean; snapToGrid: boolean; snapToObjects: boolean;
   readonly isDragging: boolean; readonly isResizing: boolean; readonly isConnecting: boolean;
   attach(wrapperEl: HTMLElement, deps?: Partial<CanvasInteractionDeps>): void;
-  setReadonly(value: boolean): void; setOptions(options: CanvasInteractionOptions): void; syncSelection(): void; destroy(): void;
+  setReadonly(value: boolean): void; setOptions(options: CanvasInteractionOptions): void; syncSelection(): void;
+  /** Drop the uncommitted connection ghost (edge-drop menu commit/dismiss). */
+  clearConnectDraft(): void;
+  destroy(): void;
 }
 interface Gesture {
   kind: "pan" | "node" | "marquee" | "resize" | "group-resize" | "connect" | "reconnect";
@@ -94,11 +97,14 @@ export function createCanvasInteractions(initialDeps: CanvasInteractionDeps): Ca
   const setResizing = (v: boolean): void => { isResizing = v; wrapperEl.classList.toggle("is-resizing", v); };
   const setConnecting = (v: boolean): void => {
     isConnecting = v; worldEl.classList.toggle("is-connecting", v);
-    if (!v) edgeRenderer.setDraftEdge(null);
   };
-  const stopGesture = (): void => {
+  // preserveDraft hands the ghost edge to the edge-drop menu: the draft stays
+  // rendered until the menu commits a node/edge or dismisses (clearConnectDraft).
+  const stopGesture = (preserveDraft = false): void => {
     gestureStore.clear(); stopAutoPan(); gesture = null;
-    setDragging(false); setResizing(false); setConnecting(false); snaps?.clear();
+    setDragging(false); setResizing(false); setConnecting(false);
+    if (!preserveDraft) edgeRenderer.setDraftEdge(null);
+    snaps?.clear();
   };
   const cancelHover = (): void => { if (hoverFrame !== 0) frameCancel(hoverFrame); hoverFrame = 0; hoverPoint = null; };
   const setDragClasses = (ids: readonly string[], active: boolean): void => {
@@ -278,9 +284,16 @@ export function createCanvasInteractions(initialDeps: CanvasInteractionDeps): Ca
     if (active.kind === "connect") {
       const sourceId = active.sourceId ?? "", sourceSide = active.sourceSide ?? "right";
       const target = findConnectionTarget(world, connectionExcludeIds(store.nodes.values(), sourceId), camera.scale, store.nodes.values());
-      if (target) store.addEdge({ id: createId("edge"), fromNode: sourceId, fromSide: sourceSide, toNode: target.node.id, toSide: target.side });
-      else deps.onEdgeDrop?.(pointOf(event), world, sourceId, sourceSide);
-      stopGesture(); return;
+      if (target) {
+        store.addEdge({ id: createId("edge"), fromNode: sourceId, fromSide: sourceSide, toNode: target.node.id, toSide: target.side });
+        stopGesture();
+      } else {
+        // Hand the ghost to the edge-drop menu; the menu settles it via
+        // clearConnectDraft on commit or dismiss.
+        deps.onEdgeDrop?.(pointOf(event), world, sourceId, sourceSide);
+        stopGesture(true);
+      }
+      return;
     }
     if (active.kind === "reconnect") {
       const edgeId = active.edgeId ?? "", target = findConnectionTarget(world, connectionExcludeIds(store.nodes.values(), active.fixedNodeId ?? ""), camera.scale, store.nodes.values());
@@ -463,6 +476,7 @@ export function createCanvasInteractions(initialDeps: CanvasInteractionDeps): Ca
   const teardown = (): void => {
     gestureStore.clear(); bindings.clear(); stopAutoPan(); cancelHover(); gesture = null; spaceHeld = false;
     setDragging(false); setResizing(false); setConnecting(false);
+    edgeRenderer.setDraftEdge(null);
     layer?.destroy(); snaps?.destroy(); marquee?.destroy(); mover?.destroy(); groupSelection?.destroy();
     layer = snaps = marquee = mover = groupSelection = null;
   };
@@ -489,6 +503,7 @@ export function createCanvasInteractions(initialDeps: CanvasInteractionDeps): Ca
       if (typeof options.readOnly === "boolean") controller.setReadonly(options.readOnly);
     },
     syncSelection: syncGroupSelection,
+    clearConnectDraft() { edgeRenderer.setDraftEdge(null); },
     destroy() {
       if (destroyed) return;
       destroyed = true; teardown(); wrapperEl.classList.remove("mod-readonly"); edgeRenderer.setDraftEdge(null);

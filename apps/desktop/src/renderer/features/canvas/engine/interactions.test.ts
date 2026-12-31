@@ -176,7 +176,7 @@ describe("CanvasInteractionController edge interactions", () => {
 
   it("connects on a target drop and reports empty drops to onEdgeDrop", () => {
     const onEdgeDrop = vi.fn();
-    const { wrapper, store, client } = setup(
+    const { wrapper, store, client, edgeRenderer, controller } = setup(
       { nodes: [text("a", 0, 0), text("b", 300, 0)] },
       { onEdgeDrop },
     );
@@ -200,6 +200,14 @@ describe("CanvasInteractionController edge interactions", () => {
     mouse("pointermove", window, drop);
     mouse("pointerup", window, drop);
     expect(onEdgeDrop).toHaveBeenCalledWith(drop, { x: 450, y: 300 }, "a", "right");
+
+    expect(
+      edgeRenderer.edgeContainerEl.querySelector("[data-draft-edge]"),
+    ).not.toBeNull();
+    controller.clearConnectDraft();
+    expect(
+      edgeRenderer.edgeContainerEl.querySelector("[data-draft-edge]"),
+    ).toBeNull();
   });
 
   it("excludes ancestor and descendant groups from new and reconnected edges", () => {
