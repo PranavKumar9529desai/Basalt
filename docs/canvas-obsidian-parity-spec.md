@@ -61,6 +61,7 @@ Canvas is organized into **six deep modules** with narrow interfaces, clear seam
 - **Defaults:** `TEXT = 250×60`, `FILE = 400×400`, `LINK = 400×400` (`640×360` video URLs), `GROUP = 400×400`, `MIN_DIM = 50×50`.
 - **Media auto-fit:** On image/video load (`naturalWidth`/`videoWidth`), sets `aspectRatio = w / h`, shrinks box to `{ min(w0, h0 * ar), min(h0, w0 / ar) }`, and calls `overrideHistory()` (no extra undo step). Audio resizes height to `clientHeight || 42`.
 - **`zIndex`:** Normal nodes increment monotonically (sole selected elevated to `zIndexCounter + 1`); groups use `Math.round(-width * height)` so larger groups always sit behind smaller groups and behind all cards.
+- **Group labels:** Groups default to `"Untitled group"`. Creating a group from Add group or Create group selects only the new group and focuses its label with all text selected for immediate naming. Double-clicking the label or choosing **Edit label** edits it inline; Enter/blur commits. Empty labels stay hidden unless editing and are omitted from serialization when cleared.
 - **Content blocker:** Unfocused contentful cards render `.canvas-node-content-blocker` so first click selects the card instead of trapping clicks inside editors/iframes; hidden on `.is-focused:not(.is-dragging)`.
 - **Single shared interaction layer:** One `.canvas-node-interaction-layer` (not duplicated per node) retargeted on `rAF`-throttled `pointermove` via `hitTestNode(pointer, 8 / scale)`.
   - Contains 8 invisible `.canvas-node-resizer` hitboxes (`20px * --zoom-multiplier` thick) with cursor feedback; `dblclick` on `bottom`/`right` auto-fits card height/width.
@@ -87,7 +88,7 @@ Canvas is organized into **six deep modules** with narrow interfaces, clear seam
 ### 3.6 Floating Chrome (`CanvasChromeHost` — `@workspace/ui` `vanilla-primitive`)
 - **Bottom-center `CanvasCardMenu`:** 3 draggable buttons (`Add card`, `Add note from vault`, `Add media from vault`), `40×40`, `20px` icons, `-translate-y-0.5` hover lift.
 - **Top-right `CanvasControls`:** 4 raised groups below `⋮`: `[Quick Settings / Lock]`, `[+ / Reset / Fit / -]`, `[Undo / Redo]`, `[Help ?]`. Quick Settings menu toggles **Snap to grid**, **Snap to objects**, and **Read-only**.
-- **Floating `CanvasSelectionMenu`:** Anchored above selection (clamped inside viewport, hidden while dragging/resizing/editing):
+- **Floating `CanvasSelectionMenu`:** Anchored above selection (clamped inside viewport; hidden while dragging, resizing, or editing a card, but stays visible while editing a single group label):
   - Common: **Delete**, **Color** (popover **below** toolbar: gray Clear circle + 6 presets `"1"`–`"6"` + rainbow `<input type="color">` wheel), **Zoom to selection**.
   - Multi-node: **Create group** (`+20px` pad), **Align / Arrange / Distribute / Justify** dropdown.
   - Single group: **Align / Arrange / Distribute / Justify** (on contained nodes), **Edit label**, **Background image** (cover / ratio / repeat).
