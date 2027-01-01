@@ -468,9 +468,13 @@ export function mountCanvasSelectionMenu(
     sync(next) {
       if (destroyed) return;
       current = { ...next };
+      const editingGroupLabel =
+        Boolean(current.editing) &&
+        current.nodes.length === 1 &&
+        current.nodes[0]?.type === "group";
       const hidden =
         Boolean(current.hidden) || Boolean(current.dragging) || Boolean(current.resizing) ||
-        Boolean(current.editing) || Boolean(current.readOnly) || !current.anchor ||
+        (Boolean(current.editing) && !editingGroupLabel) || Boolean(current.readOnly) || !current.anchor ||
         (current.nodes.length === 0 && current.edges.length === 0);
       if (hidden) {
         destroyRendered();

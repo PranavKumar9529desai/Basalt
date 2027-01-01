@@ -18,6 +18,7 @@ import {
   LINK_SIZE,
   MIN_NODE_SIZE,
   TEXT_SIZE,
+  UNTITLED_GROUP_LABEL,
   createFileNode,
   createGroupNode,
   createLinkNode,
@@ -146,20 +147,29 @@ export function createCanvasActions(deps: CanvasActionDeps): CanvasActions {
     deps.requestRender();
   };
 
+  const selectAndEditGroup = (id: string): void => {
+    selection.clear();
+    selection.add(id);
+    deps.selectionChanged();
+    deps.requestRender();
+    nodeRenderer.startEditing(id);
+  };
+
   const addGroup = (at?: Point): void => {
     if (isReadOnly()) return;
     const pos = centerOrigin(GROUP_SIZE, at);
+    const id = createId("group");
     store.addNode(
       createGroupNode(
-        createId("group"),
-        "Group",
+        id,
+        UNTITLED_GROUP_LABEL,
         pos.x,
         pos.y,
         GROUP_SIZE.width,
         GROUP_SIZE.height,
       ),
     );
-    deps.requestRender();
+    selectAndEditGroup(id);
   };
 
   const addConnectedText = (
@@ -237,17 +247,18 @@ export function createCanvasActions(deps: CanvasActionDeps): CanvasActions {
     if (!bbox) return;
     const width = bbox.maxX - bbox.minX + GROUP_PADDING * 2;
     const height = bbox.maxY - bbox.minY + GROUP_PADDING * 2;
+    const id = createId("group");
     store.addNode(
       createGroupNode(
-        createId("group"),
-        "Group",
+        id,
+        UNTITLED_GROUP_LABEL,
         bbox.minX - GROUP_PADDING,
         bbox.minY - GROUP_PADDING,
         width,
         height,
       ),
     );
-    deps.requestRender();
+    selectAndEditGroup(id);
   };
 
   const setSelectionColor = (color: string | undefined): void => {

@@ -193,7 +193,7 @@ export function mountCanvasController(
         requestRender();
       },
       onGroupLabelCommit: (nodeId, label) => {
-        store.updateNode(nodeId, { label } as Partial<CanvasNode>);
+        store.updateNode(nodeId, { label: label || undefined } as Partial<CanvasNode>);
         requestRender();
       },
       onEditingChange: () => syncChromeNow(),

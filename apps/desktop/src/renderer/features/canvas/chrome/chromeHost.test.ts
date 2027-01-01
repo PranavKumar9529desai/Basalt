@@ -223,6 +223,20 @@ describe("CanvasSelectionMenu", () => {
     }
     menu.sync({ anchor: { x: 400, y: 300 }, nodes: [], edges: [] });
     expect(container.querySelector("[data-canvas-selection-menu]")).toBeNull();
+    menu.sync({
+      anchor: { x: 400, y: 300 },
+      nodes: [singleNode({ id: "group-1", type: "group" })],
+      edges: [],
+      editing: true,
+    });
+    expect(container.querySelector("[data-canvas-selection-menu]")).not.toBeNull();
+    menu.sync({
+      anchor: { x: 400, y: 300 },
+      nodes: [singleNode()],
+      edges: [],
+      editing: true,
+    });
+    expect(container.querySelector("[data-canvas-selection-menu]")).toBeNull();
   });
 
   it("renders common actions and the color submenu beside the toolbar with wheel, presets, and clear", () => {

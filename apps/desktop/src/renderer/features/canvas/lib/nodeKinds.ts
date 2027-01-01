@@ -96,9 +96,11 @@ export function createLinkNode(
   return node;
 }
 
+export const UNTITLED_GROUP_LABEL = "Untitled group";
+
 export function createGroupNode(
   id: string,
-  label: string,
+  label: string = UNTITLED_GROUP_LABEL,
   x: number,
   y: number,
   width: number = GROUP_SIZE.width,

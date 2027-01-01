@@ -5,6 +5,7 @@ import {
   LINK_SIZE,
   MIN_NODE_SIZE,
   TEXT_SIZE,
+  UNTITLED_GROUP_LABEL,
   VIDEO_LINK_SIZE,
   classifyFileType,
   createFileNode,
@@ -71,13 +72,16 @@ describe("canvas node kinds", () => {
   });
 
   it("creates groups with defaults and explicit sizes", () => {
-    const group = createGroupNode("g1", "Group", 0, 0);
+    expect(UNTITLED_GROUP_LABEL).toBe("Untitled group");
+    const group = createGroupNode("g1", undefined, 0, 0);
     expect(group).toMatchObject({
       type: "group",
-      label: "Group",
+      label: "Untitled group",
       width: 400,
       height: 400,
     });
+    const named = createGroupNode("g1b", "Group", 0, 0);
+    expect(named.label).toBe("Group");
     const sized = createGroupNode("g2", "Sized", 1, 2, 620, 480, "3");
     expect(sized).toMatchObject({
       width: 620,

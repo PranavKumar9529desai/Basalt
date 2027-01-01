@@ -254,6 +254,35 @@ describe("CanvasNodeRenderer media and editing", () => {
     expect(label.textContent).toBe("New Group");
   });
 
+  it("hides empty group labels and reveals them while editing", () => {
+    const onGroupLabelCommit = vi.fn();
+    const { renderer } = mountRenderer({ onGroupLabelCommit });
+    const node = groupNode("g", 300, 200, { label: "" });
+    renderer.sync([node], [], { zoom: 0 });
+    const label = renderer.getNodeElement("g")!.querySelector(".canvas-group-label") as HTMLDivElement;
+    expect(label.style.display).toBe("none");
+    renderer.startEditing("g");
+    expect(label.contentEditable).toBe("true");
+    expect(label.style.display).toBe("");
+    label.textContent = "Named group";
+    label.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    expect(onGroupLabelCommit).toHaveBeenCalledWith("g", "Named group");
+    expect(label.style.display).toBe("");
+  });
+
+  it("starts editing a group label as soon as the created node mounts", () => {
+    const { renderer } = mountRenderer();
+    renderer.startEditing("g");
+    expect(renderer.getEditingNodeId()).toBeNull();
+    renderer.sync([groupNode("g", 400, 400, { label: "Untitled group" })], [], { zoom: 0 });
+    const label = renderer.getNodeElement("g")!.querySelector(".canvas-group-label") as HTMLDivElement;
+    expect(renderer.getEditingNodeId()).toBe("g");
+    expect(label.contentEditable).toBe("true");
+    expect(label.textContent).toBe("Untitled group");
+    expect(document.activeElement).toBe(label);
+    expect(window.getSelection()?.toString()).toBe("Untitled group");
+  });
+
   it("commits active editing on blurAll", () => {
     const onTextCommit = vi.fn();
     const { renderer } = mountRenderer({ onTextCommit });

@@ -71,8 +71,7 @@ function linkLabel(url: string): string {
 }
 function fitMediaSize(w: number, h: number, boxW: number, boxH: number): { width: number; height: number } | null {
   if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) return null;
-  const ratio = w / h;
-  return { width: Math.max(1, Math.round(Math.min(boxW, boxH * ratio))), height: Math.max(1, Math.round(Math.min(boxH, boxW / ratio))) };
+  const ratio = w / h; return { width: Math.max(1, Math.round(Math.min(boxW, boxH * ratio))), height: Math.max(1, Math.round(Math.min(boxH, boxW / ratio))) };
 }
 function isPromiseLike<T>(value: T | Promise<T>): value is Promise<T> { return typeof (value as Promise<T> | null)?.then === "function"; }
 export class CanvasNodeRenderer {
@@ -80,6 +79,7 @@ export class CanvasNodeRenderer {
   private readonly options: CanvasNodeRendererOptions;
   private readonly mounted = new Map<string, MountedNode>();
   private editingNodeId: string | null = null;
+  private pendingEditingId: string | null = null;
   private zIndexCounter = 0; private zoom = 0;
   private selectedIds: ReadonlySet<string> | null = null; private destroyed = false;
 
@@ -114,6 +114,8 @@ export class CanvasNodeRenderer {
       else if (editing !== m.renderedEditing || lod !== m.renderedLod) this.renderContent(m);
       else if (dirtySet.has(m.id) && !(editing && (m.node.type === "text" || m.node.type === "link"))) this.renderContent(m);
     }
+    const pending = this.pendingEditingId;
+    if (pending) { if (!visibleIds.has(pending)) this.pendingEditingId = null; else if (this.mounted.has(pending)) { this.pendingEditingId = null; this.startEditing(pending); } }
     return { hasMoreToAttach };
   }
 
@@ -122,19 +124,17 @@ export class CanvasNodeRenderer {
     if (!m) return;
     if (this.editingNodeId === id) {
       if (m.editor) { m.editor.focus(); return; }
-      if (m.inputControl) {
-        const input = m.inputControl.element as HTMLInputElement;
-        input.focus(); input.select?.(); return;
-      }
+      if (m.inputControl) { const input = m.inputControl.element as HTMLInputElement; input.focus(); input.select?.(); return; }
       if (m.node.type === "group" && m.groupLabelEl) { this.focusGroupLabel(m.groupLabelEl); return; }
     }
     m.el.focus({ preventScroll: true });
   }
 
   startEditing(id: string): void {
-    if (this.destroyed) return;
+    if (this.destroyed) return; if (this.pendingEditingId !== id) this.pendingEditingId = null;
     const m = this.mounted.get(id);
-    if (!m || m.node.type === "file") return;
+    if (!m) { this.pendingEditingId = id; return; }
+    if (m.node.type === "file") return;
     if (this.editingNodeId === id) { this.focusNode(id); return; }
     if (this.editingNodeId) this.commitActiveEditing();
     const target = this.mounted.get(id);
@@ -155,7 +155,7 @@ export class CanvasNodeRenderer {
     if (this.destroyed) return;
     this.destroyed = true;
     const wasEditing = this.editingNodeId;
-    this.editingNodeId = null;
+    this.editingNodeId = null; this.pendingEditingId = null;
     for (const id of Array.from(this.mounted.keys())) this.detachNode(id);
     if (wasEditing) this.options.onEditingChange?.(null);
   }
@@ -186,7 +186,7 @@ export class CanvasNodeRenderer {
     let groupLabel: HTMLDivElement | null = null;
     if (node.type === "group") {
       groupLabel = el("div", "canvas-group-label sat-type-compact", "position:absolute;left:0;bottom:100%;margin-bottom:4px;color:var(--sat-text-muted);white-space:nowrap;outline:none");
-      groupLabel.contentEditable = "false"; groupLabel.spellcheck = false; root.appendChild(groupLabel);
+      groupLabel.contentEditable = "false"; groupLabel.spellcheck = false; groupLabel.tabIndex = -1; root.appendChild(groupLabel);
     }
     let labelEl: HTMLButtonElement | null = null;
     let labelControl: VanillaControl<VanillaButtonOptions> | null = null;
@@ -260,8 +260,8 @@ export class CanvasNodeRenderer {
       m.blockerEl.style.display = hidden ? "none" : "block"; m.blockerEl.style.pointerEvents = hidden ? "none" : "auto";
     }
     if (m.groupLabelEl) {
-      if (editing) m.groupLabelEl.contentEditable = "true";
-      else { m.groupLabelEl.contentEditable = "false"; const label = node.type === "group" ? (node.label ?? "") : ""; if (m.groupLabelEl.textContent !== label) m.groupLabelEl.textContent = label; }
+      if (editing) { m.groupLabelEl.contentEditable = "true"; m.groupLabelEl.style.display = ""; }
+      else { m.groupLabelEl.contentEditable = "false"; const label = node.type === "group" ? (node.label ?? "") : ""; if (m.groupLabelEl.textContent !== label) m.groupLabelEl.textContent = label; m.groupLabelEl.style.display = label ? "" : "none"; }
     }
     this.updateLabel(m);
   }
