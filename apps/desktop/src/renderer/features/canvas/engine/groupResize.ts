@@ -1,5 +1,5 @@
 // Group selection overlay and proportional resize geometry for multi-select Canvas.
-import { nodeBBox, unionBBox } from "./geometry";
+import { nodeBBox, unionBBox, type Point } from "./geometry";
 import type { CanvasSceneStore } from "./sceneStore";
 import { MIN_CONTAINER_DIMENSION, RESIZE_DIRECTIONS, type Rect, type ResizeDirection } from "./interactionLayer";
 
@@ -7,7 +7,6 @@ export const GROUP_SELECTION_PADDING = 10;
 
 export interface GroupSelectionHandle {
   readonly element: HTMLDivElement;
-  readonly hitElement: HTMLDivElement;
   sync(store: CanvasSceneStore, selection: ReadonlySet<string>, readOnly: boolean): void;
   destroy(): void;
 }
@@ -31,6 +30,18 @@ export function selectedGroupRect(store: CanvasSceneStore, selection: ReadonlySe
     : null;
 }
 
+export function pointInSelectedGroupBounds(
+  store: CanvasSceneStore,
+  selection: ReadonlySet<string>,
+  point: Point,
+): boolean {
+  const rect = selectedGroupRect(store, selection);
+  if (!rect) return false;
+  const pad = GROUP_SELECTION_PADDING;
+  return point.x >= rect.x - pad && point.x <= rect.x + rect.width + pad &&
+    point.y >= rect.y - pad && point.y <= rect.y + rect.height + pad;
+}
+
 export function captureSelectionRects(store: CanvasSceneStore, selection: ReadonlySet<string>): Map<string, Rect> {
   const rects = new Map<string, Rect>();
   for (const id of selection) {
@@ -42,9 +53,6 @@ export function captureSelectionRects(store: CanvasSceneStore, selection: Readon
 
 export function mountGroupSelection(worldEl: HTMLElement): GroupSelectionHandle {
   const doc = worldEl.ownerDocument;
-  const hitElement = doc.createElement("div");
-  hitElement.className = "canvas-selection-hit";
-  hitElement.style.display = "none";
   const element = doc.createElement("div");
   element.className = "canvas-selection mod-group-selection";
   element.style.display = "none";
@@ -56,30 +64,20 @@ export function mountGroupSelection(worldEl: HTMLElement): GroupSelectionHandle 
     resizer.style.pointerEvents = "auto";
     element.appendChild(resizer);
   }
-  worldEl.append(hitElement, element);
-  const hide = (): void => {
-    element.style.display = "none";
-    hitElement.style.display = "none";
-  };
+  worldEl.appendChild(element);
+  const hide = (): void => { element.style.display = "none"; };
   return {
     element,
-    hitElement,
     sync(store, selection, readOnly) {
       const rect = readOnly ? null : selectedGroupRect(store, selection);
       if (!rect) { hide(); return; }
-      const left = rect.x - GROUP_SELECTION_PADDING;
-      const top = rect.y - GROUP_SELECTION_PADDING;
-      const width = rect.width + GROUP_SELECTION_PADDING * 2;
-      const height = rect.height + GROUP_SELECTION_PADDING * 2;
-      for (const surface of [element, hitElement]) {
-        surface.style.display = "";
-        surface.style.left = `${left}px`;
-        surface.style.top = `${top}px`;
-        surface.style.width = `${width}px`;
-        surface.style.height = `${height}px`;
-      }
+      element.style.display = "";
+      element.style.left = `${rect.x - GROUP_SELECTION_PADDING}px`;
+      element.style.top = `${rect.y - GROUP_SELECTION_PADDING}px`;
+      element.style.width = `${rect.width + GROUP_SELECTION_PADDING * 2}px`;
+      element.style.height = `${rect.height + GROUP_SELECTION_PADDING * 2}px`;
     },
-    destroy() { element.remove(); hitElement.remove(); },
+    destroy() { element.remove(); },
   };
 }
 

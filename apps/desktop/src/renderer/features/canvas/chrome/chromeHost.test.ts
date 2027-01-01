@@ -286,7 +286,17 @@ describe("CanvasSelectionMenu", () => {
       "Justify horizontally", "Justify vertically",
     ];
     for (const label of alignLabels) expect(menuItem(label), label).not.toBeNull();
-    expect(document.querySelectorAll('[role="menuitem"] svg')).toHaveLength(13);
+    const alignMenu = document.querySelector<HTMLElement>("[role='menu']")!;
+    expect(alignMenu.querySelectorAll('[role="menuitem"] svg')).toHaveLength(13);
+    const rows = Array.from(alignMenu.querySelectorAll("[role='menuitem'], [role='separator'], .h-px"))
+      .map((row) => (row.getAttribute("role") === "separator" || row.classList.contains("h-px") ? "---" : row.textContent?.trim()));
+    expect(rows).toEqual([
+      "Align left", "Align center", "Align right", "---",
+      "Align top", "Align middle", "Align bottom", "---",
+      "Arrange in a row", "Arrange in a column", "Arrange in a grid", "---",
+      "Distribute horizontal spacing", "Distribute vertical spacing", "---",
+      "Justify horizontally", "Justify vertically",
+    ]);
     expect(menuItem("Align center")?.querySelector("svg")).not.toBeNull();
     menuItem("Align center")!.click();
     expect(actions.onApplySelectionMode).toHaveBeenCalledWith("center", {});

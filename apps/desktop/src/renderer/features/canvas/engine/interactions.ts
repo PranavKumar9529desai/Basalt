@@ -6,7 +6,7 @@ import type { CanvasNodeRenderer } from "../render/nodeRenderer";
 import type { CanvasEdge, CanvasNode, Side } from "../types";
 import type { CanvasCamera } from "./camera";
 import { bboxContains, bboxIntersects, connectionExcludeIds, inferSide, nodeBBox, sideMidpoint, type Point } from "./geometry";
-import { captureSelectionRects, computeGroupResize, mountGroupSelection, selectedGroupRect, selectionNodeCount, type GroupSelectionHandle } from "./groupResize";
+import { captureSelectionRects, computeGroupResize, mountGroupSelection, pointInSelectedGroupBounds, selectedGroupRect, selectionNodeCount, type GroupSelectionHandle } from "./groupResize";
 import { asElement, CHROME_SELECTOR, collectDragIds, commitDuplicateNodes, computeDragMove, computeResizeRect, connectDraft, createDuplicateProxies, DRAG_THRESHOLD, findConnectionTarget, frameCancel, frameRequest, handleCanvasKeyDown, handleCanvasKeyUp, handleDragWithPan, isCanvasEditableTarget, modsOf, mountInteractionLayer, mountMarquee, mountMover, mountSnapGuides, pointOf, reconnectDraft, removeDuplicateProxies, resolveCanvasContextTarget, snapCandidatesFor, updateDuplicateProxies, type DragMods, type InteractionLayerHandle, type KeyboardContext, type MarqueeHandle, type MoverHandle, type Rect, type ResizeDirection, type SnapGuideHandle } from "./interactionLayer";
 import type { CanvasSceneStore } from "./sceneStore";
 
@@ -16,7 +16,7 @@ export interface CanvasInteractionDeps {
   wrapperEl: HTMLElement; worldEl?: HTMLElement; store: CanvasSceneStore; camera: CanvasCamera; nodeRenderer: CanvasNodeRenderer; edgeRenderer: CanvasEdgeRenderer;
   readOnly?: boolean; snapToGrid?: boolean; snapToObjects?: boolean;
   onSelectionChange?: (selection: ReadonlySet<string>) => void; onContextMenu?: (target: CanvasContextTarget, anchor: Point) => void;
-  onEdgeDrop?: (clientAnchor: Point, flowPos: Point, sourceNodeId: string, sourceSide: Side) => void;
+  onEdgeDrop?: (clientAnchor: Point, flowPos: Point, sourceNodeId: string, sourceSide: Side) => boolean | void;
   onAddTextCard?: (at: Point) => void; onAutoFitNode?: (nodeId: string, axis: "width" | "height") => void; createId?: (prefix: string) => string;
 }
 export interface CanvasInteractionOptions { readOnly?: boolean; snapToGrid?: boolean; snapToObjects?: boolean; }
@@ -288,10 +288,9 @@ export function createCanvasInteractions(initialDeps: CanvasInteractionDeps): Ca
         store.addEdge({ id: createId("edge"), fromNode: sourceId, fromSide: sourceSide, toNode: target.node.id, toSide: target.side });
         stopGesture();
       } else {
-        // Hand the ghost to the edge-drop menu; the menu settles it via
-        // clearConnectDraft on commit or dismiss.
-        deps.onEdgeDrop?.(pointOf(event), world, sourceId, sourceSide);
-        stopGesture(true);
+        applyConnectDraft(active);
+        const ghostOwnedByMenu = deps.onEdgeDrop?.(pointOf(event), world, sourceId, sourceSide) === true;
+        stopGesture(ghostOwnedByMenu);
       }
       return;
     }
@@ -394,11 +393,11 @@ export function createCanvasInteractions(initialDeps: CanvasInteractionDeps): Ca
       else if (direction) { const nodeId = resolveHoverNodeId(world); if (nodeId) startResizeGesture(e, nodeId, direction); }
       return;
     }
-    if (target.closest<HTMLElement>(".canvas-selection-hit")) { e.preventDefault(); startNodeGesture(e); return; }
     const nodeEl = target.closest<HTMLElement>(".canvas-node[data-node-id]");
     if (nodeEl?.dataset.nodeId) { e.preventDefault(); startNodeGesture(e, nodeEl.dataset.nodeId); return; }
     const edgeEl = target.closest<HTMLElement>("[data-edge-id]");
     if (edgeEl && !edgeEl.hasAttribute("data-draft-edge") && edgeEl.dataset.edgeId) { e.preventDefault(); startEdgeGesture(e, edgeEl.dataset.edgeId); return; }
+    if (!readOnly && pointInSelectedGroupBounds(store, selection, world)) { e.preventDefault(); startNodeGesture(e); return; }
     e.preventDefault(); startMarqueeGesture(e);
   };
   const onHoverMove = (event: Event): void => {

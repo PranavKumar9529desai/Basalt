@@ -69,9 +69,9 @@ describe("CanvasInteractionController marquee selection", () => {
     mouse("pointerup", window, client({ x: 310, y: 210 }));
     expect(new Set(controller.selection)).toEqual(new Set(["g", "a", "b"]));
 
-    mouse("pointerdown", world, client({ x: 200, y: 50 }));
-    mouse("pointermove", window, client({ x: 380, y: 250 }));
-    mouse("pointerup", window, client({ x: 380, y: 250 }));
+    mouse("pointerdown", world, client({ x: 380, y: 50 }));
+    mouse("pointermove", window, client({ x: 200, y: 250 }));
+    mouse("pointerup", window, client({ x: 200, y: 250 }));
     expect(controller.selection.has("g")).toBe(false);
     expect(controller.selection.has("b")).toBe(true);
   });
@@ -174,8 +174,8 @@ describe("CanvasInteractionController edge interactions", () => {
     expect(edgeRenderer.edgeContainerEl.querySelector("[data-draft-edge]")).toBeNull();
   });
 
-  it("connects on a target drop and reports empty drops to onEdgeDrop", () => {
-    const onEdgeDrop = vi.fn();
+  it("connects on a target drop and preserves the ghost when the edge-drop menu owns it", () => {
+    const onEdgeDrop = vi.fn(() => true);
     const { wrapper, store, client, edgeRenderer, controller } = setup(
       { nodes: [text("a", 0, 0), text("b", 300, 0)] },
       { onEdgeDrop },
@@ -205,6 +205,26 @@ describe("CanvasInteractionController edge interactions", () => {
       edgeRenderer.edgeContainerEl.querySelector("[data-draft-edge]"),
     ).not.toBeNull();
     controller.clearConnectDraft();
+    expect(
+      edgeRenderer.edgeContainerEl.querySelector("[data-draft-edge]"),
+    ).toBeNull();
+  });
+
+  it("clears the connect ghost when the edge-drop handoff declines ownership", () => {
+    const onEdgeDrop = vi.fn(() => false);
+    const { wrapper, client, edgeRenderer } = setup(
+      { nodes: [text("a", 0, 0)] },
+      { onEdgeDrop },
+    );
+    const point = wrapper.querySelector<HTMLElement>(
+      '.canvas-node-connection-point[data-side="right"]',
+    )!;
+    const drop = client({ x: 450, y: 300 });
+    mouse("pointerdown", point, client({ x: 100, y: 50 }));
+    mouse("pointermove", window, drop);
+    mouse("pointerup", window, drop);
+
+    expect(onEdgeDrop).toHaveBeenCalledOnce();
     expect(
       edgeRenderer.edgeContainerEl.querySelector("[data-draft-edge]"),
     ).toBeNull();

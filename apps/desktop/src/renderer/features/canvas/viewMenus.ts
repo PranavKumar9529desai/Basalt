@@ -8,7 +8,6 @@ import { FILE_SIZE, TEXT_SIZE } from "./lib/nodeKinds";
 import type { Side } from "./types";
 import type { CanvasActions } from "./viewActions";
 import type { CanvasTransfer } from "./viewTransfer";
-import type { CanvasEdgeConnection } from "./viewTypes";
 import type { CanvasPickers } from "./viewPickers";
 
 export interface CanvasMenuDeps {
@@ -29,7 +28,7 @@ export interface CanvasMenus {
     flowPos: Point,
     sourceNodeId: string,
     sourceSide: Side,
-  ): void;
+  ): boolean;
   showContext(target: CanvasContextTarget, anchor: Point): void;
   dismiss(): void;
 }
@@ -37,14 +36,12 @@ export interface CanvasMenus {
 export function createCanvasMenus(deps: CanvasMenuDeps): CanvasMenus {
   const { wrapperEl, pickers, openNote } = deps;
   let edgeMenu: CanvasMenuHandle | null = null;
-  let edgeDrop: { flowPos: Point; connection: CanvasEdgeConnection } | null =
-    null;
+  let edgeSeq = 0;
   let contextMenu: CanvasMenuHandle | null = null;
 
   const dismissEdge = (): void => {
     edgeMenu?.dismiss();
     edgeMenu = null;
-    edgeDrop = null;
   };
 
   const centeredAt = (flowPos: Point, size: { width: number; height: number }) => ({
@@ -54,17 +51,22 @@ export function createCanvasMenus(deps: CanvasMenuDeps): CanvasMenus {
 
   return {
     showEdgeDrop(clientAnchor, flowPos, sourceNodeId, sourceSide) {
-      if (deps.isReadOnly()) return;
-      dismissEdge();
+      if (deps.isReadOnly()) return false;
+      const token = ++edgeSeq;
+      const previousMenu = edgeMenu;
+      edgeMenu = null;
+      previousMenu?.dismiss();
+
       const rect = wrapperEl.getBoundingClientRect();
-      edgeDrop = { flowPos, connection: { sourceNodeId, sourceSide } };
-      const settle = (): void => deps.onSettleConnect?.();
+      const drop = { flowPos, connection: { sourceNodeId, sourceSide } };
+      const settle = (): void => {
+        if (token === edgeSeq) deps.onSettleConnect?.();
+      };
       edgeMenu = deps.chrome().showEdgeDropMenu(
         { x: clientAnchor.x - rect.left, y: clientAnchor.y - rect.top },
         {
           onAddCard: () => {
-            const drop = edgeDrop;
-            if (!drop) return;
+            if (token !== edgeSeq) return;
             deps
               .actions()
               .addConnectedText(
@@ -74,8 +76,7 @@ export function createCanvasMenus(deps: CanvasMenuDeps): CanvasMenus {
             settle();
           },
           onAddNote: () => {
-            const drop = edgeDrop;
-            if (!drop) return;
+            if (token !== edgeSeq) return;
             pickers.openNote({
               at: centeredAt(drop.flowPos, FILE_SIZE.file),
               connection: drop.connection,
@@ -83,8 +84,7 @@ export function createCanvasMenus(deps: CanvasMenuDeps): CanvasMenus {
             settle();
           },
           onAddMedia: () => {
-            const drop = edgeDrop;
-            if (!drop) return;
+            if (token !== edgeSeq) return;
             pickers.openAsset({
               at: centeredAt(drop.flowPos, FILE_SIZE.file),
               connection: drop.connection,
@@ -92,12 +92,13 @@ export function createCanvasMenus(deps: CanvasMenuDeps): CanvasMenus {
             settle();
           },
           onDismiss: () => {
+            if (token !== edgeSeq) return;
             edgeMenu = null;
-            edgeDrop = null;
             settle();
           },
         },
       );
+      return true;
     },
     showContext(target, anchor) {
       contextMenu?.dismiss();
@@ -124,7 +125,9 @@ export function createCanvasMenus(deps: CanvasMenuDeps): CanvasMenus {
       });
     },
     dismiss() {
+      edgeSeq += 1;
       dismissEdge();
+      deps.onSettleConnect?.();
       contextMenu?.dismiss();
       contextMenu = null;
     },

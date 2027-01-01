@@ -110,19 +110,6 @@
   pointer-events: auto;
 }
 
-.canvas-selection-hit {
-  position: absolute;
-  z-index: -1;
-  pointer-events: auto;
-  border-radius: var(--sat-radius-sm);
-  cursor: grab;
-  touch-action: none;
-}
-
-.canvas-wrapper:not(.mod-readonly) .canvas-selection-hit:active {
-  cursor: grabbing;
-}
-
 .canvas-marquee {
   position: absolute;
   z-index: 6;

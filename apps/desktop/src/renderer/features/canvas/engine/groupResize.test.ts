@@ -150,17 +150,14 @@ describe("Canvas group selection overlay", () => {
   });
 
   it("drags the whole selection from an empty point inside the group box", () => {
-    const { wrapper, world, store, controller, client } = setup(twoNodes());
+    const { wrapper, store, controller, client } = setup(twoNodes());
     key(wrapper, { key: "a", ctrlKey: true });
-    const hit = world.querySelector<HTMLElement>(".canvas-selection-hit")!;
-    expect(hit).not.toBeNull();
-    expect(hit.style.display).toBe("");
 
-    mouse("pointerdown", hit, client({ x: 150, y: 50 }));
+    mouse("pointerdown", wrapper, client({ x: 150, y: 50 }));
     mouse("pointerup", window, client({ x: 150, y: 50 }));
     expect([...controller.selection].sort()).toEqual(["a", "b"]);
 
-    mouse("pointerdown", hit, client({ x: 150, y: 50 }));
+    mouse("pointerdown", wrapper, client({ x: 150, y: 50 }));
     mouse("pointermove", window, client({ x: 180, y: 70 }));
     mouse("pointerup", window, client({ x: 180, y: 70 }));
 
@@ -172,10 +169,8 @@ describe("Canvas group selection overlay", () => {
     const { controller, wrapper } = setup(twoNodes());
     key(wrapper, { key: "a", ctrlKey: true });
     expect(wrapper.querySelector(".canvas-selection.mod-group-selection")).not.toBeNull();
-    expect(wrapper.querySelector(".canvas-selection-hit")).not.toBeNull();
     controller.destroy();
     expect(wrapper.querySelector(".canvas-selection.mod-group-selection")).toBeNull();
-    expect(wrapper.querySelector(".canvas-selection-hit")).toBeNull();
   });
 });
 
