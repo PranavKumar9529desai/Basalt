@@ -180,13 +180,13 @@ every colour from the lightness ladder in `palette/ladder.ts` (ADR-001):
 }
 ```
 
-39 themes ship: Basalt's own dark/light baselines, the custom Basalt logo dark
-theme, plus curated ports (Catppuccin, Gruvbox, Nord, Kanagawa, Ayu, Everforest,
-Horizon, Solarized, Tokyo Night, Obsidian community themes, …). The build emits one
-`[data-theme="<id>"]` block per theme carrying only the derived overrides —
-switching themes is a single `data-theme` attribute change on `<html>`, with no
-React re-render. `ThemeProvider` reads the stored theme / system `color-scheme`
-at module load so the first paint is already themed.
+11 curated themes ship: seven dark (Basalt, Amoled, Espresso, Graphite, Modus,
+Slate, Vercel) and four light (Alabaster, Ink, Paper, Stone). Legacy port seeds
+live in `packages/theme/themes-archive/` and are not part of the shipped picker.
+The build emits one `[data-theme="<id>"]` block per theme carrying only the
+derived overrides — switching themes is a single `data-theme` attribute change
+on `<html>`, with no React re-render. `ThemeProvider` reads the stored theme /
+system `color-scheme` at module load so the first paint is already themed.
 
 > **Theme attribute goes on `<html>`.** Derived roles are aliases declared on
 > `:root`, and a custom property's computed value is substituted where it is

@@ -85,12 +85,12 @@ Obsidian core already includes Canvas, Bases, Templates, Daily Notes, Bookmarks,
 
 | Editor & workspace | Knowledge graph |
 | :---: | :---: |
-| <img src="docs/screenshots/workspace.png" alt="Basalt split workspace with frontmatter properties and live preview"> | <img src="docs/screenshots/graph.png" alt="Basalt WebGL2 knowledge graph with filter controls"> |
-| *Frontmatter properties and live preview in a split workspace* | *Notes laid out in WebGL2 with live filters* |
+| <img src="docs/screenshots/workspace.png" alt="Basalt split workspace with frontmatter properties and live preview"> | <img src="docs/screenshots/graph.png" alt="Basalt WebGL2 knowledge graph over the showcase vault"> |
+| *Frontmatter properties and live preview in a split workspace* | *Notes laid out by the native Rust force layout in WebGL2* |
 
 | Search with rendered preview | Bases — table view |
 | :---: | :---: |
-| <img src="docs/screenshots/search.png" alt="Basalt search modal with query results and a rendered note preview beside them"> | <img src="docs/screenshots/bases.png" alt="Basalt Bases table view with properties, filters and summaries"> |
+| <img src="docs/screenshots/search.png" alt="Basalt search modal with query results and a rendered note preview beside them"> | <img src="docs/screenshots/bases.png" alt="Basalt Bases table view over Markdown notes with status, area, priority, progress and tags"> |
 | *Full-text hits on the left, a full reading-mode preview on the right* | *Native `.base` table over Markdown/YAML — no database file* |
 
 | Kanban board | Full event Calendar |
@@ -99,17 +99,17 @@ Obsidian core already includes Canvas, Bases, Templates, Daily Notes, Bookmarks,
 | *`.kanban.md` board with Obsidian-format files* | *Native event Calendar: Month / Week / Day / Events views, week numbers, Done and New* |
 
 <details>
-<summary><strong>Theme gallery</strong> — 39 themes, same vault, one attribute change</summary>
+<summary><strong>Theme gallery</strong> — 11 themes, same vault, one attribute change</summary>
 
-| Catppuccin Mocha | Tokyo Night | Obsidian Baseline |
+| Basalt | Amoled | Paper |
 | :---: | :---: | :---: |
-| <img src="docs/theme-matrix/catppuccin-mocha.png" alt="Catppuccin Mocha theme"> | <img src="docs/theme-matrix/tokyo-night-light.png" alt="Tokyo Night Light theme"> | <img src="docs/theme-matrix/obsidian-baseline-dark.png" alt="Obsidian baseline dark theme"> |
+| <img src="docs/theme-matrix/dark.png" alt="Basalt dark theme"> | <img src="docs/theme-matrix/amoled.png" alt="Amoled OLED dark theme"> | <img src="docs/theme-matrix/paper.png" alt="Paper light theme"> |
 
 Full matrix: [`docs/theme-matrix/`](docs/theme-matrix). Themes are generated from an OKLCH seed engine with build-time contrast and surface-depth gates ([theme docs](packages/theme/README.md)).
 
 </details>
 
-Screenshots are reproducible from an isolated dev instance with [`readme-shots.ts`](scripts/agent/scenarios/readme-shots.ts) and [`readme-tour-shots.ts`](scripts/agent/scenarios/readme-tour-shots.ts).
+Product screenshots are shared with the landing site under [`apps/web/public/screenshots/`](apps/web/public/screenshots); the theme gallery is captured from an isolated dev instance with `bun run theme:matrix`.
 
 ---
 
@@ -120,7 +120,7 @@ Screenshots are reproducible from an isolated dev instance with [`readme-shots.t
 | **Editor & writing** | One CodeMirror 6 renderer for live preview, reading, source, search preview and PDF export. Single-pass syntax work, frontmatter Properties, tables, callouts, footnotes, math, Mermaid, note embeds, Find & Replace, spellcheck. |
 | **Graph** | Rust force layout + WebGL2 GPU renderer; global and local graphs, tag/property/folder filters, color groups, orphans, directional arrows, drag physics. Designed for 25k-node vaults (ADR-0148; final verification archive pending). |
 | **Workspace** | Recursive splits, tabs, stacked tabs, side docks, workspace presets (default / writing / review / split), 233-command palette, Quick Switcher, bookmarks, recents, file recovery. |
-| **Themes & input** | 39 themes from an OKLCH seed engine with contrast and depth gates; live switching with no remount; theme-matched drawing canvas; Markdown/HTML/asset/widget paste pipeline; reusable property and attachment policies. |
+| **Themes & input** | 11 themes from an OKLCH seed engine with contrast and depth gates; live switching with no remount; theme-matched drawing canvas; Markdown/HTML/asset/widget paste pipeline; reusable property and attachment policies. |
 | **Verification tooling** | Reproducible benchmark surfaces, paired scorecards and an agent inspection layer built into dev/bench builds — the evidence behind the claims here. |
 
 ---
