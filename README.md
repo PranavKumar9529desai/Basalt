@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/branding/basalt-banner.png" alt="Basalt — Obsidian-first, local-first Markdown workspace" width="100%">
+  <img src="assets/branding/basalt-logo-transparent.png" alt="Basalt — Obsidian-first, local-first Markdown workspace" width="100%">
 </p>
 
 <p align="center">
