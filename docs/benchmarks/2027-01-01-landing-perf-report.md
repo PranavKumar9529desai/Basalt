@@ -52,6 +52,24 @@ Additional 25k observations:
 
 Obsidian index nav clocks for the smaller vaults: 1k `3,002.2–3,247.3 ms`, 5k `5,481.2–5,699.7 ms`; layout wall clocks: 1k `2,741.6–3,352.4 ms`, 5k `2,678.4–2,974.8 ms`.
 
+### Derived ratios shown on the landing page
+
+Computed from the medians and min–max ranges above (`obsidian median ÷ basalt median`; floor is `obsidian min ÷ basalt max`, i.e. slowest Basalt run vs fastest Obsidian run). Lower is better for time and memory.
+
+| Vault | Metric | Median ratio | Worst-case floor |
+| --- | --- | ---: | ---: |
+| 1k — 621 notes | Interactive layout | 5.4× faster | 4.7× |
+| 1k — 621 notes | First full index | 5.5× faster | 5.4× |
+| 1k — 621 notes | Post-index PSS | 1.02× less (displayed as parity) | 1.02× |
+| 5k — 5,000 notes | Interactive layout | 5.1× faster | 4.0× |
+| 5k — 5,000 notes | First full index | 9.0× faster | 8.2× |
+| 5k — 5,000 notes | Post-index PSS | 1.3× less | 1.25× |
+| 25k — 25,039 notes | Interactive layout | 7.3× faster | 4.2× |
+| 25k — 25,039 notes | First full index | 11.2× faster | 9.7× |
+| 25k — 25,039 notes | Post-index PSS | 2.6× less | 2.6× |
+
+Memory growth from 621 to 25,039 notes (40× more notes): Basalt median `517 → 577 MB` (`+12%`), Obsidian median `530 → 1,515 MB` (`+186%`).
+
 ## Rust engine benchmarks (archived release runs, 25,039-note vault)
 
 From [`2026-12-30-rust-sota-705-report.md`](./2026-12-30-rust-sota-705-report.md) and [`2026-12-30-rust-sota-694-report.md`](./2026-12-30-rust-sota-694-report.md), release build on the same vault:

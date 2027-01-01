@@ -3,19 +3,148 @@ import "../../styles/act-engine.css";
 import {
   ENGINE_COLD_ROWS,
   ENGINE_WARM_ROWS,
-  OBSIDIAN_COMPARISON,
   OPEN_FORMATS,
-  SCALING_ROWS,
+  PARITY_RATIO_THRESHOLD,
+  PRIMARY_TIER_ID,
   SPEED_METRICS,
-  type BenchmarkFigure,
+  SPEED_TIERS,
+  type BenchmarkRange,
+  type SpeedMeasurement,
+  type SpeedMetricId,
 } from "../../data/acts";
 import { SITE } from "../../data/site";
 
-function barStyle(figure: BenchmarkFigure, rowMax: number): string {
-  const start = (figure.min / rowMax) * 100;
-  const end = (figure.max / rowMax) * 100;
-  return `--bar-start: ${start.toFixed(2)}; --bar-end: ${end.toFixed(2)};`;
+const HERO_LABELS: Record<SpeedMetricId, string> = {
+  startup: "faster to interactive",
+  index: "faster to full index",
+  memory: "less memory",
+};
+
+function formatNumber(value: number): string {
+  return Math.round(value).toLocaleString("en-US");
 }
+
+function formatRatio(value: number): string {
+  return value >= 1.2 ? value.toFixed(1) : value.toFixed(2);
+}
+
+function niceAxisMax(value: number): number {
+  const exponent = Math.floor(Math.log10(value));
+  const magnitude = 10 ** exponent;
+  const normalized = value / magnitude;
+  const steps = [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10];
+  const nice = steps.find((step) => step >= normalized) ?? 10;
+  return nice * magnitude;
+}
+
+function axisTicks(max: number) {
+  return [0, 0.25, 0.5, 0.75, 1].map((fraction) => ({
+    pct: fraction * 100,
+    label: formatNumber(max * fraction),
+  }));
+}
+
+function medianRatio(measurement: SpeedMeasurement): number {
+  return measurement.obsidian.median / measurement.basalt.median;
+}
+
+function floorRatio(measurement: SpeedMeasurement): number {
+  return measurement.obsidian.min / measurement.basalt.max;
+}
+
+function isMemoryParity(measurement: SpeedMeasurement): boolean {
+  return medianRatio(measurement) < PARITY_RATIO_THRESHOLD;
+}
+
+function barVars(range: BenchmarkRange, axisMax: number): string {
+  const bandStart = (range.min / axisMax) * 100;
+  const bandWidth = ((range.max - range.min) / axisMax) * 100;
+  const fill = (range.median / axisMax) * 100;
+  return [
+    `--band-start: ${bandStart.toFixed(2)}%`,
+    `--band-width: ${bandWidth.toFixed(2)}%`,
+    `--fill: ${fill.toFixed(2)}%`,
+  ].join("; ");
+}
+
+const primaryTier =
+  SPEED_TIERS.find((tier) => tier.id === PRIMARY_TIER_ID) ??
+  SPEED_TIERS[SPEED_TIERS.length - 1];
+const defaultTierIndex = Math.max(
+  0,
+  SPEED_TIERS.findIndex((tier) => tier.id === primaryTier.id),
+);
+const primaryCharts = SPEED_METRICS.map((metric) => {
+  const measurement = primaryTier.measurements[metric.id];
+  const ratio = medianRatio(measurement);
+  const floor = floorRatio(measurement);
+  return {
+    metric,
+    measurement,
+    ratio,
+    floor,
+    label: HERO_LABELS[metric.id],
+    basaltWidth: (measurement.basalt.median / measurement.obsidian.median) * 100,
+  };
+});
+const primaryFloors = primaryCharts.map((chart) => formatRatio(chart.floor));
+
+const tierViews = SPEED_TIERS.map((tier) => {
+  const charts = SPEED_METRICS.map((metric) => {
+    const measurement = tier.measurements[metric.id];
+    const axisMax = niceAxisMax(
+      Math.max(measurement.basalt.max, measurement.obsidian.max),
+    );
+    return {
+      metric,
+      measurement,
+      axisMax,
+      ticks: axisTicks(axisMax),
+      ratio: medianRatio(measurement),
+      floor: floorRatio(measurement),
+      parity: metric.id === "memory" && isMemoryParity(measurement),
+    };
+  });
+
+  const startupRatio = formatRatio(medianRatio(tier.measurements.startup));
+  const indexRatio = formatRatio(medianRatio(tier.measurements.index));
+  const memoryMeasurement = tier.measurements.memory;
+  const memoryRatio = formatRatio(medianRatio(memoryMeasurement));
+  const memoryParity = isMemoryParity(memoryMeasurement);
+  const memoryDifference = formatNumber(
+    memoryMeasurement.obsidian.median - memoryMeasurement.basalt.median,
+  );
+
+  const takeaway = memoryParity
+    ? `At ${tier.notes}, Basalt opens ${startupRatio}× faster and indexes ${indexRatio}× faster. Memory is at parity: ${formatNumber(memoryMeasurement.basalt.median)} MB vs ${formatNumber(memoryMeasurement.obsidian.median)} MB.`
+    : `At ${tier.notes}, Basalt opens ${startupRatio}× faster, indexes ${indexRatio}× faster, and uses ${memoryRatio}× less memory${tier.id === "large" ? ` — about ${memoryDifference} MB less` : ""}.`;
+
+  return { tier, charts, takeaway };
+});
+
+const scaleGroups = SPEED_TIERS.map((tier) => ({
+  tier,
+  measurement: tier.measurements.memory,
+}));
+const scaleAxisMax = niceAxisMax(
+  Math.max(
+    ...scaleGroups.map((group) =>
+      Math.max(group.measurement.basalt.max, group.measurement.obsidian.max),
+    ),
+  ),
+);
+const scaleTicks = axisTicks(scaleAxisMax);
+const firstTier = SPEED_TIERS[0];
+const lastTier = SPEED_TIERS[SPEED_TIERS.length - 1];
+const smallMemory = firstTier.measurements.memory;
+const largeMemory = lastTier.measurements.memory;
+const basaltMemoryGrowth = Math.round(
+  (largeMemory.basalt.median / smallMemory.basalt.median - 1) * 100,
+);
+const obsidianMemoryGrowth = Math.round(
+  (largeMemory.obsidian.median / smallMemory.obsidian.median - 1) * 100,
+);
+const vaultGrowth = Math.round(lastTier.notesCount / firstTier.notesCount);
 ---
 
 <section
@@ -23,20 +152,21 @@ function barStyle(figure: BenchmarkFigure, rowMax: number): string {
   class="web-section act-speed"
   aria-labelledby="speed-heading"
   data-speed-root
+  data-speed-default-tier={primaryTier.id}
 >
   <div class="web-container">
     <header class="speed-header" data-speed-header>
       <h2 id="speed-heading" class="web-section-title">
-        Fast at 25 notes.<br />Still fast at 25,000.
+        Same notes.<br />Up to 11× faster.
       </h2>
       <p class="web-lead">
-        Same Linux laptop, three vaults: 621, 5,000, and 25,039 notes. On the 25,039-note vault,
-        Basalt reaches an interactive workspace in 292–623 ms and finishes its first full index in
-        2,595–2,980 ms.
+        Same laptop, same vault, measured in both apps. On 25,039 notes, Basalt reaches an
+        interactive workspace 7.3× faster, finishes its first full index 11.2× faster, and uses
+        2.6× less memory than Obsidian 1.16.2.
       </p>
     </header>
 
-    <div class="speed-metrics-wrap">
+    <div class="speed-claims-wrap">
       <svg
         class="speed-rule speed-rule--primary"
         viewBox="0 0 1000 4"
@@ -61,12 +191,6 @@ function barStyle(figure: BenchmarkFigure, rowMax: number): string {
         <path
           class="speed-rule__tick"
           data-speed-draw="tick"
-          d="M0 0V4"
-          vector-effect="non-scaling-stroke"
-        />
-        <path
-          class="speed-rule__tick"
-          data-speed-draw="tick"
           d="M333.3 0V4"
           vector-effect="non-scaling-stroke"
         />
@@ -78,227 +202,190 @@ function barStyle(figure: BenchmarkFigure, rowMax: number): string {
         />
       </svg>
 
-      <ul class="speed-metrics" role="list" data-speed-metrics>
-        {SPEED_METRICS.map((metric) => (
-          <li class="speed-metric" data-speed-metric>
-            <div class="speed-metric__figure">
-              <span class="speed-sr-only">
-                {metric.value}
-                {metric.unit ? ` ${metric.unit}` : ""}
-              </span>
+      <ul class="speed-claims" role="list" data-speed-claims>
+        {primaryCharts.map((chart) => (
+          <li class="speed-claim" data-speed-metric>
+            <p class="speed-claim__ratio" aria-hidden="true">
               <span
-                class="speed-metric__value"
-                aria-hidden="true"
+                class="speed-claim__ratio-number"
                 data-speed-counter
-                data-final={metric.value}
+                data-final={formatRatio(chart.ratio)}
               >
-                {metric.value}
+                {formatRatio(chart.ratio)}
               </span>
-              {metric.unit && (
-                <span class="speed-metric__unit" aria-hidden="true">
-                  {metric.unit}
-                </span>
-              )}
+              <span class="speed-claim__ratio-x">×</span>
+            </p>
+            <span class="speed-sr-only">
+              {formatRatio(chart.ratio)} times {chart.label}: {formatNumber(chart.measurement.basalt.median)}
+              {" "}
+              {chart.metric.unit} versus Obsidian {formatNumber(chart.measurement.obsidian.median)}
+              {" "}
+              {chart.metric.unit} median.
+            </span>
+            <h3 class="speed-claim__label">{chart.label}</h3>
+            <p class="speed-claim__detail">
+              {formatNumber(chart.measurement.basalt.median)} {chart.metric.unit} vs{" "}
+              {formatNumber(chart.measurement.obsidian.median)} {chart.metric.unit} median
+            </p>
+            <div class="speed-claim__bars" aria-hidden="true">
+              <span
+                class="speed-claim__bar speed-claim__bar--basalt"
+                style={`--claim-width: ${chart.basaltWidth.toFixed(1)}%`}
+              />
+              <span
+                class="speed-claim__bar speed-claim__bar--obsidian"
+                style="--claim-width: 100%"
+              />
             </div>
-            <h3 class="speed-metric__label">{metric.label}</h3>
-            <p class="speed-metric__detail">{metric.detail}</p>
           </li>
         ))}
       </ul>
+
+      <p class="speed-claims__foot">
+        On the 25,039-note vault, the slowest Basalt run still beat the fastest Obsidian run by
+        {primaryFloors[0]}× to interactive, {primaryFloors[1]}× to index, and {primaryFloors[2]}×
+        in memory. Bars show medians; bands show the full observed range.
+      </p>
     </div>
 
-    <div class="speed-panel speed-panel--compare" data-speed-panel>
-      <div class="speed-panel__head">
-        <h3 class="speed-panel__title">Obsidian 1.16.2, measured on the same vault.</h3>
+    <div class="speed-tiers-wrap" data-speed-tiers>
+      <div class="speed-tiers__head">
+        <h3 class="speed-panel__title">Three vaults. One pattern.</h3>
         <p class="speed-panel__meta">
-          Same 25,039 notes · same Excalidraw plugin · same machine · lower is better
+          Basalt vs Obsidian 1.16.2 · medians with min–max bands · lower is better
         </p>
       </div>
 
-      <div class="speed-compare" data-speed-table>
-        <table class="speed-table speed-table--compare">
-          <caption class="speed-sr-only">
-            Startup, first full index, and post-index memory comparison between Basalt and
-            Obsidian 1.16.2 on the same 25,039-note vault.
-          </caption>
-          <thead>
-            <tr>
-              <th scope="col">Workload</th>
-              <th scope="col" class="speed-col--basalt">Basalt</th>
-              <th scope="col" class="speed-col--obsidian">Obsidian 1.16.2</th>
-            </tr>
-          </thead>
-          <tbody>
-            {OBSIDIAN_COMPARISON.map((row) => {
-              const rowMax = Math.max(row.basalt.max, row.obsidian.max);
-              return (
-                <tr data-speed-row>
-                  <th scope="row" class="speed-row__label-cell">
-                    <p class="speed-row__label">{row.label}</p>
-                    <p class="speed-row__detail">{row.detail}</p>
-                  </th>
-                  <td class="speed-col--basalt" data-label="Basalt">
-                    <div class="speed-value">
-                      <div class="speed-value__figure">
-                        <span class="speed-value__number">{row.basalt.display}</span>
-                        <span class="speed-value__unit">{row.basalt.unit}</span>
-                      </div>
-                      <p class="speed-value__note">{row.basalt.note}</p>
-                      <div class="speed-value__track" aria-hidden="true">
-                        <span
-                          class="speed-value__range"
-                          data-speed-bar
-                          style={barStyle(row.basalt, rowMax)}
-                        />
-                      </div>
-                    </div>
-                  </td>
-                  <td class="speed-col--obsidian" data-label="Obsidian 1.16.2">
-                    <div class="speed-value">
-                      <div class="speed-value__figure">
-                        <span class="speed-value__number">{row.obsidian.display}</span>
-                        <span class="speed-value__unit">{row.obsidian.unit}</span>
-                      </div>
-                      <p class="speed-value__note">{row.obsidian.note}</p>
-                      <div class="speed-value__track" aria-hidden="true">
-                        <span
-                          class="speed-value__range"
-                          data-speed-bar
-                          style={barStyle(row.obsidian, rowMax)}
-                        />
-                      </div>
-                    </div>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+      <div class="speed-tabs" role="tablist" aria-label="Choose a vault size" data-speed-tabs>
+        {tierViews.map(({ tier }, index) => (
+          <button
+            type="button"
+            class:list={["speed-tab", index === defaultTierIndex && "is-active"]}
+            id={`speed-tab-${tier.id}`}
+            role="tab"
+            aria-selected={index === defaultTierIndex ? "true" : "false"}
+            aria-controls={`speed-panel-${tier.id}`}
+            tabindex={index === defaultTierIndex ? 0 : -1}
+            data-speed-tab={tier.id}
+            data-speed-tab-index={index}
+          >
+            <span class="speed-tab__label">{tier.label} vault</span>
+            <span class="speed-tab__notes">{tier.notes}</span>
+            {index === defaultTierIndex && (
+              <span class="speed-tab__indicator" data-speed-tab-indicator aria-hidden="true" />
+            )}
+          </button>
+        ))}
       </div>
 
-      <p class="speed-compare__note">
-        Removing the Excalidraw plugin did not narrow the gap: Obsidian restricted mode measured
-        2,871 ms to layout and 33,011 ms to finish indexing on the same vault.
-      </p>
+      <div class="speed-tier-panels">
+        {tierViews.map(({ tier, charts, takeaway }, index) => (
+          <div
+            class="speed-tier-panel"
+            id={`speed-panel-${tier.id}`}
+            role="tabpanel"
+            aria-labelledby={`speed-tab-${tier.id}`}
+            data-speed-tier-panel={tier.id}
+            hidden={index !== defaultTierIndex}
+          >
+            <div class="speed-tier-panel__head" data-speed-rise>
+              <h3 class="speed-tier-panel__title">
+                {tier.label} vault · {tier.notes}
+              </h3>
+              <p class="speed-tier-panel__detail">{tier.detail}</p>
+            </div>
+
+            <div class="speed-charts">
+              {charts.map((chart) => (
+                <figure class="speed-chart" data-speed-rise>
+                  <figcaption class="speed-chart__head">
+                    <div class="speed-chart__copy">
+                      <h4 class="speed-chart__title">{chart.metric.title}</h4>
+                      <p class="speed-chart__desc">{chart.metric.detail}</p>
+                    </div>
+                    <div
+                      class:list={[
+                        "speed-badge",
+                        chart.parity && "speed-badge--parity",
+                      ]}
+                    >
+                      <span class="speed-badge__ratio">
+                        {chart.parity ? "≈ same" : `${formatRatio(chart.ratio)}×`}
+                      </span>
+                      <span class="speed-badge__word">
+                        {chart.parity ? "memory on small vaults" : chart.metric.ratioWord}
+                      </span>
+                      <span class="speed-badge__floor">
+                        {chart.parity
+                          ? `${formatRatio(chart.floor)}× lower at best`
+                          : `worst case ${formatRatio(chart.floor)}×`}
+                      </span>
+                    </div>
+                  </figcaption>
+
+                  <div class="speed-chart__plot">
+                    {(["basalt", "obsidian"] as const).map((key) => {
+                      const range = chart.measurement[key];
+                      const label = key === "basalt" ? "Basalt" : "Obsidian";
+                      return (
+                        <div
+                          class:list={["speed-bar", `speed-bar--${key}`]}
+                          style={barVars(range, chart.axisMax)}
+                        >
+                          <span class="speed-bar__name">{label}</span>
+                  <div class="speed-bar__track" aria-hidden="true">
+                    <span class="speed-bar__band" data-speed-band />
+                    <span class="speed-bar__fill" data-speed-fill />
+                  </div>
+                          <div class="speed-bar__value">
+                            <span class="speed-bar__median">
+                              {formatNumber(range.median)}{" "}
+                              <span class="speed-bar__unit">{chart.metric.unit}</span>
+                            </span>
+                            <span class="speed-bar__range">
+                              {formatNumber(range.min)}–{formatNumber(range.max)} range
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+
+                    <div class="speed-axis" aria-hidden="true">
+                      <span />
+                      <div class="speed-axis__ticks">
+                        {chart.ticks.map((tick) => (
+                          <span
+                            class="speed-axis__tick"
+                            style={`--tick: ${tick.pct.toFixed(1)}%`}
+                          >
+                            {tick.label}
+                          </span>
+                        ))}
+                      </div>
+                      <span />
+                    </div>
+                  </div>
+                </figure>
+              ))}
+            </div>
+
+            <p class="speed-tier-panel__takeaway" data-speed-rise>
+              {takeaway}
+            </p>
+          </div>
+        ))}
+      </div>
     </div>
 
     <div class="speed-panel speed-panel--scale" data-speed-panel>
-      <div class="speed-panel__head">
-        <h3 class="speed-panel__title">From 621 to 25,039 notes.</h3>
-        <p class="speed-panel__meta">
-          Same laptop · each vault measured in both apps · lower is better
-        </p>
-      </div>
-
-      <div class="speed-scale" data-speed-table>
-        <table class="speed-table speed-table--scale">
-          <caption class="speed-sr-only">
-            Startup, first full index, and post-index memory for Basalt and Obsidian 1.16.2 across
-            three vault sizes: 621, 5,000, and 25,039 notes.
-          </caption>
-          <thead>
-            <tr>
-              <th scope="col">Vault</th>
-              <th scope="col" class="speed-col--basalt">Basalt interactive</th>
-              <th scope="col" class="speed-col--obsidian">Obsidian interactive</th>
-              <th scope="col" class="speed-col--basalt">Basalt first index</th>
-              <th scope="col" class="speed-col--obsidian">Obsidian first index</th>
-            </tr>
-          </thead>
-          <tbody>
-            {SCALING_ROWS.map((row) => (
-              <tr data-speed-row>
-                <th scope="row" class="speed-scale__vault-cell">
-                  <p class="speed-row__label">{row.title}</p>
-                  <p class="speed-row__detail">{row.detail}</p>
-                </th>
-                <td data-label="Basalt interactive">
-                  <div class="speed-scale__value">
-                    <span class="speed-scale__figure">{row.basaltStartup.display}</span>
-                    <span class="speed-scale__note">{row.basaltStartup.note}</span>
-                  </div>
-                </td>
-                <td data-label="Obsidian interactive">
-                  <div class="speed-scale__value speed-scale__value--obsidian">
-                    <span class="speed-scale__figure">{row.obsidianStartup.display}</span>
-                    <span class="speed-scale__note">{row.obsidianStartup.note}</span>
-                  </div>
-                </td>
-                <td data-label="Basalt first index">
-                  <div class="speed-scale__value">
-                    <span class="speed-scale__figure">{row.basaltIndex.display}</span>
-                    <span class="speed-scale__note">{row.basaltIndex.note}</span>
-                  </div>
-                </td>
-                <td data-label="Obsidian first index">
-                  <div class="speed-scale__value speed-scale__value--obsidian">
-                    <span class="speed-scale__figure">{row.obsidianIndex.display}</span>
-                    <span class="speed-scale__note">{row.obsidianIndex.note}</span>
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      <p class="speed-compare__note">
-        1k vault: the existing 621-note Obsidian vault with 684 files and its 11 community plugins.
-        5k vault: deterministic 5,000-note fixture with the Excalidraw plugin. 25k vault: the
-        25,039-note benchmark vault with the Excalidraw plugin. Full runs are in the archive.
-      </p>
-    </div>
-
-    <div class="speed-panel speed-panel--engine" data-speed-panel>
-      <div class="speed-panel__head">
-        <h3 class="speed-panel__title">Inside the Rust engine.</h3>
-        <p class="speed-panel__meta">
-          25,039 notes · 138.2 MB Markdown · 25,247 nodes · 362,946 edges
-        </p>
-      </div>
-
-      <div class="speed-engine">
-        <div class="speed-engine__col" data-speed-table>
-          <h4 class="speed-engine__title">Cold index</h4>
-          <table class="speed-table speed-table--engine">
-            <caption class="speed-sr-only">Cold index workloads on 25,039 notes</caption>
-            <tbody>
-              {ENGINE_COLD_ROWS.map((row) => (
-                <tr data-speed-row>
-                  <th scope="row" class="speed-engine__metric">{row.label}</th>
-                  <td class="speed-engine__value">{row.value}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-
-        <div class="speed-engine__col" data-speed-table>
-          <h4 class="speed-engine__title">Warm &amp; interactive</h4>
-          <table class="speed-table speed-table--engine">
-            <caption class="speed-sr-only">Warm and interactive workloads on 25,039 notes</caption>
-            <tbody>
-              {ENGINE_WARM_ROWS.map((row) => (
-                <tr data-speed-row>
-                  <th scope="row" class="speed-engine__metric">{row.label}</th>
-                  <td class="speed-engine__value">{row.value}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-
-    <div class="speed-method" data-speed-panel>
       <svg
-        class="speed-rule speed-rule--method"
+        class="speed-rule speed-rule--scale"
         viewBox="0 0 1000 4"
         preserveAspectRatio="none"
         height="4"
         aria-hidden="true"
         focusable="false"
-        data-speed-rule="method"
+        data-speed-rule="scale"
       >
         <path
           class="speed-rule__line"
@@ -308,50 +395,178 @@ function barStyle(figure: BenchmarkFigure, rowMax: number): string {
         />
       </svg>
 
-      <div class="speed-method__grid">
-        <div class="speed-method__col">
-          <h3 class="speed-method__title">How these numbers were measured.</h3>
-          <p class="speed-method__text">
-            One Linux x86_64 laptop (16 threads, NVIDIA RTX 2050, X11), three vaults: the existing
-            621-note vault (684 files, 16.6 MB), a 5,000-note deterministic fixture (1.0 MB), and
-            the 25,039-note benchmark vault (138.2 MB Markdown). Basalt v0.12.0
-            (<code>8bb8adba7</code>, packaged production build); Obsidian 1.16.2 with each vault's
-            existing community plugins (11 on the 1k vault, Excalidraw on the 5k and 25k vaults).
-            Cold runs use a fresh isolated profile and cache each time; the OS file cache stays
-            warm. Ranges are min–max across repeated runs; lower is better.
-          </p>
+      <div class="speed-panel__head">
+        <h3 class="speed-panel__title">Memory stays flat as the vault grows.</h3>
+        <p class="speed-panel__meta">
+          Post-index PSS · medians with observed ranges · lower is better
+        </p>
+      </div>
+
+      <div class="speed-scale">
+        <div class="speed-legend">
+          <div class="speed-legend__item speed-legend__item--basalt">
+            <span class="speed-legend__swatch" aria-hidden="true" />
+            <span class="speed-legend__name">Basalt</span>
+            <span class="speed-legend__change">
+              {formatNumber(smallMemory.basalt.median)} →{" "}
+              {formatNumber(largeMemory.basalt.median)} MB
+            </span>
+            <span class="speed-legend__growth">+{basaltMemoryGrowth}%</span>
+          </div>
+          <div class="speed-legend__item speed-legend__item--obsidian">
+            <span class="speed-legend__swatch" aria-hidden="true" />
+            <span class="speed-legend__name">Obsidian</span>
+            <span class="speed-legend__change">
+              {formatNumber(smallMemory.obsidian.median)} →{" "}
+              {formatNumber(largeMemory.obsidian.median)} MB
+            </span>
+            <span class="speed-legend__growth">+{obsidianMemoryGrowth}%</span>
+          </div>
         </div>
-        <div class="speed-method__col">
-          <h3 class="speed-method__title">What the clocks mean.</h3>
-          <p class="speed-method__text">
-            Basalt startup is navigation start → layout flushed; Obsidian layout is navigation
-            start → workspace layout-ready. First full index is process launch → index complete
-            (<code>[index] complete</code> / metadata cache clean). PSS sums shared memory across
-            the whole app process tree after indexing.
-          </p>
-          <p class="speed-method__text">
-            Engine figures are release-build measurements on the 25,039-note vault from the archived
-            Rust benchmark runs.
-          </p>
-        </div>
-        <div class="speed-method__col">
-          <h3 class="speed-method__title">Raw runs &amp; outliers.</h3>
-          <p class="speed-method__text">
-            Obsidian's first-ever cold-disk run (65,859 ms) and runs sharing the host with unrelated
-            heavy CPU jobs are kept in the archive rather than dropped silently.
-          </p>
-          <a
-            class="web-link-quiet speed-method__link"
-            href={SITE.landingBenchmarksUrl}
-            target="_blank"
-            rel="noreferrer"
-          >
-            Read the full report
-            <span class="web-link-quiet__arrow" aria-hidden="true">→</span>
-          </a>
+
+        <div class="speed-scale__plot">
+          {scaleGroups.map(({ tier, measurement }) => (
+            <div class="speed-scale__group" data-speed-rise>
+              <div class="speed-scale__group-head">
+                <span class="speed-scale__group-title">{tier.label}</span>
+                <span class="speed-scale__group-notes">{tier.notes}</span>
+              </div>
+              {(["basalt", "obsidian"] as const).map((key) => {
+                const range = measurement[key];
+                const label = key === "basalt" ? "Basalt" : "Obsidian";
+                return (
+                  <div
+                    class:list={["speed-bar", `speed-bar--${key}`]}
+                    style={barVars(range, scaleAxisMax)}
+                  >
+                    <span class="speed-bar__name">{label}</span>
+                    <div class="speed-bar__track" aria-hidden="true">
+                      <span class="speed-bar__band" data-speed-band />
+                      <span class="speed-bar__fill" data-speed-fill />
+                    </div>
+                    <div class="speed-bar__value">
+                      <span class="speed-bar__median">
+                        {formatNumber(range.median)}{" "}
+                        <span class="speed-bar__unit">MB</span>
+                      </span>
+                      <span class="speed-bar__range">
+                        {formatNumber(range.min)}–{formatNumber(range.max)} range
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ))}
+
+          <div class="speed-axis speed-axis--scale" aria-hidden="true">
+            <span />
+            <div class="speed-axis__ticks">
+              {scaleTicks.map((tick) => (
+                <span class="speed-axis__tick" style={`--tick: ${tick.pct.toFixed(1)}%`}>
+                  {tick.label}
+                </span>
+              ))}
+            </div>
+            <span />
+          </div>
         </div>
       </div>
+
+      <p class="speed-compare-note">
+        From 621 to 25,039 notes — {vaultGrowth}× more notes — Basalt's median memory grows{" "}
+        {basaltMemoryGrowth}% while Obsidian's grows {obsidianMemoryGrowth}%.
+      </p>
     </div>
+
+    <details class="speed-nerd" data-speed-nerd>
+      <summary class="speed-nerd__summary">
+        <span class="speed-nerd__title">How we measured &amp; inside the Rust engine</span>
+        <span class="speed-nerd__hint">Method, ranges, outliers, engine timings</span>
+      </summary>
+      <div class="speed-nerd__body">
+        <div class="speed-method__grid">
+          <div class="speed-method__col">
+            <h4 class="speed-method__title">How these numbers were measured.</h4>
+            <p class="speed-method__text">
+              One Linux x86_64 laptop (16 threads, NVIDIA RTX 2050, X11), three vaults: the
+              existing 621-note vault (684 files, 16.6 MB), a 5,000-note deterministic fixture
+              (1.0 MB), and the 25,039-note benchmark vault (138.2 MB Markdown). Basalt v0.12.0
+              (<code>8bb8adba7</code>, packaged production build); Obsidian 1.16.2 with each
+              vault's existing community plugins (11 on the small vault, Excalidraw on the medium
+              and large vaults). Cold runs use a fresh isolated profile and cache each time; the OS
+              file cache stays warm. Ranges are min–max over repeated runs (Obsidian n=3 per vault;
+              Basalt n=3–17).
+            </p>
+          </div>
+          <div class="speed-method__col">
+            <h4 class="speed-method__title">What the clocks and ratios mean.</h4>
+            <p class="speed-method__text">
+              Basalt startup is navigation start → layout flushed; Obsidian layout is navigation
+              start → workspace layout-ready. First full index is process launch → index complete
+              (<code>[index] complete</code> / metadata cache clean). PSS sums shared memory across
+              the whole app process tree after indexing.
+            </p>
+            <p class="speed-method__text">
+              Ratios compare medians on each vault. The worst-case floor compares the slowest
+              Basalt run with the fastest Obsidian run. Engine figures are release-build
+              measurements on the 25,039-note vault from the archived Rust benchmark runs.
+            </p>
+          </div>
+          <div class="speed-method__col">
+            <h4 class="speed-method__title">Raw runs &amp; outliers.</h4>
+            <p class="speed-method__text">
+              Obsidian's first-ever cold-disk run (65,859 ms) and runs sharing the host with
+              unrelated heavy CPU jobs are kept in the archive rather than dropped silently.
+              Removing the Excalidraw plugin did not narrow the gap: Obsidian restricted mode
+              measured 2,871 ms to layout and 33,011 ms to finish indexing on the same
+              25,039-note vault.
+            </p>
+            <a
+              class="web-link-quiet speed-method__link"
+              href={SITE.landingBenchmarksUrl}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Read the full report
+              <span class="web-link-quiet__arrow" aria-hidden="true">→</span>
+            </a>
+          </div>
+        </div>
+
+        <div class="speed-engine">
+          <div class="speed-engine__col">
+            <h4 class="speed-engine__title">Cold index · 25,039 notes</h4>
+            <table class="speed-table speed-table--engine">
+              <caption class="speed-sr-only">Cold index workloads on 25,039 notes</caption>
+              <tbody>
+                {ENGINE_COLD_ROWS.map((row) => (
+                  <tr>
+                    <th scope="row" class="speed-engine__metric">{row.label}</th>
+                    <td class="speed-engine__value">{row.value}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <div class="speed-engine__col">
+            <h4 class="speed-engine__title">Warm &amp; interactive</h4>
+            <table class="speed-table speed-table--engine">
+              <caption class="speed-sr-only">Warm and interactive workloads on 25,039 notes</caption>
+              <tbody>
+                {ENGINE_WARM_ROWS.map((row) => (
+                  <tr>
+                    <th scope="row" class="speed-engine__metric">{row.label}</th>
+                    <td class="speed-engine__value">{row.value}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </details>
 
     <div class="speed-formats" data-speed-formats>
       <svg

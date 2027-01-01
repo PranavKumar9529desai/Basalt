@@ -20,7 +20,7 @@ Aligned with `.agents/skills/basalt-design-engineer/SKILL.md`:
 - **No double chrome:** Real Basalt screenshots already carry Basalt's own window chrome; never wrap them in fake outer macOS traffic lights or heavy status bars.
 - **No raw colors or ad-hoc font sizes:** Every color comes from `--sat-*` tokens or `color-mix(in oklch, ...)`; every font size comes from `--sat-type-*` (`check-tokens.mjs` + `check-web-design.mjs`).
 - **Quiet restraint & ember discipline:** Keep neutral surfaces near-achromatic (`--sat-surface-0/1/2`), use machined tonal controls with a subtle specular top rim, and reserve `--sat-accent-primary` strictly for surgical accents (monolith seam, active `2px` underline, wikilinks, X-Ray divider).
-- **No unverified hype:** Never print `"N× faster than Obsidian"` claims, fake testimonials, or invented user counts.
+- **No unverified hype:** Never print an invented speed claim, fake testimonial, or invented user count. Ratios are allowed only when derived in code from the archived same-machine measurements and linked to the benchmark report; show the median ratio, the observed range, and the worst-case floor.
 
 ---
 
@@ -54,15 +54,14 @@ Aligned with `.agents/skills/basalt-design-engineer/SKILL.md`:
   4. **See how your notes connect.** (`graph.png`, 64% wide stage) — WebGL2 Knowledge Graph.
 
 ### Section 4 — Built for 25,000 Notes (`ActEngine.astro`, `#speed`)
-- Editorial performance & ownership spread with zero card boxes, using `ms` for all timings (memory stays `MB`):
-  - Headline: *"Fast at 25 notes. Still fast at 25,000."*
-  - Three monumental hairline-divided ranges: **`292–623 ms`** startup TTI (navigation start → layout, n=8, median 366 ms) · **`2,595–2,980 ms`** full first index (fresh profile/cache, n=17 clean runs, median 2,728 ms) · **`567–590 MB`** post-index PSS (whole process tree).
-  - Honest Obsidian 1.16.2 comparison table on the same 25,039-note vault and laptop: interactive workspace **`2,646–2,905 ms`**, first full index **`28,853–30,901 ms`**, post-index PSS **`1,511–1,519 MB`**. Min–max range bars are drawn against each row's slowest value, with a note that restricted mode measured `2,871 ms` layout / `33,011 ms` first index.
-  - Scaling table across three vaults measured in both apps: **621 notes** (existing Obsidian vault; Basalt `260–351 ms` startup / `719–759 ms` index; Obsidian `1,667–1,922 ms` / `4,077–4,677 ms`), **5,000 notes** (generated fixture; Basalt `287–396 ms` / `669–805 ms`; Obsidian `1,570–1,875 ms` / `6,592–6,799 ms`), and **25,039 notes** (Basalt `292–623 ms` / `2,595–2,980 ms`; Obsidian `2,646–2,905 ms` / `28,853–30,901 ms`), with post-index PSS in each vault row.
-  - Two-column Rust engine tables on the same vault: cold index (parse `184–234 ms`, Tantivy `950–1,130 ms`, persist `102–104 ms`, graph snapshot `32.1–32.6 ms`, boot sync `56.4–57.7 ms`, cache net RSS `19.26–19.70 MB`) and warm/interactive work (hydrate `20.5–23.4 ms`, 1.59 MB note bundle `10.88–10.95 ms`, scoped search `2.002–2.007 ms`, DQL table `4.43 ms`, task panel `1.08 ms`, Bases `40.76 ms`).
-  - Borderless three-column methodology strip: environment/builds, exact clock and memory definitions, raw-run/outlier disclosure (Obsidian first-run `65,859 ms` and host-contended outliers retained in archive), and link to the full archived report.
+- Claim-first editorial performance spread with zero card boxes, using `ms` for all timings (memory stays `MB`):
+  - Headline: *"Same notes. Up to 11× faster."* — lead states the same-laptop, same-vault comparison against Obsidian 1.16.2 on 25,039 notes (`7.3×` faster to interactive, `11.2×` faster to a full index, `2.6×` less memory).
+  - Three hairline-divided ratio claims (`7.3×` · `11.2×` · `2.6×`) with paired Basalt/Obsidian mini bars, medians (`366 ms vs 2,684 ms`, `2,728 ms vs 30,572 ms`, `577 MB vs 1,515 MB`), and a footnote stating the worst-case floor across all runs (`4.2×` / `9.7×` / `2.6×`) and what the bars/bands mean.
+  - **Three-vault tier switcher** (Small 621 notes · Medium 5,000 notes · Large 25,039 notes; Large is the default active tier to match the hero): accessible tablist with GSAP `Flip` underline. Each panel renders three horizontal bar charts — time to interactive, first full index, memory after indexing — with linear axes in `ms`/`MB`, Basalt accent bars vs muted Obsidian bars, solid median bars with low-opacity min–max range bands, median + range labels, a ratio badge (`7.3× faster`, `11.2× faster`, `2.6× less memory`) plus the conservative floor, and an honest parity state (`≈ same`) for memory on the 621-note vault. A tier takeaway line summarises the result.
+  - **Scaling story chart:** *"Memory stays flat as the vault grows."* — one shared axis (`0–2,000 MB`) grouped bar chart across all three vaults with Basalt and Obsidian median bars + range bands, a legend showing the median change (`517 → 577 MB`, `+12%` vs `530 → 1,515 MB`, `+186%`), and analogous `40× more notes` note.
+  - **Folded `<details>` panel:** *"How we measured & inside the Rust engine"* — three-column methodology (environment, clock/ratio definitions, outliers + restricted-mode disclosure `2,871 ms` layout / `33,011 ms` index, link to report) and the archived Rust engine tables (cold index + warm/interactive) without cluttering the pitch.
   - Borderless open-formats ownership strip (`.md`, `.base`, `.kanban.md`, `.canvas`, `.excalidraw.md`) + quiet link to the repo's 25k-note benchmarks archive.
-- **GSAP motion:** Horizontal hairline draw-in (`scaleX`), staggered typographic rise, range-aware numeric count-up, table row stagger, and comparison range bars growing from their minimum offset.
+- **GSAP motion:** DrawSVG hairline draw-in, role=tablist Flip indicator, hero ratio count-up, staggered chart/panel rise, bars and range bands growing from left on scroll and on tier switch, all wrapped in `prefers-reduced-motion` guards with server-rendered final state and accessible text labels.
 
 ### Section 5 — Themes (`ActCraft.astro`, `#themes`)
 - Headline: *"Crafted for dark rooms and bright mornings."*

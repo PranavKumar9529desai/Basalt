@@ -336,150 +336,128 @@ export const CORE_MOMENTS: CoreMoment[] = [
   },
 ];
 
-export interface SpeedMetric {
-  value: string;
-  unit?: string;
-  label: string;
-  detail: string;
-}
+export type SpeedMetricId = "startup" | "index" | "memory";
 
-export const SPEED_METRICS: SpeedMetric[] = [
-  {
-    value: "292–623",
-    unit: "ms",
-    label: "Startup TTI",
-    detail: "Navigation start to interactive layout across eight cold-profile runs on 25,039 notes; median 366 ms.",
-  },
-  {
-    value: "2,595–2,980",
-    unit: "ms",
-    label: "Full first index",
-    detail: "Launch to complete search, link, and graph indexing on 25,039 notes with a fresh profile and cache; median 2,728 ms across 17 clean runs.",
-  },
-  {
-    value: "567–590",
-    unit: "MB",
-    label: "Post-index PSS",
-    detail: "Whole app process tree after indexing 25,039 notes. Obsidian 1.16.2 uses 1,511–1,519 MB on the same vault.",
-  },
-];
-
-export interface BenchmarkFigure {
-  min: number;
-  max: number;
-  display: string;
-  unit: string;
-  note: string;
-}
-
-export interface BenchmarkComparisonRow {
-  label: string;
-  detail: string;
-  basalt: BenchmarkFigure;
-  obsidian: BenchmarkFigure;
-}
-
-export const OBSIDIAN_COMPARISON: BenchmarkComparisonRow[] = [
-  {
-    label: "Interactive workspace",
-    detail: "navigation start → layout ready",
-    basalt: {
-      min: 291.9,
-      max: 623.2,
-      display: "292–623",
-      unit: "ms",
-      note: "median 366 ms · n=8",
-    },
-    obsidian: {
-      min: 2646.1,
-      max: 2905.3,
-      display: "2,646–2,905",
-      unit: "ms",
-      note: "cold profile · n=3",
-    },
-  },
-  {
-    label: "First full index",
-    detail: "fresh profile + cache, launch → index complete",
-    basalt: {
-      min: 2595,
-      max: 2980,
-      display: "2,595–2,980",
-      unit: "ms",
-      note: "median 2,728 ms · n=17",
-    },
-    obsidian: {
-      min: 28852.8,
-      max: 30900.7,
-      display: "28,853–30,901",
-      unit: "ms",
-      note: "cold profile · n=3",
-    },
-  },
-  {
-    label: "Post-index memory",
-    detail: "total PSS, whole app process tree",
-    basalt: {
-      min: 567.2,
-      max: 589.8,
-      display: "567–590",
-      unit: "MB",
-      note: "7 processes",
-    },
-    obsidian: {
-      min: 1511.1,
-      max: 1518.8,
-      display: "1,511–1,519",
-      unit: "MB",
-      note: "7 processes",
-    },
-  },
-];
-
-export interface ScalingFigure {
-  display: string;
-  note: string;
-}
-
-export interface ScalingRow {
-  id: string;
+export interface SpeedMetricDefinition {
+  id: SpeedMetricId;
   title: string;
   detail: string;
-  basaltStartup: ScalingFigure;
-  obsidianStartup: ScalingFigure;
-  basaltIndex: ScalingFigure;
-  obsidianIndex: ScalingFigure;
+  unit: string;
+  ratioWord: string;
 }
 
-export const SCALING_ROWS: ScalingRow[] = [
+export const SPEED_METRICS: SpeedMetricDefinition[] = [
   {
-    id: "1k",
-    title: "621 notes",
-    detail: "684 files · 16.6 MB · PSS: Basalt 512–518 MB · Obsidian 529–530 MB",
-    basaltStartup: { display: "260–351 ms", note: "median 311 ms" },
-    obsidianStartup: { display: "1,667–1,922 ms", note: "median 1,680 ms" },
-    basaltIndex: { display: "719–759 ms", note: "median 744 ms" },
-    obsidianIndex: { display: "4,077–4,677 ms", note: "median 4,081 ms" },
+    id: "startup",
+    title: "Time to interactive",
+    detail: "Navigation start → workspace layout ready",
+    unit: "ms",
+    ratioWord: "faster",
   },
   {
-    id: "5k",
-    title: "5,000 notes",
-    detail: "5,001 files · 1.0 MB generated fixture · PSS: Basalt 479–518 MB · Obsidian 648–650 MB",
-    basaltStartup: { display: "287–396 ms", note: "median 313 ms" },
-    obsidianStartup: { display: "1,570–1,875 ms", note: "median 1,585 ms" },
-    basaltIndex: { display: "669–805 ms", note: "median 746 ms" },
-    obsidianIndex: { display: "6,592–6,799 ms", note: "median 6,709 ms" },
+    id: "index",
+    title: "First full index",
+    detail: "Launch → search, links, and graph indexed",
+    unit: "ms",
+    ratioWord: "faster",
   },
   {
-    id: "25k",
-    title: "25,039 notes",
-    detail: "25,042 files · 138.2 MB Markdown · PSS: Basalt 567–590 MB · Obsidian 1,511–1,519 MB",
-    basaltStartup: { display: "292–623 ms", note: "median 366 ms" },
-    obsidianStartup: { display: "2,646–2,905 ms", note: "median 2,684 ms" },
-    basaltIndex: { display: "2,595–2,980 ms", note: "median 2,728 ms" },
-    obsidianIndex: { display: "28,853–30,901 ms", note: "median 30,572 ms" },
+    id: "memory",
+    title: "Memory after indexing",
+    detail: "Total PSS across the whole app process tree",
+    unit: "MB",
+    ratioWord: "less memory",
   },
 ];
+
+export interface BenchmarkRange {
+  min: number;
+  median: number;
+  max: number;
+}
+
+export interface SpeedMeasurement {
+  basalt: BenchmarkRange;
+  obsidian: BenchmarkRange;
+}
+
+export interface SpeedTier {
+  id: string;
+  label: string;
+  notes: string;
+  notesCount: number;
+  detail: string;
+  measurements: Record<SpeedMetricId, SpeedMeasurement>;
+}
+
+export const SPEED_TIERS: SpeedTier[] = [
+  {
+    id: "small",
+    label: "Small",
+    notes: "621 notes",
+    notesCount: 621,
+    detail: "684 files · 16.6 MB · 11 community plugins",
+    measurements: {
+      startup: {
+        basalt: { min: 260.5, median: 311.1, max: 351.3 },
+        obsidian: { min: 1667.1, median: 1680.1, max: 1921.6 },
+      },
+      index: {
+        basalt: { min: 719, median: 744, max: 759 },
+        obsidian: { min: 4076.6, median: 4081.3, max: 4677.4 },
+      },
+      memory: {
+        basalt: { min: 512.0, median: 517.2, max: 517.9 },
+        obsidian: { min: 529.1, median: 529.8, max: 530.3 },
+      },
+    },
+  },
+  {
+    id: "medium",
+    label: "Medium",
+    notes: "5,000 notes",
+    notesCount: 5000,
+    detail: "5,001 files · 1.0 MB generated fixture · Excalidraw plugin",
+    measurements: {
+      startup: {
+        basalt: { min: 286.5, median: 312.5, max: 396.1 },
+        obsidian: { min: 1570.1, median: 1584.5, max: 1874.9 },
+      },
+      index: {
+        basalt: { min: 669, median: 746, max: 805 },
+        obsidian: { min: 6592.0, median: 6709.4, max: 6798.8 },
+      },
+      memory: {
+        basalt: { min: 479.3, median: 505.3, max: 517.9 },
+        obsidian: { min: 647.5, median: 649.8, max: 650.3 },
+      },
+    },
+  },
+  {
+    id: "large",
+    label: "Large",
+    notes: "25,039 notes",
+    notesCount: 25039,
+    detail: "25,042 files · 138.2 MB Markdown · Excalidraw plugin",
+    measurements: {
+      startup: {
+        basalt: { min: 291.9, median: 365.5, max: 623.2 },
+        obsidian: { min: 2646.1, median: 2683.6, max: 2905.3 },
+      },
+      index: {
+        basalt: { min: 2595, median: 2728, max: 2980 },
+        obsidian: { min: 28852.8, median: 30571.9, max: 30900.7 },
+      },
+      memory: {
+        basalt: { min: 567.2, median: 577.25, max: 589.8 },
+        obsidian: { min: 1511.1, median: 1515.1, max: 1518.8 },
+      },
+    },
+  },
+];
+
+export const PRIMARY_TIER_ID = "large";
+export const PARITY_RATIO_THRESHOLD = 1.1;
 
 export interface EngineBenchmarkRow {
   label: string;
