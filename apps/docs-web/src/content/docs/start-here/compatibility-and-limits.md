@@ -7,7 +7,7 @@ order: 5
 group: "Start Here"
 ---
 Basalt is pre-1.0 and actively developed. The latest published release is
-v0.11.0; `main` may be ahead of it. This page lists what ships today and what is
+v0.12.0; `main` may be ahead of it. This page lists what ships today and what is
 explicitly not claimed. Basalt is an independent project and is not affiliated
 with, endorsed by, or a clone of Obsidian.
 
