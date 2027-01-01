@@ -42,6 +42,7 @@ export function formatUpdateError(
     'enotfound',
     'eai_again',
     'econnrefused',
+    'econnreset',
     'etimedout',
     'enetunreach',
     'ehostunreach',
@@ -49,7 +50,7 @@ export function formatUpdateError(
   ]);
   if (
     offlineCodes.has(code) ||
-    /offline|err_internet_disconnected|err_name_not_resolved|network error|getaddrinfo|fetch failed|socket hang up/.test(
+    /offline|err_internet_disconnected|err_name_not_resolved|err_connection_refused|err_connection_reset|err_connection_timed_out|err_connection_aborted|err_timed_out|err_network_changed|err_network_unreachable|err_address_unreachable|enotfound|econnrefused|econnreset|etimedout|enetunreach|ehostunreach|econnaborted|eai_again|connection refused|connection reset|connection timed out|connection aborted|network unreachable|host unreachable|name resolution|network error|getaddrinfo|fetch failed|socket hang up|timed? ?out/.test(
       lower,
     )
   ) {
@@ -58,10 +59,23 @@ export function formatUpdateError(
   if (/rate.?limit|too many requests/.test(lower)) {
     return 'GitHub is temporarily rate-limiting requests. Try again later.';
   }
-  if (raw.trim()) return raw;
+  if (/checksum|sha512|sha256|integrity|verification failed/.test(lower)) {
+    return 'The downloaded update could not be verified. Try again.';
+  }
+  if (
+    /\b404\b|cannot find channel|channel[^\n]*not found|no published versions|latest[^\s]*\.ya?ml[^\n]*not found/.test(
+      lower,
+    )
+  ) {
+    return 'Update information for this release is unavailable. Try again later.';
+  }
   if (context === 'download') return 'Could not download the update.';
   if (context === 'open') return 'Could not open the release page.';
   return 'Could not check for updates.';
+}
+
+function logUpdateError(context: 'check' | 'download' | 'open', error: unknown): void {
+  console.warn(`[Updater] ${context} failed:`, error);
 }
 
 function freezeSnapshot(snapshot: AppUpdateSnapshot): AppUpdateSnapshot {
@@ -161,6 +175,7 @@ export class AppUpdater {
       });
     } catch (error) {
       if (this.disposed) return this.snapshot;
+      logUpdateError('check', error);
       if (manual) {
         return this.update({
           status: 'error',
@@ -191,8 +206,35 @@ export class AppUpdater {
     }
     if (!current.availableVersion) return current;
     const availableVersion = current.availableVersion;
+    const isRetry = current.status === 'error';
     this.update({ status: 'downloading', progress: 0, error: null });
     try {
+      if (isRetry) {
+        const refreshed = await this.driver.checkForUpdates();
+        if (this.disposed) return this.snapshot;
+        if (
+          !refreshed ||
+          !refreshed.version ||
+          isSameVersion(refreshed.version, this.currentVersion)
+        ) {
+          return this.update({
+            status: 'idle',
+            availableVersion: null,
+            releaseDate: null,
+            releaseNotes: null,
+            releaseUrl: null,
+            progress: null,
+            error: null,
+          });
+        }
+        this.update({
+          availableVersion: refreshed.version,
+          releaseDate: refreshed.releaseDate ?? null,
+          releaseNotes: refreshed.releaseNotes ?? null,
+          releaseUrl: refreshed.releaseUrl ?? releaseUrlFor(refreshed.version),
+          progress: 0,
+        });
+      }
       await this.driver.downloadUpdate((percent) => {
         if (this.disposed) return;
         if (this.snapshot.status !== 'downloading') return;
@@ -204,9 +246,10 @@ export class AppUpdater {
       return this.update({ status: 'downloaded', progress: 100, error: null });
     } catch (error) {
       if (this.disposed) return this.snapshot;
+      logUpdateError('download', error);
       return this.update({
         status: 'error',
-        availableVersion,
+        availableVersion: this.snapshot.availableVersion ?? availableVersion,
         progress: null,
         error: formatUpdateError(error, 'download'),
       });
@@ -225,6 +268,7 @@ export class AppUpdater {
         await this.openUrl(releaseUrl);
         return this.snapshot;
       } catch (error) {
+        logUpdateError('open', error);
         return this.update({ error: formatUpdateError(error, 'open') });
       }
     }
