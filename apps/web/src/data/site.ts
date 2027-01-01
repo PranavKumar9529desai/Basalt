@@ -3,7 +3,7 @@ export const SITE = {
   version: "v0.12.0",
   tagline: "Your Obsidian vault. Without the plugin stack.",
   description:
-    "A native local-first Markdown workspace with drawing, Dataview, tasks, kanban, calendar, bases, search, and knowledge graph built in. Open your existing folder as-is.",
+    "A native local-first Markdown workspace with Excalidraw, Dataview, tasks, kanban, calendar, bases, search, and knowledge graph built in. Open your existing folder as-is.",
   docsUrl: "https://basalt-web.pages.dev/docs/intro",
   docsBaseUrl: "https://basalt-web.pages.dev",
   githubUrl: "https://github.com/PranavKumar9529desai/Basalt",
@@ -11,6 +11,8 @@ export const SITE = {
   issuesUrl: "https://github.com/PranavKumar9529desai/Basalt/issues",
   benchmarksUrl:
     "https://github.com/PranavKumar9529desai/Basalt/blob/main/docs/benchmarks/README.md",
+  landingBenchmarksUrl:
+    "https://github.com/PranavKumar9529desai/Basalt/blob/main/docs/benchmarks/2027-01-01-landing-perf-report.md",
   architectureUrl:
     "https://github.com/PranavKumar9529desai/Basalt/blob/main/ARCHITECTURE.md",
   pluginsDocsUrl:
@@ -54,7 +56,7 @@ export const FOOTER_COLUMNS: FooterColumn[] = [
     heading: "Guides",
     links: [
       { label: "Getting Started", href: SITE.docsUrl, external: true },
-      { label: "Drawing & Canvas", href: `${SITE.docsBaseUrl}/docs/guides/drawing`, external: true },
+      { label: "Excalidraw & Canvas", href: `${SITE.docsBaseUrl}/docs/guides/drawing`, external: true },
       { label: "DQL & Bases", href: `${SITE.docsBaseUrl}/docs/guides/bases`, external: true },
       { label: "Tasks, Kanban & Calendar", href: `${SITE.docsBaseUrl}/docs/guides/kanban`, external: true },
       { label: "Architecture & Benchmarks", href: SITE.benchmarksUrl, external: true },

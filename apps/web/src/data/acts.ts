@@ -22,10 +22,10 @@ export interface WorkspaceFeature {
 export const WORKSPACE_FEATURES: WorkspaceFeature[] = [
   {
     id: "drawing",
-    label: "Drawing",
+    label: "Excalidraw",
     headline: "Infinite canvas with live Markdown embeds.",
     description: "Sketch diagrams in a native Excalidraw canvas and embed live vector previews right inside your notes.",
-    replaces: "Excalidraw",
+    replaces: "Excalidraw plugin",
     filePath: "Essays/Visual Notes.md",
     image: "/screenshots/drawing.png",
     imageAlt:
@@ -44,7 +44,7 @@ tags:
 # Visual Notes
 
 Diagrams live beside your writing as plain \`.excalidraw.md\` files.
-Prefix any drawing link with \`!\` to render a live vector embed:
+Prefix any Excalidraw link with \`!\` to render a live vector embed:
 
 ![[Local-First Flow.excalidraw.md]]
 
@@ -345,27 +345,168 @@ export interface SpeedMetric {
 
 export const SPEED_METRICS: SpeedMetric[] = [
   {
-    value: "<16",
+    value: "292–623",
     unit: "ms",
-    label: "Typing budget",
-    detail: "Every keystroke stays smooth and immediate, even in long, link-heavy notes.",
+    label: "Startup TTI",
+    detail: "Navigation start to interactive layout across eight cold-profile runs on 25,039 notes; median 366 ms.",
   },
   {
-    value: "10.9",
+    value: "2,595–2,980",
     unit: "ms",
-    label: "Binary note load",
-    detail: "10.88–10.95 ms mean for a 1.59 MB note bundle across our 25k-note archive.",
+    label: "Full first index",
+    detail: "Launch to complete search, link, and graph indexing on 25,039 notes with a fresh profile and cache; median 2,728 ms across 17 clean runs.",
   },
   {
-    value: "0",
-    label: "Lock-in or accounts",
-    detail: "Open your Obsidian folder directly. Delete Basalt anytime and keep every byte.",
+    value: "567–590",
+    unit: "MB",
+    label: "Post-index PSS",
+    detail: "Whole app process tree after indexing 25,039 notes. Obsidian 1.16.2 uses 1,511–1,519 MB on the same vault.",
   },
+];
+
+export interface BenchmarkFigure {
+  min: number;
+  max: number;
+  display: string;
+  unit: string;
+  note: string;
+}
+
+export interface BenchmarkComparisonRow {
+  label: string;
+  detail: string;
+  basalt: BenchmarkFigure;
+  obsidian: BenchmarkFigure;
+}
+
+export const OBSIDIAN_COMPARISON: BenchmarkComparisonRow[] = [
+  {
+    label: "Interactive workspace",
+    detail: "navigation start → layout ready",
+    basalt: {
+      min: 291.9,
+      max: 623.2,
+      display: "292–623",
+      unit: "ms",
+      note: "median 366 ms · n=8",
+    },
+    obsidian: {
+      min: 2646.1,
+      max: 2905.3,
+      display: "2,646–2,905",
+      unit: "ms",
+      note: "cold profile · n=3",
+    },
+  },
+  {
+    label: "First full index",
+    detail: "fresh profile + cache, launch → index complete",
+    basalt: {
+      min: 2595,
+      max: 2980,
+      display: "2,595–2,980",
+      unit: "ms",
+      note: "median 2,728 ms · n=17",
+    },
+    obsidian: {
+      min: 28852.8,
+      max: 30900.7,
+      display: "28,853–30,901",
+      unit: "ms",
+      note: "cold profile · n=3",
+    },
+  },
+  {
+    label: "Post-index memory",
+    detail: "total PSS, whole app process tree",
+    basalt: {
+      min: 567.2,
+      max: 589.8,
+      display: "567–590",
+      unit: "MB",
+      note: "7 processes",
+    },
+    obsidian: {
+      min: 1511.1,
+      max: 1518.8,
+      display: "1,511–1,519",
+      unit: "MB",
+      note: "7 processes",
+    },
+  },
+];
+
+export interface ScalingFigure {
+  display: string;
+  note: string;
+}
+
+export interface ScalingRow {
+  id: string;
+  title: string;
+  detail: string;
+  basaltStartup: ScalingFigure;
+  obsidianStartup: ScalingFigure;
+  basaltIndex: ScalingFigure;
+  obsidianIndex: ScalingFigure;
+}
+
+export const SCALING_ROWS: ScalingRow[] = [
+  {
+    id: "1k",
+    title: "621 notes",
+    detail: "684 files · 16.6 MB · PSS: Basalt 512–518 MB · Obsidian 529–530 MB",
+    basaltStartup: { display: "260–351 ms", note: "median 311 ms" },
+    obsidianStartup: { display: "1,667–1,922 ms", note: "median 1,680 ms" },
+    basaltIndex: { display: "719–759 ms", note: "median 744 ms" },
+    obsidianIndex: { display: "4,077–4,677 ms", note: "median 4,081 ms" },
+  },
+  {
+    id: "5k",
+    title: "5,000 notes",
+    detail: "5,001 files · 1.0 MB generated fixture · PSS: Basalt 479–518 MB · Obsidian 648–650 MB",
+    basaltStartup: { display: "287–396 ms", note: "median 313 ms" },
+    obsidianStartup: { display: "1,570–1,875 ms", note: "median 1,585 ms" },
+    basaltIndex: { display: "669–805 ms", note: "median 746 ms" },
+    obsidianIndex: { display: "6,592–6,799 ms", note: "median 6,709 ms" },
+  },
+  {
+    id: "25k",
+    title: "25,039 notes",
+    detail: "25,042 files · 138.2 MB Markdown · PSS: Basalt 567–590 MB · Obsidian 1,511–1,519 MB",
+    basaltStartup: { display: "292–623 ms", note: "median 366 ms" },
+    obsidianStartup: { display: "2,646–2,905 ms", note: "median 2,684 ms" },
+    basaltIndex: { display: "2,595–2,980 ms", note: "median 2,728 ms" },
+    obsidianIndex: { display: "28,853–30,901 ms", note: "median 30,572 ms" },
+  },
+];
+
+export interface EngineBenchmarkRow {
+  label: string;
+  value: string;
+}
+
+export const ENGINE_COLD_ROWS: EngineBenchmarkRow[] = [
+  { label: "Parse 25,039 notes + frontmatter", value: "184–234 ms" },
+  { label: "Build Tantivy full-text index", value: "950–1,130 ms" },
+  { label: "Persist vault database", value: "102–104 ms" },
+  { label: "Build 25k-node graph snapshot", value: "32.1–32.6 ms" },
+  { label: "Tier-1 boot sync (scan + open)", value: "56.4–57.7 ms" },
+  { label: "Vault cache net RSS", value: "19.26–19.70 MB" },
+];
+
+export const ENGINE_WARM_ROWS: EngineBenchmarkRow[] = [
+  { label: "Hydrate vault from redb", value: "20.5–23.4 ms" },
+  { label: "Open 1.59 MB binary note bundle", value: "10.88–10.95 ms" },
+  { label: "Scoped search (task-todo:Gym)", value: "2.002–2.007 ms" },
+  { label: "DQL table query", value: "4.43 ms" },
+  { label: "Task panel query", value: "1.08 ms" },
+  { label: "Bases filter + sort", value: "40.76 ms" },
 ];
 
 export const OPEN_FORMATS = [
   { ext: ".md", label: "Markdown & YAML" },
-  { ext: ".excalidraw.md", label: "Drawings & Embeds" },
+  { ext: ".excalidraw.md", label: "Excalidraw & Embeds" },
   { ext: ".base", label: "Live Databases" },
   { ext: ".kanban.md", label: "Kanban Boards" },
   { ext: ".canvas", label: "JSON Canvas 1.0" },
@@ -401,7 +542,7 @@ export const QUICK_SHORTCUTS = [
   { keys: ["⌘", "O"], label: "Quick Switcher" },
   { keys: ["⌘", "P"], label: "Command Palette" },
   { keys: ["⌘", "⇧", "F"], label: "Search with Preview" },
-  { keys: ["⌘", "⇧", "D"], label: "New Drawing" },
+  { keys: ["⌘", "⇧", "D"], label: "New Excalidraw" },
 ] as const;
 
 export const PLATFORM_DOWNLOADS = [

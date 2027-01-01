@@ -1,0 +1,231 @@
+{
+  "label": "obs-1k-cold-r2",
+  "profile": "obs-1k-cold-r2",
+  "port": 9382,
+  "connectedAt": 1798823783202,
+  "t0Ms": 1798823782052.7334,
+  "firstPollAt": 1798823783615,
+  "polls": 33,
+  "layout": {
+    "observedWall": 1798823784807,
+    "wallSinceT0": 2754.2666015625,
+    "navMs": 1680.0999999996275,
+    "state": {
+      "t": 1680.0999999996275,
+      "d": 1798823784806,
+      "hasApp": true,
+      "title": "Bitwise operations - vault-1k - Obsidian 1.16.2",
+      "vis": "visible",
+      "layoutReady": true,
+      "files": 684,
+      "md": 621,
+      "mcInit": true,
+      "inProg": 620,
+      "clean": false,
+      "resolved": 8,
+      "timeOrigin": 1798823783126.3,
+      "nav": {
+        "responseEnd": 114.29999999981374,
+        "domInteractive": 540.7999999998137,
+        "domContentLoadedEventEnd": 603,
+        "loadEventEnd": 859.7999999998137
+      }
+    }
+  },
+  "index": {
+    "observedWall": 1798823786134,
+    "wallSinceT0": 4081.2666015625,
+    "navMs": 3007.7999999998137,
+    "state": {
+      "t": 3007.7999999998137,
+      "d": 1798823786134,
+      "hasApp": true,
+      "title": "Bitwise operations - vault-1k - Obsidian 1.16.2",
+      "vis": "visible",
+      "layoutReady": true,
+      "files": 684,
+      "md": 621,
+      "mcInit": true,
+      "inProg": 0,
+      "clean": true,
+      "resolved": 628,
+      "timeOrigin": 1798823783126.3,
+      "nav": {
+        "responseEnd": 114.29999999981374,
+        "domInteractive": 540.7999999998137,
+        "domContentLoadedEventEnd": 603,
+        "loadEventEnd": 859.7999999998137
+      }
+    }
+  },
+  "last": {
+    "t": 3007.7999999998137,
+    "d": 1798823786134,
+    "hasApp": true,
+    "title": "Bitwise operations - vault-1k - Obsidian 1.16.2",
+    "vis": "visible",
+    "layoutReady": true,
+    "files": 684,
+    "md": 621,
+    "mcInit": true,
+    "inProg": 0,
+    "clean": true,
+    "resolved": 628,
+    "timeOrigin": 1798823783126.3,
+    "nav": {
+      "responseEnd": 114.29999999981374,
+      "domInteractive": 540.7999999998137,
+      "domContentLoadedEventEnd": 603,
+      "loadEventEnd": 859.7999999998137
+    }
+  },
+  "samples": [
+    {
+      "phase": "first-app",
+      "at": 1798823783986,
+      "state": {
+        "t": 859.2999999998137,
+        "d": 1798823783985,
+        "hasApp": true,
+        "title": "vault-1k - Obsidian 1.16.2",
+        "vis": "visible",
+        "layoutReady": false,
+        "files": 0,
+        "md": 0,
+        "mcInit": false,
+        "inProg": -1,
+        "clean": null,
+        "resolved": -1,
+        "timeOrigin": 1798823783126.3,
+        "nav": {
+          "responseEnd": 114.29999999981374,
+          "domInteractive": 540.7999999998137,
+          "domContentLoadedEventEnd": 603,
+          "loadEventEnd": 0
+        }
+      }
+    },
+    {
+      "phase": "layout-ready",
+      "at": 1798823784807,
+      "state": {
+        "t": 1680.0999999996275,
+        "d": 1798823784806,
+        "hasApp": true,
+        "title": "Bitwise operations - vault-1k - Obsidian 1.16.2",
+        "vis": "visible",
+        "layoutReady": true,
+        "files": 684,
+        "md": 621,
+        "mcInit": true,
+        "inProg": 620,
+        "clean": false,
+        "resolved": 8,
+        "timeOrigin": 1798823783126.3,
+        "nav": {
+          "responseEnd": 114.29999999981374,
+          "domInteractive": 540.7999999998137,
+          "domContentLoadedEventEnd": 603,
+          "loadEventEnd": 859.7999999998137
+        }
+      }
+    },
+    {
+      "phase": "index-complete",
+      "at": 1798823786134,
+      "state": {
+        "t": 3007.7999999998137,
+        "d": 1798823786134,
+        "hasApp": true,
+        "title": "Bitwise operations - vault-1k - Obsidian 1.16.2",
+        "vis": "visible",
+        "layoutReady": true,
+        "files": 684,
+        "md": 621,
+        "mcInit": true,
+        "inProg": 0,
+        "clean": true,
+        "resolved": 628,
+        "timeOrigin": 1798823783126.3,
+        "nav": {
+          "responseEnd": 114.29999999981374,
+          "domInteractive": 540.7999999998137,
+          "domContentLoadedEventEnd": 603,
+          "loadEventEnd": 859.7999999998137
+        }
+      }
+    }
+  ],
+  "memory": {
+    "processes": 7,
+    "pssMb": 530.291015625,
+    "rssMb": 915.30078125,
+    "ussMb": 420.95703125,
+    "byPid": [
+      [
+        234238,
+        {
+          "cmd": "/tmp/.mount_obsidiP2cqsx/obsidian --no-sandbox --ozone-platform=x11 --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows --remote-debugging-p",
+          "pssKb": 106028,
+          "rssKb": 188128,
+          "ussKb": 77188
+        }
+      ],
+      [
+        234247,
+        {
+          "cmd": "/home/pranav/.local/bin/obsidian --no-sandbox --ozone-platform=x11 --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows --remote-debugging-po",
+          "pssKb": 990,
+          "rssKb": 2568,
+          "ussKb": 972
+        }
+      ],
+      [
+        234302,
+        {
+          "cmd": "/tmp/.mount_obsidiP2cqsx/obsidian --type=gpu-process --no-sandbox --ozone-platform=x11 --enable-crash-reporter=72cf9e2c-5b68-43f7-85a6-7f03492cb424,no_channel --user-data-dir=/home/pranav/.local/share",
+          "pssKb": 161791,
+          "rssKb": 263080,
+          "ussKb": 137588
+        }
+      ],
+      [
+        234306,
+        {
+          "cmd": "/tmp/.mount_obsidiP2cqsx/obsidian --type=utility --utility-sub-type=network.mojom.NetworkService --lang=en-US --service-sandbox-type=none --no-sandbox --enable-crash-reporter=72cf9e2c-5b68-43f7-85a6-7",
+          "pssKb": 28020,
+          "rssKb": 83612,
+          "ussKb": 14240
+        }
+      ],
+      [
+        234362,
+        {
+          "cmd": "/tmp/.mount_obsidiP2cqsx/obsidian --type=renderer --enable-crash-reporter=72cf9e2c-5b68-43f7-85a6-7f03492cb424,no_channel --user-data-dir=/home/pranav/.local/share/basalt/scratch/PranavKumar9529desai-",
+          "pssKb": 216446,
+          "rssKb": 287652,
+          "ussKb": 189772
+        }
+      ],
+      [
+        234269,
+        {
+          "cmd": "/tmp/.mount_obsidiP2cqsx/obsidian --type=zygote --no-zygote-sandbox --no-sandbox ",
+          "pssKb": 12505,
+          "rssKb": 56084,
+          "ussKb": 876
+        }
+      ],
+      [
+        234270,
+        {
+          "cmd": "/tmp/.mount_obsidiP2cqsx/obsidian --type=zygote --no-sandbox ",
+          "pssKb": 17238,
+          "rssKb": 56144,
+          "ussKb": 10424
+        }
+      ]
+    ]
+  },
+  "wallNow": 1798823787647
+}

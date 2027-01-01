@@ -56,7 +56,7 @@ function buildCommands(close: () => void, setStatus: (msg: string) => void): Com
     {
       id: "jump-workspace",
       group: "Navigate",
-      label: "Everything Built In — Drawing, Dataview, Tasks, Kanban, Calendar, Bases",
+      label: "Everything Built In — Excalidraw, Dataview, Tasks, Kanban, Calendar, Bases",
       meta: "#workspace",
       keywords: "workspace drawing excalidraw dataview dql tasks kanban calendar bases x-ray",
       run: () => jumpTo("#workspace", close),

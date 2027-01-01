@@ -1,0 +1,167 @@
+{
+  "label": "obs-cold-r1",
+  "profile": "obs-cold-r1",
+  "port": 9350,
+  "connectedAt": 1798822317639,
+  "t0Ms": 1798822315735.3733,
+  "firstPollAt": 1798822318397,
+  "polls": 526,
+  "layout": {
+    "observedWall": 1798822321578,
+    "wallSinceT0": 5842.626708984375,
+    "navMs": 4086.5,
+    "state": {
+      "t": 4086.5,
+      "d": 1798822321574,
+      "hasApp": true,
+      "title": "test note - vault-obsidian - Obsidian 1.16.2",
+      "vis": "visible",
+      "layoutReady": true,
+      "files": 25042,
+      "md": 25028,
+      "mcInit": true,
+      "inProg": 25026,
+      "clean": false,
+      "resolved": 14,
+      "timeOrigin": 1798822317488.4,
+      "nav": {
+        "responseEnd": 162.70000000018626,
+        "domInteractive": 955.2000000001863,
+        "domContentLoadedEventEnd": 1062.2999999998137,
+        "loadEventEnd": 1634
+      }
+    }
+  },
+  "index": {
+    "observedWall": 1798822381594,
+    "wallSinceT0": 65858.62670898438,
+    "navMs": 64094.700000000186,
+    "state": {
+      "t": 64094.700000000186,
+      "d": 1798822381583,
+      "hasApp": true,
+      "title": "test note - vault-obsidian - Obsidian 1.16.2",
+      "vis": "visible",
+      "layoutReady": true,
+      "files": 25042,
+      "md": 25028,
+      "mcInit": true,
+      "inProg": 0,
+      "clean": true,
+      "resolved": 25041,
+      "timeOrigin": 1798822317488.4,
+      "nav": {
+        "responseEnd": 162.70000000018626,
+        "domInteractive": 955.2000000001863,
+        "domContentLoadedEventEnd": 1062.2999999998137,
+        "loadEventEnd": 1634
+      }
+    }
+  },
+  "last": {
+    "t": 64094.700000000186,
+    "d": 1798822381583,
+    "hasApp": true,
+    "title": "test note - vault-obsidian - Obsidian 1.16.2",
+    "vis": "visible",
+    "layoutReady": true,
+    "files": 25042,
+    "md": 25028,
+    "mcInit": true,
+    "inProg": 0,
+    "clean": true,
+    "resolved": 25041,
+    "timeOrigin": 1798822317488.4,
+    "nav": {
+      "responseEnd": 162.70000000018626,
+      "domInteractive": 955.2000000001863,
+      "domContentLoadedEventEnd": 1062.2999999998137,
+      "loadEventEnd": 1634
+    }
+  },
+  "samples": [
+    {
+      "phase": "first-app",
+      "at": 1798822319120,
+      "state": {
+        "t": 1631.2000000001863,
+        "d": 1798822319119,
+        "hasApp": true,
+        "title": "vault-obsidian - Obsidian 1.16.2",
+        "vis": "visible",
+        "layoutReady": false,
+        "files": 0,
+        "md": 0,
+        "mcInit": false,
+        "inProg": -1,
+        "clean": null,
+        "resolved": -1,
+        "timeOrigin": 1798822317488.4,
+        "nav": {
+          "responseEnd": 162.70000000018626,
+          "domInteractive": 955.2000000001863,
+          "domContentLoadedEventEnd": 1062.2999999998137,
+          "loadEventEnd": 0
+        }
+      }
+    },
+    {
+      "phase": "layout-ready",
+      "at": 1798822321578,
+      "state": {
+        "t": 4086.5,
+        "d": 1798822321574,
+        "hasApp": true,
+        "title": "test note - vault-obsidian - Obsidian 1.16.2",
+        "vis": "visible",
+        "layoutReady": true,
+        "files": 25042,
+        "md": 25028,
+        "mcInit": true,
+        "inProg": 25026,
+        "clean": false,
+        "resolved": 14,
+        "timeOrigin": 1798822317488.4,
+        "nav": {
+          "responseEnd": 162.70000000018626,
+          "domInteractive": 955.2000000001863,
+          "domContentLoadedEventEnd": 1062.2999999998137,
+          "loadEventEnd": 1634
+        }
+      }
+    },
+    {
+      "phase": "index-complete",
+      "at": 1798822381594,
+      "state": {
+        "t": 64094.700000000186,
+        "d": 1798822381583,
+        "hasApp": true,
+        "title": "test note - vault-obsidian - Obsidian 1.16.2",
+        "vis": "visible",
+        "layoutReady": true,
+        "files": 25042,
+        "md": 25028,
+        "mcInit": true,
+        "inProg": 0,
+        "clean": true,
+        "resolved": 25041,
+        "timeOrigin": 1798822317488.4,
+        "nav": {
+          "responseEnd": 162.70000000018626,
+          "domInteractive": 955.2000000001863,
+          "domContentLoadedEventEnd": 1062.2999999998137,
+          "loadEventEnd": 1634
+        }
+      }
+    }
+  ],
+  "memory": {
+    "processes": 0,
+    "pssMb": 0,
+    "rssMb": 0,
+    "ussMb": 0,
+    "byPid": []
+  },
+  "wallNow": 1798822383116
+}

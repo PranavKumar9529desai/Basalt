@@ -40,7 +40,7 @@ Aligned with `.agents/skills/basalt-design-engineer/SKILL.md`:
 
 ### Section 2 — Everything Built In (`ActWorkspace.astro`, `#workspace`)
 - Focused strictly on native replacements for the Obsidian community plugin stack.
-- Borderless horizontal 6-tab bar (`Drawing` · `Dataview` · `Tasks` · `Kanban` · `Calendar` · `Bases`) with a `2px` `--sat-accent-primary` active underline glided by **GSAP `Flip`**.
+- Borderless horizontal 6-tab bar (`Excalidraw` · `Dataview` · `Tasks` · `Kanban` · `Calendar` · `Bases`) with a `2px` `--sat-accent-primary` active underline glided by **GSAP `Flip`**.
 - Fluid caption row with active headline, description, replaced-plugins note, and `Read guide →` link.
 - Unencumbered full-width stage displaying fresh captures from the temporary showcase vault (`drawing.png` live Excalidraw canvas + inline `![[...excalidraw.md]]` embed; `dataview.png` and `tasks.png` same-file Source ↔ Rendered splits; `kanban.png`, `calendar.png`, `bases.png`).
 - Quiet frosted floating pill tucked in the bottom-right corner (`App` | `Split` | `Plain file`) smoothly animating a draggable vertical X-Ray lens revealing the plain `.md`, `.base`, `.kanban.md`, or `.calendar.md` file on disk.
@@ -54,11 +54,15 @@ Aligned with `.agents/skills/basalt-design-engineer/SKILL.md`:
   4. **See how your notes connect.** (`graph.png`, 64% wide stage) — WebGL2 Knowledge Graph.
 
 ### Section 4 — Built for 25,000 Notes (`ActEngine.astro`, `#speed`)
-- Editorial speed & ownership spread with zero card boxes:
+- Editorial performance & ownership spread with zero card boxes, using `ms` for all timings (memory stays `MB`):
   - Headline: *"Fast at 25 notes. Still fast at 25,000."*
-  - Three monumental hairline-divided figures: **`<16 ms`** typing budget · **`10.9 ms`** binary note load (`10.88–10.95 ms` mean for a `1.59 MB` `open_note_bundle` in the 25k-note archive) · **`0`** lock-in or accounts.
+  - Three monumental hairline-divided ranges: **`292–623 ms`** startup TTI (navigation start → layout, n=8, median 366 ms) · **`2,595–2,980 ms`** full first index (fresh profile/cache, n=17 clean runs, median 2,728 ms) · **`567–590 MB`** post-index PSS (whole process tree).
+  - Honest Obsidian 1.16.2 comparison table on the same 25,039-note vault and laptop: interactive workspace **`2,646–2,905 ms`**, first full index **`28,853–30,901 ms`**, post-index PSS **`1,511–1,519 MB`**. Min–max range bars are drawn against each row's slowest value, with a note that restricted mode measured `2,871 ms` layout / `33,011 ms` first index.
+  - Scaling table across three vaults measured in both apps: **621 notes** (existing Obsidian vault; Basalt `260–351 ms` startup / `719–759 ms` index; Obsidian `1,667–1,922 ms` / `4,077–4,677 ms`), **5,000 notes** (generated fixture; Basalt `287–396 ms` / `669–805 ms`; Obsidian `1,570–1,875 ms` / `6,592–6,799 ms`), and **25,039 notes** (Basalt `292–623 ms` / `2,595–2,980 ms`; Obsidian `2,646–2,905 ms` / `28,853–30,901 ms`), with post-index PSS in each vault row.
+  - Two-column Rust engine tables on the same vault: cold index (parse `184–234 ms`, Tantivy `950–1,130 ms`, persist `102–104 ms`, graph snapshot `32.1–32.6 ms`, boot sync `56.4–57.7 ms`, cache net RSS `19.26–19.70 MB`) and warm/interactive work (hydrate `20.5–23.4 ms`, 1.59 MB note bundle `10.88–10.95 ms`, scoped search `2.002–2.007 ms`, DQL table `4.43 ms`, task panel `1.08 ms`, Bases `40.76 ms`).
+  - Borderless three-column methodology strip: environment/builds, exact clock and memory definitions, raw-run/outlier disclosure (Obsidian first-run `65,859 ms` and host-contended outliers retained in archive), and link to the full archived report.
   - Borderless open-formats ownership strip (`.md`, `.base`, `.kanban.md`, `.canvas`, `.excalidraw.md`) + quiet link to the repo's 25k-note benchmarks archive.
-- **GSAP motion:** Horizontal hairline draw-in (`scaleX`), staggered typographic rise, and smooth numeric count-up (`10.9 ms`, `<16 ms`).
+- **GSAP motion:** Horizontal hairline draw-in (`scaleX`), staggered typographic rise, range-aware numeric count-up, table row stagger, and comparison range bars growing from their minimum offset.
 
 ### Section 5 — Themes (`ActCraft.astro`, `#themes`)
 - Headline: *"Crafted for dark rooms and bright mornings."*
