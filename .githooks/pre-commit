@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Fast pre-commit gate: staged files only, exits 0 at once when nothing is staged.
 #
-# Scope: oxlint over staged TS/TSX/JS/MJS files, the comment-norm ledger, and
+# Scope: oxlint over staged TS/TSX/JS/MJS/CJS/MTS/CTS files, the comment-norm ledger, and
 # the context-doc budget. Typecheck and tests stay in pre-push (and CI); the
 # full lint suite also runs there. The two check scripts scan fixed roots and
 # take no path arguments, so they run as-is; everything here stays fast.
@@ -26,7 +26,7 @@ fail=0
 lint_files=()
 for file in "${staged[@]}"; do
   case "$file" in
-  *.ts | *.tsx | *.js | *.mjs)
+  *.ts | *.tsx | *.js | *.mjs | *.cjs | *.mts | *.cts)
     if [ -f "$file" ]; then lint_files+=("$file"); fi
     ;;
   esac

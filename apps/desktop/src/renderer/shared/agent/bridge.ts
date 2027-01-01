@@ -7,6 +7,7 @@
  */
 import { createAgent, type AgentComponent } from "@workspace/ui/components/ui/agent";
 import { clampList, clampText, MAX_ROWS, MAX_TEXT_CHARS } from "./output";
+import { assertWindowVisible, awaitWithFrameWatchdog } from "./tools/visibility";
 
 export interface BridgeAllowOptions {
   /** Boot opt-out, mirrors `VITE_AGENT_MUTATE`: false refuses every step. */
@@ -161,10 +162,15 @@ export async function uiAct(args: { steps: UiStep[]; confirm?: boolean }) {
     );
   }
   const confirmed = args.confirm === true;
+  assertWindowVisible("ui_act");
   return serializeUiAct(async () => {
+    assertWindowVisible("ui_act");
     state.confirmed = confirmed;
     try {
-      const result = await requireBridge().act({ steps: args.steps });
+      const result = await awaitWithFrameWatchdog(
+        requireBridge().act({ steps: args.steps }),
+        "ui_act",
+      );
       // The registry turns a throw into `{ ok: false, error }`; re-raising the
       // SDK's message here keeps a failed step visibly failed, with its index.
       if (!result.ok) {

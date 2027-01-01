@@ -33,6 +33,7 @@ import {
   DEFAULT_REPORT_FILE,
   watchedReportPath,
 } from "./report-path";
+import { resolveBenchEnvironment } from "./environment";
 
 const root = resolve(import.meta.dir, "../..");
 const defaultBinary = resolve(
@@ -281,6 +282,19 @@ if (existsSync(watchedPath)) {
     if (manifest) {
       writeFileSync(join(out, VAULT_MANIFEST_FILE), serializeManifest(manifest));
     }
+    const resultPath = join(
+      out,
+      label.replace(/[^a-z0-9_.-]+/gi, "-"),
+      "result.json",
+    );
+    const environment = resolveBenchEnvironment(resultPath, reportText);
+    const valid = environment.valid;
+    const invalidReasons = environment.invalidReasons;
+    if (!valid) {
+      console.warn(
+        `[prod-bench] warning: measurement invalid: ${invalidReasons.join("; ")}`,
+      );
+    }
     const runMeta = {
       surface,
       tiers,
@@ -289,6 +303,9 @@ if (existsSync(watchedPath)) {
       port,
       watchedReportPath: watchedPath,
       reportSha256: createHash("sha256").update(reportText).digest("hex"),
+      environment,
+      valid,
+      invalidReasons,
       ...(manifest
         ? {
             manifestSha256: createHash("sha256")

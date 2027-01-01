@@ -35,6 +35,10 @@ jobs:
       - name: Lint
         run: bun run lint
 
+      - name: Format check (advisory: pre-existing oxfmt drift)
+        continue-on-error: true
+        run: bun run format:check
+
       - name: Type-check
         working-directory: apps/desktop
         run: bun run typecheck
@@ -72,11 +76,18 @@ jobs:
         with:
           bun-version: 1.4.2
 
+      - name: Resolve pinned Rust toolchain
+        id: rust-toolchain
+        run: |
+          channel=$(awk -F'"' '/^channel =/ {print $2; exit}' rust-toolchain.toml)
+          test -n "$channel"
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
+
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: "1.101.0"
-          components: clippy
+          toolchain: ${{ steps.rust-toolchain.outputs.channel }}
+          components: clippy, rustfmt
 
       - name: Rust cache
         uses: Swatinem/rust-cache@v2
@@ -92,6 +103,10 @@ jobs:
 
       - name: Rust lint and tests
         run: bun run lint:rust
+
+      - name: Rust formatting (advisory: pre-existing cargo fmt drift)
+        continue-on-error: true
+        run: cargo fmt --all -- --check
 
       - name: Generated contract checks
         run: bun run check:types

@@ -3,19 +3,59 @@ set -euo pipefail
 
 ROOT="$(git rev-parse --show-toplevel)"
 cd "$ROOT"
+# Clear hook-inherited GIT_* variables so child tests creating temp git repos
+# never accidentally target this worktree.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
 
-# Bounded verification only: frozen-lockfile install, lint, typecheck, and the
-# impacted suites for the changed paths. Full builds, the full suite and Rust
-# checks (cargo) are CI and orchestrator work, never a hook's: this hook passes
-# BASALT_DEFER_RUST=1, so test-command records the deferred crates and the exact
-# scoped cargo command in its summary instead of running cargo. A direct
-# `bun run test:affected` outside the hook still runs scoped Rust. Command
-# names, changed-file selection and the full-suite guard live in the shared
-# command contract — `test-command.ts` and the root `package.json` scripts.
-# Name the form here; never restate the policy or duplicate CI's command.
+# Bounded verification only: frozen-lockfile install when dependencies changed
+# or node_modules is missing, lint, typecheck, and the impacted suites for the
+# changed paths. Full builds, the full suite and Rust checks (cargo) are CI and
+# orchestrator work, never a hook's: this hook passes BASALT_DEFER_RUST=1, so
+# test-command records the deferred crates and the exact scoped cargo command
+# in its summary instead of running cargo. A direct `bun run test:affected`
+# outside the hook still runs scoped Rust. Command names, changed-file
+# selection and the full-suite guard live in the shared command contract —
+# `test-command.ts` and the root `package.json` scripts. Name the form here;
+# never restate the policy or duplicate CI's command.
 
-echo "== pre-push: frozen lockfile =="
-bun install --frozen-lockfile
+# Capture git's one-line-per-ref stdin once so both the dependency check and
+# the shared affected selector see the same pushed refs.
+push_input=""
+if [ ! -t 0 ]; then
+  push_input="$(cat)"
+fi
+
+needs_install=0
+if [ ! -d node_modules ]; then
+  needs_install=1
+elif [ -n "$push_input" ]; then
+  dependency_changes=""
+  while read -r local_ref local_sha remote_ref remote_sha; do
+    [ -z "${local_sha:-}" ] && continue
+    case "$local_sha" in *[!0]*) ;; *) continue ;; esac
+    base=""
+    if [ -z "${remote_sha:-}" ] || [[ "$remote_sha" =~ ^0+$ ]]; then
+      for ref in main origin/HEAD origin/main master; do
+        base=$(git merge-base "$ref" "$local_sha" 2>/dev/null || true)
+        [ -n "$base" ] && break
+      done
+      [ -z "$base" ] && continue
+    else
+      base="$remote_sha"
+    fi
+    dependency_changes+=$(git diff --name-only "$base" "$local_sha" -- bun.lock package.json 2>/dev/null || true)
+  done <<< "$push_input"
+  if [ -n "$dependency_changes" ]; then
+    needs_install=1
+  fi
+fi
+
+if [ "$needs_install" = "1" ]; then
+  echo "== pre-push: frozen lockfile =="
+  bun install --frozen-lockfile
+else
+  echo "== pre-push: frozen lockfile skipped (bun.lock/package.json unchanged, node_modules present) =="
+fi
 
 echo "== pre-push: lint =="
 bun run lint
@@ -27,4 +67,8 @@ echo "== pre-push: affected tests =="
 # Git hands the hook one line per ref on stdin; the shared affected form reads
 # it and runs the impacted suites for the pushed range (a new branch diffs
 # against its merge-base with the integration tip).
-BASALT_DEFER_RUST=1 bun run test:affected
+if [ -n "$push_input" ]; then
+  printf '%s\n' "$push_input" | BASALT_DEFER_RUST=1 bun run test:affected
+else
+  BASALT_DEFER_RUST=1 bun run test:affected </dev/null
+fi

@@ -2285,3 +2285,109 @@ fn mutate_base_properties_canonical_frontmatter_wins_and_clear_reveals_inline() 
         })
     );
 }
+
+#[test]
+fn canonical_file_property_ids_roundtrip_across_order_sort_and_groupby() {
+    let (root, state) = temp_vault();
+    let created = create_base(None, &state).expect("create base");
+    let source = "views:\n  - name: Table\n    type: table\n    order: [file, status]\n    sort:\n      - property: file\n        direction: DESC\n    groupBy:\n      property: file\n      direction: ASC\n";
+    save_base(
+        created.path.clone(),
+        source.to_string(),
+        ExpectedRev::Blind,
+        false,
+        &state,
+    )
+    .expect("save base with file alias");
+
+    // The query result is the TS contract: every stored `file` alias must be
+    // canonical `file.file` on the wire.
+    let initial = run_base(created.path.clone(), None, Some(0), Some(10), None, &state)
+        .expect("query base");
+    let initial_wire = serde_json::to_value(&initial).expect("serialize query result");
+    assert_eq!(
+        initial_wire["view_state"]["order"],
+        serde_json::json!(["file.file", "status"])
+    );
+    assert_eq!(
+        initial_wire["view_state"]["sort"][0]["property"],
+        serde_json::json!("file.file")
+    );
+    assert_eq!(
+        initial_wire["view_state"]["group_by"]["property"],
+        serde_json::json!("file.file")
+    );
+
+    // A TS config patch using canonical `file.file` ids must write the stored
+    // de-canonicalized `file` alias and query back canonically.
+    let patch: basalt_bases::BaseConfigPatch = serde_json::from_str(
+        r#"{"order":["file.file","status"],"group_by":{"property":"file.file","direction":"desc"},"sort":[{"property":"file.file","direction":"asc"}]}"#,
+    )
+    .expect("canonical patch json");
+    let patched = patch_base_and_query(
+        created.path.clone(),
+        patch,
+        Some(10),
+        None,
+        ExpectedRev::Blind,
+        &state,
+    )
+    .expect("patch and query");
+    let saved_source = std::fs::read_to_string(root.join(&created.path)).expect("saved base");
+    assert!(
+        !saved_source.contains("file.file"),
+        "stored .base YAML must de-canonicalize file.file to file:\n{saved_source}"
+    );
+    let patched_query = patched.result.expect("query window");
+    let patched_wire = serde_json::to_value(&patched_query).expect("serialize patched result");
+    assert_eq!(
+        patched_wire["view_state"]["order"],
+        serde_json::json!(["file.file", "status"])
+    );
+    assert_eq!(
+        patched_wire["view_state"]["sort"][0]["property"],
+        serde_json::json!("file.file")
+    );
+    assert_eq!(
+        patched_wire["view_state"]["sort"][0]["direction"],
+        serde_json::json!("asc")
+    );
+    assert_eq!(
+        patched_wire["view_state"]["group_by"]["property"],
+        serde_json::json!("file.file")
+    );
+    assert_eq!(
+        patched_wire["view_state"]["group_by"]["direction"],
+        serde_json::json!("desc")
+    );
+
+    // The reverse patch (stored alias spelling) also canonicalizes on the way
+    // back out, so TS and Rust agree in both directions.
+    let alias_patch: basalt_bases::BaseConfigPatch = serde_json::from_str(
+        r#"{"order":["file"],"group_by":{"property":"file","direction":"asc"},"sort":[{"property":"file","direction":"desc"}]}"#,
+    )
+    .expect("alias patch json");
+    let alias = patch_base_and_query(
+        created.path,
+        alias_patch,
+        Some(10),
+        None,
+        ExpectedRev::Blind,
+        &state,
+    )
+    .expect("alias patch and query");
+    let alias_wire =
+        serde_json::to_value(alias.result.expect("alias window")).expect("serialize alias result");
+    assert_eq!(
+        alias_wire["view_state"]["order"],
+        serde_json::json!(["file.file"])
+    );
+    assert_eq!(
+        alias_wire["view_state"]["sort"][0]["property"],
+        serde_json::json!("file.file")
+    );
+    assert_eq!(
+        alias_wire["view_state"]["group_by"]["property"],
+        serde_json::json!("file.file")
+    );
+}

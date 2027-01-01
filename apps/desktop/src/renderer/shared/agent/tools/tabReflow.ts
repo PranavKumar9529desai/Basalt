@@ -10,6 +10,7 @@ import { getAppRuntime } from "../../actions/appRuntimeRef";
 import { tabsOfLeaf } from "../../actions/workspaceLeaves";
 import { runningAnimations } from "./probe-reflow";
 import { noteOpen, tabClose } from "./workspace";
+import { assertWindowVisible, occludedWindowError } from "./visibility";
 
 export interface TabReflowProbeArgs {
   action: "close" | "open" | "reorder";
@@ -70,6 +71,7 @@ function resolveStrip(paneId?: string): HTMLElement | null {
 export async function tabReflowProbe(
   args: TabReflowProbeArgs,
 ): Promise<unknown> {
+  assertWindowVisible("tab_reflow_probe");
   const resolvedStrip = resolveStrip(args.paneId);
   const strip =
     resolvedStrip?.querySelector<HTMLElement>(
@@ -166,6 +168,12 @@ export async function tabReflowProbe(
   await new Promise<void>((resolve) => setTimeout(resolve, budget));
   sampling = false;
   observer.disconnect();
+  if (samples.length === 0) {
+    throw occludedWindowError(
+      "tab_reflow_probe",
+      "no animation frames arrived during the sampling window",
+    );
+  }
 
   const after = snapshot(strip);
   const movedFrom = (

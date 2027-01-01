@@ -4,6 +4,11 @@
 import type { EditorView } from "@codemirror/view";
 import { getAppRuntime } from "../../actions/appRuntimeRef";
 import { requireView } from "./preview";
+import {
+  assertWindowVisible,
+  nextFrameSafe,
+  occludedWindowError,
+} from "./visibility";
 
 const MAX_PASTE_CHARS = 20_000;
 const MAX_TYPE_CHARS = 200;
@@ -12,30 +17,26 @@ const MAX_SCROLL_STEPS = 60;
 const SCROLL_TARGETS = ["top", "middle", "bottom", "line", "delta"] as const;
 type ScrollTarget = (typeof SCROLL_TARGETS)[number];
 
-function nextFrame(): Promise<void> {
-  const { promise, resolve } = Promise.withResolvers<void>();
+function flushMeasure(view: EditorView, operation: string): Promise<void> {
+  assertWindowVisible(operation);
+  const { promise, resolve, reject } = Promise.withResolvers<void>();
   let settled = false;
+  const timer = setTimeout(() => {
+    if (settled) return;
+    settled = true;
+    reject(
+      occludedWindowError(
+        operation,
+        "requestMeasure did not run within 750ms",
+      ),
+    );
+  }, 750);
   const finish = () => {
     if (settled) return;
     settled = true;
     clearTimeout(timer);
     resolve();
   };
-  const timer = setTimeout(finish, 50);
-  requestAnimationFrame(finish);
-  return promise;
-}
-
-function flushMeasure(view: EditorView): Promise<void> {
-  const { promise, resolve } = Promise.withResolvers<void>();
-  let settled = false;
-  const finish = () => {
-    if (settled) return;
-    settled = true;
-    clearTimeout(timer);
-    resolve();
-  };
-  const timer = setTimeout(finish, 80);
   view.requestMeasure({
     read: () => {
       finish();
@@ -85,6 +86,7 @@ export async function editorType(args: {
   }
 
   const { path, view } = requireView("editor_type", args.path);
+  assertWindowVisible("editor_type");
   if (!view.hasFocus) view.focus();
 
   const started = performance.now();
@@ -101,7 +103,7 @@ export async function editorType(args: {
       scrollIntoView: true,
     });
     steps = 1;
-    await nextFrame();
+    await nextFrameSafe("editor_type");
   } else if (mode === "paste") {
     const sel = view.state.selection.main;
     view.dispatch({
@@ -111,7 +113,7 @@ export async function editorType(args: {
       scrollIntoView: true,
     });
     steps = 1;
-    await nextFrame();
+    await nextFrameSafe("editor_type");
   } else if (mode === "replace-line") {
     const sel = view.state.selection.main;
     const line = view.state.doc.lineAt(sel.head);
@@ -122,7 +124,7 @@ export async function editorType(args: {
       scrollIntoView: true,
     });
     steps = 1;
-    await nextFrame();
+    await nextFrameSafe("editor_type");
   } else {
     const chars = [...args.text];
     for (const ch of chars) {
@@ -135,15 +137,15 @@ export async function editorType(args: {
       });
       steps += 1;
       if (args.perFrame === true) {
-        await nextFrame();
+        await nextFrameSafe("editor_type");
       }
     }
     if (args.perFrame !== true) {
-      await nextFrame();
+      await nextFrameSafe("editor_type");
     }
   }
 
-  await flushMeasure(view);
+  await flushMeasure(view, "editor_type");
   const head = view.state.selection.main.head;
   const line = view.state.doc.lineAt(head);
   return {
@@ -199,6 +201,7 @@ export async function editorScroll(args: {
   }
 
   const { path, view } = requireView("editor_scroll", args.path);
+  assertWindowVisible("editor_scroll");
   const started = performance.now();
   const before = readScrollSnapshot(view);
   const maxScroll = Math.max(
@@ -239,9 +242,9 @@ export async function editorScroll(args: {
     view.scrollDOM.scrollTop = Math.round(
       before.scrollTop + ((destTop - before.scrollTop) * i) / steps,
     );
-    await nextFrame();
+    await nextFrameSafe("editor_scroll");
   }
-  await flushMeasure(view);
+  await flushMeasure(view, "editor_scroll");
   const after = readScrollSnapshot(view);
 
   return {

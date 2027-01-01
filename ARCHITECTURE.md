@@ -1,14 +1,16 @@
 # Basalt Architecture — Locked Target System Map
 
-> Always-loaded with [`AGENTS.md`](./AGENTS.md). This is the single canonical
-> ownership map for the locked architecture (spec #599, ADRs 0149–0153,
-> implemented through tickets #600–#648). Legacy paths named as deleted below
-> are absent and mechanically enforced. Rules live in
-> [`CONVENTIONS.md`](./CONVENTIONS.md), vocabulary in
-> [`GLOSSARY.md`](./GLOSSARY.md), detail in
-> [`docs/conventions/`](./docs/conventions/), rationale in
-> [`docs/adr/`](./docs/adr/README.md). If code and this map disagree, report and
-> fix the map in the same change — never invent a parallel owner.
+> Always loaded with [`AGENTS.md`](./AGENTS.md). Canonical ownership map for the
+> frozen architecture (ADR-0149–0153; change it only through a new ADR; new work
+> uses tracker tickets). Deleted legacy paths are absent and mechanically
+> banned. Rules [`CONVENTIONS.md`](./CONVENTIONS.md) · vocabulary
+> [`GLOSSARY.md`](./GLOSSARY.md) · detail [`docs/conventions/`](./docs/conventions/)
+> · rationale [`docs/adr/README.md`](./docs/adr/README.md) · lazy refs
+> [`history.md`](./docs/architecture/history.md),
+> [`enforcement.md`](./docs/architecture/enforcement.md),
+> [`rust-backend.md`](./docs/architecture/rust-backend.md). If code and this map
+> disagree, report and fix the map in the same change — never invent a parallel
+> owner.
 
 ## 1. Process, transport and generated contracts
 
@@ -17,34 +19,33 @@
 - **Core** (`apps/desktop/src/core/`) loads the N-API addon
   (`crates/basalt-napi`) and hosts the Rust `VaultSession`, write lane, search,
   graph sessions, `VaultDb`, and `WorkspaceDb`. On respawn, Main re-runs
-  `set_vault` and brokers a fresh port; transport settles in-flight calls with
+  `set_vault`, brokers a fresh port; transport settles in-flight calls with
   `core_restarted`, adopts the new Rust identity, and emits
   `vault:reset{reason:"core-respawn"}`.
 - **Main** owns window/lifecycle, host commands (dialogs/shell/clipboard/
   chrome), port brokering, and Core respawn (`main/coreHost.ts`); it never loads
-  the N-API addon. Main receives only the explicit lightweight lifecycle
-  channel: `active-vault` (path/null) and `indexing-complete` (for trim/bench).
+  the N-API addon. Main receives only `active-vault` (path/null) and
+  `indexing-complete`.
 - **Direct v5 wire** (`packages/platform/src/directTransport.ts`,
   `wire/directFrame.ts`): clean v5 frames (magic/version/kind/flags/request id,
   `coreInstanceId`, `vaultEpoch`, JSON length/body presence, explicit event
-  frame kind). Rust owns framing, dispatch, argument parsing, typed
-  `CodedError` envelopes, and response framing; Core is a byte forwarder. The
-  TypeScript decoder/reference dispatcher is only a test oracle/minimal
-  addon-failure fallback; no v4 parser remains. `earlyIpc` stays a tiny
-  separate boot-kickstart entry with one documented one-shot handoff consumed
-  and deleted by `BasaltHost` (ADR-0153).
+  kind). Rust owns framing, dispatch, argument parsing, typed `CodedError`
+  envelopes, and response framing; Core is a byte forwarder. The TS decoder/
+  reference dispatcher is only a test oracle/minimal addon-failure fallback; no
+  v4 parser remains. `earlyIpc` stays a tiny boot-kickstart entry with one
+  documented one-shot handoff consumed and deleted by `BasaltHost` (ADR-0153).
 - **Generated contracts — never hand-edit generated files:**
   - Rust `manifest.rs` + `export_bindings` → TS query/bulk/binary/byte/host
-    endpoint tables, runtime `ErrorCode` set, binary-body response kind, and
-    endpoint contracts (`packages/platform/src/generated/`).
-  - Rust `SettingsSchema` → `settings-schema.generated.ts` (every key has
-    explicit app/vault scope + canonical default; zero wildcard fallback).
+    endpoint tables, `ErrorCode` set, binary-body response kind, endpoint
+    contracts (`packages/platform/src/generated/`).
+  - Rust `SettingsSchema` → `settings-schema.generated.ts` (explicit app/vault
+    scope + canonical default per key; zero wildcard fallback).
   - Asset formats/extensions: `crates/basalt-types/src/asset_format.rs` →
     `packages/utils/src/asset-formats.generated.ts`.
   - Plugin contract: `apps/plugins/sdk/wit/plugin.wit` is canonical for host and
     SDK; plugin dirs are `<vault>/.basalt/plugins/<id>/`. Plugin WIT/API and
-    storage stay unchanged in this pass.
-  - Tauri/CEF-era seams and files are gone; do not reintroduce them.
+    storage stay unchanged. Tauri/CEF-era seams are gone; do not reintroduce
+    them.
 
 ## 2. Boot and vault lifecycle (ADR-0149)
 
@@ -77,72 +78,45 @@
 ## 3. Ownership and data flow (ADR-0149, ADR-0153)
 
 **Host-lifetime `BasaltHost`** owns: transport + generated endpoint tables
-(passed to the hub as `app.endpoints`), app event bus shared as `app.events`,
-settings service (app layer + replaceable active-vault overlay; optimistic set/
-rollback), command and keybinding factory instances + scopes + single keydown
-listener, appearance/theme/zoom/window-chrome controller, host overlay/notice/
-recovery state, clipboard + file-DnD services, lazy WASM runtime, boot failure
-screen, persistent transition overlay, and `HostDevBridge`. There is no React
+(`app.endpoints`), shared app event bus `app.events`, settings service (app
+layer + replaceable active-vault overlay; optimistic set/rollback), command/
+keybinding factories + scopes + single keydown listener, appearance/theme/zoom/
+window-chrome, host overlay/notice/recovery, clipboard + file-DnD, lazy WASM,
+boot failure screen, transition overlay, and `HostDevBridge`. There is no React
 escape root (`vendorEscapeRoot.tsx` is deleted).
 
 - **Vault-lifetime `VaultRuntime` / `AppHub`** owns: vault client/session/tree,
-versioned columnar `VaultTreeIndex`, `DocumentAuthority`, `ViewStateRegistry`,
-imperative `Workspace` + `DragController` + persistence controller, `ViewRegistry`
-+ `ViewHost`, plugin host + contribution registry, search service (`SearchClient`),
-graph session service (`GraphClient`), recents, bookmarks service (`WorkspaceDb`
-canonical), tag records (`TagRecordsClient` / `TagRecordsController`), notices
-routed from host, and bounded vault-scoped presentation caches. Stage 1 landed these vault-scoped
-clients on `App` (`shared/app/App.ts`) and removed `WorkingCopyRegistry`,
-`markTabDirty`, `EditorController.dirtyDocs`, and generic preview/transclusion/
-embed caches; Stage 2 landed `BasaltHost` (`app-shell/basaltHost.ts`), native
-shell chrome (`hostChrome.ts`, `statusBarController.ts`,
-`vaultProfileController.ts`, `windowControlsController.ts`, `hudChrome.ts`),
-imperative `OverlayHost` with reset handlers, native plugin overlay hosts
-(`pluginOverlays.ts`), `ViewHost`, native `BasaltView` surfaces, lazy
-`hostVaultLoader.ts`, and all views including Canvas and Drawing as native
-imperative `BasaltView`s; `features/drawing/excalidrawMount.ts` is the sole lazy
-leaf-local `React.createElement(Excalidraw)` adapter (zero JSX /
-`@vitejs/plugin-react`). Stage 4 deleted `LegacyViewBridge`,
-`reactEscapeRoot.tsx`, `vendorEscapeRoot.tsx`, `@workspace/views`,
-`@fullcalendar/react`, and all first-party React/Zustand so `main.ts` ->
-`BasaltHost` and all first-party views run 100% pure imperative TypeScript. G2 `basalt/no-module-mutable-singleton` enforces no module-level
-mutable state outside a host/vault owner across non-test
-`apps/desktop/src/renderer/{app-shell,shared,features}/**` source and
-`packages/{app-api,utils,platform,commands,keybindings,icons,ui}/src` (single
-`main.ts`/`earlyIpc.ts` bootstrap, generated, and test files exempt); excluded
-heavy packages (`packages/editor`, `packages/theme`, etc.) remain outside G2.
-Frozen literals/`as const`/readonly constants pass; freeze-wrapped factory
-calls, `Object.assign` class-static mutation, unfrozen method-result state
-(e.g. `.map(...)`), and fresh mutable initializers under allowlisted symbols
-are rejected. The narrow whole-file/symbol allowlist covers only documented
-host/vault owner refs (symbol allowlist entries must be null-initialized with
-installation/disposal coverage) and dev/bench instrumentation. Internal vault wiring retains the names `AppRuntime` /
-`getRegisteredAppRuntime` (`app-shell/appRuntime.ts`) and `ViewServicesBundle` /
-`createViewServices` (`app-shell/viewServices.ts`, with `PickerServices` passed
-explicitly to native views); they are per-vault wiring behind `BasaltHost`, not
-global service locators. The active vault path exists only on the vault runtime/vault
-client session info; Main's mirror is read-only protocol state.
+  versioned columnar `VaultTreeIndex`, `DocumentAuthority`, `ViewStateRegistry`,
+  imperative `Workspace` + `DragController` + persistence, `ViewRegistry` +
+  `ViewHost`, plugin host + contributions, search (`SearchClient`), graph
+  sessions (`GraphClient`), recents, bookmarks (`WorkspaceDb` canonical), tags
+  (`TagRecordsClient`/`TagRecordsController`), host-routed notices, and bounded
+  vault-scoped presentation caches. Stage history/G2:
+  [`history.md`](./docs/architecture/history.md). Internal vault wiring keeps
+  `AppRuntime`/`getRegisteredAppRuntime` (`app-shell/appRuntime.ts`) and
+  `ViewServicesBundle`/`createViewServices` (`app-shell/viewServices.ts`,
+  `PickerServices` passed explicitly) behind `BasaltHost` — not global
+  locators. Active vault path lives only on vault runtime/client session info;
+  Main's mirror is read-only protocol state.
 
-**Contracts (`packages/app-api`, ADR-0149/0150):** pure TypeScript interfaces
+**Contracts (`packages/app-api`, ADR-0149/0150):** pure TS interfaces
 (`BasaltHost`, `AppHub`, `VaultRuntime`, service interfaces, `BasaltView`,
-`ViewDescriptor` metadata, event map, document/settings/workspace contracts,
-shared domain types) plus pure domain classes (`DocumentAuthority`,
-`ViewStateRegistry`, `EventBus`). Forbidden imports: React/JSX, `@workspace/ui`,
-`@workspace/editor`, commands/keybindings packages,
-features, app-shell. Concrete clients (settings/vault/plugins) stay in shared
-wiring behind these interfaces. `@workspace/views` is deleted and banned
+`ViewDescriptor`, event map, document/settings/workspace contracts, domain
+types) plus pure domain classes (`DocumentAuthority`, `ViewStateRegistry`,
+`EventBus`). Forbidden imports: React/JSX, `@workspace/ui`, `@workspace/editor`,
+commands/keybindings packages, features, app-shell. Concrete clients stay in
+shared wiring behind these interfaces. `@workspace/views` is deleted and banned
 (`check-ui-contract.mjs`, `check-package-dependencies.mjs`).
 
 **Central data flow (ADR-0140/0147/0153):**
 
 - Rust is source of truth for files, metadata/indexes, search, graph,
-  classification, mutations, and reusable caches (Moka/redb/Tantivy). No
-  generic frontend cache layer duplicates them; only bounded view-local
-  presentation state (e.g. CodeMirror thumbnail/embed) may survive if profiling
-  proves it necessary.
+  classification, mutations, and reusable caches (Moka/redb/Tantivy). No generic
+  frontend cache duplicates them; only bounded view-local presentation state
+  may survive if profiling requires it.
 - Rust emits one change per mutation; `ChangePublisher` coalesces changes and
-  all Rust-origin renderer events travel as framed v5 event frames on the
-  direct port, carrying `(coreInstanceId, vaultEpoch)`.
+  Rust-origin renderer events travel as framed v5 event frames carrying
+  `(coreInstanceId, vaultEpoch)`.
 - `shared/app/eventIngress.ts` is the **only** renderer ingress: fences by
   identity/revision, classifies once, emits typed `app.events` topics
   (`vault:changed`, `vault:external-changed`, `vault:structure-changed`,
@@ -151,8 +125,8 @@ wiring behind these interfaces. `@workspace/views` is deleted and banned
   listeners register on the runtime disposal store.
 - Views pull on visible mount and re-pull on the narrow topic naming their data;
   hidden/collapsed views read nothing; `vault:reset` is the hard invalidate.
-  Continuous state also exposes `ReadonlySignal<T>`; discrete notifications
-  stay on `app.events`. Do not add a second event bus or raw vault listener.
+  Continuous state also exposes `ReadonlySignal<T>`; discrete notifications stay
+  on `app.events`. No second event bus or raw vault listener.
 
 ## 4. Package topology & feature contract (ADR-0150)
 
@@ -174,10 +148,9 @@ shared/                          cross-feature imperative wiring (no React in ru
 app-shell/                       main.ts · BasaltHost/VaultRuntime · imperative chrome · registrations
 ```
 
-- `@workspace/utils`, `@workspace/commands`, `@workspace/keybindings`,
-  `@workspace/icons`, and `@workspace/ui` are pure, React-free packages
-  (`check-package-dependencies.mjs`, `check-pure-leaf-graph.mjs`). React
-  entrypoints (`/react`, `/react-entry`) and `packages/views` are deleted.
+- `@workspace/utils`, `commands`, `keybindings`, `icons`, and `ui` are pure,
+  React-free (`check-package-dependencies.mjs`, `check-pure-leaf-graph.mjs`).
+  React entrypoints (`/react`, `/react-entry`) and `packages/views` are deleted.
   `@workspace/icons` owns glyph data/name resolution/DOM SVG; `@workspace/ui`
   re-exports pure DOM/icon helpers and `vanilla-primitive/` controls over
   `@ui-sdk/core`.
@@ -191,20 +164,20 @@ app-shell/                       main.ts · BasaltHost/VaultRuntime · imperativ
 
 ## 5. Workspace, views, commands
 
-- `features/workspace/{core,dnd,persistence}` is imperative DOM, **no React and
-  no Zustand**: recursive tree/geometry/tabs/leaves/active/history,
+- `features/workspace/{core,dnd,persistence}` is imperative DOM, **no React or
+  Zustand**: recursive tree/geometry/tabs/leaves/active/history,
   `DragController` hit-testing, v5 snapshot hydration/migration. Public surface
-  is the curated `features/workspace/index.ts` allowlist. Do not mutate tree
-  children outside `core/`. (ADR-0139/0147 as amended by 0149/0150/0152.)
+  is the curated `features/workspace/index.ts` allowlist; do not mutate tree
+  children outside `core/` (ADR-0139/0147, amended 0149/0150/0152).
 - **Views:** one `ViewRegistry` on `app.views`; `ViewDescriptor` primary shape
   is native `BasaltView` factory/lifecycle (`mount`, `updateState`, `onShow`,
   `onHide`, `getViewState`, `dispose`). All metadata (`navigation: boolean`,
   extensions, side/dock/ribbon order, `defaultOpen`, icon, capabilities,
-  preview) lives on the descriptor; no duplicate dock/ribbon lists or
-  component switches in the shell. Built-ins register explicitly from runtime
-  descriptors; plugins contribute through `ContributionHost`/`app.views`.
-  Navigation is state-driven; there is no router and exactly one entry (ADR-0062
-  as amended). Duplicate paths in separate leaves are legal.
+  preview) lives on the descriptor; no duplicate dock/ribbon lists or component
+  switches in the shell. Built-ins register explicitly from runtime descriptors;
+  plugins contribute through `ContributionHost`/`app.views`. Navigation is
+  state-driven; there is no router and exactly one entry (ADR-0062 as amended).
+  Duplicate paths in separate leaves are legal.
 - **ViewHost:** lazy first-visible mount, mount once per leaf keyed by stable
   `leaf.id`; reparenting/hiding never remounts or disposes engines; `onShow`/
   `onHide` suspend/resume; dispose on leaf close/type change. Passive view-state
@@ -228,7 +201,7 @@ app-shell/                       main.ts · BasaltHost/VaultRuntime · imperativ
   source validated one-to-one without pre-filtering; handlers use
   `commandDeclaration`/`defineCommand` through `ContributionHost`
   (`registerAction` is not for new features). Hotkeys persist through
-  WorkspaceDb (`snippets`/hotkeys state per ADR-0152).
+  `WorkspaceDb` (ADR-0152).
 
 ## 6. UI seam (ADR-0151)
 
@@ -245,148 +218,58 @@ app-shell/                       main.ts · BasaltHost/VaultRuntime · imperativ
   lazy.
 - `vanilla-primitive/` expands only with one isolated private-renderer adapter,
   fixed attribute merge/class/style composition, documented dialog cleanup and
-  segmented item update contract, and `.agent.test.ts` parity for every adapter.
-  Agent bridge imports `@ui-sdk/core/agent`; `@ui-sdk/web` spike records
-  go/no-go. Primitive/control comments: never import `@ui-sdk/*` directly from
-  apps/features; use `@workspace/ui` adapters.
-- Tokens only: colors via `--sat-*`; typography via `sat-type-*`/
-  `--sat-editor-*` roles; no ad-hoc pixel sizes (`check-tokens.mjs`). Every
-  interactive first-party control stays agent-legible via vanilla primitive/
-  agent descriptor adapters or documented workspace descriptor helpers; vendor
-  island agent coverage limits are documented, not claimed.
+  segmented item update contract, and `.agent.test.ts` parity per adapter. Agent
+  bridge imports `@ui-sdk/core/agent`; `@ui-sdk/web` spike records go/no-go.
+  Never import `@ui-sdk/*` directly from apps/features; use `@workspace/ui`.
+- Tokens only: colors `--sat-*`; typography `sat-type-*`/`--sat-editor-*`
+  roles; no ad-hoc pixel sizes (`check-tokens.mjs`). Interactive first-party
+  controls stay agent-legible via vanilla primitive/agent descriptor adapters or
+  documented workspace descriptor helpers; vendor-island coverage limits are
+  documented, not claimed.
 
 ## 7. Persistence and cache tiers (ADR-0152)
 
-| State | Owner / location | Authority |
-| --- | --- | --- |
-| User notes/assets | Vault folder on disk | Ultimate source of truth |
-| Workspace snapshot v5/recovery, named workspaces, `vault_settings`, file/folder view state, bookmarks, snippets, `tag_records`, onboarding, theme bundle | `.basalt/workspace.redb` (`WorkspaceDb`) | Authoritative per-vault state |
-| App settings, known vaults, last vault, splash RGB | app `config.json` | Authoritative app bootstrap tier |
-| Plugin files + per-plugin KV | `<vault>/.basalt/plugins/<id>/` (`manifest.json`, `plugin.wasm`, `data.json`); wasm cache in app cache | Plugin-scoped; unchanged WIT/API |
-| Vault metadata cache | app cache `*_<hash>.redb` (`VaultDb`) | Disposable derived cache; `Busy` must not be deleted; corruption rebuilds |
-| Search index | app cache `search_<hash>/` (Tantivy) + in-memory Nucleo | Disposable derived cache |
-| Vault-interop files | legacy `.obsidian`/`.basalt` bookmark JSON read once only when redb table is empty then preserved untouched; `.basalt/hotkeys.json` only if retained by settings migration | Compatibility import/export only; no JSON writeback |
-| Pre-paint theme cache | `localStorage["basalt.theme"]` | Disposable cache only |
-| Returning-vault boot hint | `localStorage["basalt:last-vault-hint"]` | Disposable hint (`"1"`) gating speculative `hostVaultLoader` prefetch |
-
-- No `localStorage`/`sessionStorage` for workspace/preferences/pins/layout;
-  `.basalt/workspace.json` and legacy JSON are migration/import input only;
-  `gpu-preference.json` and `cached_splash_rgb` are derived mirrors.
-- Workspace snapshot is **v5** with one clean schema: no legacy outer
-  duplicates (`treeExpandedFolders`, recents) and no stale inner
-  `vaultTree.expandedPaths`/`sortOrder`. `openFolders` and `recentFiles` live in
-  the validated v5 root; `openFolders` is explorer/workspace presentation
-  state, `recentFiles` is the recent-note path list, and sort order comes solely
-  from settings. All v3/v4 migration (including lossless legacy outer
-  `recentFiles`) is isolated in one module. Corrupt/partial snapshots recover
-  to a known-good/default layout without deleting vault files.
-- Bookmarks redb schema preserves nested groups/opaque fields, validates
-  vault-relative paths, reports invalid entries/errors, and leaves legacy JSON
-  untouched. Settings scope migration is explicit/lossless; bulk apply is
-  boot/import only; `set` is optimistic/rollback with correction signal.
+Vault notes/assets are ultimate truth on disk; `.basalt/workspace.redb`
+(`WorkspaceDb`) is authoritative for workspace snapshot v5/recovery, settings,
+view state, bookmarks, snippets, tags, onboarding, and theme bundle; app
+`config.json` is the bootstrap tier; vault JSON is import/export only (no
+writeback). Vault metadata (`VaultDb`), search index, and pre-paint theme cache
+are disposable derived stores; plugin files/KV stay under
+`<vault>/.basalt/plugins/<id>/`. Full ownership table, v5 schema, migration, and
+bookmark/settings contracts: [`docs/architecture/persistence.md`](./docs/architecture/persistence.md).
 
 ## 8. Rust backend (ADR-0153, ADR-0152)
 
-- `crates/basalt-napi` is the only host binding/command router: process
-  `AppState`, boot lanes, session swap, watchers, indexing, workspace/config
-  persistence, plugin ports, handlers, v5 framing/dispatch.
-- Domain crates are host-free libraries (not all pure compute: `basalt-vault`
-  owns `VaultDb`/watcher, `basalt-search` owns Tantivy I/O). Leaf contract types:
-  `basalt-types`; parsing: `basalt-parser`; format crates: `basalt-canvas`,
-  `basalt-drawing`, `basalt-kanban`, `basalt-calendar`, `basalt-doc-text`;
-  engines: `basalt-vault`, `basalt-search`, `basalt-tables`, `basalt-bases`,
-  `basalt-folder-view`, `basalt-mutate`, `basalt-onboarding`, `basalt-paste`,
-  `basalt-media`, `basalt-task`, `basalt-graph`. `basalt-types` owns the
-  versioned frontmatter blob (pool, borrowed sink/markers, private wire tags and
-  kind visitor), canonical link-key normalization, and shared value/date
-  helpers. Plugins: `apps/plugins/host` + `apps/plugins/sdk` (shared WIT only).
-  Remaining WASM artifact: `crates/basalt-wasm/frontmatter-wasm`; graph layout
-  is native core session work (ADR-0148, Rust `basalt-graph` classic/Morton
-  ForceAtlas2 + SIMD), not a WASM worker.
-- **Commands:** `basalt-napi/src/ipc/manifest.rs` generates query, bulk/binary,
-  byte-input, host endpoint tables, error-code sets, binary-body response kind,
-  and settings schema. `commands/router.rs` dispatches panic-isolated and
-  returns typed coded errors. `CODED_ENDPOINTS` twins, legacy string-matched
-  errors, and hand-maintained TS binary/byte/error sets are deleted. Host
-  commands are TS-owned (`hostEndpoints.ts`, main `hostAdapter.ts`).
-- **Session/fencing:** `AppState` holds `RwLock<Option<Arc<VaultSession>>>`;
-  `VaultSession` owns index (packed note arenas, string arena, frontmatter
-  pool, lazy link-key index), search, databases, folder-watched watcher, change
-  publisher, body cache; swap is atomic/generation-guarded. Rust `GenerationSource`/
-  `GenerationToken` rejects stale async/cache installs; revisions include
-  `VaultGraphRevision` (`note_revision`, `link_revision`, `asset_revision`),
-  `data_revision`, `body_revision`, `graph_tree_revision`. v5 identity is
-  Rust-owned `(coreInstanceId, vaultEpoch)` with handshake/stale rejection/port-
-  replacement adoption; every event carries the pair including indexing.
-  Boot stage (`Booting|Ready|Empty`) is generation-guarded; warm boot hydrates
-  `VaultDb`, publishes tree, then Ready; cold boot indexes fused; UI settled
-  state is `indexing-complete`.
+- `crates/basalt-napi` is the only host binding/command router; domain crates
+  are host-free libraries (leaf contract types in `basalt-types`; parsing in
+  `basalt-parser`; format/engine crates; plugin host/SDK share WIT only). Rust
+  owns the write lane, session/fencing, search/graph, event coalescing, and
+  BTRE v4 tree wire.
+- **Commands:** `basalt-napi/src/ipc/manifest.rs` generates endpoint tables,
+  error-code sets, response kinds, and settings schema; `commands/router.rs`
+  dispatches panic-isolated and returns typed coded errors. Host commands are
+  TS-owned (`hostEndpoints.ts`, main `hostAdapter.ts`).
 - **Writes:** `core/write_lane.rs` owns `commit`, `commit_batch`,
-  `commit_delete`, `commit_rename` (canonical path/containment, sorted per-path
-  locks, CAS validation, self-write markers, atomic temp write/rollback,
-  ordered tail: vault + `VaultDb` transaction, search update, recovery capture,
-  body cache/revision, Base notification). Every first-party/plugin note
-  mutation routes through the lane; raw `std::fs::{write,remove_file,rename}`
-  on vault note paths is banned outside `write_lane.rs`/`write_choke.rs`.
-- **Search/graph/events:** `SearchState` owns the `full-text index` and flushes
-  pending before query, idle commit ~10s/flusher 2s; cold indexing uses
-  `bulk ingest` (deferred segment merge, one final commit); `SearchUpdate::{Raw,Prepared}`;
-  per-channel tickets fence superseded queries; search is vault-scoped with
-  reset; quick-switcher candidates derive from the vault index, not a stored
-  filename index. Graph sessions are owned by Rust `VaultSession` + renderer
-  vault service, closed on leaf close and cleared on vault cancel/switch. The
-  watcher registers visible folders non-recursively and re-registers new ones.
-  Bounded event queue + `ChangePublisher`
-  coalesces (16ms, capped, revision at flush, stale dropped); self-writes
-  suppress watcher re-emits; watcher errors single-flight resync; bulk loaders
-  suspend app-origin recording. Pre-attach event buffer (64 frames) + latest
-  stage replay + overflow reset; Core never parses hot event/response payloads.
-- **Tree/wire:** `get_vault_tree` returns BTRE v4 bytes; renderer decodes
-  directly into versioned columnar `VaultTreeIndex` (typed columns, O(1) path
-  lookup, ancestor-stack visibility, separate link-key row/rank, Rust-owned
-  sorting, copy-on-write metadata updates + version/signal, previous-index
-  retention on malformed decode, `toFlatNodes()` migration adapter).
-  `open_note_bundle` is a generated binary-body endpoint (metadata JSON + raw
-  UTF-8 from disk/cache via `Arc<str>`/bytes; coded errors for invalid UTF-8/
-  file errors); `open_note`/`open_note_with_rev` stay JSON for small callers.
-- **Shared helpers:** search all crates before adding a Rust helper; shared
-  utilities live in the leaf crate (`basalt-types`: frontmatter wire codec and
-  visitor, link-key normalizer, ISO date check; parser helpers in
-  `basalt-parser`). `basalt-bases` splits query projection/pushdown/eval,
-  results, search, source, tasks, and session lifecycle into `query/` modules;
-  note property mutation lives only in `basalt-mutate`; `basalt-napi` calls it
-  directly and `basalt-bases` keeps no mutator re-export. Query `Vault` intent
+  `commit_delete`, `commit_rename`; every note mutation routes through the lane,
+  and raw `std::fs` note mutation is banned outside `write_lane.rs`/
+  `write_choke.rs`.
+- **Invariants:** shared helpers live in the leaf crate; query `Vault` intent
   methods; never reach into private arena/metadata internals from `commands/`.
+  Full command/session/write/search/tree contract:
+  [`docs/architecture/rust-backend.md`](./docs/architecture/rust-backend.md) and
+  [`docs/conventions/rust.md`](./docs/conventions/rust.md).
 
 ## 9. Enforcement & deletion ledger
 
-Active final gates in `bun run lint` / `package.json`:
-- `scripts/checks/check-pure-leaf-graph.mjs` (13 pure entries zero-React graph check)
-- `packages/app-api/scripts/check-dependency-direction.mjs` (`check:app-api-deps`)
-- `scripts/checks/check-feature-entrypoints.mjs` (pure runtime graphs, isolated lazy barrels, zero deep-feature-import suppressions, vendor-only chunk groups)
-- `scripts/checks/check-suppressions.mjs` + `scripts/checks/suppressions.ledger.json` (reasoned suppressions, shrink-only ratchet, file-level disables banned in runtime layers)
-- `scripts/checks/check-rust-write-lane.mjs` (raw `std::fs` note mutation ban outside lane/choke)
-- `scripts/checks/check-settings-contract.mjs` (static schema/defaults/keys integrity + conditional Rust clean-diff), `check:settings-schema`, `check:settings-migration` (TS + Rust schema & no-loss migration tests in `check:types`/`check:release`)
-- `scripts/checks/check-ui-contract.mjs` (deleted legacy modules absent including `vendorEscapeRoot.tsx`, `InputClearButton` importer allowlist, reduced-motion & floating-surface checks, `.tsx`/`.jsx` banned under first-party `packages/ui/src` and across all renderer source (zero JSX files), React import allowlisted strictly to `features/drawing/excalidrawMount.ts`, removed legacy service-locator/bridge symbol ban, `scheduler` in banned React imports)
-- `scripts/checks/check-package-dependencies.mjs` (first-party packages and desktop manifest free of banned React/Zustand/router/legacy-views deps and removed React exports)
-- `scripts/checks/check-runtime-globals.mjs` (`window.__basalt*` / `globalThis.__basalt*` confinement: allowlist is `shared/dev/hostDevBridge.ts` (the bridge), the one-shot `__basaltStart` early-IPC handoff in `index.html`, `main.ts`, and `shared/benchmarks/tti/marks.ts`, and the dev-only graph parity harness `features/graph/parity/harness.ts`)
-- `scripts/checks/check-workspace-css-contract.mjs` + `scripts/checks/check-workspace-barrel-surface.mjs` (workspace containment/CSS and 38-export curated barrel gates)
-- `apps/desktop/vite/plugins.ts` (`assertCleanEntryPreload`) + `apps/desktop/vite/chunkGraph.ts` (`findEagerClosureViolations`) + `apps/desktop/vite/chunks.test.ts` (zero-React eager-chunk gate: rejects `react`/`react-dom`/`scheduler`/`@ui-sdk/react` module IDs and React/Zustand/heavy vendor chunk prefixes across the full entry static closure; splits pure `ui-sdk-core` from vendor bands; `HostDevBridge` swaps to `shared/dev/noopDevBridge.ts` in stock prod builds so zero `__basalt*` literals ship)
-- `check:command-ids`, `check:command-icons`, `check:api-surface`, `check:agent-docs`, `check:asset-formats`, `check:types`, `verify:wasm`
-
-Deleted across Stages 1–4: TanStack Router/route tree/`main.tsx`/`AppShell`/
-`WorkspaceHost`/`bootstrapSession`, global `ViewServices`/`PickerServices`
-service-locator stores and accessors, `WorkingCopyRegistry`, editor dirty
-sets/save timers, `markTabDirty`, `pendingFileViewStates`, noteIO flights,
-module-global caches, `LeafPortalHost`, `@workspace/views`, `LegacyViewBridge`,
-`reactEscapeRoot.tsx`, `vendorEscapeRoot.tsx`, React `OverlayHost` bridge,
-`@fullcalendar/react`, JSX/`@vitejs/plugin-react`, first-party Zustand/React,
-and all legacy dual-write/duplicate snapshot fields.
-Retained internal vault-wiring files/symbols: `app-shell/appRuntime.ts`
-(`AppRuntime`, `getRegisteredAppRuntime`), `app-shell/viewServices.ts`
-(`ViewServicesBundle`, `createViewServices`), and the explicitly passed
-`PickerServices` type/object (see §3). The only compatibility code is
-persisted-data migration modules.
+Active gates run in `bun run lint` / `package.json`: pure-leaf graph,
+`check:app-api-deps`, feature entrypoints, suppressions, Rust write lane,
+settings contract/schema/migration, UI contract, package dependencies, runtime
+globals, workspace CSS contract and barrel surface, zero-React eager-chunk
+vite checks, command IDs/icons, API surface, agent docs, asset formats, types,
+and WASM verification. Full descriptions:
+[`docs/architecture/enforcement.md`](./docs/architecture/enforcement.md). Stage
+history and deleted-module ledger:
+[`docs/architecture/history.md`](./docs/architecture/history.md).
 
 ## 10. Reuse triage — before creating anything
 
@@ -423,10 +306,9 @@ persistence owners require an ADR.
 - Decisions/history [`docs/adr/README.md`](./docs/adr/README.md) + category
   indexes; new baseline ADRs 0149–0153 and supersession banners on conflicting
   old ADRs. `Status: proposed` with cost claims may already be landed — check
-  code/implementation; `docs/agents/domain.md` explains ADR conflict reporting.
+  code; `docs/agents/domain.md` explains ADR conflict reporting.
 - Plan/review baseline:
   [`docs/improvements/final-workspace-architecture/README.md`](./docs/improvements/final-workspace-architecture/README.md)
-  and its docs 01–06 (doc 06 is a revision checklist).
-- Verify: `bun run lint` (context/architecture/budget/token/UI/workspace gates),
-  desktop typecheck, bounded tests, behavioral probes and packaged 25k evidence
-  for runtime/boot/wire/tree/view changes.
+  and its docs 01–06.
+- Verify: `bun run lint`, desktop typecheck, bounded tests, behavioral probes,
+  and packaged 25k evidence for runtime/boot/wire/tree/view changes.

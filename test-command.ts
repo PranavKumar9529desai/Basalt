@@ -41,13 +41,14 @@ export const DIAGNOSTICS = {
   RUN_FAILED: "RUN_FAILED",
   RUN_OK: "RUN_OK",
   NO_IMPACTED_SUITES: "NO_IMPACTED_SUITES",
+  EMPTY_STDIN: "EMPTY_STDIN",
   RUST_DEFERRED: "RUST_DEFERRED",
   UNMAPPED_SOURCE_FILE: "UNMAPPED_SOURCE_FILE",
   SELECTION_FAILED: "SELECTION_FAILED",
 } as const;
 
 export const BOUNDED_COMMAND = "bun run test:bounded";
-export const INTEGRATION_REF = "feat/test-infra-programme";
+export const INTEGRATION_REF = "main";
 export const FULL_OPT_IN = "--opt-in";
 export const FULL_OPT_IN_ENV = "BASALT_FULL_SUITE_OPT_IN";
 export const DEFER_RUST_FLAG = "--defer-rust";
@@ -1506,10 +1507,29 @@ function prepareAffectedRun(options: {
   readonly fail: (diagnostic: string, detail: string) => number;
 }): AffectedPreparation {
   const { flags, env, logDir, deps, fail } = options;
+  const pushInput = process.stdin.isTTY ? "" : readFileSync(0, "utf8");
+  if (pushInput.trim().length === 0) {
+    persistSummary(
+      logDir,
+      "affected",
+      [],
+      buildSelectionSummary(
+        { changedFiles: [], selected: [], rustCrates: [] },
+        [DIAGNOSTICS.EMPTY_STDIN],
+      ),
+    );
+    return {
+      kind: "exit",
+      code: fail(
+        DIAGNOSTICS.EMPTY_STDIN,
+        "affected expects pre-push ref lines on stdin; empty stdin cannot select suites",
+      ),
+    };
+  }
   let selection: AffectedSelection;
   try {
     selection = resolveAffectedSelection(
-      readFileSync(0, "utf8"),
+      pushInput,
       deps.git,
       deps.impactInputs,
       { integrationRef: deps.integrationRef },

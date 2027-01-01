@@ -17,6 +17,29 @@ import {
   tabActivate,
   tabClose,
 } from "./workspace";
+import { workspaceChrome } from "./workspaceChrome";
+
+function mockTabsRects(
+  workspace: Workspace,
+  boxes: Record<string, { x: number; y: number; width: number; height: number }>,
+): void {
+  workspace.iterateTabs((tabs) => {
+    const box = boxes[tabs.id];
+    if (!box) return true;
+    Object.defineProperty(tabs.containerEl, "getBoundingClientRect", {
+      configurable: true,
+      value: () => ({
+        ...box,
+        left: box.x,
+        top: box.y,
+        right: box.x + box.width,
+        bottom: box.y + box.height,
+        toJSON: () => ({}),
+      }),
+    });
+    return true;
+  });
+}
 
 describe("agent workspace tools over the imperative runtime", () => {
   let workspace: Workspace;
@@ -192,5 +215,135 @@ describe("agent workspace tools over the imperative runtime", () => {
     };
     expect(closed.closed).toBe(true);
     expect(workspace.getLeafById("n2")).toBeNull();
+  });
+
+  it("app_state includes per-pane geometry and split ratio/orientation", () => {
+    mockTabsRects(workspace, {
+      "pane-main": { x: 300, y: 0, width: 700, height: 600 },
+      "pane-left": { x: 0, y: 0, width: 300, height: 600 },
+      "pane-right": { x: 1000, y: 0, width: 300, height: 600 },
+    });
+
+    const single = appState() as {
+      splitOrientation: string;
+      splitRatio: number;
+      leaves: Array<{
+        paneId: string;
+        side: string;
+        x: number;
+        y: number;
+        width: number;
+        height: number;
+        ratio: number;
+      }>;
+    };
+    expect(single.splitOrientation).toBe("single");
+    expect(single.splitRatio).toBe(1);
+    expect(
+      single.leaves.find((pane) => pane.paneId === "pane-main"),
+    ).toMatchObject({
+      side: "main",
+      x: 300,
+      y: 0,
+      width: 700,
+      height: 600,
+      ratio: 1,
+    });
+    expect(
+      single.leaves.find((pane) => pane.paneId === "pane-left"),
+    ).toMatchObject({
+      side: "left",
+      x: 0,
+      y: 0,
+      width: 300,
+      height: 600,
+      ratio: 1,
+    });
+
+    const active = workspace.getLeafById("n1")!;
+    workspace.splitLeaf(active, "horizontal");
+    const split = appState() as {
+      splitOrientation: string;
+      splitRatio: number;
+      leaves: Array<{ paneId: string; side: string; ratio: number }>;
+    };
+    expect(split.splitOrientation).toBe("horizontal");
+    expect(split.splitRatio).toBeCloseTo(0.5, 3);
+    const mainPanes = split.leaves.filter((pane) => pane.side === "main");
+    expect(mainPanes).toHaveLength(2);
+    expect(mainPanes.map((pane) => pane.ratio)).toEqual([0.5, 0.5]);
+  });
+
+  it("workspace_chrome reports panes, leaf geometry and split orientation", () => {
+    mockTabsRects(workspace, {
+      "pane-main": { x: 300, y: 0, width: 700, height: 600 },
+      "pane-left": { x: 0, y: 0, width: 300, height: 600 },
+      "pane-right": { x: 1000, y: 0, width: 300, height: 600 },
+    });
+    workspace.attachTo(document.body);
+
+    const chrome = workspaceChrome() as {
+      panes: Array<{
+        paneId: string;
+        side: string;
+        x: number;
+        y: number;
+        width: number;
+        height: number;
+        ratio: number;
+      }>;
+      splitOrientation: string;
+      splitRatio: number;
+      leaves: Array<{
+        leafId: string | null;
+        paneId: string | null;
+        side: string;
+        x: number;
+        y: number;
+        width: number;
+        height: number;
+        ratio: number;
+      }>;
+    };
+    expect(chrome.splitOrientation).toBe("single");
+    expect(chrome.splitRatio).toBe(1);
+    expect(chrome.panes).toHaveLength(3);
+    expect(chrome.panes.find((pane) => pane.paneId === "pane-main")).toMatchObject({
+      side: "main",
+      x: 300,
+      y: 0,
+      width: 700,
+      height: 600,
+      ratio: 1,
+    });
+    expect(chrome.panes.find((pane) => pane.paneId === "pane-left")).toMatchObject({
+      side: "left",
+      x: 0,
+      y: 0,
+      width: 300,
+      height: 600,
+      ratio: 1,
+    });
+    expect(chrome.leaves.find((leaf) => leaf.leafId === "n1")).toMatchObject({
+      paneId: "pane-main",
+      side: "main",
+      x: 300,
+      y: 0,
+      width: 700,
+      height: 600,
+      ratio: 1,
+    });
+
+    workspace.splitLeaf(workspace.getLeafById("n1")!, "horizontal");
+    const splitChrome = workspaceChrome() as {
+      splitOrientation: string;
+      splitRatio: number;
+      panes: Array<{ side: string; ratio: number }>;
+    };
+    expect(splitChrome.splitOrientation).toBe("horizontal");
+    expect(splitChrome.splitRatio).toBeCloseTo(0.5, 3);
+    expect(
+      splitChrome.panes.filter((pane) => pane.side === "main"),
+    ).toHaveLength(2);
   });
 });

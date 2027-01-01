@@ -6,7 +6,7 @@ export const LAYOUT_TOOL_SPECS: readonly AgentToolSpec[] = [
   {
     name: "layout_audit",
     description:
-      "Audit a mounted UI surface for horizontal scrollbars, bleed, zero-size controls, overlapping rows, and wrap counts. Returns {ok, counts} plus bounded issue lists. Do not use it for header slot order; use workspace_chrome.",
+      "Audit a mounted UI surface for horizontal overflow, bleed, zero-size controls, overlapping rows, wrap counts, animations and drag geometry. Returns {ok, counts}, issues and motion boxes. Use workspace_chrome for static geometry.",
     inputSchema: {
       type: "object",
       properties: {

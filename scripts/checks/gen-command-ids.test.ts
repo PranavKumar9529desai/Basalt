@@ -1,5 +1,11 @@
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { manifestCommandIds, renderCommandIdsFile } from "./gen-command-ids";
+import {
+  commandIdsDrift,
+  manifestCommandIds,
+  renderCommandIdsFile,
+} from "./gen-command-ids";
 
 describe("gen-command-ids manifest validation", () => {
   it("keeps first-seen manifest order", () => {
@@ -26,5 +32,24 @@ describe("gen-command-ids manifest validation", () => {
     expect(source).toContain(
       "export function isCommandId(value: string): value is CommandId {",
     );
+  });
+});
+
+describe("gen-command-ids --check mode", () => {
+  const script = fileURLToPath(new URL("./gen-command-ids.ts", import.meta.url));
+
+  it("reports missing and stale generated modules without writing", () => {
+    expect(commandIdsDrift(null, "expected")).toContain("missing");
+    expect(commandIdsDrift("stale", "expected")).toContain("out of date");
+    expect(commandIdsDrift("expected", "expected")).toBeNull();
+  });
+
+  it("passes against the committed generated module in check mode", () => {
+    const result = spawnSync("bun", [script, "--check"], {
+      cwd: fileURLToPath(new URL("../../", import.meta.url)),
+      encoding: "utf8",
+    });
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("gen-command-ids: OK");
   });
 });

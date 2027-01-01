@@ -1,17 +1,35 @@
 import { readyFor, SURFACES } from "./probe-surfaces";
+import { assertWindowVisible, nextFrameSafe } from "./visibility";
 
-export function nextFrame(): Promise<void> {
-  const { promise, resolve } = Promise.withResolvers<void>();
-  requestAnimationFrame(() => resolve());
-  return promise;
+export function nextFrame(operation = "probe"): Promise<void> {
+  return nextFrameSafe(operation);
 }
 
 /** Polling fallback prevents a hidden window from holding a CDP call forever. */
-export async function waitTick(): Promise<void> {
-  await Promise.race([
-    nextFrame(),
-    new Promise<void>((resolve) => window.setTimeout(resolve, 50)),
-  ]);
+export function waitTick(operation = "probe"): Promise<void> {
+  assertWindowVisible(operation);
+  return new Promise<void>((resolve, reject) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      resolve();
+    }, 50);
+    nextFrameSafe(operation).then(
+      () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve();
+      },
+      (error: unknown) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
 }
 
 export async function waitForReady(surface: string, timeoutMs = 3_000): Promise<void> {
@@ -24,7 +42,7 @@ export async function waitForReady(surface: string, timeoutMs = 3_000): Promise<
           `known surfaces: ${Object.keys(SURFACES).join(", ")}`,
       );
     }
-    await waitTick();
+    await waitTick("probe");
   }
 }
 
@@ -35,6 +53,6 @@ export async function waitForClosed(surface: string, timeoutMs = 3_000): Promise
     if (performance.now() > deadline) {
       throw new Error(`surface "${surface}" did not close within ${timeoutMs}ms`);
     }
-    await waitTick();
+    await waitTick("probe");
   }
 }

@@ -465,6 +465,88 @@ fn failed_set_vault_keeps_the_session_and_epoch() {
 }
 
 #[test]
+fn set_vault_populates_real_phase_timings() {
+    struct EnvRestore {
+        data: Option<std::ffi::OsString>,
+        cache: Option<std::ffi::OsString>,
+    }
+    impl Drop for EnvRestore {
+        fn drop(&mut self) {
+            // SAFETY: guarded by GLOBAL_SESSION_TEST_LOCK for the duration of
+            // this test; restore the previous values before releasing it.
+            unsafe {
+                match self.data.take() {
+                    Some(value) => std::env::set_var("XDG_DATA_HOME", value),
+                    None => std::env::remove_var("XDG_DATA_HOME"),
+                }
+                match self.cache.take() {
+                    Some(value) => std::env::set_var("XDG_CACHE_HOME", value),
+                    None => std::env::remove_var("XDG_CACHE_HOME"),
+                }
+            }
+        }
+    }
+
+    let _guard = crate::commands::GLOBAL_SESSION_TEST_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    let data_root = tempfile::tempdir().expect("data root");
+    let cache_root = tempfile::tempdir().expect("cache root");
+    let vault_root = tempfile::tempdir().expect("vault root");
+    let env_restore = EnvRestore {
+        data: std::env::var_os("XDG_DATA_HOME"),
+        cache: std::env::var_os("XDG_CACHE_HOME"),
+    };
+    // SAFETY: serialized by GLOBAL_SESSION_TEST_LOCK; restored on drop.
+    unsafe {
+        std::env::set_var("XDG_DATA_HOME", data_root.path());
+        std::env::set_var("XDG_CACHE_HOME", cache_root.path());
+    }
+
+    let state = AppState::default();
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let result = rt
+        .block_on(super::set_vault::set_vault(
+            vault_root.path().to_string_lossy().to_string(),
+            &state,
+        ))
+        .expect("set_vault");
+    assert_eq!(result.status, "cold_boot");
+    assert!(
+        !result.timings.is_empty(),
+        "set_vault must populate BootResult.timings"
+    );
+    for key in [
+        "rust:cache_presence",
+        "rust:workspace_db_open",
+        "rust:session_install",
+        "rust:watcher_setup",
+        "rust:plugins_boot",
+        "rust:warm_cache_load",
+        "rust:theme_bundle",
+        "rust:tree_scan",
+        "rust:load_workspace",
+        "rust:boot_total",
+    ] {
+        assert!(
+            result.timings.contains_key(key),
+            "missing phase timing {key}: {:?}",
+            result.timings
+        );
+    }
+    assert_eq!(
+        result.timings.get("tree_rows_omitted"),
+        Some(&0),
+        "slim stamps the tree row count alongside real timings"
+    );
+    let _ = super::clear_vault(&state);
+    drop(env_restore);
+}
+
+#[test]
 fn stale_generation_session_swap_is_rejected() {
     let state = AppState::default();
     let old_token = state.generation_token();

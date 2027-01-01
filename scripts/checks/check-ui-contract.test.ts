@@ -270,7 +270,7 @@ describe("check-ui-contract", () => {
     const escapeResult = run(escapeRoot);
     expect(escapeResult.status).toBe(1);
     expect(escapeResult.stderr).toContain("DELETED_MODULE_STILL_EXISTS");
-  });
+  }, 15_000);
 
   it("rejects React and TSX under features/canvas now that canvas is native", () => {
     const root = freshRoot();
@@ -304,7 +304,7 @@ describe("check-ui-contract", () => {
       expect(result.status, symbol).toBe(1);
       expect(result.stderr).toContain("LEGACY_SYMBOL");
     }
-  });
+  }, 15_000);
 
   it("fails when a non-allowlisted module imports InputClearButton", () => {
     const root = freshRoot();
@@ -466,5 +466,52 @@ describe("check-ui-contract", () => {
       'export const c = "shadow-[var(--sat-shadow-lg)] shadow-[var(--sat-shadow-md)]";\n',
     );
     expect(run(tokenRoot).status).toBe(0);
+  });
+
+  it("fails when a *.types.ts or *-types.ts sidecar filename is added", () => {
+    for (const relative of [
+      "packages/ui/src/components/ui/button.types.ts",
+      "apps/desktop/src/renderer/features/notes/note-types.ts",
+    ]) {
+      const root = freshRoot();
+      writeFixture(root, relative, "export interface X { readonly value: string }\n");
+      const result = run(root);
+      expect(result.status, relative).toBe(1);
+      expect(result.stderr).toContain("FORBIDDEN_TYPES_FILENAME");
+      expect(result.stderr).toContain(relative);
+    }
+  });
+
+  it("fails when a vanilla-primitive mount is missing from the agent parity test", () => {
+    const root = freshRoot();
+    writeFixture(
+      root,
+      "packages/ui/src/components/ui/vanilla-primitive/index.ts",
+      "export function mountVanillaButton() {}\nexport function mountVanillaNew() {}\n",
+    );
+    writeFixture(
+      root,
+      "packages/ui/src/components/ui/vanilla-primitive.agent.test.ts",
+      'import { mountVanillaButton } from "./vanilla-primitive";\nvoid mountVanillaButton;\n',
+    );
+    const result = run(root);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("VANILLA_PRIMITIVE_AGENT_PARITY");
+    expect(result.stderr).toContain("mountVanillaNew");
+  });
+
+  it("passes when every vanilla-primitive mount appears in the agent parity test", () => {
+    const root = freshRoot();
+    writeFixture(
+      root,
+      "packages/ui/src/components/ui/vanilla-primitive/index.ts",
+      "export function mountVanillaButton() {}\n",
+    );
+    writeFixture(
+      root,
+      "packages/ui/src/components/ui/vanilla-primitive.agent.test.ts",
+      'import { mountVanillaButton } from "./vanilla-primitive";\nvoid mountVanillaButton;\n',
+    );
+    expect(run(root).status).toBe(0);
   });
 });

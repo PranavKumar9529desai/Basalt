@@ -4,9 +4,9 @@
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Instant;
 
-
-use super::{slim, BootResult};
+use super::{log_boot_timeline, phase, phase_duration, slim, BootResult};
 use crate::app_state::AppState;
 use crate::cache::update_last_vault;
 use crate::error::{AppError, AppResult};
@@ -127,6 +127,9 @@ pub(crate) fn set_vault_blocking(path: String, state: &AppState) -> AppResult<Bo
     state.claim_booting(generation);
 
     let res = perform_set_vault(root, state, &token, generation);
+    if let Ok(result) = &res {
+        log_boot_timeline(&result.status, &result.timings);
+    }
     if res.is_err() {
         state.fail_boot_stage(generation);
     }
@@ -140,10 +143,13 @@ fn perform_set_vault(
     generation: u64,
 ) -> AppResult<BootResult> {
     let vault_path = root.to_string_lossy().to_string();
+    let switch_start = Instant::now();
+    let mut timings = HashMap::new();
 
     // Open and validate VaultDb once BEFORE swapping state.session or
     // cancelling the active session's watcher so a Busy target DB fails
     // cleanly without side effects, and a warm switch never re-opens redb.
+    let t = Instant::now();
     let cached_db = match basalt_vault::VaultDb::open_if_ready(&crate::cache::db_path(&vault_path))
     {
         basalt_vault::VaultDbOpenIfReady::Busy => {
@@ -154,8 +160,10 @@ fn perform_set_vault(
         basalt_vault::VaultDbOpenIfReady::Ready(db) => Some(db),
         basalt_vault::VaultDbOpenIfReady::Invalid => None,
     };
+    phase(&mut timings, "rust:cache_presence", t);
 
     // 1. Prepare new VaultSession completely
+    let t = Instant::now();
     let new_session = Arc::new(crate::core::session::VaultSession::new(
         root.clone(),
         token.clone(),
@@ -163,6 +171,9 @@ fn perform_set_vault(
     if let Err(error) = new_session.install_workspace_db() {
         eprintln!("[workspace] database unavailable: {error}");
     }
+    phase(&mut timings, "rust:workspace_db_open", t);
+
+    let t = Instant::now();
     // One consolidated read transaction loads vault settings, theme bundle,
     // live workspace snapshot and recovery snapshot. Vault-tier settings are
     // read into a local map BEFORE the session CAS so a superseded/failed
@@ -188,6 +199,7 @@ fn perform_set_vault(
         let cfg = state.config.read();
         crate::core::workspace::WorkspaceDb::needs_scope_migration(&cfg.settings, &vault_settings)
     };
+    phase(&mut timings, "rust:load_workspace", t);
 
     // 2. Capture the session this switch would replace. It is disarmed only
     // after the swap below wins: cancelling a superseded lane's predecessor
@@ -196,6 +208,7 @@ fn perform_set_vault(
 
     // 3. Atomic pointer swap — gated on the generation: a concurrent newer
     // switch must win, and this lane's session is dropped on mismatch.
+    let t = Instant::now();
     if !super::install_session_for_token(
         state,
         token,
@@ -213,14 +226,18 @@ fn perform_set_vault(
         }
     }
     update_last_vault(&vault_path, state);
+    phase(&mut timings, "rust:session_install", t);
 
     // One-time read of the Obsidian attachment plugin's config. Runs before
     // either boot branch snapshots settings into `BootResult`, and is a no-op
     // once native templates exist.
+    let t = Instant::now();
     crate::commands::assets::obsidian_import::import_attachment_management(state, root.as_path());
+    phase(&mut timings, "rust:obsidian_import", t);
 
     // (Re-)start the watcher off the command thread so the recursive inotify
     // walk does not block the core process's command thread.
+    let t = Instant::now();
     {
         let watcher_session = Arc::clone(&new_session);
         let vault_path = vault_path.clone();
@@ -235,17 +252,24 @@ fn perform_set_vault(
             })
             .map_err(|e| AppError::Other(format!("failed to spawn watcher: {e}")))?;
     }
+    phase_duration(&mut timings, "rust:watcher_setup", t.elapsed());
 
     // Re-boot the plugin host for the newly selected vault.
+    let t = Instant::now();
     crate::core::plugins::dispatch_boot(state, &vault_path);
+    phase(&mut timings, "rust:plugins_boot", t);
 
+    let t = Instant::now();
     let warm = if let Some(db) = cached_db {
         Some(warm_switch_from_cache(state, token, &vault_path, db)?)
     } else {
         None
     };
+    phase(&mut timings, "rust:warm_cache_load", t);
 
+    let t = Instant::now();
     let theme_bundle = boot_theme_bundle.map(|bundle| bundle.compiled_css);
+    phase(&mut timings, "rust:theme_bundle", t);
 
     match warm {
         // ── Mode 1: warm cache → redb tree, no disk walk ──
@@ -253,6 +277,7 @@ fn perform_set_vault(
         // tree bytes, prewarmed suggestions and installed search.
         Some(Some((note_count, known_mtimes, tree))) => {
             let settings = state.config.read().settings.clone();
+            phase(&mut timings, "rust:boot_total", switch_start);
 
             let boot_result = BootResult {
                 vault_path: Some(vault_path.clone()),
@@ -263,7 +288,7 @@ fn perform_set_vault(
                 vault_settings: state.vault_settings.read().clone(),
                 workspace,
                 workspace_recovery,
-                timings: HashMap::new(),
+                timings,
                 indexing: false,
                 theme_bundle,
             };
@@ -304,11 +329,9 @@ fn perform_set_vault(
         None | Some(None) => {
             // No cache to read from, so the tree must come from disk. This is
             // the one path that walks on a vault switch.
+            let t = Instant::now();
             let sort_order = state.effective_file_sort_order();
-            let tree = basalt_vault::fast_scan_flat_tree_sorted(
-                Path::new(&vault_path),
-                sort_order,
-            );
+            let tree = basalt_vault::fast_scan_flat_tree_sorted(Path::new(&vault_path), sort_order);
             let empty_dirs: Vec<String> = tree
                 .iter()
                 .filter(|n| n.kind == basalt_vault::NodeKind::Folder && n.child_count == 0)
@@ -328,6 +351,7 @@ fn perform_set_vault(
                 sort_order,
                 true,
             );
+            phase(&mut timings, "rust:tree_scan", t);
 
             let paths: Vec<String> = tree
                 .iter()
@@ -345,6 +369,7 @@ fn perform_set_vault(
             *new_session.search.write() = None;
 
             let settings = state.config.read().settings.clone();
+            phase(&mut timings, "rust:boot_total", switch_start);
 
             let boot_result = BootResult {
                 vault_path: Some(vault_path.clone()),
@@ -355,7 +380,7 @@ fn perform_set_vault(
                 vault_settings: state.vault_settings.read().clone(),
                 workspace,
                 workspace_recovery,
-                timings: HashMap::new(),
+                timings,
                 indexing: !paths.is_empty(),
                 theme_bundle,
             };

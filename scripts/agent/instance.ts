@@ -2,6 +2,7 @@ import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { isPidAlive } from "./runtime";
 
@@ -453,6 +454,355 @@ export async function stopDevInstance(
   }
 
   return { success: true };
+}
+
+export interface GitProvenance {
+  head: string | null;
+  dirty: boolean;
+  changes: string[];
+  error?: string;
+}
+
+/** Git HEAD and working-tree state for doctor provenance. */
+export function readGitProvenance(worktree: string): GitProvenance {
+  try {
+    const head = execFileSync("git", ["rev-parse", "HEAD"], {
+      cwd: worktree,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+    const status = execFileSync("git", ["status", "--porcelain"], {
+      cwd: worktree,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+    const changes = status
+      .split("\n")
+      .map((line) => line.trimEnd())
+      .filter(Boolean);
+    return { head, dirty: changes.length > 0, changes };
+  } catch (error) {
+    return {
+      head: null,
+      dirty: false,
+      changes: [],
+      error: error instanceof Error ? error.message : String(error),
+    };
+  }
+}
+
+export interface FileProvenance {
+  path: string;
+  exists: boolean;
+  bytes?: number;
+  sha256?: string;
+  mtimeMs?: number;
+}
+
+/** Hash and stat one artifact file, reporting absence instead of throwing. */
+export function readFileProvenance(filePath: string): FileProvenance {
+  try {
+    if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
+      return { path: filePath, exists: false };
+    }
+    const bytes = fs.readFileSync(filePath);
+    const stat = fs.statSync(filePath);
+    return {
+      path: filePath,
+      exists: true,
+      bytes: bytes.byteLength,
+      sha256: createHash("sha256").update(bytes).digest("hex"),
+      mtimeMs: stat.mtimeMs,
+    };
+  } catch {
+    return { path: filePath, exists: false };
+  }
+}
+
+export function findNewestFile(candidates: string[]): string | null {
+  let best: { path: string; mtimeMs: number } | null = null;
+  for (const candidate of candidates) {
+    try {
+      const stat = fs.statSync(candidate);
+      if (!stat.isFile()) continue;
+      if (!best || stat.mtimeMs > best.mtimeMs) {
+        best = { path: candidate, mtimeMs: stat.mtimeMs };
+      }
+    } catch {
+      // Missing candidate.
+    }
+  }
+  return best?.path ?? null;
+}
+
+export function devAddonCandidates(worktree: string): string[] {
+  return [
+    path.join(worktree, "target", "release", "libbasalt.node"),
+    path.join(worktree, "target", "release", "basalt.node"),
+    path.join(worktree, "target", "debug", "libbasalt.node"),
+    path.join(worktree, "target", "debug", "basalt.node"),
+  ];
+}
+
+/** Parse the core's `[Core] addon <path>` log line from a dev instance log. */
+export function readLoadedAddonFromLog(logPath: string): string | null {
+  try {
+    if (!fs.existsSync(logPath)) return null;
+    const text = fs.readFileSync(logPath, "utf8");
+    const matches = [...text.matchAll(/^\[Core\] addon (.+)$/gm)];
+    const last = matches[matches.length - 1];
+    return last ? last[1]!.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+export function resolveAddonProvenance(
+  worktree: string,
+  logPath?: string,
+): { path: string | null; source: "log" | "worktree" | "none" } {
+  if (logPath) {
+    const fromLog = readLoadedAddonFromLog(logPath);
+    if (fromLog) return { path: fromLog, source: "log" };
+  }
+  const newest = findNewestFile(devAddonCandidates(worktree));
+  return newest ? { path: newest, source: "worktree" } : { path: null, source: "none" };
+}
+
+export const FRONTMATTER_WASM_RELATIVE =
+  "apps/desktop/src/renderer/features/editor/components/frontmatter.wasm";
+
+export function frontmatterWasmPath(worktree: string): string {
+  return path.join(worktree, ...FRONTMATTER_WASM_RELATIVE.split("/"));
+}
+
+function newestMtimeIn(target: string): { path: string; mtimeMs: number } | null {
+  let best: { path: string; mtimeMs: number } | null = null;
+  const visit = (entry: string) => {
+    let stat: fs.Stats;
+    try {
+      stat = fs.statSync(entry);
+    } catch {
+      return;
+    }
+    if (stat.isDirectory()) {
+      if (path.basename(entry) === "target" || path.basename(entry) === "node_modules") {
+        return;
+      }
+      for (const child of fs.readdirSync(entry)) visit(path.join(entry, child));
+      return;
+    }
+    if (!stat.isFile()) return;
+    if (!best || stat.mtimeMs > best.mtimeMs) {
+      best = { path: entry, mtimeMs: stat.mtimeMs };
+    }
+  };
+  visit(target);
+  return best;
+}
+
+/** Newest frontmatter Rust input (source, optimizer script, build script). */
+export function newestFrontmatterSource(
+  worktree: string,
+): { path: string; mtimeMs: number } | null {
+  const roots = [
+    path.join(worktree, "crates", "basalt-wasm", "frontmatter-wasm"),
+    path.join(worktree, "crates", "basalt-wasm", "optimize.sh"),
+    path.join(worktree, "crates", "basalt-parser"),
+    path.join(worktree, "crates", "basalt-types"),
+  ];
+  let best: { path: string; mtimeMs: number } | null = null;
+  for (const root of roots) {
+    const candidate = newestMtimeIn(root);
+    if (candidate && (!best || candidate.mtimeMs > best.mtimeMs)) best = candidate;
+  }
+  return best;
+}
+
+export interface WasmProvenance extends FileProvenance {
+  stale: boolean;
+  newestSource?: { path: string; mtimeMs: number };
+}
+
+const FRONTMATTER_RUST_PATHS = [
+  "crates/basalt-wasm/frontmatter-wasm",
+  "crates/basalt-wasm/optimize.sh",
+  "crates/basalt-parser",
+  "crates/basalt-types",
+];
+
+function gitLastCommitEpoch(worktree: string, paths: string[]): number | null {
+  try {
+    const out = execFileSync("git", ["log", "-1", "--format=%ct", "--", ...paths], {
+      cwd: worktree,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+    if (!out) return null;
+    const value = Number(out);
+    return Number.isFinite(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function gitPathsDirty(worktree: string, paths: string[]): boolean {
+  try {
+    const out = execFileSync("git", ["status", "--porcelain", "--", ...paths], {
+      cwd: worktree,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+    return out.length > 0;
+  } catch {
+    return false;
+  }
+}
+
+export function readWasmProvenance(worktree: string): WasmProvenance {
+  const wasmPath = frontmatterWasmPath(worktree);
+  const file = readFileProvenance(wasmPath);
+  const newest = newestFrontmatterSource(worktree);
+  const wasmCommit = gitLastCommitEpoch(worktree, [FRONTMATTER_WASM_RELATIVE]);
+  const rustCommit = gitLastCommitEpoch(worktree, FRONTMATTER_RUST_PATHS);
+  let stale: boolean;
+  if (wasmCommit !== null || rustCommit !== null) {
+    stale = Boolean(
+      file.exists &&
+        (gitPathsDirty(worktree, [...FRONTMATTER_RUST_PATHS, FRONTMATTER_WASM_RELATIVE]) ||
+          (rustCommit !== null && (wasmCommit === null || rustCommit > wasmCommit))),
+    );
+  } else {
+    stale = Boolean(
+      file.exists &&
+        newest &&
+        file.mtimeMs !== undefined &&
+        newest.mtimeMs > file.mtimeMs,
+    );
+  }
+  return {
+    ...file,
+    stale,
+    ...(newest ? { newestSource: newest } : {}),
+  };
+}
+
+export interface RustToolchainPin {
+  channel?: string;
+  targets: string[];
+}
+
+/** Read the pinned channel and targets from rust-toolchain.toml. */
+export function readRustToolchainPin(worktree: string): RustToolchainPin {
+  const file = path.join(worktree, "rust-toolchain.toml");
+  try {
+    if (!fs.existsSync(file)) return { targets: [] };
+    const text = fs.readFileSync(file, "utf8");
+    const channelMatch = /^\s*channel\s*=\s*"([^"]+)"/m.exec(text);
+    const targetsMatch = /^\s*targets\s*=\s*\[([^\]]*)\]/m.exec(text);
+    const targets = targetsMatch
+      ? [...targetsMatch[1]!.matchAll(/"([^"]+)"/g)].map((match) => match[1]!)
+      : [];
+    return {
+      ...(channelMatch ? { channel: channelMatch[1]! } : {}),
+      targets,
+    };
+  } catch {
+    return { targets: [] };
+  }
+}
+
+export interface RustWasmTargetStatus {
+  target: "wasm32-unknown-unknown";
+  available: boolean;
+  toolchain?: string;
+  installed: string[];
+  detail: string;
+}
+
+export type CommandRunner = (
+  command: string,
+  args: string[],
+  options: { cwd?: string; encoding: "utf8"; stdio: ["ignore", "pipe", "ignore"] },
+) => string;
+
+/**
+ * Check whether the pinned Rust toolchain has wasm32-unknown-unknown installed.
+ * `runner` is an injection seam for tests; production uses execFileSync.
+ */
+export function readRustWasmTargetStatus(
+  worktree: string,
+  options: { runner?: CommandRunner } = {},
+): RustWasmTargetStatus {
+  const target = "wasm32-unknown-unknown" as const;
+  const pin = readRustToolchainPin(worktree);
+  const runner =
+    options.runner ??
+    ((command, args, opts) =>
+      execFileSync(command, args, opts as Parameters<typeof execFileSync>[2]) as string);
+  const args = ["target", "list", "--installed"];
+  if (pin.channel) args.push("--toolchain", pin.channel);
+  try {
+    const output = runner("rustup", args, {
+      cwd: worktree,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+    const installed = output
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean);
+    const available = installed.includes(target);
+    return {
+      target,
+      available,
+      ...(pin.channel ? { toolchain: pin.channel } : {}),
+      installed,
+      detail: available
+        ? "installed"
+        : "missing — run: rustup target add wasm32-unknown-unknown" + (pin.channel ? ` --toolchain ${pin.channel}` : ""),
+    };
+  } catch (error) {
+    return {
+      target,
+      available: false,
+      ...(pin.channel ? { toolchain: pin.channel } : {}),
+      installed: [],
+      detail: `rustup unavailable: ${error instanceof Error ? error.message : String(error)}`,
+    };
+  }
+}
+
+export interface StaticProvenance {
+  worktree: string;
+  git: GitProvenance;
+  addon: {
+    path: string | null;
+    source: "log" | "worktree" | "none";
+    file: FileProvenance;
+  };
+  wasm: WasmProvenance;
+  rustWasmTarget: RustWasmTargetStatus;
+}
+
+/** Collect worktree, git, addon, WASM and pinned-target provenance for doctor. */
+export function collectStaticProvenance(
+  worktree: string,
+  options: { logPath?: string; runner?: CommandRunner } = {},
+): StaticProvenance {
+  const addonRef = resolveAddonProvenance(worktree, options.logPath);
+  return {
+    worktree,
+    git: readGitProvenance(worktree),
+    addon: {
+      ...addonRef,
+      file: addonRef.path
+        ? readFileProvenance(addonRef.path)
+        : { path: "", exists: false },
+    },
+    wasm: readWasmProvenance(worktree),
+    rustWasmTarget: readRustWasmTargetStatus(worktree, { runner: options.runner }),
+  };
 }
 
 export async function pruneDevInstances(

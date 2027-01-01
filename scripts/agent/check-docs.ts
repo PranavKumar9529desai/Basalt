@@ -13,6 +13,7 @@ import {
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
 const README = path.join(ROOT, "scripts/agent/README.md");
+const SKILL = path.join(ROOT, ".agents/skills/basalt-agent-tools/SKILL.md");
 const DIST_RENDERER = path.join(ROOT, "apps/desktop/dist/renderer");
 const MAX_DESCRIPTION = 240;
 
@@ -80,6 +81,24 @@ function checkParity(): string[] {
   for (const row of rows) {
     if (!AGENT_TOOLS.some((tool) => tool.name === row.name)) {
       problems.push(`  README documents unknown tool "${row.name}"`);
+    }
+  }
+  if (!existsSync(SKILL)) {
+    problems.push(`skill missing: ${path.relative(ROOT, SKILL)}`);
+  } else {
+    const skill = readFileSync(SKILL, "utf8");
+    for (const tool of AGENT_TOOLS) {
+      const mention = new RegExp(`(?<![A-Za-z0-9_])${tool.name}(?![A-Za-z0-9_])`);
+      if (!mention.test(skill)) {
+        problems.push(
+          `  ${path.relative(ROOT, SKILL)} missing tool "${tool.name}" from the catalog contract`,
+        );
+      }
+    }
+    if (!skill.includes("scripts/agent/README.md")) {
+      problems.push(
+        `  ${path.relative(ROOT, SKILL)} must point at scripts/agent/README.md for the full contract`,
+      );
     }
   }
   return problems;

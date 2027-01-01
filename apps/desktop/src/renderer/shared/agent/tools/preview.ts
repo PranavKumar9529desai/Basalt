@@ -14,6 +14,11 @@ import type { EditorView } from "@codemirror/view";
 import { getEditorControllerRegistry } from "../../../features/editor/runtime";
 import { getActiveNote } from "../../hooks/useActiveNote";
 import { resolveActiveController } from "../../actions/activeEditor";
+import {
+  assertWindowVisible,
+  nextFrameSafe,
+  occludedWindowError,
+} from "./visibility";
 
 /** The editor for `path`, or for the active note when `path` is omitted. A
  *  background pane is addressable on purpose: the blur contract is about the
@@ -103,12 +108,6 @@ export interface PreviewReflowPayload {
   caretHeightDelta: number | null;
 }
 
-function nextFrame(): Promise<void> {
-  const { promise, resolve } = Promise.withResolvers<void>();
-  requestAnimationFrame(() => resolve());
-  return promise;
-}
-
 /** Wait until the DOM and the preview field agree on `focused`. The field
  *  records focus from a timer, so this is a condition wait, not a sleep. */
 async function setEditorFocus(
@@ -123,19 +122,36 @@ async function setEditorFocus(
     const build = view.state.field(livePreviewField, false);
     if (view.hasFocus === focused && (!build || build.hasFocus === focused))
       return;
-    await nextFrame();
+    await nextFrameSafe("preview_reflow");
   }
 }
 
 /** Read real layout through CM's measure cycle: the callback runs after the DOM
  *  is updated and flushed, so heights are the painted ones. */
 function measureEditor(view: EditorView): Promise<ReflowMeasurement> {
-  const { promise, resolve } = Promise.withResolvers<ReflowMeasurement>();
+  const { promise, resolve, reject } = Promise.withResolvers<ReflowMeasurement>();
+  let settled = false;
+  const timer = setTimeout(() => {
+    if (settled) return;
+    settled = true;
+    reject(
+      occludedWindowError(
+        "preview_reflow",
+        "requestMeasure did not run within 750ms",
+      ),
+    );
+  }, 750);
+  const finish = (measurement: ReflowMeasurement) => {
+    if (settled) return;
+    settled = true;
+    clearTimeout(timer);
+    resolve(measurement);
+  };
   view.requestMeasure({
     read: (measured) => {
       const head = measured.state.selection.main.head;
       const rect = measured.coordsAtPos(head);
-      resolve({
+      finish({
         focused: measured.hasFocus,
         contentHeight: measured.contentHeight,
         scrollHeight: measured.scrollDOM.scrollHeight,
@@ -160,6 +176,7 @@ export async function previewReflow(args: {
   path?: string;
 }): Promise<PreviewReflowPayload> {
   const { path, view } = requireView("preview_reflow", args.path);
+  assertWindowVisible("preview_reflow");
   const startedFocused = view.hasFocus;
   const head = view.state.selection.main.head;
   const line = view.state.doc.lineAt(head);
@@ -258,13 +275,31 @@ const MOVE_KEYS: Record<string, true> = Object.freeze({
 });
 
 function caretSnapshot(view: EditorView): Promise<CaretSnapshot> {
-  const { promise, resolve } = Promise.withResolvers<CaretSnapshot>();
+  assertWindowVisible("editor_move");
+  const { promise, resolve, reject } = Promise.withResolvers<CaretSnapshot>();
+  let settled = false;
+  const timer = setTimeout(() => {
+    if (settled) return;
+    settled = true;
+    reject(
+      occludedWindowError(
+        "editor_move",
+        "requestMeasure did not run within 750ms",
+      ),
+    );
+  }, 750);
+  const finish = (snapshot: CaretSnapshot) => {
+    if (settled) return;
+    settled = true;
+    clearTimeout(timer);
+    resolve(snapshot);
+  };
   view.requestMeasure({
     read: (measured) => {
       const head = measured.state.selection.main.head;
       const line = measured.state.doc.lineAt(head);
       const rect = measured.coordsAtPos(head);
-      resolve({
+      finish({
         head,
         line: line.number,
         column: head - line.from + 1,

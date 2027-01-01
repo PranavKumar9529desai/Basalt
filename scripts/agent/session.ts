@@ -5,7 +5,8 @@
  * `agent:run` (a script, many tools, one invocation). A tool evaluated two ways
  * is two contracts, and the second one drifts.
  */
-import { connect, DEFAULT_PORT, type Cdp } from "./cdp";
+import { connect, DEFAULT_PORT, type Cdp, type ConsoleEvent } from "./cdp";
+export type { ConsoleEvent };
 import { runCdpTool } from "./probes";
 import { setTimeout as delay } from "node:timers/promises";
 import {
@@ -196,6 +197,7 @@ export async function openSession(options: OpenSessionOptions = {}): Promise<Ses
     cdp.close();
     throw new AgentSessionError(registryUnavailableMessage(registry), true);
   }
+  lastCdp = cdp;
 
   const tryCall = async (
     name: string,
@@ -272,8 +274,35 @@ export async function openSession(options: OpenSessionOptions = {}): Promise<Ses
       if (!result.ok) throw new Error(`${result.tool}: ${result.error ?? "unknown failure"}`);
       return result.data as T;
     },
-    close: () => cdp.close(),
+    close: () => {
+      if (lastCdp === cdp) lastCdp = null;
+      cdp.close();
+    },
   };
+}
+
+let lastCdp: Cdp | null = null;
+
+/**
+ * Recent renderer exceptions / console.error / Log entries. Accepts an
+ * explicit connection or defaults to the most recent session connection.
+ */
+export function consoleTail(limit?: number): ConsoleEvent[];
+export function consoleTail(cdp: Cdp, limit?: number): ConsoleEvent[];
+export function consoleTail(
+  source?: Cdp | number,
+  limit?: number,
+): ConsoleEvent[] {
+  if (typeof source === "object" && source !== null) {
+    return source.consoleTail(limit);
+  }
+  const count = typeof source === "number" ? source : limit;
+  return lastCdp ? lastCdp.consoleTail(count) : [];
+}
+
+/** Clear the recent console/exception ring buffer. */
+export function clearConsole(cdp?: Cdp): void {
+  (cdp ?? lastCdp)?.clearConsole();
 }
 
 /**

@@ -18,6 +18,7 @@ import {
   tabsOfLeaf,
 } from "../../actions/workspaceLeaves";
 import { clampList } from "../output";
+import { workspaceGeometrySummary } from "./paneGeometry";
 
 export interface TabRow {
   id: string;
@@ -92,11 +93,17 @@ export function appState(): unknown {
       panes: 0,
       openTabs: 0,
       activeNote: getActiveNote(),
+      splitOrientation: "single",
+      splitRatio: 1,
       leaves: [],
     };
   }
   const { workspace, panes } = runtime;
   const openTabs = panes.reduce((sum, pane) => sum + pane.leaves.length, 0);
+  const geometry = workspaceGeometrySummary(workspace);
+  const geometryByPane = new Map(
+    geometry.panes.map((pane) => [pane.paneId, pane]),
+  );
   return {
     activePaneId: workspace.activeLeaf
       ? paneIdOfLeaf(workspace.activeLeaf)
@@ -104,13 +111,21 @@ export function appState(): unknown {
     panes: panes.length,
     openTabs,
     activeNote: getActiveNote(),
+    splitOrientation: geometry.splitOrientation,
+    splitRatio: geometry.splitRatio,
     leaves: panes.map((pane) => {
       const clamped = clampList(pane.leaves);
+      const paneBox = geometryByPane.get(pane.paneId);
       return {
         paneId: pane.paneId,
         side: pane.side,
         activeTabId: pane.activeTabId,
         tabCount: pane.leaves.length,
+        x: paneBox?.x ?? 0,
+        y: paneBox?.y ?? 0,
+        width: paneBox?.width ?? 0,
+        height: paneBox?.height ?? 0,
+        ratio: paneBox?.ratio ?? 1,
         truncated: clamped.truncated,
         tabs: clamped.items.map((row) => ({
           path: row.path,

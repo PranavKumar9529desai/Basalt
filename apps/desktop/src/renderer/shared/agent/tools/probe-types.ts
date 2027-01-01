@@ -1,4 +1,11 @@
 /** Payload contracts shared by the page-side probe and its CDP half. */
+import type {
+  AnimationRecord,
+  DragGhostRecord,
+  DragShieldRecord,
+  DropIndicatorRecord,
+  MotionBox,
+} from "./motionEvidence";
 
 /** One sampled row of a reflow frame, in viewport coordinates. */
 export interface ReflowRowFrame {
@@ -13,6 +20,10 @@ export interface ReflowFrame {
   t: number;
   rows: ReflowRowFrame[];
   activeAnimations: number;
+  animationRecords?: AnimationRecord[];
+  dragGhosts?: DragGhostRecord[];
+  dropIndicators?: DropIndicatorRecord[];
+  dragShield?: DragShieldRecord;
 }
 
 /** One keystroke/step of an action, with the signatures a flash shows up in. */
@@ -46,6 +57,11 @@ export interface ProbeStep {
   rowAnimations: number[];
   /** Present while a pointer drag holds the one shared drag shield. */
   dragShield: boolean;
+  dragShieldBox?: MotionBox | null;
+  /** WAAPI/CSS animation records observed on the surface at this step. */
+  animationRecords?: AnimationRecord[];
+  dragGhosts?: DragGhostRecord[];
+  dropIndicators?: DropIndicatorRecord[];
   /** Commits already visible one frame after the mutation (the sync re-render). */
   syncCommits: number | null;
   /** Row tops one frame after the mutation; async work shows up later. */
@@ -166,4 +182,11 @@ export interface ProbeRun {
   observe: ObservationSummary;
   /** Workspace tab-activation evidence for the `tabs` surface. */
   tabs: TabsProbeSummary | null;
+  /** Final drag/ghost geometry and animation records for the window. */
+  motion?: {
+    animations: AnimationRecord[];
+    dragGhosts: DragGhostRecord[];
+    dropIndicators: DropIndicatorRecord[];
+    dragShield: DragShieldRecord;
+  };
 }
