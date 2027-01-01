@@ -115,7 +115,7 @@ describe("CanvasNodeRenderer attachment virtualization", () => {
 
 describe("CanvasNodeRenderer node chrome", () => {
   it("computes group zIndex from area and keeps cards monotonic", () => {
-    const { renderer } = mountRenderer();
+    const { canvas, renderer } = mountRenderer();
     const group = groupNode("g", 400, 300);
     const first = textNode("a");
     const second = textNode("b");
@@ -128,8 +128,13 @@ describe("CanvasNodeRenderer node chrome", () => {
     const z1 = Number(renderer.getNodeElement("a")!.style.zIndex);
     const z2 = Number(renderer.getNodeElement("b")!.style.zIndex);
     expect(z2).toBeGreaterThan(z1);
+    expect(Number(canvas.style.getPropertyValue("--canvas-z-interaction"))).toBeGreaterThan(z2);
     renderer.sync([group, first, second], [], { zoom: 0, selectedIds: new Set(["a"]) });
-    expect(Number(renderer.getNodeElement("a")!.style.zIndex)).toBeGreaterThan(z2);
+    const elevatedZ = Number(renderer.getNodeElement("a")!.style.zIndex);
+    expect(elevatedZ).toBeGreaterThan(z2);
+    expect(Number(canvas.style.getPropertyValue("--canvas-z-snap"))).toBeGreaterThan(elevatedZ);
+    expect(Number(canvas.style.getPropertyValue("--canvas-z-marquee"))).toBeGreaterThan(elevatedZ);
+    expect(Number(canvas.style.getPropertyValue("--canvas-z-interaction"))).toBeGreaterThan(elevatedZ);
     renderer.sync([textNode("g")], [], { zoom: 0 });
     expect(groupEl.classList.contains("canvas-node-group")).toBe(false);
   });

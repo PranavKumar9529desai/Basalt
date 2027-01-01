@@ -1,9 +1,7 @@
 import { classifyMediaExtension, extensionOf, isMarkdownPath, stemOf } from "@workspace/ui";
-import {
-  mountVanillaButton, mountVanillaInput,
-  type VanillaButtonOptions, type VanillaControl, type VanillaInputOptions,
-} from "@workspace/ui/components/ui/vanilla-primitive";
+import { mountVanillaButton, mountVanillaInput, type VanillaButtonOptions, type VanillaControl, type VanillaInputOptions } from "@workspace/ui/components/ui/vanilla-primitive";
 import type { CanvasNode } from "../types";
+import { CanvasStacking } from "../engine/stacking";
 type FileNode = Extract<CanvasNode, { type: "file" }>; type LinkNode = Extract<CanvasNode, { type: "link" }>;
 import { resolveCanvasColor } from "../lib/colors";
 import { classifyFileType } from "../lib/fileType";
@@ -80,10 +78,11 @@ export class CanvasNodeRenderer {
   private readonly mounted = new Map<string, MountedNode>();
   private editingNodeId: string | null = null;
   private pendingEditingId: string | null = null;
-  private zIndexCounter = 0; private zoom = 0;
+  private readonly stacking: CanvasStacking;
+  private zoom = 0;
   private selectedIds: ReadonlySet<string> | null = null; private destroyed = false;
 
-  constructor(canvasEl: HTMLElement, options: CanvasNodeRendererOptions = {}) { this.canvasEl = canvasEl; this.options = options; }
+  constructor(canvasEl: HTMLElement, options: CanvasNodeRendererOptions = {}) { this.canvasEl = canvasEl; this.options = options; this.stacking = new CanvasStacking(canvasEl); }
 
   sync(visible: readonly CanvasNode[], dirty: Iterable<string> = [], state: CanvasNodeRenderState = { zoom: this.zoom }): CanvasNodeSyncResult {
     if (this.destroyed) return { hasMoreToAttach: false };
@@ -221,7 +220,7 @@ export class CanvasNodeRenderer {
     const fileKey = node.type === "file" ? `${node.file}|${node.subpath ?? ""}` : "";
     const m: MountedNode = {
       id: node.id, node, el: root, contentEl: content, blockerEl: blocker, groupLabelEl: groupLabel, labelEl, labelControl, rootDisposers,
-      contentDisposers: [], editor: null, inputControl: null, zIndex: node.type === "group" ? Math.round(-node.width * node.height) : ++this.zIndexCounter,
+      contentDisposers: [], editor: null, inputControl: null, zIndex: node.type === "group" ? this.stacking.groupZIndex(node.width, node.height) : this.stacking.nextCardZIndex(),
       elevated: false, fileKind: node.type === "file" ? classifyFilePath(node.file) : "other", fileKey: node.type === "file" ? fileKey : "",
       fileResult: undefined, loadToken: 0, fitted: false, aspectSet: false, rendered: false, renderedEditing: false, renderedLod: false,
     };
@@ -237,9 +236,9 @@ export class CanvasNodeRenderer {
     const node = m.node, selected = this.selectedIds?.has(m.id) ?? false;
     const soleSelected = this.soleSelectedId() === m.id, editing = this.editingNodeId === m.id;
     m.el.classList.toggle("is-selected", selected); m.el.classList.toggle("is-focused", soleSelected); m.el.classList.toggle("is-editing", editing); m.el.classList.toggle("canvas-node-group", node.type === "group");
-    if (soleSelected && node.type !== "group" && !m.elevated) { this.zIndexCounter += 1; m.zIndex = this.zIndexCounter; m.elevated = true; }
+    if (soleSelected && node.type !== "group" && !m.elevated) { m.zIndex = this.stacking.nextCardZIndex(); m.elevated = true; }
     else if (!soleSelected) m.elevated = false;
-    m.el.style.zIndex = node.type === "group" ? String(Math.round(-node.width * node.height)) : String(m.zIndex);
+    m.el.style.zIndex = node.type === "group" ? String(this.stacking.groupZIndex(node.width, node.height)) : String(m.zIndex);
     const resolved = node.color ? resolveCanvasColor(node.color, DEFAULT_BORDER) : null;
     const themed = Boolean(resolved && resolved !== DEFAULT_BORDER);
     m.el.classList.toggle("is-themed", themed); if (themed && resolved) m.el.style.setProperty("--canvas-color", resolved); else m.el.style.removeProperty("--canvas-color");

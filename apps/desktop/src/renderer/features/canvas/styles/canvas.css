@@ -87,7 +87,7 @@
 
 .canvas-selection {
   position: absolute;
-  z-index: -1;
+  z-index: var(--canvas-z-selection, -1);
   pointer-events: none;
   background-color: color-mix(in oklch, var(--sat-accent-primary) 12%, transparent);
   border: 1px solid var(--sat-accent-primary);
@@ -99,7 +99,6 @@
 }
 
 .canvas-selection.mod-group-selection {
-  z-index: 0;
   pointer-events: none;
   background-color: color-mix(in oklch, var(--sat-accent-primary) 12%, transparent);
   border: 1px solid var(--sat-accent-primary);
@@ -112,7 +111,7 @@
 
 .canvas-marquee {
   position: absolute;
-  z-index: 6;
+  z-index: var(--canvas-z-marquee, 2);
   pointer-events: none;
   background-color: color-mix(in oklch, var(--sat-accent-primary) 12%, transparent);
   border: 1px solid var(--sat-accent-primary);
@@ -122,7 +121,7 @@
 .canvas-snaps {
   position: absolute;
   inset: 0;
-  z-index: 5;
+  z-index: var(--canvas-z-snap, 1);
   width: 100%;
   height: 100%;
   overflow: visible;
@@ -146,6 +145,7 @@
 .canvas-edges {
   position: absolute;
   inset: 0;
+  z-index: var(--canvas-z-edges, 0);
   width: 100%;
   height: 100%;
   overflow: visible;
@@ -463,6 +463,7 @@
   position: absolute;
   top: 0;
   left: 0;
+  z-index: var(--canvas-z-interaction, 3);
   width: 0;
   height: 0;
   pointer-events: none;
@@ -577,7 +578,6 @@
   box-sizing: border-box;
   content: "";
   opacity: 0;
-  scale: 1.125;
   transition: opacity 100ms ease-out;
 }
 

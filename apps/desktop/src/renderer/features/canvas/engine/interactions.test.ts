@@ -510,3 +510,79 @@ describe("CanvasInteractionController read-only mode", () => {
     expect(controller.selection.size).toBe(0);
   });
 });
+
+describe("Canvas interaction layer stacking and tracking", () => {
+  it("stays above cards and follows the hovered node through selection, drag, resize, and editing", () => {
+    const frames = new Map<number, FrameRequestCallback>();
+    let nextFrameId = 1;
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
+      const id = nextFrameId;
+      nextFrameId += 1;
+      frames.set(id, cb);
+      return id;
+    });
+    vi.stubGlobal("cancelAnimationFrame", (id: number) => {
+      frames.delete(id);
+    });
+    try {
+      const { wrapper, world, store, nodeRenderer, controller, client, sync } = setup({
+        nodes: [text("a", 0, 0), text("b", 300, 0)],
+        edges: [],
+      });
+      const flushFrame = () => {
+        const pending = Array.from(frames.values());
+        frames.clear();
+        for (const cb of pending) cb(performance.now());
+      };
+      const layer = world.querySelector<HTMLElement>(".canvas-node-interaction-layer")!;
+      const aEl = nodeRenderer.getNodeElement("a")!;
+      mouse("pointermove", wrapper, client({ x: 50, y: 50 }));
+      flushFrame();
+      expect(layer.style.display).toBe("");
+      expect(layer.dataset.nodeId).toBe("a");
+      expect(layer.querySelectorAll(".canvas-node-connection-point")).toHaveLength(4);
+      expect(Number(world.style.getPropertyValue("--canvas-z-interaction"))).toBeGreaterThan(
+        Number(aEl.style.zIndex),
+      );
+
+      mouse("pointerdown", aEl, client({ x: 50, y: 50 }));
+      mouse("pointerup", window, client({ x: 50, y: 50 }));
+      sync();
+      expect(controller.selection.has("a")).toBe(true);
+      expect(Number(world.style.getPropertyValue("--canvas-z-interaction"))).toBeGreaterThan(
+        Number(aEl.style.zIndex),
+      );
+
+      mouse("pointerdown", aEl, client({ x: 50, y: 50 }));
+      mouse("pointermove", window, client({ x: 90, y: 70 }));
+      mouse("pointerup", window, client({ x: 90, y: 70 }));
+      const moved = store.getNode("a")!;
+      expect(moved).toMatchObject({ x: 40, y: 20 });
+      const movedBox = { x: moved.x, y: moved.y, width: moved.width, height: moved.height };
+      expect(layer.dataset.nodeId).toBe("a");
+      expect(layer.style.transform).toBe(`translate(${movedBox.x}px, ${movedBox.y}px)`);
+
+      const resizer = layer.querySelector<HTMLElement>(
+        '.canvas-node-resizer[data-resize="bottomright"]',
+      )!;
+      mouse("pointerdown", resizer, client({ x: movedBox.x + movedBox.width, y: movedBox.y + movedBox.height }));
+      mouse("pointermove", window, client({ x: movedBox.x + movedBox.width + 40, y: movedBox.y + movedBox.height + 20 }));
+      mouse("pointerup", window, client({ x: movedBox.x + movedBox.width + 40, y: movedBox.y + movedBox.height + 20 }));
+      const resized = store.getNode("a")!;
+      expect(resized.width).toBeGreaterThan(movedBox.width);
+      expect(layer.style.width).toBe(`${resized.width}px`);
+      expect(layer.style.height).toBe(`${resized.height}px`);
+
+      aEl.dispatchEvent(new MouseEvent("dblclick", {
+        bubbles: true,
+        clientX: client({ x: resized.x + 20, y: resized.y + 20 }).x,
+        clientY: client({ x: resized.x + 20, y: resized.y + 20 }).y,
+      }));
+      expect(nodeRenderer.getEditingNodeId()).toBe("a");
+      expect(layer.style.display).toBe("");
+      expect(layer.dataset.nodeId).toBe("a");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
