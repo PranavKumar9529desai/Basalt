@@ -1,4 +1,5 @@
 import type { CommandService } from "@workspace/commands";
+import { mountVanillaTooltip } from "@workspace/ui/components/ui/vanilla-primitive";
 import { DisposableStore } from "@workspace/utils";
 import {
   getPluginRegistrySnapshot,
@@ -54,8 +55,47 @@ export function bindWorkspaceRibbon(
   commands: CommandService,
 ): () => void {
   const store = new DisposableStore();
+  let itemTooltipStore = new DisposableStore();
+  store.add(() => itemTooltipStore.dispose());
   const ribbon = workspace.leftRibbon;
   ribbon.setLeftDockToggleHidden(isMacPlatform());
+
+  const mountControlTooltip = (
+    triggerEl: HTMLElement,
+    text: string,
+    side: "right" | "bottom",
+    targetStore: DisposableStore,
+  ) => {
+    if (!text) return;
+    const tip = mountVanillaTooltip({ triggerEl, text, side });
+    targetStore.add(() => tip.destroy());
+  };
+
+  mountControlTooltip(
+    ribbon.leftDockToggleEl,
+    ribbon.leftDockToggleEl.getAttribute("aria-label") ?? "Toggle left dock",
+    "right",
+    store,
+  );
+  mountControlTooltip(
+    workspace.rightDockToggleEl,
+    workspace.rightDockToggleEl.getAttribute("aria-label") ?? "Toggle right dock",
+    "bottom",
+    store,
+  );
+
+  const syncRibbonTooltips = () => {
+    itemTooltipStore.dispose();
+    itemTooltipStore = new DisposableStore();
+    for (const group of [ribbon.topEl, ribbon.bottomEl]) {
+      for (const el of Array.from(
+        group.querySelectorAll<HTMLElement>("[data-ribbon-item-id]"),
+      )) {
+        const label = el.getAttribute("aria-label") ?? "";
+        mountControlTooltip(el, label, "right", itemTooltipStore);
+      }
+    }
+  };
 
   const coreTopItems: WorkspaceRibbonItem[] = [
     {
@@ -166,6 +206,7 @@ export function bindWorkspaceRibbon(
   for (const item of coreTopItems) ribbon.registerItem(item);
   for (const item of bottomItems) ribbon.registerItem({ ...item, section: "settings" });
   syncPluginItems();
+  syncRibbonTooltips();
   syncActiveHighlight();
 
   let prevPluginItems = getPluginRegistrySnapshot().ribbonItems;
@@ -175,6 +216,7 @@ export function bindWorkspaceRibbon(
       if (next !== prevPluginItems) {
         prevPluginItems = next;
         syncPluginItems();
+        syncRibbonTooltips();
       }
     }),
   );
