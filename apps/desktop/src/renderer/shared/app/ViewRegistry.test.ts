@@ -80,6 +80,57 @@ describe("ViewRegistry", () => {
     expect(registry.viewTypeForPath("image.png")).toBeNull();
   });
 
+  it("resolves leaf icons from the one registered descriptor identity", () => {
+    const registry = new ViewRegistry();
+    registry.register({
+      type: "markdown",
+      glyph: "file-text",
+      extensions: [".md", ".markdown"],
+      dataMode: "text",
+    });
+    registry.register({
+      type: "kanban",
+      glyph: "kanban",
+      extensions: [".kanban.md", ".kanban"],
+      dataMode: "text",
+    });
+    registry.register({
+      type: "canvas",
+      glyph: "layout-dashboard",
+      extensions: [".canvas"],
+      dataMode: "text",
+    });
+    registry.register({
+      type: "base",
+      glyph: "table",
+      extensions: [".base"],
+      dataMode: "text",
+    });
+    registry.register({
+      type: "calendar",
+      glyph: "calendar-range",
+      extensions: [".calendar.md"],
+      dataMode: "text",
+    });
+    registry.register({
+      type: "asset",
+      glyph: "photo",
+      extensions: [".pdf", ".png"],
+      dataMode: "binary",
+    });
+
+    expect(registry.getIconForPath("Board.kanban.md")).toBe("kanban");
+    expect(registry.getIconForPath("board.canvas")).toBe("layout-dashboard");
+    expect(registry.getIconForPath("Projects.base")).toBe("table");
+    expect(registry.getIconForPath("plan.calendar.md")).toBe("calendar-range");
+    expect(registry.getIconForPath("paper.pdf")).toBe("file-pdf");
+    expect(registry.getIconForPath("spec.docx")).toBe("file-word");
+    expect(registry.getIconForPath("photo.png")).toBe("photo");
+    expect(registry.getIconForPath("board.md", "kanban")).toBe("kanban");
+    expect(registry.getIconForPath("notes/a.md")).toBe("file-text");
+    expect(registry.getIconForPath("unknown.bin")).toBe("file-text");
+  });
+
   it("filters views by side and placement", () => {
     const registry = new ViewRegistry();
     registry.register({ type: "file-explorer", placement: "dock", side: "left" });

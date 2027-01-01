@@ -108,7 +108,7 @@ export interface ViewServices {
   documentAuthority?: DocumentAuthority;
   viewStates?: ViewStateRegistry;
   graphSessions?: GraphSessionServiceLike;
-  views?: Pick<ViewRegistryService, "get" | "viewTypeForPath">;
+  views?: Pick<ViewRegistryService, "get" | "getIconForPath" | "viewTypeForPath">;
 }
 
 export type AppApiResolvedViewDescriptor = ResolvedViewDescriptor;

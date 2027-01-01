@@ -22,7 +22,6 @@ import type { VirtualItem } from "@tanstack/virtual-core";
 import {
   buildDisambiguators,
   isRecentFilePath,
-  recentGlyph,
   type RecentFilesViewsLike,
 } from "./recentFilesModel";
 
@@ -203,7 +202,7 @@ export function mountDockRecentFiles(
     if (path === undefined) return;
     const title = stemOf(path);
     const context = disambiguatorsFor(paths).get(path) ?? "";
-    const glyph = recentGlyph(path, views);
+    const glyph = views?.getIconForPath(path) ?? "file-text";
     const activePath = activePathSig.peek();
     const isActive = Boolean(activePath && path === activePath);
     const signature = `${path}|${isActive ? "1" : "0"}|${context}|${glyph}`;

@@ -109,7 +109,7 @@ function renderLoading(isCompact: boolean): HTMLElement {
     const el = document.createElement("div");
     el.className =
       "flex h-full w-full items-center justify-center p-3 text-[var(--sat-text-muted)]";
-    appendIcon(el, "layout-kanban", {
+    appendIcon(el, "kanban", {
       size: 24,
       className: "size-6 animate-pulse opacity-40",
     });
@@ -118,7 +118,7 @@ function renderLoading(isCompact: boolean): HTMLElement {
   const el = document.createElement("div");
   el.className =
     "flex h-full w-full flex-col items-center justify-center gap-2 p-6 text-[var(--sat-text-muted)]";
-  appendIcon(el, "layout-kanban", {
+  appendIcon(el, "kanban", {
     size: 32,
     className: "size-8 animate-pulse opacity-50",
   });

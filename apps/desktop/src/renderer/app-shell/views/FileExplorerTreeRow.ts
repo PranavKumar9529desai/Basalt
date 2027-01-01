@@ -15,6 +15,7 @@ import {
   isMarkdownPath,
   stemOf,
 } from "@workspace/utils/pure";
+import type { ViewRegistryService } from "@workspace/app-api";
 import type { FlatTreeNode } from "../../features/vault/types";
 
 /** Pixels of indentation per depth level (matches Obsidian). */
@@ -33,7 +34,30 @@ export interface TreeGhostNode {
   readonly isEditing?: boolean;
 }
 
-export type LeafIconKind =
+export type LeafIconViews = Pick<
+  ViewRegistryService,
+  "getIconForPath" | "viewTypeForPath"
+>;
+
+export function resolveLeafIcon(
+  views: LeafIconViews | undefined,
+  isFolder: boolean,
+  path: string,
+  leafKind: string | undefined,
+): { glyph: string; accent: boolean } {
+  if (isFolder) return { glyph: "folder", accent: false };
+  const glyph = views?.getIconForPath(path, leafKind) ?? "file-text";
+  const viewType =
+    leafKind && leafKind !== "markdown"
+      ? leafKind
+      : views?.viewTypeForPath(path);
+  return {
+    glyph,
+    accent: Boolean(viewType && viewType !== "markdown" && viewType !== "asset"),
+  };
+}
+
+export type LeafDisplayKind =
   | "folder"
   | "drawing"
   | "canvas"
@@ -49,7 +73,9 @@ export interface RowEntry {
   name: string;
   path: string;
   isFolder: boolean;
-  leafKind: LeafIconKind;
+  leafKind: LeafDisplayKind;
+  glyph: string;
+  accent: boolean;
   ghost?: TreeGhostNode;
 }
 
@@ -67,7 +93,7 @@ export interface MountedRow {
   inputForm: HTMLFormElement | null;
   inputCleanup: (() => void) | null;
   renderedDepth: number;
-  renderedLeafKind: LeafIconKind | null;
+  renderedIconKey: string | null;
   renderedEditing: boolean;
   renderedEditingKey: string;
   entry: RowEntry;
@@ -99,11 +125,11 @@ export const LABEL_CLASS = "truncate leading-6 antialiased";
 const INLINE_INPUT_CLASS =
   "flex-1 min-w-0 h-[18px] px-1 sat-type-body leading-4 bg-transparent border-0 rounded-xs text-[var(--sat-text-primary)] outline-hidden focus:outline-hidden focus-visible:ring-0 shadow-none placeholder:text-[var(--sat-text-muted)]";
 
-export function classifyLeafKind(
+export function leafDisplayKind(
   isFolder: boolean,
   leafKind: string | undefined,
   name: string,
-): LeafIconKind {
+): LeafDisplayKind {
   if (isFolder) return "folder";
   if (leafKind === "drawing" || isDrawingPath(name)) return "drawing";
   if (leafKind === "canvas" || isCanvasPath(name)) return "canvas";
@@ -115,7 +141,7 @@ export function classifyLeafKind(
 export function displayLabelFor(
   name: string,
   isFolder: boolean,
-  leafKind: LeafIconKind,
+  leafKind: LeafDisplayKind,
 ): string {
   if (isFolder) return name;
   if (
@@ -130,45 +156,31 @@ export function displayLabelFor(
   return name;
 }
 
-export function createLeafIcon(kind: LeafIconKind): SVGSVGElement | null {
-  switch (kind) {
-    case "folder":
-      return createIconSvg("folder", {
-        size: 14,
-        stroke: 1.2,
-        className: "shrink-0 text-[var(--sat-text-muted)]",
-      });
-    case "drawing":
-      return createIconSvg("excalidraw", {
-        size: 14,
-        stroke: 2,
-        className: "shrink-0 text-[var(--sat-accent-primary)]",
-      });
-    case "canvas":
-      return createIconSvg("artboard", {
-        size: 14,
-        stroke: 2,
-        className: "shrink-0 text-[var(--sat-accent-primary)]",
-      });
-    case "kanban":
-      return createIconSvg("layout-kanban", {
-        size: 14,
-        stroke: 2,
-        className: "shrink-0 text-[var(--sat-accent-primary)]",
-      });
-    case "calendar":
-      return createIconSvg("calendar-range", {
-        size: 14,
-        stroke: 2,
-        className: "shrink-0 text-[var(--sat-accent-primary)]",
-      });
-    default:
-      return createIconSvg("file-text", {
-        size: 13,
-        stroke: 1,
-        className: "shrink-0 text-[var(--sat-text-muted)]",
-      });
+export function createRowIcon(
+  glyph: string,
+  accent: boolean,
+): SVGSVGElement | null {
+  if (glyph === "folder") {
+    return createIconSvg(glyph, {
+      size: 14,
+      stroke: 1.2,
+      className: "shrink-0 text-[var(--sat-text-muted)]",
+    });
   }
+  if (!accent && glyph === "file-text") {
+    return createIconSvg(glyph, {
+      size: 13,
+      stroke: 1,
+      className: "shrink-0 text-[var(--sat-text-muted)]",
+    });
+  }
+  return createIconSvg(glyph, {
+    size: 14,
+    stroke: accent ? 2 : 1.2,
+    className: accent
+      ? "shrink-0 text-[var(--sat-accent-primary)]"
+      : "shrink-0 text-[var(--sat-text-muted)]",
+  });
 }
 
 export function buildEmptyTreeState(): HTMLDivElement {
@@ -413,7 +425,7 @@ export function createMountedRow(
     inputForm: null,
     inputCleanup: null,
     renderedDepth: -1,
-    renderedLeafKind: null,
+    renderedIconKey: null,
     renderedEditing: false,
     renderedEditingKey: "",
     entry,

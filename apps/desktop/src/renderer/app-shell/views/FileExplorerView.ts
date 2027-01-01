@@ -9,6 +9,7 @@ import { DisposableStore } from "@workspace/utils/pure";
 import type { VaultTreeController } from "../../features/vault/runtime";
 import type { FileSortOrder } from "../../features/vault/types";
 import type { FileDragService } from "../../shared/file-dnd/fileDragService";
+import type { LeafIconViews } from "./FileExplorerTree";
 import { createFileExplorerContextMenu } from "./FileExplorerContextMenu";
 import {
   FileExplorerController,
@@ -34,6 +35,7 @@ export interface MountFileExplorerOptions
   readonly isLeftDockCollapsed?: () => boolean;
   readonly onSubscribeLayout?: (listener: () => void) => () => void;
   readonly onSubscribeActiveNote?: (listener: () => void) => () => void;
+  readonly views?: LeafIconViews;
 }
 
 export interface FileExplorerViewHandle {
@@ -132,6 +134,7 @@ export function mountFileExplorerView(
       focusedId: initialSnap.focusedId,
       ghostNode: initialSnap.ghostNode,
       renamingNode: initialSnap.renamingNode,
+      views: options.views,
     },
     {
       onSelect: (node, event) => controller.onTreeSelect(node, event),

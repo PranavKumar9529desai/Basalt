@@ -144,10 +144,8 @@ export const CUSTOM_ICON_FRAMES: Readonly<Record<string, Partial<IconFrame>>> = 
 export const CUSTOM_ICON_ALIASES = {
   "close-others": "copy-x",
   "close-right": "panel-right-close",
-  "split-view": "between-vertical-start",
   "split-right": "panel-right",
   "split-down": "panels-top-bottom",
-  "quick-open": "file-search",
 } as const;
 
 export type StaticCustomIconName = keyof typeof STATIC_CUSTOM_ICONS;

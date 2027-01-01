@@ -37,7 +37,7 @@ import {
   type DockSearchChromeState,
 } from "./DockSearchChrome.native";
 import { renderDockRow, type DockRowRenderHandle } from "./DockSearchRows.native";
-import type { ViewRegistryLike } from "../lib/leafIcon";
+import type { ViewRegistryLike } from "../types";
 
 export interface DockSearchHandle {
   readonly element: HTMLDivElement;

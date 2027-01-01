@@ -1,5 +1,5 @@
 import { createIconSvg } from "@workspace/ui/components/icons";
-import type { ViewRegistryLike } from "../lib/leafIcon";
+import type { ViewRegistryLike } from "../types";
 import { describe, expect, it } from "vitest";
 
 import type { FileResult } from "../types";
@@ -137,9 +137,8 @@ describe("toPickerCandidate", () => {
 
   it("carries leafKind so a renamed marker-note keeps its leaf icon", () => {
     const views = {
-      viewTypeForPath: () => null,
-      get: (type: string) =>
-        type === "kanban" ? { type, glyph: "kanban" } : undefined,
+      getIconForPath: (_path: string, leafKind?: string | null) =>
+        leafKind === "kanban" ? "kanban" : "file-text",
     } as unknown as ViewRegistryLike;
     const candidate = toPickerCandidate(
       result({ path: "board.md", leafKind: "kanban" }),

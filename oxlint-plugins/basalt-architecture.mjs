@@ -2321,12 +2321,12 @@ const NON_ICON_SVG_ALLOWLIST = [
   "/apps/desktop/src/renderer/features/canvas/engine/interactionLayer.ts",
   "/apps/desktop/src/renderer/features/folder-view/components/FolderShape.ts",
   "/packages/editor/src/perf/fixtures.ts",
-  "/packages/editor/src/preview/inline-marks.ts",
   "/packages/ui/src/components/preview.ts",
 ];
 
 function isIconImplementationFile(file) {
   return (
+    file.includes("/packages/icons/src/dom.ts") ||
     file.includes("/packages/ui/src/components/icons/") ||
     file.includes("/packages/ui/src/components/brand/")
   );

@@ -1,5 +1,5 @@
 import type { LeafMode } from "@workspace/utils";
-import type { DocumentKind } from "@workspace/app-api";
+import type { DocumentKind, ViewServices } from "@workspace/app-api";
 import type { FrontmatterModel, SubpathResolver } from "@workspace/editor/types";
 import type {
   LinkHoverTarget,
@@ -14,6 +14,8 @@ export type SearchSortOrder =
   | "name-desc"
   | "matches-desc"
   | "matches-asc";
+
+export type ViewRegistryLike = NonNullable<ViewServices["views"]>;
 
 export interface Highlight {
   start: number;

@@ -104,6 +104,8 @@ export interface ViewRegistryService {
   ): Route;
   isNavigation(type: string): boolean;
   getIcon(type: string): string | undefined;
+  /** Canonical glyph name for a vault entry, honoring leafKind and extension. */
+  getIconForPath(path: string, leafKind?: string | null): string;
   getTitle(type: string): string | undefined;
   viewTypeForPath(path: string): string | null;
   readonly onDidChange: Event<void>;

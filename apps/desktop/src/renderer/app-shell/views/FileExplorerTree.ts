@@ -24,28 +24,30 @@ import type { FlatTreeNode } from "../../features/vault/types";
 import { handleFileExplorerTreeKeyDown } from "./FileExplorerTreeKeys";
 import {
   buildEmptyTreeState,
-  classifyLeafKind,
-  createLeafIcon,
   createMountedRow,
+  createRowIcon,
   destroyRowInlineInput,
   displayLabelFor,
   LABEL_CLASS,
+  leafDisplayKind,
   mountRowInlineInput,
   ROW_BASE_CLASS,
   ROW_EDITING_CLASS,
   ROW_IDLE_CLASS,
   ROW_SELECTED_CLASS,
+  resolveLeafIcon,
   teardownMountedRow,
   TREE_ROW_HEIGHT,
   updateRowChevron,
   updateRowIndentGuides,
+  type LeafIconViews,
   type MountedRow,
   type RowEntry,
   type RowEventHandlers,
   type TreeGhostNode,
 } from "./FileExplorerTreeRow";
 
-export { TREE_ROW_HEIGHT, type TreeGhostNode };
+export { TREE_ROW_HEIGHT, type LeafIconViews, type TreeGhostNode };
 
 type VaultTreeIndexLike = ReturnType<VaultTreeController["getSnapshot"]>["treeIndex"];
 
@@ -57,6 +59,7 @@ export interface FileExplorerTreeState {
   readonly focusedId?: string | null;
   readonly ghostNode?: TreeGhostNode | null;
   readonly renamingNode?: TreeGhostNode | null;
+  readonly views?: LeafIconViews;
 }
 
 export interface FileExplorerTreeCallbacks {
@@ -135,6 +138,7 @@ export function mountFileExplorerTree(
     focusedId: initialState.focusedId ?? null,
     ghostNode: initialState.ghostNode ?? null,
     renamingNode: initialState.renamingNode ?? null,
+    views: initialState.views,
   };
 
   let visibleRows: Uint32Array = new Uint32Array(0);
@@ -179,6 +183,7 @@ export function mountFileExplorerTree(
   const entryAt = (virtualIndex: number): RowEntry | null => {
     if (state.ghostNode && virtualIndex === ghostInsertAt) {
       const ghost = state.ghostNode;
+      const icon = resolveLeafIcon(state.views, ghost.isFolder, ghost.id, undefined);
       return {
         kind: "ghost",
         key: ghost.id,
@@ -187,7 +192,9 @@ export function mountFileExplorerTree(
         name: ghost.name,
         path: ghost.id,
         isFolder: ghost.isFolder,
-        leafKind: classifyLeafKind(ghost.isFolder, undefined, ghost.name),
+        leafKind: leafDisplayKind(ghost.isFolder, undefined, ghost.name),
+        glyph: icon.glyph,
+        accent: icon.accent,
         ghost,
       };
     }
@@ -200,6 +207,7 @@ export function mountFileExplorerTree(
     const path = cols.paths[row]!;
     const name = cols.names[row]!;
     const node = state.treeIndex.nodeAt(row);
+    const icon = resolveLeafIcon(state.views, isFolder, path, node.leafKind);
     return {
       kind: "tree",
       key: path,
@@ -208,7 +216,9 @@ export function mountFileExplorerTree(
       name,
       path,
       isFolder,
-      leafKind: classifyLeafKind(isFolder, node.leafKind, name),
+      leafKind: leafDisplayKind(isFolder, node.leafKind, name),
+      glyph: icon.glyph,
+      accent: icon.accent,
     };
   };
 
@@ -280,9 +290,10 @@ export function mountFileExplorerTree(
     updateRowIndentGuides(record, entry.depth);
     updateRowChevron(record, entry.isFolder, isOpen, displayName, handlers);
 
-    if (record.renderedLeafKind !== entry.leafKind) {
-      record.renderedLeafKind = entry.leafKind;
-      const icon = createLeafIcon(entry.leafKind);
+    const iconKey = `${entry.accent ? "a" : "m"}:${entry.glyph}`;
+    if (record.renderedIconKey !== iconKey) {
+      record.renderedIconKey = iconKey;
+      const icon = createRowIcon(entry.glyph, entry.accent);
       record.iconSlot.replaceChildren(...(icon ? [icon] : []));
     }
 

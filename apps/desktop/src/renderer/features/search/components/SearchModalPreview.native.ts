@@ -1,15 +1,13 @@
 import { EditorView } from "@codemirror/view";
 import { createIconSvg } from "@workspace/icons";
-import { resolveIconName } from "@workspace/icons";
 import { basename, dirname } from "@workspace/utils";
 import { buildLoadedPreview, classifyPreviewEntry } from "@workspace/ui/components/preview";
-import type { ViewRegistryLike } from "../lib/leafIcon";
+import type { ViewRegistryLike } from "../types";
 
 import { buildDecorations, setMatchDeco } from "../lib/preview/decorations";
 import { cachedPreviewState } from "../lib/preview/state";
 import { windowPreview } from "../lib/preview/window";
 import type { MatchRow as MatchRowData } from "../lib/resultRows";
-import { leafIconName } from "../lib/leafIcon";
 import type { Highlight, PreviewDeps } from "../types";
 
 export interface SearchPreviewState {
@@ -33,21 +31,6 @@ export interface SearchPreviewOptions {
   onKeyDown: (event: KeyboardEvent) => void;
   views?: ViewRegistryLike;
   resolveAsset?: (path: string) => string | null | undefined;
-}
-
-const BADGE_ICON_NAMES: Record<string, string> = Object.freeze({
-  pdf: "file-text",
-  image: "photo",
-  asset: "paperclip",
-  file: "file-text",
-});
-
-function badgeIconName(kind: string, views?: ViewRegistryLike): string {
-  if (kind === "canvas" || kind === "base") {
-    const glyph = views?.get(kind)?.glyph;
-    return resolveIconName(glyph) ?? "file-text";
-  }
-  return BADGE_ICON_NAMES[kind] ?? "file-text";
 }
 
 function createEmptyPane(): {
@@ -222,16 +205,20 @@ export function mountSearchPreview(
   const renderBadge = (
     kind: string,
     label: string,
+    path: string,
   ): void => {
     const wrap = document.createElement("div");
     wrap.setAttribute("data-note-preview", kind);
     wrap.setAttribute("data-asset-badge", kind);
     wrap.className =
       "flex h-full w-full flex-col items-center justify-center gap-2 p-3 text-[var(--sat-text-muted)]";
-    const icon = createIconSvg(badgeIconName(kind, options.views), {
-      size: 24,
-      className: "size-6 opacity-60",
-    });
+    const icon = createIconSvg(
+      options.views?.getIconForPath(path) ?? "file-text",
+      {
+        size: 24,
+        className: "size-6 opacity-60",
+      },
+    );
     if (icon) wrap.appendChild(icon);
     const ext = document.createElement("span");
     ext.setAttribute("data-asset-extension", "");
@@ -268,10 +255,16 @@ export function mountSearchPreview(
       breadcrumb.appendChild(label);
       return;
     }
-    const icon = createIconSvg(leafIconName(selected.file.path, selected.file.leafKind), {
-      size: 14,
-      className: "size-3.5 shrink-0 text-[var(--sat-text-muted)]",
-    });
+    const icon = createIconSvg(
+      options.views?.getIconForPath(
+        selected.file.path,
+        selected.file.leafKind,
+      ) ?? "file-text",
+      {
+        size: 14,
+        className: "size-3.5 shrink-0 text-[var(--sat-text-muted)]",
+      },
+    );
     if (icon) breadcrumb.appendChild(icon);
     const pathEl = document.createElement("span");
     pathEl.className = "truncate";
@@ -340,12 +333,16 @@ export function mountSearchPreview(
     lastLoadedKey = key;
     lastLoadedText = text;
     lastPreviewDeps = state.previewDeps;
-    const classification = classifyPreviewEntry(path, selected.file.leafKind);
+    const classification = classifyPreviewEntry(
+      path,
+      selected.file.leafKind,
+      options.views,
+    );
     if (classification.kind === "image") {
       destroyEditor();
       const src = options.resolveAsset?.(path);
       if (!src) {
-        renderBadge("image", classification.label);
+        renderBadge("image", classification.label, path);
         return;
       }
       const wrap = document.createElement("div");
@@ -369,6 +366,7 @@ export function mountSearchPreview(
       renderBadge(
         classification.badge.kind,
         classification.badge.label,
+        path,
       );
       return;
     }

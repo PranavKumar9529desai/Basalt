@@ -1,4 +1,10 @@
-import { basename, type Event, type IDisposable } from "@workspace/utils/pure";
+import { resolveIconName } from "@workspace/icons";
+import {
+  basename,
+  extensionOf,
+  type Event,
+  type IDisposable,
+} from "@workspace/utils/pure";
 import type {
   AssociationMap,
   BasaltViewDescriptor,
@@ -24,6 +30,20 @@ const PRIORITY_RANK: Record<ViewPriority, number> = Object.freeze({
   builtin: 1,
   default: 2,
 });
+
+const DOCUMENT_ICON_BY_EXTENSION: Readonly<Record<string, string>> =
+  Object.freeze({
+    pdf: "file-pdf",
+    doc: "file-word",
+    docx: "file-word",
+    odt: "file-word",
+    pptx: "presentation",
+    odp: "presentation",
+    xlsx: "file-spreadsheet",
+    ods: "file-spreadsheet",
+  });
+
+const DEFAULT_FILE_ICON = "file-text";
 
 /**
  * Tool views outside navigation: focusing one leaves the active note
@@ -221,6 +241,24 @@ export class ViewRegistry {
   /** Canonical glyph name registered for this view type. */
   getIcon(type: string): string | undefined {
     return this.views.get(type)?.glyph;
+  }
+
+  /**
+   * Canonical glyph name for a vault entry: indexed leafKind first, then
+   * document-type extension, then the registered view for the path.
+   */
+  getIconForPath(path: string, leafKind?: string | null): string {
+    const explicitKind = leafKind && leafKind !== "markdown" ? leafKind : null;
+    const documentName =
+      explicitKind == null
+        ? DOCUMENT_ICON_BY_EXTENSION[extensionOf(path)]
+        : undefined;
+    const viewType = explicitKind ?? this.viewTypeForPath(path) ?? "markdown";
+    return (
+      resolveIconName(documentName) ??
+      resolveIconName(this.views.get(viewType)?.glyph) ??
+      DEFAULT_FILE_ICON
+    );
   }
 
   /** Resolved title registered for this view type. */

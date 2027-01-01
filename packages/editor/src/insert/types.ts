@@ -1,4 +1,4 @@
-import type { GlyphName } from "@workspace/icons";
+import type { IconName } from "@workspace/icons";
 import type { ComposerStepSurface } from "../composer/types";
 import type { OnPasteImageFn } from "../types";
 import type { WriteChange } from "../write";
@@ -93,7 +93,7 @@ export interface InsertEntry {
   readonly id: string;
   readonly label: string;
   readonly aliases: readonly string[];
-  readonly icon: GlyphName;
+  readonly icon: IconName;
   readonly groups: readonly InsertGroup[];
   /** Right-aligned Markdown hint in list rows (`#`, `- [ ]`, `$$`). */
   readonly hint?: string;

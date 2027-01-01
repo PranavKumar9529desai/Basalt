@@ -3,7 +3,7 @@
  * image, compact metadata, and inline property editing with focus-preserving
  * updates across parent refreshes.
  */
-import { createIconSvg, resolveIconName } from "@workspace/icons";
+import { createIconSvg } from "@workspace/icons";
 import { mountVanillaButton } from "@workspace/ui/components/ui/vanilla-primitive";
 import { basenameWithoutMd } from "@workspace/utils/pure";
 import { formatCell } from "../../lib/formatCell";
@@ -162,10 +162,8 @@ export function mountNoteCard(
     const title = rowTitle(row, identityProperty);
     const coverImageSrc = cardImageSrc(row, imageProperty);
     const views = basesServices()?.views;
-    const viewType =
-      row.leaf_kind ?? views?.viewTypeForPath(row.path) ?? "markdown";
     const glyph =
-      resolveIconName(views?.get(viewType)?.glyph) ?? "file-text";
+      views?.getIconForPath(row.path, row.leaf_kind) ?? "file-text";
     const modifiedLabel = formatListCell(row.cells["file.mtime"]);
     const extraColumns = columns
       .filter(

@@ -1,12 +1,12 @@
 import type { Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import { createIconSvg, type GlyphName } from "@workspace/icons";
+import { createIconSvg, type IconName } from "@workspace/icons";
 import { BUILTIN_BLOCK_LANGUAGES } from "../syntax/block-language-data";
 import { blockWidgetSpecsFacet, type BlockWidgetSpec } from "./registry";
 
 interface ThumbnailStubMeta {
   readonly label: string;
-  readonly icon: GlyphName;
+  readonly icon: IconName;
 }
 
 const THUMBNAIL_STUB_META: Readonly<Record<string, ThumbnailStubMeta>> = {

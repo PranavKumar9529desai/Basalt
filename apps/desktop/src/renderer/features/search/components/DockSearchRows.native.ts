@@ -6,7 +6,7 @@ import {
 } from "@workspace/ui/components/ui/vanilla-primitive";
 
 import { getDocumentBadge } from "../lib/documentBadge";
-import { leafIconName, type ViewRegistryLike } from "../lib/leafIcon";
+import type { ViewRegistryLike } from "../types";
 import type { DockSearchRow } from "../lib/resultRows";
 import {
   cleanMarkdownSnippet,
@@ -153,7 +153,8 @@ function buildFileHeaderRow(
     onClick: () => options.onOpen(row.file.path),
   });
   const icon = createIconSvg(
-    leafIconName(row.file.path, row.file.leafKind, options.views),
+    options.views?.getIconForPath(row.file.path, row.file.leafKind) ??
+      "file-text",
     {
       size: 14,
       stroke: 1.5,

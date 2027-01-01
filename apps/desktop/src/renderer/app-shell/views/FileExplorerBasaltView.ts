@@ -116,6 +116,7 @@ export function createFileExplorerBasaltView(
         treeSource,
         fileDrag: options.fileDrag ?? readFileDragFromApp(app),
         prefetchMarkdown: options.prefetchMarkdown,
+        views: app.views,
         getEndpoints,
         getActiveNotePath: () => readActiveNoteFromWorkspace(ws),
         isLeftDockCollapsed: () => Boolean(ws?.leftSplit?.collapsed),

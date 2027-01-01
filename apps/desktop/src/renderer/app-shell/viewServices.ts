@@ -469,7 +469,7 @@ export function createViewServices(
         loadNoteToPickerCandidate(),
       ]);
       const results = await searchFiles(query, 20, app.directTransport);
-      return results.map((result) => toPickerCandidate(result));
+      return results.map((result) => toPickerCandidate(result, app.views));
     },
     listAssets: async (query, kind) => {
       const assets = await fetchAssets(app.endpoints);

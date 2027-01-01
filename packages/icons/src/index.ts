@@ -42,7 +42,7 @@ export { resolveIconTarget } from "./target";
 export { resolveIconName } from "./resolve";
 export type { IconName } from "./resolve";
 
-export { createIconSvg } from "./dom";
+export { createIconSvg, createIconMaskImage } from "./dom";
 export type { IconOptions } from "./dom";
 
 export { createDockToggleIcon } from "./special";

@@ -21,7 +21,7 @@ import {
   toPickerCandidateForPath,
 } from "./toPickerCandidate";
 import type { SearchController } from "./searchController";
-import type { ViewRegistryLike } from "./leafIcon";
+import type { ViewRegistryLike } from "../types";
 import type { FileResult, QuickSwitcherOpenOptions } from "../types";
 
 const ID_PREFIX = "quick-switcher";

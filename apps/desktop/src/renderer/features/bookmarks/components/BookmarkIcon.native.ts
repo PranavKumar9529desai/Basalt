@@ -8,7 +8,7 @@ import type { BookmarkItem } from "../types";
 
 export type BookmarkViewsLike = Pick<
   ViewRegistryService,
-  "get" | "viewTypeForPath"
+  "getIconForPath"
 >;
 
 const DEFAULT_CLASS = "size-3.5 shrink-0 text-[var(--sat-text-muted)]";
@@ -20,9 +20,7 @@ export function bookmarkGlyphName(
   if (item.type === "folder" || item.type === "group") return "folder";
   if (item.type === "search") return "search";
   if (item.type === "heading") return "hash";
-  const viewType = views?.viewTypeForPath(item.path);
-  const glyph = viewType ? views?.get(viewType)?.glyph : undefined;
-  return glyph ?? "file-text";
+  return views?.getIconForPath(item.path) ?? "file-text";
 }
 
 export function createBookmarkIcon(

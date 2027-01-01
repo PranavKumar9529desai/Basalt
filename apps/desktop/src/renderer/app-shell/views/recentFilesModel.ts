@@ -3,7 +3,7 @@ import type { ViewRegistryService } from "@workspace/app-api";
 
 export type RecentFilesViewsLike = Pick<
   ViewRegistryService,
-  "get" | "viewTypeForPath"
+  "getIconForPath"
 >;
 
 export function isRecentFilePath(path: string): boolean {
@@ -12,15 +12,6 @@ export function isRecentFilePath(path: string): boolean {
     !path.startsWith("folder://") &&
     !path.startsWith("view://")
   );
-}
-
-export function recentGlyph(
-  path: string,
-  views?: RecentFilesViewsLike | null,
-): string {
-  const viewType = views?.viewTypeForPath(path);
-  const glyph = viewType ? views?.get(viewType)?.glyph : undefined;
-  return glyph ?? "file-text";
 }
 
 function tail(segments: readonly string[], count: number): string {

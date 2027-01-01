@@ -3,6 +3,9 @@
  * Callers pass these names to `CommandIcon` instead of raw path keys.
  */
 import type { CommandGlyphName } from "./paths";
+import type { ObsidianGlyphName } from "./obsidian";
+
+type SemanticGlyphName = CommandGlyphName | ObsidianGlyphName;
 
 export const COMMAND_ICON_GLYPHS = Object.freeze({
   "command": "command",
@@ -15,7 +18,6 @@ export const COMMAND_ICON_GLYPHS = Object.freeze({
   "pencil": "pencil",
   "row-insert-top": "between-horizontal-start",
   "row-insert-bottom": "between-horizontal-end",
-  "table-off": "table-2",
   "column-insert-left": "between-vertical-start",
   "column-insert-right": "between-vertical-end",
   "column-remove": "table-columns-split",
@@ -26,9 +28,9 @@ export const COMMAND_ICON_GLYPHS = Object.freeze({
   "file-spreadsheet": "file-spreadsheet",
   "kanban": "kanban",
   "calendar-plus": "calendar-plus",
-  "markdown": "file-code",
   "trash": "trash-2",
   "plus": "plus",
+  "quick-open": "file-search",
   "panel": "panel-left",
   "pin": "pin",
   "chevron-right": "chevron-right",
@@ -116,6 +118,6 @@ export const COMMAND_ICON_GLYPHS = Object.freeze({
   "follow-link": "follow-link",
   "link-new-tab": "link-new-tab",
   "link-new-split": "link-new-split",
-} as const satisfies Record<string, CommandGlyphName>);
+} as const satisfies Record<string, SemanticGlyphName>);
 
 export type GlyphCommandIconName = keyof typeof COMMAND_ICON_GLYPHS;

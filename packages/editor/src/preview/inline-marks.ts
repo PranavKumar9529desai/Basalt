@@ -1,5 +1,6 @@
 import type { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
+import { createIconMaskImage } from "@workspace/icons";
 import type { SyntaxNodeRef } from "@lezer/common";
 import type { DecorationCollector } from "./types";
 import { isInCodeBlock } from "./types";
@@ -17,6 +18,8 @@ import { HIGHLIGHT_COLOR_BY_EMOJI, isCloserAloneOnLine, isMultilineHighlight } f
 /** Module-scoped regex; `matchAll` uses an internal copy so the `g` flag's
  * `lastIndex` is not shared across calls (no state leakage between lines). */
 const TAG_RE = /#([a-zA-Z][a-zA-Z0-9/_-]*)/g;
+
+const FOLDER_LINK_MASK_IMAGE = createIconMaskImage("folder-filled") ?? "none";
 
 export const INLINE_MARKS_THEME = EditorView.baseTheme({
   ".cm-live-inline-code": {
@@ -54,10 +57,8 @@ export const INLINE_MARKS_THEME = EditorView.baseTheme({
     verticalAlign: "-0.05em",
     backgroundColor: "currentColor",
     opacity: "0.8",
-    maskImage:
-      "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='black' d='M2 6.5A2.5 2.5 0 0 1 4.5 4h3.6c.5 0 1 .2 1.4.6L11 6h8.5A2.5 2.5 0 0 1 22 8.5v9A2.5 2.5 0 0 1 19.5 20h-15A2.5 2.5 0 0 1 2 17.5z'/></svg>\")",
-    WebkitMaskImage:
-      "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='black' d='M2 6.5A2.5 2.5 0 0 1 4.5 4h3.6c.5 0 1 .2 1.4.6L11 6h8.5A2.5 2.5 0 0 1 22 8.5v9A2.5 2.5 0 0 1 19.5 20h-15A2.5 2.5 0 0 1 2 17.5z'/></svg>\")",
+    maskImage: FOLDER_LINK_MASK_IMAGE,
+    WebkitMaskImage: FOLDER_LINK_MASK_IMAGE,
     maskSize: "contain",
     WebkitMaskSize: "contain",
     maskRepeat: "no-repeat",

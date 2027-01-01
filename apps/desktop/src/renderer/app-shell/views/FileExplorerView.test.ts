@@ -6,6 +6,7 @@ import {
 } from "@workspace/app-api";
 import type { EndpointTables } from "@workspace/platform";
 import { createAgent } from "@workspace/ui/components/ui/agent";
+import { createIconSvg } from "@workspace/icons";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTreeIndexFromNodes } from "../../features/vault/runtime";
 import type { FlatTreeNode } from "../../features/vault/types";
@@ -348,6 +349,69 @@ describe("createFileExplorerBasaltView on ViewHost", () => {
 
     cleanup();
     expect(leaf.contentEl.querySelector("[data-basalt-file-explorer]")).toBeNull();
+  });
+
+  it("renders tree leaf icons from registered view descriptors", async () => {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const views = new ViewRegistry();
+    views.register({
+      type: "markdown",
+      glyph: "file-text",
+      extensions: [".md"],
+      dataMode: "text",
+    });
+    views.register({
+      type: "kanban",
+      glyph: "kanban",
+      extensions: [".kanban.md", ".kanban"],
+      dataMode: "text",
+    });
+    views.register({
+      type: "canvas",
+      glyph: "layout-dashboard",
+      extensions: [".canvas"],
+      dataMode: "text",
+    });
+    views.register({
+      type: "base",
+      glyph: "table",
+      extensions: [".base"],
+      dataMode: "text",
+    });
+    const treeIndex = createTreeIndexFromNodes(
+      [
+        { name: "board.kanban.md", path: "board.kanban.md", kind: "file", depth: 0, childCount: 0, leafKind: "kanban" },
+        { name: "plan.canvas", path: "plan.canvas", kind: "file", depth: 0, childCount: 0, leafKind: "canvas" },
+        { name: "Projects.base", path: "Projects.base", kind: "file", depth: 0, childCount: 0 },
+      ],
+      1,
+    );
+    const handle = mountFileExplorerView(container, {
+      vaultPath: "/vault",
+      treeSource: { getTreeIndex: () => treeIndex, subscribe: () => () => {} },
+      views,
+    });
+    await Promise.resolve();
+
+    for (const [path, glyph] of [
+      ["board.kanban.md", "kanban"],
+      ["plan.canvas", "layout-dashboard"],
+      ["Projects.base", "table"],
+    ] as const) {
+      const row = container.querySelector<HTMLElement>(
+        `[data-tree-path="${path}"]`,
+      );
+      expect(row, path).not.toBeNull();
+      expect(row!.querySelector("svg")?.innerHTML, path).toBe(
+        createIconSvg(glyph, { size: 14, stroke: 2 })?.innerHTML,
+      );
+    }
+    expect(
+      container.querySelector('[data-tree-path="board.kanban.md"]')?.getAttribute("data-leaf-kind"),
+    ).toBe("kanban");
+
+    handle.destroy();
   });
 
   it("supports toolbar controls with agent parity, selection modifiers, keyboard nav, and Ctrl+C copy", async () => {

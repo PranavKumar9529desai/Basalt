@@ -33,6 +33,42 @@ function appendSvgPart(
   parent.appendChild(element);
 }
 
+/** Serializes a registered glyph into a CSS `mask-image` data URL. */
+export function createIconMaskImage(
+  name: string,
+  color = "black",
+): string | undefined {
+  const target = resolveIconTarget(name);
+  if (!target) return undefined;
+  const escapeAttr = (value: string): string =>
+    value.replaceAll("&", "&amp;").replaceAll("'", "&apos;");
+  const attrs = (record: Readonly<Record<string, string>>): string =>
+    Object.entries(record)
+      .map(([key, value]) => {
+        const resolved =
+          value === "currentColor" && (key === "fill" || key === "stroke")
+            ? color
+            : value;
+        return ` ${key}='${escapeAttr(resolved)}'`;
+      })
+      .join("");
+  const parts = target.parts
+    .map(([tag, partAttrs, text]) => {
+      const merged = { ...partAttrs };
+      if (merged.fill === "currentColor") merged.fill = color;
+      if (merged.stroke === "currentColor") merged.stroke = color;
+      if (text !== undefined) {
+        return `<${tag}${attrs(merged)}>${text}</${tag}>`;
+      }
+      return `<${tag}${attrs(merged)}/>`;
+    })
+    .join("");
+  const fill = target.frame.fill === "none" ? "none" : color;
+  const stroke = target.frame.stroke === null ? "none" : color;
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='${target.frame.viewBox}' fill='${fill}' stroke='${stroke}'>${parts}</svg>`;
+  return `url("data:image/svg+xml;utf8,${encodeURIComponent(svg)}")`;
+}
+
 /** Builds an inline `<svg>` for any name accepted by the icon registry. */
 export function createIconSvg(
   name: string | undefined,

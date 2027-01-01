@@ -483,7 +483,7 @@ describe("createApp", () => {
       { type: "folder", glyph: "folder", navigation: true },
       { type: "base", glyph: "table", navigation: true },
       { type: "kanban", glyph: "kanban", navigation: true },
-      { type: "calendar", glyph: "calendar-days", navigation: true },
+      { type: "calendar", glyph: "calendar-range", navigation: true },
     ];
 
     for (const { type, glyph, navigation } of builtins) {

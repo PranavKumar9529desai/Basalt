@@ -33,24 +33,15 @@ function iconEl(name: string | undefined, className: string, size: number) {
 function buildBadgePlaceholder(
   kind: string,
   label: string,
+  path: string,
+  services?: ViewServices,
 ): HTMLElement {
   const root = document.createElement("div");
   root.dataset.notePreview = kind;
   root.dataset.assetBadge = kind;
   root.className =
     "flex h-full w-full flex-col items-center justify-center gap-2 p-3 text-[var(--sat-text-muted)]";
-  const iconName =
-    kind === "pdf"
-      ? "file-text"
-      : kind === "image"
-        ? "photo"
-        : kind === "asset"
-          ? "paperclip"
-          : kind === "canvas"
-            ? "layout-dashboard"
-            : kind === "base"
-              ? "table"
-              : "file-text";
+  const iconName = services?.views?.getIconForPath(path) ?? "file-text";
   const icon = iconEl(iconName, "size-6 opacity-60", 24);
   if (icon) root.appendChild(icon);
   const ext = document.createElement("span");
@@ -98,18 +89,9 @@ function buildStaticKindPlaceholder(
   root.dataset.notePreview = viewType;
   root.className =
     "flex h-full w-full flex-col items-center justify-center gap-1.5 p-4 text-[var(--sat-text-muted)]";
-  const glyph = services?.views?.get(viewType)?.glyph;
-  const fallback =
-    viewType === "canvas"
-      ? "layout-dashboard"
-      : viewType === "kanban"
-        ? "kanban"
-        : viewType === "calendar"
-          ? "calendar-days"
-          : viewType === "drawing"
-            ? "pencil"
-            : "file-text";
-  const icon = iconEl(glyph ?? fallback, "size-6 opacity-50", 24);
+  const glyph =
+    services?.views?.get(viewType)?.glyph ?? "file-text";
+  const icon = iconEl(glyph, "size-6 opacity-50", 24);
   if (icon) root.appendChild(icon);
   const caption = document.createElement("span");
   caption.className = "sat-type-micro";
@@ -360,7 +342,11 @@ export function mountNotePreview(
     const services = options.services;
     const variant: PreviewVariant = "compact";
     const align = current.align;
-    const classification = classifyPreviewEntry(current.path, current.leafKind);
+    const classification = classifyPreviewEntry(
+      current.path,
+      current.leafKind,
+      services?.views,
+    );
 
     if (current.coverImageSrc) {
       const wrap = document.createElement("div");
@@ -382,7 +368,12 @@ export function mountNotePreview(
       root.appendChild(
         src
           ? renderImage(src, current.path, variant)
-          : buildBadgePlaceholder("image", classification.label),
+          : buildBadgePlaceholder(
+              "image",
+              classification.label,
+              current.path,
+              services,
+            ),
       );
       return;
     }
@@ -392,6 +383,8 @@ export function mountNotePreview(
         buildBadgePlaceholder(
           classification.badge.kind,
           classification.badge.label,
+          current.path,
+          services,
         ),
       );
       return;
@@ -453,6 +446,7 @@ export function mountNotePreview(
               result.viewType,
               result.viewType.charAt(0).toUpperCase() +
                 result.viewType.slice(1),
+              services,
             ),
           );
         }

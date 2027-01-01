@@ -3,7 +3,6 @@
   "/features/graph/lib/interactions.ts": 610,
   "/app-shell/appRuntime.ts": 611,
   "/app-shell/basaltHost.ts": 548,
-  "/features/folder-view/components/native/folderPreview.ts": 501,
   "/features/tags/components/TagsView.native.ts": 530,
   "/features/canvas/engine/interactions.ts": 517
 }

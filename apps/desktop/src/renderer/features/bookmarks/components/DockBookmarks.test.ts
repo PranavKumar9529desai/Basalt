@@ -137,16 +137,13 @@ describe("<DockBookmarks />", () => {
 
   it("uses the registered view glyph for non-markdown file bookmarks", async () => {
     const views = {
-      viewTypeForPath: vi.fn((path: string) =>
+      getIconForPath: vi.fn((path: string) =>
         path.endsWith(".canvas")
-          ? "canvas"
+          ? "layout-dashboard"
           : path.endsWith(".kanban.md")
             ? "kanban"
-            : "markdown",
+            : "file-text",
       ),
-      get: vi.fn((type: string) => ({
-        glyph: type === "kanban" ? "kanban" : "layout-dashboard",
-      })),
     } as unknown as NonNullable<DockBookmarksProps["views"]>;
     const { handle, props } = renderPanel(
       [
@@ -159,19 +156,17 @@ describe("<DockBookmarks />", () => {
 
     const canvasButton = await screen.findByRole("button", { name: "plan" });
     const kanbanButton = screen.getByRole("button", { name: "tasks" });
-    expect(views.viewTypeForPath).toHaveBeenCalledWith("boards/plan.canvas");
-    expect(views.get).toHaveBeenCalledWith("canvas");
-    expect(views.get).toHaveBeenCalledWith("kanban");
+    expect(views.getIconForPath).toHaveBeenCalledWith("boards/plan.canvas");
+    expect(views.getIconForPath).toHaveBeenCalledWith("boards/tasks.kanban.md");
     expect(canvasButton.querySelector("svg")).toBeInTheDocument();
     expect(kanbanButton.querySelector("svg")).toBeInTheDocument();
 
     const originalIcon = canvasButton.querySelector("svg")!.innerHTML;
     const nextViews = {
-      viewTypeForPath: vi.fn(() => "canvas"),
-      get: vi.fn(() => ({ glyph: "file-text" })),
+      getIconForPath: vi.fn(() => "file-text"),
     } as unknown as NonNullable<DockBookmarksProps["views"]>;
     handle.update({ ...props, views: nextViews });
-    expect(nextViews.viewTypeForPath).toHaveBeenCalledWith("boards/plan.canvas");
+    expect(nextViews.getIconForPath).toHaveBeenCalledWith("boards/plan.canvas");
     expect(
       screen.getByRole("button", { name: "plan" }).querySelector("svg")?.innerHTML,
     ).not.toBe(originalIcon);

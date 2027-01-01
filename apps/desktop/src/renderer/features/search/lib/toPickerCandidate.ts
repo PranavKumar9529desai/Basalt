@@ -1,7 +1,8 @@
+import { resolveIconName } from "@workspace/icons";
 import type { PickerCandidate } from "@workspace/ui/components/file-picker";
 import { basenameWithoutMd, dirname, pathWithoutMd } from "@workspace/utils";
 
-import { leafIconName, type ViewRegistryLike } from "./leafIcon";
+import type { ViewRegistryLike } from "../types";
 import type { FileResult } from "../types";
 
 /**
@@ -73,7 +74,10 @@ function candidate(parts: {
     id: parts.path,
     title: parts.title,
     subtitle: parts.subtitle,
-    leading: leafIconName(parts.path, parts.leafKind, parts.views),
+    leading:
+      resolveIconName(
+        parts.views?.getIconForPath(parts.path, parts.leafKind),
+      ) ?? "file-text",
     highlights: parts.highlights,
   };
 }

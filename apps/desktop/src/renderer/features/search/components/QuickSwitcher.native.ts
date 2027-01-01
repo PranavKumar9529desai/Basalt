@@ -1,7 +1,7 @@
 import { QuickSwitcherController } from "../lib/switcherController";
 import type { SearchController } from "../lib/searchController";
 import type { QuickSwitcherOpenOptions } from "../types";
-import type { ViewRegistryLike } from "../lib/leafIcon";
+import type { ViewRegistryLike } from "../types";
 
 export interface MountQuickSwitcherOptions {
   /** Vault-scoped search controller (e.g. `app.search`). */

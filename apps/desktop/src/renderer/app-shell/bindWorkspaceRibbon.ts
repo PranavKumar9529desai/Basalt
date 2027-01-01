@@ -166,7 +166,7 @@ export function bindWorkspaceRibbon(
     },
     {
       id: "board",
-      icon: "layout-kanban",
+      icon: "kanban",
       label: "New board",
       onClick: () => void commands.execute("kanban:create-board"),
     },

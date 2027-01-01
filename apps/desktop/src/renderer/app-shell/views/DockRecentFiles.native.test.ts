@@ -107,12 +107,9 @@ describe("native DockRecentFiles", () => {
     const container = document.createElement("div");
     document.body.appendChild(container);
     const views = {
-      viewTypeForPath: vi.fn((path: string) =>
-        path.endsWith(".canvas") ? "canvas" : "markdown",
+      getIconForPath: vi.fn((path: string) =>
+        path.endsWith(".canvas") ? "layout-dashboard" : "file-text",
       ),
-      get: vi.fn((type: string) => ({
-        glyph: type === "canvas" ? "layout-dashboard" : "file-text",
-      })),
     } as unknown as RecentFilesViewsLike;
     const handle = mountDockRecentFiles(container, {
       paths: ["boards/plan.canvas", "notes/a.md"],
@@ -125,8 +122,7 @@ describe("native DockRecentFiles", () => {
     const rows = Array.from(
       container.querySelectorAll<HTMLElement>("[data-recent-row]"),
     );
-    expect(views.viewTypeForPath).toHaveBeenCalledWith("boards/plan.canvas");
-    expect(views.get).toHaveBeenCalledWith("canvas");
+    expect(views.getIconForPath).toHaveBeenCalledWith("boards/plan.canvas");
     const canvasIcon = rows[0]!.querySelector("svg");
     const markdownIcon = rows[1]!.querySelector("svg");
     expect(canvasIcon).not.toBeNull();

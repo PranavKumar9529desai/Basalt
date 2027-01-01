@@ -32,12 +32,6 @@ export const COMMAND_GLYPHS = Object.freeze({
     ["rect", {"x":"3","y":"3","width":"18","height":"18","rx":"2"}],
     ["path", {"d":"M12 3v18"}],
   ],
-  "file-plus": [
-    ["path", {"d":"M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"}],
-    ["path", {"d":"M14 2v5a1 1 0 0 0 1 1h5"}],
-    ["path", {"d":"M9 15h6"}],
-    ["path", {"d":"M12 18v-6"}],
-  ],
   "between-vertical-start": [
     ["rect", {"x":"3","y":"8","width":"7","height":"13","rx":"1"}],
     ["path", {"d":"m15 2-3 3-3-3"}],
@@ -113,9 +107,11 @@ export const COMMAND_GLYPHS = Object.freeze({
     ["path", {"d":"M14 17h2"}],
   ],
   "kanban": [
-    ["path", {"d":"M5 3v14"}],
-    ["path", {"d":"M12 3v8"}],
-    ["path", {"d":"M19 3v18"}],
+    ["rect", {"x":"3","y":"3","width":"18","height":"18","rx":"3"}],
+    ["path", {"d":"M12 3v18"}],
+    ["rect", {"x":"5","y":"8","width":"4.6","height":"2.4","rx":"1.2","fill":"currentColor","stroke":"none"}],
+    ["rect", {"x":"5","y":"12","width":"4.6","height":"2.4","rx":"1.2","fill":"currentColor","stroke":"none"}],
+    ["rect", {"x":"14.4","y":"8","width":"4.6","height":"2.4","rx":"1.2","fill":"currentColor","stroke":"none"}],
   ],
   "calendar-plus": [
     ["path", {"d":"M16 19h6"}],
@@ -159,30 +155,15 @@ export const COMMAND_GLYPHS = Object.freeze({
   "chevron-down": [
     ["path", {"d":"m6 9 6 6 6-6"}],
   ],
-  "search": [
-    ["path", {"d":"m21 21-4.34-4.34"}],
-    ["circle", {"cx":"11","cy":"11","r":"8"}],
-  ],
   "file-search": [
     ["path", {"d":"M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"}],
     ["path", {"d":"M14 2v5a1 1 0 0 0 1 1h5"}],
     ["circle", {"cx":"11.5","cy":"14.5","r":"2.5"}],
     ["path", {"d":"M13.3 16.3 15 18"}],
   ],
-  "settings": [
-    ["path", {"d":"M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"}],
-    ["circle", {"cx":"12","cy":"12","r":"3"}],
-  ],
   "gauge": [
     ["path", {"d":"m12 14 4-4"}],
     ["path", {"d":"M3.34 19a10 10 0 1 1 17.32 0"}],
-  ],
-  "git-fork": [
-    ["circle", {"cx":"12","cy":"18","r":"3"}],
-    ["circle", {"cx":"6","cy":"6","r":"3"}],
-    ["circle", {"cx":"18","cy":"6","r":"3"}],
-    ["path", {"d":"M18 9v2c0 .6-.4 1-1 1H7c-.6 0-1-.4-1-1V9"}],
-    ["path", {"d":"M12 12v3"}],
   ],
   "palette": [
     ["path", {"d":"M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z"}],
@@ -328,18 +309,6 @@ export const COMMAND_GLYPHS = Object.freeze({
     ["rect", {"x":"3","y":"3","width":"18","height":"7","rx":"1"}],
     ["rect", {"x":"3","y":"14","width":"9","height":"7","rx":"1"}],
     ["rect", {"x":"16","y":"14","width":"5","height":"7","rx":"1"}],
-  ],
-  "calendar-days": [
-    ["path", {"d":"M8 2v4"}],
-    ["path", {"d":"M16 2v4"}],
-    ["rect", {"x":"3","y":"4","width":"18","height":"18","rx":"2"}],
-    ["path", {"d":"M3 10h18"}],
-    ["path", {"d":"M8 14h.01"}],
-    ["path", {"d":"M12 14h.01"}],
-    ["path", {"d":"M16 14h.01"}],
-    ["path", {"d":"M8 18h.01"}],
-    ["path", {"d":"M12 18h.01"}],
-    ["path", {"d":"M16 18h.01"}],
   ],
   "calendar-range": [
     ["rect", {"x":"3","y":"4","width":"18","height":"18","rx":"2"}],
